@@ -1,0 +1,1133 @@
+import { DatabaseSync } from 'node:sqlite';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+export type StoredRole = 'customer' | 'merchant' | 'owner';
+
+export type StoredAccount = {
+  id: string;
+  name: string;
+  identifier: string;
+  phone?: string;
+  email?: string;
+  role: StoredRole;
+  assignedBranch: 'All' | 'Men' | 'Women' | 'Kids';
+  active: boolean;
+  salt: string;
+  passwordHash: string;
+  expoPushToken?: string;
+  createdAt: string;
+};
+
+export type StoredSupport = {
+  id: string;
+  orderId?: string;
+  customerName: string;
+  contact: string;
+  department?: string;
+  topic: string;
+  message: string;
+  reply?: string;
+  status: 'open' | 'resolved';
+  createdAt: string;
+};
+
+export type StoredWaitlist = {
+  id: string;
+  productId: string;
+  productName: string;
+  variantId?: string;
+  size: string;
+  color: string;
+  email?: string;
+  phone?: string;
+  createdAt: string;
+  notifiedAt?: string;
+  dismissedAlert?: boolean;
+  status: 'pending' | 'notified';
+};
+
+export type StoredOrderItem = {
+  id: string;
+  productId: string;
+  productName: string;
+  variantId: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  customNote?: string;
+};
+
+export type PaymentVerificationStatus =
+  | 'cod'
+  | 'pending_merchant_review'
+  | 'gateway_verified'
+  | 'merchant_verified'
+  | 'rejected';
+
+export type StoredOrder = {
+  id: string;
+  userId?: string;
+  idempotencyKey?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  fulfillment: 'pickup' | 'delivery';
+  deliveryProvider?: string;
+  deliveryCity?: string;
+  deliverySubcity?: string;
+  deliveryRiderName?: string;
+  deliveryRiderPhone?: string;
+  cancellationReason?: string;
+  paymentMethod?: string;
+  paymentReference?: string;
+  paymentProofImage?: string;
+  paymentStatus?: PaymentVerificationStatus;
+  paymentVerifiedAt?: string;
+  paymentVerifiedBy?: string;
+  promoCode?: string;
+  discountAmount?: number;
+  deliveryAddress?: string;
+  deliveryLandmark?: string;
+  deliveryCoords?: { lat: number; lng: number };
+  deliveryZone?: string;
+  deliveryDistanceKm?: number;
+  estimatedDeliveryFee?: number;
+  items: StoredOrderItem[];
+  subtotal: number;
+  total: number;
+  status: 'requested' | 'confirmed' | 'out-for-delivery' | 'completed' | 'cancelled';
+  statusUpdatedAt?: string;
+  createdAt: string;
+};
+
+export type StoredPaymentVerification = {
+  id: string;
+  paymentMethod: string;
+  referenceNormalized: string;
+  orderId: string;
+  userId: string;
+  expectedAmount: number;
+  status: 'pending_merchant_review' | 'gateway_verified' | 'merchant_verified' | 'rejected' | 'cancelled';
+  gatewayTxId?: string;
+  verifiedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoredPromo = {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal?: number;
+  label: string;
+  labelAm: string;
+  active: boolean;
+};
+
+export type StoredNotification = {
+  id: string;
+  userId?: string;
+  contact?: string;
+  title: string;
+  titleAm: string;
+  body: string;
+  bodyAm: string;
+  kind: 'order' | 'support' | 'waitlist' | 'system';
+  orderId?: string;
+  isRead: boolean;
+  createdAt: string;
+};
+
+export type OtpPurpose = 'register' | 'reset-password';
+
+export type PendingOtpRecord = {
+  email: string;
+  purpose: OtpPurpose;
+  codeHash: string;
+  salt: string;
+  attempts: number;
+  expiresAt: number;
+  payload: Record<string, unknown>;
+};
+
+export const DEFAULT_SERVER_PROMOS: StoredPromo[] = [
+  {
+    code: 'BELIKA10',
+    type: 'percent',
+    value: 10,
+    minSubtotal: 1500,
+    label: '10% off orders over ETB 1,500',
+    labelAm: 'ከ1,500 ብር በላይ 10% ቅናሽ',
+    active: true,
+  },
+  {
+    code: 'ADDIS500',
+    type: 'fixed',
+    value: 500,
+    minSubtotal: 4000,
+    label: 'ETB 500 off orders over ETB 4,000',
+    labelAm: 'ከ4,000 ብር በላይ 500 ብር ቅናሽ',
+    active: true,
+  },
+  {
+    code: 'KEMIS15',
+    type: 'percent',
+    value: 15,
+    minSubtotal: 3000,
+    label: '15% off Habesha & Boutique sets (ETB 3,000+)',
+    labelAm: 'ከ3,000 ብር በላይ 15% ቅናሽ',
+    active: true,
+  },
+];
+
+export function hashOtpCode(code: string, salt?: string): { salt: string; hash: string } {
+  const useSalt = salt || crypto.randomBytes(12).toString('hex');
+  const hash = crypto.scryptSync(code, useSalt, 32).toString('hex');
+  return { salt: useSalt, hash };
+}
+
+export function verifyOtpCode(code: string, salt: string, expectedHex: string): boolean {
+  try {
+    const derived = crypto.scryptSync(code, salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function scryptHashAsync(secret: string, salt?: string, keyLen = 64): Promise<{ salt: string; hash: string }> {
+  const useSalt = salt || crypto.randomBytes(16).toString('hex');
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(secret, useSalt, keyLen, (err, derived) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve({ salt: useSalt, hash: derived.toString('hex') });
+    });
+  });
+}
+
+export function scryptVerifyAsync(secret: string, salt: string, expectedHex: string, keyLen = 64): Promise<boolean> {
+  return new Promise((resolve) => {
+    crypto.scrypt(secret, salt, keyLen, (err, derived) => {
+      if (err) {
+        resolve(false);
+        return;
+      }
+      try {
+        const expected = Buffer.from(expectedHex, 'hex');
+        if (derived.length !== expected.length) {
+          resolve(false);
+          return;
+        }
+        resolve(crypto.timingSafeEqual(derived, expected));
+      } catch {
+        resolve(false);
+      }
+    });
+  });
+}
+
+export class BelikaStoreDatabase {
+  private db: DatabaseSync;
+  public readonly dbFilePath: string;
+  private defaultBranches: Record<string, Record<string, unknown>>;
+  private cleanupTimer: ReturnType<typeof setInterval> | null = null;
+  private inTransaction = false;
+
+  constructor(
+    baseDir: string,
+    defaultBranches: Record<string, Record<string, unknown>>,
+    legacyJsonPath?: string,
+    customDbPath?: string,
+  ) {
+    this.defaultBranches = defaultBranches;
+    this.dbFilePath = customDbPath ? path.resolve(customDbPath) : path.resolve(baseDir, '.belika_store.sqlite');
+    fs.mkdirSync(path.dirname(this.dbFilePath), { recursive: true });
+    this.db = new DatabaseSync(this.dbFilePath);
+
+    try {
+      this.db.exec('PRAGMA journal_mode = WAL;');
+      this.db.exec('PRAGMA synchronous = NORMAL;');
+      this.db.exec('PRAGMA foreign_keys = ON;');
+      this.db.exec('PRAGMA busy_timeout = 5000;');
+    } catch {
+      // Ignore if pragma unsupported
+    }
+
+    this.initSchema();
+    if (legacyJsonPath) {
+      this.migrateLegacyJsonIfNeeded(legacyJsonPath);
+    }
+    this.purgeExpiredSessionsAndOtps();
+    this.cleanupTimer = setInterval(() => {
+      try {
+        this.purgeExpiredSessionsAndOtps();
+      } catch {
+        // ignore periodic cleanup errors
+      }
+    }, 15 * 60 * 1000);
+    if (typeof this.cleanupTimer.unref === 'function') {
+      this.cleanupTimer.unref();
+    }
+  }
+
+  close() {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+    try {
+      this.db.close();
+    } catch {
+      // ignore already closed
+    }
+  }
+
+  runInTransaction<T>(fn: () => T): T {
+    if (this.inTransaction) {
+      return fn();
+    }
+    this.inTransaction = true;
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK;');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    } finally {
+      this.inTransaction = false;
+    }
+  }
+
+  private initSchema() {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        identifier TEXT UNIQUE NOT NULL,
+        phone TEXT,
+        email TEXT,
+        role TEXT NOT NULL,
+        assigned_branch TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        expo_push_token TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_accounts_email ON accounts(email);
+      CREATE INDEX IF NOT EXISTS idx_accounts_phone ON accounts(phone);
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account_id);
+
+      CREATE TABLE IF NOT EXISTS pending_otps (
+        email TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (email, purpose)
+      );
+
+      CREATE TABLE IF NOT EXISTS orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        idempotency_key TEXT,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+      CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS payment_verifications (
+        id TEXT PRIMARY KEY,
+        payment_method TEXT NOT NULL,
+        reference_normalized TEXT NOT NULL,
+        order_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        expected_amount REAL NOT NULL,
+        status TEXT NOT NULL,
+        gateway_tx_id TEXT,
+        verified_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(payment_method, reference_normalized)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_payment_verif_order ON payment_verifications(order_id);
+
+      CREATE TABLE IF NOT EXISTS waitlist (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS support_messages (
+        id TEXT PRIMARY KEY,
+        contact TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        contact TEXT,
+        title TEXT NOT NULL,
+        title_am TEXT NOT NULL,
+        body TEXT NOT NULL,
+        body_am TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        order_id TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_notif_contact ON notifications(contact, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS store_kv (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+
+    try {
+      this.db.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT;');
+    } catch {
+      // Column already exists on fresh DBs
+    }
+    try {
+      this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_user_idempotency ON orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;');
+    } catch {
+      // Ignore if index already exists
+    }
+  }
+
+  private migrateLegacyJsonIfNeeded(legacyJsonPath: string) {
+    try {
+      const migratedFlag = this.db
+        .prepare('SELECT value_json FROM store_kv WHERE key = ?')
+        .get('legacy_json_migrated') as { value_json?: string } | undefined;
+      if (migratedFlag?.value_json === 'true') return;
+      if (!fs.existsSync(legacyJsonPath)) {
+        this.setKv('legacy_json_migrated', 'true');
+        return;
+      }
+
+      const raw = fs.readFileSync(legacyJsonPath, 'utf8');
+      const parsed = JSON.parse(raw) as {
+        accounts?: StoredAccount[];
+        branches?: Record<string, Record<string, unknown>>;
+        supportMessages?: StoredSupport[];
+        waitlist?: StoredWaitlist[];
+        orders?: StoredOrder[];
+        products?: Array<Record<string, unknown>> | null;
+      };
+
+      if (Array.isArray(parsed.accounts)) {
+        for (const acc of parsed.accounts) {
+          if (acc?.id && acc?.identifier && acc?.salt && acc?.passwordHash) {
+            this.upsertAccount(acc);
+          }
+        }
+      }
+      if (parsed.branches && typeof parsed.branches === 'object') {
+        this.saveBranches(parsed.branches);
+      }
+      if (Array.isArray(parsed.products)) {
+        this.saveProducts(parsed.products);
+      }
+      if (Array.isArray(parsed.orders)) {
+        for (const ord of parsed.orders) {
+          if (ord?.id) this.upsertOrder(ord);
+        }
+      }
+      if (Array.isArray(parsed.waitlist)) {
+        for (const wl of parsed.waitlist) {
+          if (wl?.id) this.upsertWaitlist(wl);
+        }
+      }
+      if (Array.isArray(parsed.supportMessages)) {
+        for (const sup of parsed.supportMessages) {
+          if (sup?.id) this.upsertSupport(sup);
+        }
+      }
+      this.setKv('legacy_json_migrated', 'true');
+    } catch {
+      // Ignore legacy parse errors
+    }
+  }
+
+  private getKv<T>(key: string, fallback: T): T {
+    const row = this.db
+      .prepare('SELECT value_json FROM store_kv WHERE key = ?')
+      .get(key) as { value_json?: string } | undefined;
+    if (!row?.value_json) return fallback;
+    try {
+      return JSON.parse(row.value_json) as T;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private setKv(key: string, value: unknown) {
+    this.db
+      .prepare(
+        `INSERT INTO store_kv (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      )
+      .run(key, typeof value === 'string' ? value : JSON.stringify(value), new Date().toISOString());
+  }
+
+  private rowToAccount(row: Record<string, unknown> | undefined): StoredAccount | null {
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      identifier: String(row.identifier),
+      phone: row.phone ? String(row.phone) : undefined,
+      email: row.email ? String(row.email) : undefined,
+      role: String(row.role) as StoredRole,
+      assignedBranch: String(row.assigned_branch) as StoredAccount['assignedBranch'],
+      active: Boolean(row.active),
+      salt: String(row.salt),
+      passwordHash: String(row.password_hash),
+      expoPushToken: row.expo_push_token ? String(row.expo_push_token) : undefined,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  // Accounts
+  getAllAccounts(): StoredAccount[] {
+    const rows = this.db.prepare('SELECT * FROM accounts ORDER BY created_at DESC').all() as Array<
+      Record<string, unknown>
+    >;
+    return rows.map((r) => this.rowToAccount(r)!).filter(Boolean);
+  }
+
+  hasActiveOwner(): boolean {
+    const row = this.db
+      .prepare("SELECT COUNT(1) as cnt FROM accounts WHERE role = 'owner' AND active = 1")
+      .get() as { cnt?: number } | undefined;
+    return Number(row?.cnt ?? 0) > 0;
+  }
+
+  findAccountById(id: string): StoredAccount | null {
+    const row = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) as
+      | Record<string, unknown>
+      | undefined;
+    return this.rowToAccount(row);
+  }
+
+  findAccountByIdentifierOrEmail(identifierOrEmail: string): StoredAccount | null {
+    const clean = identifierOrEmail.trim().toLowerCase().replace(/\s+/g, '');
+    const row = this.db
+      .prepare('SELECT * FROM accounts WHERE identifier = ? OR lower(email) = ? LIMIT 1')
+      .get(clean, clean) as Record<string, unknown> | undefined;
+    return this.rowToAccount(row);
+  }
+
+  upsertAccount(acc: StoredAccount) {
+    this.db
+      .prepare(
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           identifier = excluded.identifier,
+           phone = excluded.phone,
+           email = excluded.email,
+           role = excluded.role,
+           assigned_branch = excluded.assigned_branch,
+           active = excluded.active,
+           salt = excluded.salt,
+           password_hash = excluded.password_hash,
+           expo_push_token = COALESCE(excluded.expo_push_token, accounts.expo_push_token)`,
+      )
+      .run(
+        acc.id,
+        acc.name,
+        acc.identifier,
+        acc.phone ?? null,
+        acc.email ?? null,
+        acc.role,
+        acc.assignedBranch,
+        acc.active ? 1 : 0,
+        acc.salt,
+        acc.passwordHash,
+        acc.expoPushToken ?? null,
+        acc.createdAt,
+      );
+  }
+
+  updateAccountPushToken(accountId: string, pushToken: string) {
+    this.db
+      .prepare('UPDATE accounts SET expo_push_token = ? WHERE id = ?')
+      .run(pushToken, accountId);
+  }
+
+  deleteAccount(accountId: string) {
+    this.db.prepare('DELETE FROM sessions WHERE account_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
+  }
+
+  // Sessions (persistent across restarts, 30-day rolling expiration)
+  createSession(accountId: string, ttlDays = 30): string {
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = Date.now() + ttlDays * 24 * 60 * 60 * 1000;
+    this.db
+      .prepare('INSERT INTO sessions (token, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
+      .run(token, accountId, expiresAt, new Date().toISOString());
+    return token;
+  }
+
+  getAccountBySessionToken(token: string): StoredAccount | null {
+    const row = this.db
+      .prepare('SELECT account_id, expires_at FROM sessions WHERE token = ?')
+      .get(token) as { account_id?: string; expires_at?: number } | undefined;
+    if (!row?.account_id) return null;
+    if (Number(row.expires_at ?? 0) < Date.now()) {
+      this.deleteSession(token);
+      return null;
+    }
+    const acc = this.findAccountById(row.account_id);
+    if (!acc || !acc.active) return null;
+    return acc;
+  }
+
+  deleteSession(token: string) {
+    this.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  }
+
+  deleteAllSessionsForAccount(accountId: string) {
+    this.db.prepare('DELETE FROM sessions WHERE account_id = ?').run(accountId);
+  }
+
+  purgeExpiredSessionsAndOtps() {
+    const now = Date.now();
+    this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+    this.db.prepare('DELETE FROM pending_otps WHERE expires_at < ?').run(now);
+  }
+
+  // Pending OTPs (hashed in SQLite)
+  savePendingOtp(
+    email: string,
+    purpose: OtpPurpose,
+    code: string,
+    payload: Record<string, unknown>,
+    ttlMs = 10 * 60 * 1000,
+  ) {
+    const { salt, hash } = hashOtpCode(code);
+    const expiresAt = Date.now() + ttlMs;
+    this.db
+      .prepare(
+        `INSERT INTO pending_otps (email, purpose, code_hash, salt, attempts, expires_at, payload_json, created_at)
+         VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+         ON CONFLICT(email, purpose) DO UPDATE SET
+           code_hash = excluded.code_hash,
+           salt = excluded.salt,
+           attempts = 0,
+           expires_at = excluded.expires_at,
+           payload_json = excluded.payload_json,
+           created_at = excluded.created_at`,
+      )
+      .run(
+        email.trim().toLowerCase(),
+        purpose,
+        hash,
+        salt,
+        expiresAt,
+        JSON.stringify(payload),
+        new Date().toISOString(),
+      );
+  }
+
+  verifyAndConsumeOtp(
+    email: string,
+    purpose: OtpPurpose,
+    code: string,
+  ):
+    | { ok: true; payload: Record<string, unknown> }
+    | { ok: false; error: string } {
+    const cleanEmail = email.trim().toLowerCase();
+    const row = this.db
+      .prepare('SELECT * FROM pending_otps WHERE email = ? AND purpose = ?')
+      .get(cleanEmail, purpose) as
+      | {
+          code_hash: string;
+          salt: string;
+          attempts: number;
+          expires_at: number;
+          payload_json: string;
+        }
+      | undefined;
+
+    if (!row || Date.now() > Number(row.expires_at)) {
+      this.db
+        .prepare('DELETE FROM pending_otps WHERE email = ? AND purpose = ?')
+        .run(cleanEmail, purpose);
+      return {
+        ok: false,
+        error: 'Verification code expired or not requested. Please request a new code.',
+      };
+    }
+
+    if (Number(row.attempts) >= 5) {
+      this.db
+        .prepare('DELETE FROM pending_otps WHERE email = ? AND purpose = ?')
+        .run(cleanEmail, purpose);
+      return {
+        ok: false,
+        error: 'Too many failed code attempts. Please request a new verification code.',
+      };
+    }
+
+    const valid = verifyOtpCode(code.trim(), row.salt, row.code_hash);
+    if (!valid) {
+      this.db
+        .prepare(
+          'UPDATE pending_otps SET attempts = attempts + 1 WHERE email = ? AND purpose = ?',
+        )
+        .run(cleanEmail, purpose);
+      return {
+        ok: false,
+        error: 'Incorrect verification code. Please check and try again.',
+      };
+    }
+
+    this.db
+      .prepare('DELETE FROM pending_otps WHERE email = ? AND purpose = ?')
+      .run(cleanEmail, purpose);
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(row.payload_json) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+    return { ok: true, payload };
+  }
+
+  // Branches, Products, Promos
+  getBranches(): Record<string, Record<string, unknown>> {
+    return this.getKv('branches', this.defaultBranches);
+  }
+
+  saveBranches(branches: Record<string, Record<string, unknown>>) {
+    this.setKv('branches', branches);
+  }
+
+  getProducts(): Array<Record<string, unknown>> | null {
+    return this.getKv<Array<Record<string, unknown>> | null>('products', null);
+  }
+
+  saveProducts(products: Array<Record<string, unknown>>) {
+    this.setKv('products', products);
+  }
+
+  getPromos(): StoredPromo[] {
+    return this.getKv<StoredPromo[]>('promos', DEFAULT_SERVER_PROMOS);
+  }
+
+  savePromos(promos: StoredPromo[]) {
+    this.setKv('promos', promos);
+  }
+
+  // Orders
+  getOrders(limit = 500): StoredOrder[] {
+    const rows = this.db
+      .prepare('SELECT data_json FROM orders ORDER BY created_at DESC LIMIT ?')
+      .all(limit) as Array<{ data_json: string }>;
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.data_json) as StoredOrder;
+        } catch {
+          return null;
+        }
+      })
+      .filter((o): o is StoredOrder => o !== null);
+  }
+
+  getOrderById(orderId: string): StoredOrder | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM orders WHERE upper(id) = upper(?) LIMIT 1')
+      .get(orderId.trim()) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      return JSON.parse(row.data_json) as StoredOrder;
+    } catch {
+      return null;
+    }
+  }
+
+  getOrderByIdempotencyKey(userId: string, idempotencyKey: string): StoredOrder | null {
+    const cleanKey = idempotencyKey.trim();
+    if (!cleanKey || !userId) return null;
+    const row = this.db
+      .prepare('SELECT data_json FROM orders WHERE user_id = ? AND idempotency_key = ? LIMIT 1')
+      .get(userId, cleanKey) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      return JSON.parse(row.data_json) as StoredOrder;
+    } catch {
+      return null;
+    }
+  }
+
+  getOrderForTracking(orderId: string, phoneDigits: string): StoredOrder | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM orders WHERE upper(id) = upper(?) LIMIT 1')
+      .get(orderId.trim()) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      const order = JSON.parse(row.data_json) as StoredOrder;
+      const digits = String(order.customerPhone ?? '').replace(/\D/g, '');
+      const normalized = digits.length >= 9 ? digits.slice(-9) : digits;
+      return normalized === phoneDigits ? order : null;
+    } catch {
+      return null;
+    }
+  }
+
+  upsertOrder(order: StoredOrder) {
+    this.db
+      .prepare(
+        `INSERT INTO orders (id, user_id, idempotency_key, customer_name, customer_phone, status, created_at, data_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           user_id = COALESCE(excluded.user_id, orders.user_id),
+           idempotency_key = COALESCE(excluded.idempotency_key, orders.idempotency_key),
+           customer_name = excluded.customer_name,
+           customer_phone = excluded.customer_phone,
+           status = excluded.status,
+           data_json = excluded.data_json`,
+      )
+      .run(
+        order.id,
+        order.userId ?? null,
+        order.idempotencyKey ?? null,
+        order.customerName,
+        order.customerPhone,
+        order.status,
+        order.createdAt,
+        JSON.stringify(order),
+      );
+  }
+
+  findPaymentVerification(
+    paymentMethod: string,
+    referenceNormalized: string,
+  ): StoredPaymentVerification | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM payment_verifications
+         WHERE payment_method = ? AND reference_normalized = ?
+         LIMIT 1`,
+      )
+      .get(paymentMethod.trim().toLowerCase(), referenceNormalized.trim().toUpperCase()) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      paymentMethod: String(row.payment_method),
+      referenceNormalized: String(row.reference_normalized),
+      orderId: String(row.order_id),
+      userId: String(row.user_id),
+      expectedAmount: Number(row.expected_amount),
+      status: String(row.status) as StoredPaymentVerification['status'],
+      gatewayTxId: row.gateway_tx_id ? String(row.gateway_tx_id) : undefined,
+      verifiedBy: row.verified_by ? String(row.verified_by) : undefined,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  reserveOrUpdatePaymentVerification(entry: Omit<StoredPaymentVerification, 'id' | 'createdAt' | 'updatedAt'>) {
+    const now = new Date().toISOString();
+    const normMethod = entry.paymentMethod.trim().toLowerCase();
+    const normRef = entry.referenceNormalized.trim().toUpperCase();
+    const existing = this.findPaymentVerification(normMethod, normRef);
+    if (existing && existing.orderId !== entry.orderId && existing.status !== 'cancelled' && existing.status !== 'rejected') {
+      return { ok: false as const, conflictOrderId: existing.orderId };
+    }
+    const id = existing?.id || `pv-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const createdAt = existing?.createdAt || now;
+    this.db
+      .prepare(
+        `INSERT INTO payment_verifications
+           (id, payment_method, reference_normalized, order_id, user_id, expected_amount, status, gateway_tx_id, verified_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(payment_method, reference_normalized) DO UPDATE SET
+           order_id = excluded.order_id,
+           user_id = excluded.user_id,
+           expected_amount = excluded.expected_amount,
+           status = excluded.status,
+           gateway_tx_id = COALESCE(excluded.gateway_tx_id, payment_verifications.gateway_tx_id),
+           verified_by = COALESCE(excluded.verified_by, payment_verifications.verified_by),
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        id,
+        normMethod,
+        normRef,
+        entry.orderId,
+        entry.userId,
+        entry.expectedAmount,
+        entry.status,
+        entry.gatewayTxId ?? null,
+        entry.verifiedBy ?? null,
+        createdAt,
+        now,
+      );
+    return { ok: true as const };
+  }
+
+  updatePaymentVerificationByOrder(
+    orderId: string,
+    status: StoredPaymentVerification['status'],
+    verifiedBy?: string,
+  ) {
+    this.db
+      .prepare(
+        `UPDATE payment_verifications
+         SET status = ?, verified_by = COALESCE(?, verified_by), updated_at = ?
+         WHERE order_id = ?`,
+      )
+      .run(status, verifiedBy ?? null, new Date().toISOString(), orderId);
+  }
+
+  // Waitlist
+  getWaitlist(): StoredWaitlist[] {
+    const rows = this.db
+      .prepare('SELECT data_json FROM waitlist ORDER BY created_at DESC LIMIT 500')
+      .all() as Array<{ data_json: string }>;
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.data_json) as StoredWaitlist;
+        } catch {
+          return null;
+        }
+      })
+      .filter((w): w is StoredWaitlist => w !== null);
+  }
+
+  getWaitlistById(id: string): StoredWaitlist | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM waitlist WHERE id = ?')
+      .get(id) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      return JSON.parse(row.data_json) as StoredWaitlist;
+    } catch {
+      return null;
+    }
+  }
+
+  upsertWaitlist(entry: StoredWaitlist) {
+    this.db
+      .prepare(
+        `INSERT INTO waitlist (id, status, created_at, data_json)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           data_json = excluded.data_json`,
+      )
+      .run(entry.id, entry.status, entry.createdAt, JSON.stringify(entry));
+  }
+
+  deleteWaitlist(id: string) {
+    this.db.prepare('DELETE FROM waitlist WHERE id = ?').run(id);
+  }
+
+  // Support Messages
+  getSupportMessages(): StoredSupport[] {
+    const rows = this.db
+      .prepare('SELECT data_json FROM support_messages ORDER BY created_at DESC LIMIT 300')
+      .all() as Array<{ data_json: string }>;
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.data_json) as StoredSupport;
+        } catch {
+          return null;
+        }
+      })
+      .filter((s): s is StoredSupport => s !== null);
+  }
+
+  getSupportMessageById(id: string): StoredSupport | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM support_messages WHERE id = ?')
+      .get(id) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      return JSON.parse(row.data_json) as StoredSupport;
+    } catch {
+      return null;
+    }
+  }
+
+  upsertSupport(msg: StoredSupport) {
+    this.db
+      .prepare(
+        `INSERT INTO support_messages (id, contact, status, created_at, data_json)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           data_json = excluded.data_json`,
+      )
+      .run(msg.id, msg.contact, msg.status, msg.createdAt, JSON.stringify(msg));
+  }
+
+  // In-app Notifications
+  createNotification(
+    input: Omit<StoredNotification, 'id' | 'isRead' | 'createdAt'>,
+  ): StoredNotification {
+    const created: StoredNotification = {
+      ...input,
+      id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO notifications (id, user_id, contact, title, title_am, body, body_am, kind, order_id, is_read, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      )
+      .run(
+        created.id,
+        created.userId ?? null,
+        created.contact ? created.contact.trim().toLowerCase() : null,
+        created.title,
+        created.titleAm,
+        created.body,
+        created.bodyAm,
+        created.kind,
+        created.orderId ?? null,
+        created.createdAt,
+      );
+    return created;
+  }
+
+  getNotificationsForAccount(acc: StoredAccount, limit = 30): StoredNotification[] {
+    const cleanEmail = (acc.email ?? '').trim().toLowerCase();
+    const cleanPhone = (acc.phone ?? '').trim().toLowerCase();
+    const cleanIdent = acc.identifier.trim().toLowerCase();
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM notifications
+         WHERE user_id = ?
+            OR (contact IS NOT NULL AND contact IN (?, ?, ?))
+         ORDER BY created_at DESC
+         LIMIT ?`,
+      )
+      .all(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent, limit) as Array<
+      Record<string, unknown>
+    >;
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: r.user_id ? String(r.user_id) : undefined,
+      contact: r.contact ? String(r.contact) : undefined,
+      title: String(r.title),
+      titleAm: String(r.title_am),
+      body: String(r.body),
+      bodyAm: String(r.body_am),
+      kind: String(r.kind) as StoredNotification['kind'],
+      orderId: r.order_id ? String(r.order_id) : undefined,
+      isRead: Boolean(r.is_read),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  markNotificationsRead(acc: StoredAccount, notificationId?: string) {
+    const cleanEmail = (acc.email ?? '').trim().toLowerCase();
+    const cleanPhone = (acc.phone ?? '').trim().toLowerCase();
+    const cleanIdent = acc.identifier.trim().toLowerCase();
+    if (notificationId) {
+      this.db
+        .prepare(
+          `UPDATE notifications SET is_read = 1
+           WHERE id = ? AND (user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)))`,
+        )
+        .run(
+          notificationId,
+          acc.id,
+          cleanIdent,
+          cleanEmail || cleanIdent,
+          cleanPhone || cleanIdent,
+        );
+      return;
+    }
+    this.db
+      .prepare(
+        `UPDATE notifications SET is_read = 1
+         WHERE user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?))`,
+      )
+      .run(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent);
+  }
+
+  getStorageStats() {
+    let dbBytes = 0;
+    try {
+      dbBytes = fs.statSync(this.dbFilePath).size;
+      const walPath = `${this.dbFilePath}-wal`;
+      if (fs.existsSync(walPath)) dbBytes += fs.statSync(walPath).size;
+    } catch {
+      dbBytes = 0;
+    }
+    const countOf = (table: string) => {
+      const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
+        | { cnt?: number }
+        | undefined;
+      return Number(row?.cnt ?? 0);
+    };
+    return {
+      engine: 'Node 22 Built-in SQLite (WAL)',
+      dbSizeBytes: dbBytes,
+      dbSizeKb: Math.round((dbBytes / 1024) * 10) / 10,
+      counts: {
+        accounts: countOf('accounts'),
+        sessions: countOf('sessions'),
+        orders: countOf('orders'),
+        waitlist: countOf('waitlist'),
+        supportMessages: countOf('support_messages'),
+        notifications: countOf('notifications'),
+      },
+    };
+  }
+}

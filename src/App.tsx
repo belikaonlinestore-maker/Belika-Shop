@@ -1,0 +1,4134 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  ExternalLink,
+  Flame,
+  Heart,
+  LayoutGrid,
+  MapPin,
+  MessageCircle,
+  PackageSearch,
+  Phone,
+  RefreshCw,
+  Scale,
+  Search,
+  Send,
+  ShieldCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  Sparkles,
+  Store,
+  Truck,
+  User,
+  X,
+} from 'lucide-react';
+import expoAppSource from '../expo/App.tsx?raw';
+import handoffGuideSource from '../HANDOFF_SETUP.md?raw';
+import {
+  ADDIS_SUBCITIES,
+  AppNotification,
+  AuthUser,
+  BELIKA_SHOP_COORDS,
+  BranchDepartment,
+  BranchInfo,
+  CartItem,
+  CATEGORY_THUMBNAILS,
+  colorSwatchHex,
+  computeDistanceKm,
+  COPY,
+  createDefaultBankAccounts,
+  CustomerProfile,
+  DEFAULT_BRANCHES,
+  DEFAULT_CATEGORIES,
+  DEFAULT_PRODUCTS,
+  DEFAULT_PROMO_CODES,
+  DeliveryCoordinates,
+  DeliveryProvider,
+  Department,
+  estimateAddisDeliveryFee,
+  FREE_DELIVERY_THRESHOLD,
+  getActivePaymentMethods,
+  getContextualSizes,
+  HERO_PROMO_SLIDES,
+  Language,
+  OrderStatus,
+  PaymentMethod,
+  PriceBand,
+  Product,
+  ProductReview,
+  PromoCode,
+  SortOption,
+  StockMovement,
+  STORAGE_KEYS,
+  StoreCategory,
+  StoreOrder,
+  SupportMessage,
+  TELEGRAM_PREVIEW_CANDIDATES,
+  TelegramCandidate,
+} from './data/belikaCatalog';
+import { StaffConsole } from './components/StaffConsole';
+import { WaitlistManager, WaitlistProvider } from './components/WaitlistManager';
+import { CameraSearchModal } from './components/CameraSearchModal';
+import { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
+import { ProductCard } from './components/ProductCard';
+import { ProductDetailModal } from './components/ProductDetailModal';
+import { BagDrawer } from './components/BagDrawer';
+import { CategoryDrawer } from './components/CategoryDrawer';
+import { FilterDrawer } from './components/FilterDrawer';
+import { CompareModal } from './components/CompareModal';
+import { CheckoutView } from './components/CheckoutView';
+import {
+  AuthAccountModal,
+  ExpoExportModal,
+  SupportModal,
+  TrackingReceiptModal,
+  TrackOrderLookupModal,
+} from './components/AccountAndSupportModals';
+import { fileToOptimizedDataUrl } from './utils/imageHelper';
+import belikaLogoTransparent from './assets/belika_logo_transparent.png';
+
+type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
+
+const CATALOG_SEED_FLAG = 'belika:v4:catalog-seeded';
+const BRANCHES_MIGRATION_FLAG = 'belika:v5:branches-megenagna';
+
+function mergeServerProducts(serverProducts: Product[]): Product[] {
+  const defaultsById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
+  return serverProducts.map((p) => {
+    const def = defaultsById.get(p.id);
+    if (!def) return p;
+    return {
+      ...p,
+      images: p.images && p.images.length > 0 ? p.images : def.images,
+      imageLabels: p.imageLabels && p.imageLabels.length > 0 ? p.imageLabels : def.imageLabels,
+      imageLabelsAm:
+        p.imageLabelsAm && p.imageLabelsAm.length > 0 ? p.imageLabelsAm : def.imageLabelsAm,
+    };
+  });
+}
+
+function normalizeBranchMap(
+  raw: Partial<Record<BranchDepartment, Partial<BranchInfo>>> | null | undefined,
+): Record<BranchDepartment, BranchInfo> {
+  const depts: BranchDepartment[] = ['Women', 'Men', 'Kids'];
+  const out = {} as Record<BranchDepartment, BranchInfo>;
+  for (const dep of depts) {
+    const def = DEFAULT_BRANCHES[dep];
+    const inc = raw?.[dep];
+    const defaultBanks = createDefaultBankAccounts();
+    const mergedBanks = { ...defaultBanks, ...(inc?.bankAccounts ?? {}) };
+    if (inc?.cbeAccount !== undefined && inc?.bankAccounts?.cbe === undefined) {
+      mergedBanks.cbe = inc.cbeAccount;
+    }
+    out[dep] = {
+      ...def,
+      ...(inc ?? {}),
+      department: dep,
+      coords: inc?.coords?.lat && inc?.coords?.lng ? inc.coords : def.coords,
+      tiktokUrl: typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : def.tiktokUrl,
+      bankAccounts: mergedBanks,
+      cbeAccount: typeof mergedBanks.cbe === 'string' ? mergedBanks.cbe : def.cbeAccount,
+    };
+  }
+  return out;
+}
+
+function loadInitialBranches(): Record<BranchDepartment, BranchInfo> {
+  try {
+    const migrated = window.localStorage.getItem(BRANCHES_MIGRATION_FLAG);
+    if (!migrated) {
+      window.localStorage.setItem(BRANCHES_MIGRATION_FLAG, '1');
+      window.localStorage.setItem(STORAGE_KEYS.branches, JSON.stringify(DEFAULT_BRANCHES));
+      return DEFAULT_BRANCHES;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  const stored = safeLoad<Record<BranchDepartment, BranchInfo>>(
+    STORAGE_KEYS.branches,
+    DEFAULT_BRANCHES,
+  );
+  return normalizeBranchMap(stored);
+}
+
+function safeLoad<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(fallback)) {
+      return Array.isArray(parsed) ? (parsed as T) : fallback;
+    }
+    return parsed && typeof parsed === 'object' ? (parsed as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadInitialProducts(): Product[] {
+  const stored = safeLoad<Product[]>(STORAGE_KEYS.products, DEFAULT_PRODUCTS);
+  try {
+    const alreadySeeded = window.localStorage.getItem(CATALOG_SEED_FLAG);
+    if (!alreadySeeded) {
+      const existingIds = new Set(stored.map((p) => p.id));
+      const missingSamples = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
+      window.localStorage.setItem(CATALOG_SEED_FLAG, '1');
+      if (missingSamples.length > 0) {
+        return [...stored, ...missingSamples];
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return stored;
+}
+
+const TRENDING_TERMS_EN = ['Kemis', 'Coord', 'Pleated', 'Polo', 'Cargo', 'Suit', 'Kids'];
+const TRENDING_TERMS_AM = ['ቀሚስ', 'ፖሎ', 'ሱሪ', 'ልጆች', 'ጫማ', 'ሙሉ ልብስ'];
+
+export default function App() {
+  const [language, setLanguage] = useState<Language>('en');
+  const [view, setView] = useState<CustomerView>('shop');
+  const [department, setDepartment] = useState<Department>(() => {
+    try {
+      const dept = new URLSearchParams(window.location.search).get('dept');
+      if (dept === 'Men' || dept === 'Women' || dept === 'Kids' || dept === 'All') return dept;
+    } catch {
+      // ignore URL error
+    }
+    return 'All';
+  });
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('All');
+  const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [showAnnouncement, setShowAnnouncement] = useState(true);
+
+  // Filters & Grid Density
+  const [showFilters, setShowFilters] = useState(false);
+  const [colorFilter, setColorFilter] = useState<string>('All');
+  const [sizeFilter, setSizeFilter] = useState<string>('All');
+  const [priceBand, setPriceBand] = useState<PriceBand>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [dealsOnly, setDealsOnly] = useState(false);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [gridColumns, setGridColumns] = useState<3 | 4>(4);
+
+  // Persisted Store State
+  const [products, setProducts] = useState<Product[]>(loadInitialProducts);
+  const [categories, setCategories] = useState<StoreCategory[]>(() =>
+    safeLoad<StoreCategory[]>(STORAGE_KEYS.categories, DEFAULT_CATEGORIES),
+  );
+  const [promos, setPromos] = useState<PromoCode[]>(() =>
+    safeLoad<PromoCode[]>(STORAGE_KEYS.promos, DEFAULT_PROMO_CODES),
+  );
+  const [favorites, setFavorites] = useState<string[]>(() =>
+    safeLoad<string[]>(STORAGE_KEYS.favorites, []),
+  );
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
+    safeLoad<string[]>(STORAGE_KEYS.recentlyViewed, []),
+  );
+  const [cartItems, setCartItems] = useState<CartItem[]>(() =>
+    safeLoad<CartItem[]>(STORAGE_KEYS.cart, []),
+  );
+  const [orders, setOrders] = useState<StoreOrder[]>(() =>
+    safeLoad<StoreOrder[]>(STORAGE_KEYS.orders, []),
+  );
+  const [movements, setMovements] = useState<StockMovement[]>(() =>
+    safeLoad<StockMovement[]>(STORAGE_KEYS.movements, []),
+  );
+  const [telegramCandidates, setTelegramCandidates] = useState<TelegramCandidate[]>(() =>
+    safeLoad<TelegramCandidate[]>(STORAGE_KEYS.telegramCandidates, TELEGRAM_PREVIEW_CANDIDATES),
+  );
+  const [customerProfile, setCustomerProfile] = useState<CustomerProfile>(() =>
+    safeLoad<CustomerProfile>(STORAGE_KEYS.profile, { name: '', phone: '' }),
+  );
+  const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(
+    loadInitialBranches,
+  );
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>(() =>
+    safeLoad<SupportMessage[]>(STORAGE_KEYS.supportMessages, []),
+  );
+
+  // Role-based Auth State
+  const [authToken, setAuthToken] = useState<string>('');
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authStatus, setAuthStatus] = useState<{
+    hasOwner: boolean;
+    passcodeRequired: boolean;
+    chapaConfigured?: boolean;
+  }>({
+    hasOwner: false,
+    passcodeRequired: false,
+    chapaConfigured: false,
+  });
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'claim-owner'>('signin');
+  const [authName, setAuthName] = useState('');
+  const [authIdentifier, setAuthIdentifier] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
+  const [authPasscode, setAuthPasscode] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [showOtpStep, setShowOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [pendingOtpEmail, setPendingOtpEmail] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [resetStep, setResetStep] = useState<'request' | 'verify' | null>(null);
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [devResetHint, setDevResetHint] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  // Interactive Storefront & Modals State
+  const [activeHeroIdx, setActiveHeroIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [showBagDrawer, setShowBagDrawer] = useState(false);
+  const [showCategoryDrawer, setShowCategoryDrawer] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
+  const [quickAddProductId, setQuickAddProductId] = useState<string | null>(null);
+  const [cardSelectedColors, setCardSelectedColors] = useState<Record<string, string>>({});
+
+  // Product Detail Modal Selection
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [detailInitialColor, setDetailInitialColor] = useState<string | null>(null);
+  const [detailInitialSize, setDetailInitialSize] = useState<string | null>(null);
+
+  // Flash Sale Countdown Timer
+  const [flashTime, setFlashTime] = useState({ hours: 2, minutes: 48, seconds: 15 });
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFlashTime((prev) => {
+        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
+        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
+        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
+        return { hours: 3, minutes: 59, seconds: 59 };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Checkout, Promos, Payments, Delivery State
+  const [customerName, setCustomerName] = useState(() => customerProfile.name || '');
+  const [customerPhone, setCustomerPhone] = useState(() => customerProfile.phone || '');
+  const [customerEmail, setCustomerEmail] = useState(() => customerProfile.email || '');
+  const [saveProfileInfo, setSaveProfileInfo] = useState(true);
+  const [fulfillment, setFulfillment] = useState<'pickup' | 'delivery'>('delivery');
+  const [deliveryProvider, setDeliveryProvider] = useState<DeliveryProvider>('mela');
+  const [deliveryCity, setDeliveryCity] = useState<string>(
+    () => customerProfile.preferredCity || 'Addis Ababa',
+  );
+  const [customCityInput, setCustomCityInput] = useState('');
+  const [deliverySubcity, setDeliverySubcity] = useState<string>(
+    () => customerProfile.preferredSubcity || 'Bole Subcity',
+  );
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentProofImage, setPaymentProofImage] = useState<string | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    () => customerProfile.preferredAddress || '',
+  );
+  const [deliveryLandmark, setDeliveryLandmark] = useState(
+    () => customerProfile.preferredLandmark || '',
+  );
+  const [deliveryCoords, setDeliveryCoords] = useState<DeliveryCoordinates | undefined>(
+    () => customerProfile.preferredCoords,
+  );
+  const [deliveryZone, setDeliveryZone] = useState<string | undefined>(
+    () => customerProfile.preferredZone,
+  );
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | undefined>(
+    () => customerProfile.preferredDistanceKm,
+  );
+  const [estimatedDeliveryFee, setEstimatedDeliveryFee] = useState<number>(
+    () => customerProfile.preferredFee || 0,
+  );
+
+  // Customer Support Modal
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [supportOrderId, setSupportOrderId] = useState<string | undefined>(undefined);
+  const [supportDepartment, setSupportDepartment] = useState<Department>('Women');
+  const [supportTopic, setSupportTopic] = useState('Order / Payment Verification');
+  const [supportBody, setSupportBody] = useState('');
+  const [supportContact, setSupportContact] = useState(() => customerProfile.phone || '');
+  const [supportSending, setSupportSending] = useState(false);
+
+  // Utility Modals & Feedback
+  const [trackingOrder, setTrackingOrder] = useState<StoreOrder | null>(null);
+  const [showTrackLookupModal, setShowTrackLookupModal] = useState(false);
+  const [trackLookupOrderId, setTrackLookupOrderId] = useState<string | undefined>(undefined);
+  const [orderNotice, setOrderNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [showExpoModal, setShowExpoModal] = useState(false);
+  const [downloadTab, setDownloadTab] = useState<'expo' | 'handoff'>('expo');
+  const [downloadingZip, setDownloadingZip] = useState<string | null>(null);
+  const [showCameraSearch, setShowCameraSearch] = useState(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  const catalogRef = useRef<HTMLDivElement>(null);
+  const flashRailRef = useRef<HTMLDivElement>(null);
+  const t = COPY[language];
+  const isStaffUser = currentUser?.role === 'merchant' || currentUser?.role === 'owner';
+
+  const buildAuthHeaders = (includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    return headers;
+  };
+
+  const scrollToCatalog = () => {
+    catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleRefreshToHome = () => {
+    setView('shop');
+    setDepartment('All');
+    setSelectedCategory('All');
+    setSelectedSubcategory('All');
+    setQuery('');
+    setSearchFocused(false);
+    setColorFilter('All');
+    setSizeFilter('All');
+    setPriceBand('all');
+    setSortBy('featured');
+    setDealsOnly(false);
+    setInStockOnly(false);
+    setActiveHeroIdx(0);
+    setShowAnnouncement(true);
+    setShowBagDrawer(false);
+    setShowCategoryDrawer(false);
+    setShowFilters(false);
+    setShowCameraSearch(false);
+    setShowCompareModal(false);
+    setShowAuthModal(false);
+    setSelectedProduct(null);
+    setTrackingOrder(null);
+    setShowSupportModal(false);
+    setShowExpoModal(false);
+    setQuickAddProductId(null);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    fetch('/api/store/branches')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.branches) {
+          setBranches(normalizeBranchMap(data.branches));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/products')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.products) && data.products.length > 0) {
+          setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/promos')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.promos)) {
+          setPromos(data.promos as PromoCode[]);
+        }
+      })
+      .catch(() => {});
+
+    if (currentUser) {
+      fetch('/api/orders', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.orders)) {
+            const serverOrders = data.orders as StoreOrder[];
+            const serverIds = new Set(serverOrders.map((o) => o.id));
+            setOrders((prev) => [
+              ...serverOrders,
+              ...prev.filter((o) => !serverIds.has(o.id)),
+            ]);
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/notifications', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.notifications)) {
+            setNotifications(data.notifications as AppNotification[]);
+            setUnreadNotificationCount(Number(data.unreadCount) || 0);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (isStaffUser) {
+      fetch('/api/support', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.messages)) {
+            setSupportMessages(data.messages);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/store/branches')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.branches) {
+          setBranches(normalizeBranchMap(data.branches));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/products')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.products) && data.products.length > 0) {
+          setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/promos')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.promos)) {
+          setPromos(data.promos as PromoCode[]);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setAuthStatus({
+            hasOwner: Boolean(data.hasOwner),
+            passcodeRequired: Boolean(data.passcodeRequired),
+            chapaConfigured: Boolean(data.chapaConfigured),
+          });
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.user) {
+          const restored = data.user as AuthUser;
+          setCurrentUser(restored);
+          if (restored.name) setCustomerName((prev) => prev || restored.name);
+          if (restored.phone) setCustomerPhone((prev) => prev || restored.phone || '');
+          if (restored.email) setCustomerEmail((prev) => prev || restored.email || '');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    fetch('/api/orders', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.orders)) {
+          const serverOrders = data.orders as StoreOrder[];
+          const serverIds = new Set(serverOrders.map((o) => o.id));
+          setOrders((prev) => [
+            ...serverOrders,
+            ...prev.filter((o) => !serverIds.has(o.id)),
+          ]);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/notifications', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.notifications)) {
+          setNotifications(data.notifications as AppNotification[]);
+          setUnreadNotificationCount(Number(data.unreadCount) || 0);
+        }
+      })
+      .catch(() => {});
+
+    if (!isStaffUser) return;
+    fetch('/api/support', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.messages)) {
+          setSupportMessages(data.messages);
+        }
+      })
+      .catch(() => {});
+  }, [currentUser, authToken, isStaffUser]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
+      window.localStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(categories));
+      window.localStorage.setItem(STORAGE_KEYS.promos, JSON.stringify(promos));
+      window.localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
+      window.localStorage.setItem(
+        STORAGE_KEYS.recentlyViewed,
+        JSON.stringify(recentlyViewedIds),
+      );
+      window.localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cartItems));
+      const slimOrders = orders.map(({ paymentProofImage: _proof, ...rest }) => rest);
+      window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(slimOrders));
+      window.localStorage.setItem(STORAGE_KEYS.movements, JSON.stringify(movements));
+      window.localStorage.setItem(
+        STORAGE_KEYS.telegramCandidates,
+        JSON.stringify(telegramCandidates),
+      );
+      window.localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(customerProfile));
+      window.localStorage.setItem(STORAGE_KEYS.branches, JSON.stringify(branches));
+      window.localStorage.setItem(STORAGE_KEYS.supportMessages, JSON.stringify(supportMessages));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    products,
+    categories,
+    promos,
+    favorites,
+    recentlyViewedIds,
+    cartItems,
+    orders,
+    movements,
+    telegramCandidates,
+    customerProfile,
+    branches,
+    supportMessages,
+  ]);
+
+  useEffect(() => {
+    if (heroPaused || view !== 'shop' || query.trim()) return;
+    const interval = window.setInterval(() => {
+      setActiveHeroIdx((prev) => (prev + 1) % HERO_PROMO_SLIDES.length);
+    }, 5200);
+    return () => window.clearInterval(interval);
+  }, [heroPaused, view, query]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const initialDeepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (initialDeepLinkHandledRef.current) return;
+    initialDeepLinkHandledRef.current = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const trackParam = params.get('track');
+      if (trackParam) {
+        setTrackLookupOrderId(trackParam.toUpperCase());
+        setShowTrackLookupModal(true);
+      }
+      const productIdParam = params.get('product');
+      if (productIdParam) {
+        const match = products.find((p) => p.id === productIdParam);
+        if (match) {
+          const prefColor = params.get('color') || undefined;
+          const prefSize = params.get('size') || undefined;
+          openProductDetails(match, prefColor, prefSize);
+        }
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (department !== 'All') {
+        url.searchParams.set('dept', department);
+      } else {
+        url.searchParams.delete('dept');
+      }
+      if (selectedProduct) {
+        url.searchParams.set('product', selectedProduct.id);
+      } else {
+        url.searchParams.delete('product');
+        url.searchParams.delete('color');
+        url.searchParams.delete('size');
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // ignore history errors
+    }
+  }, [department, selectedProduct]);
+
+  const downloadZipFromApi = async (endpoint: string, filename: string) => {
+    try {
+      setDownloadingZip(filename);
+      setToast(`Preparing ${filename}...`);
+      const res = await fetch(endpoint, {
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || `Download failed (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setToast(`Downloaded ${filename} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : `Could not download ${filename}`);
+    } finally {
+      setDownloadingZip(null);
+    }
+  };
+
+  const cartCount = useMemo(
+    () => cartItems.reduce((count, item) => count + item.quantity, 0),
+    [cartItems],
+  );
+
+  const cartSubtotal = useMemo(
+    () =>
+      cartItems.reduce((total, item) => {
+        const product = products.find((candidate) => candidate.id === item.productId);
+        return total + (product?.price ?? 0) * item.quantity;
+      }, 0),
+    [cartItems, products],
+  );
+
+  const activePromo = useMemo(() => {
+    if (!appliedPromoCode) return null;
+    const found = promos.find(
+      (p) => p.active && p.code.toUpperCase() === appliedPromoCode.toUpperCase(),
+    );
+    if (!found) return null;
+    if (found.minSubtotal && cartSubtotal < found.minSubtotal) return null;
+    return found;
+  }, [appliedPromoCode, promos, cartSubtotal]);
+
+  const promoDiscountAmount = useMemo(() => {
+    if (!activePromo || cartSubtotal <= 0) return 0;
+    if (activePromo.type === 'percent') {
+      return Math.round((cartSubtotal * activePromo.value) / 100);
+    }
+    return Math.min(cartSubtotal, activePromo.value);
+  }, [activePromo, cartSubtotal]);
+
+  const qualifiesFreeDelivery = cartSubtotal >= FREE_DELIVERY_THRESHOLD;
+  const effectiveDeliveryFee =
+    fulfillment === 'delivery' ? (qualifiesFreeDelivery ? 0 : estimatedDeliveryFee) : 0;
+
+  const orderTotalWithDelivery = Math.max(
+    0,
+    cartSubtotal - promoDiscountAmount + effectiveDeliveryFee,
+  );
+
+  const freeDeliveryRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - cartSubtotal);
+  const freeDeliveryProgressPct = Math.min(
+    100,
+    Math.round((cartSubtotal / FREE_DELIVERY_THRESHOLD) * 100),
+  );
+
+  const publishedProducts = useMemo(
+    () => products.filter((product) => product.status !== 'draft'),
+    [products],
+  );
+
+  const searchSuggestions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 1) return { categories: [], brands: [], products: [] };
+    const cats = categories
+      .filter((c) => c.name.toLowerCase().includes(q) || c.nameAm.toLowerCase().includes(q))
+      .map((c) => c.name)
+      .slice(0, 4);
+    const brandsSet = new Set<string>();
+    for (const p of publishedProducts) {
+      if (p.brand && p.brand.toLowerCase().includes(q)) brandsSet.add(p.brand);
+    }
+    const brands = Array.from(brandsSet).slice(0, 4);
+    const prods = publishedProducts
+      .filter((p) => p.name.toLowerCase().includes(q) || p.nameAm.toLowerCase().includes(q))
+      .slice(0, 4);
+    return { categories: cats, brands, products: prods };
+  }, [query, categories, publishedProducts]);
+
+  const hasSearchSuggestions =
+    query.trim().length > 0 &&
+    (searchSuggestions.categories.length > 0 ||
+      searchSuggestions.brands.length > 0 ||
+      searchSuggestions.products.length > 0);
+
+  const flashDropPicks = useMemo(
+    () =>
+      publishedProducts
+        .filter((p) => (p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop')
+        .slice(0, 4),
+    [publishedProducts],
+  );
+
+  const recentlyViewedProducts = useMemo(
+    () =>
+      recentlyViewedIds
+        .map((id) => publishedProducts.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p))
+        .slice(0, 4),
+    [recentlyViewedIds, publishedProducts],
+  );
+
+  const visibleCategories = useMemo(
+    () =>
+      categories.filter(
+        (cat) =>
+          department === 'All' || cat.department === 'All' || cat.department === department,
+      ),
+    [categories, department],
+  );
+
+  const activeCategoryObj = useMemo(
+    () => categories.find((c) => c.name === selectedCategory),
+    [categories, selectedCategory],
+  );
+
+  const availableColors = useMemo(() => {
+    const seen: Record<string, string> = {};
+    for (const p of publishedProducts) {
+      for (const sw of p.colorSwatches ?? []) {
+        if (!seen[sw.name]) seen[sw.name] = sw.hex;
+      }
+      for (const v of p.variants ?? []) {
+        if (v.color && v.color !== 'Unspecified' && !seen[v.color]) {
+          seen[v.color] = colorSwatchHex(v.color);
+        }
+      }
+    }
+    return Object.entries(seen).map(([name, hex]) => ({ name, hex }));
+  }, [publishedProducts]);
+
+  const availableSizes = useMemo(
+    () =>
+      getContextualSizes(
+        publishedProducts,
+        department,
+        selectedCategory,
+        selectedSubcategory,
+        query,
+      ),
+    [publishedProducts, department, selectedCategory, selectedSubcategory, query],
+  );
+
+  useEffect(() => {
+    if (sizeFilter !== 'All' && !availableSizes.includes(sizeFilter)) {
+      setSizeFilter('All');
+    }
+  }, [availableSizes, sizeFilter]);
+
+  const activeFilterCount =
+    (selectedCategory !== 'All' ? 1 : 0) +
+    (selectedSubcategory !== 'All' ? 1 : 0) +
+    (colorFilter !== 'All' ? 1 : 0) +
+    (sizeFilter !== 'All' ? 1 : 0) +
+    (priceBand !== 'all' ? 1 : 0) +
+    (dealsOnly ? 1 : 0) +
+    (inStockOnly ? 1 : 0) +
+    (sortBy !== 'featured' ? 1 : 0);
+
+  const results = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    const filtered = publishedProducts.filter((product) => {
+      const inDepartment = department === 'All' || product.department === department;
+      const inCategory =
+        selectedCategory === 'All' ||
+        product.category.toLowerCase() === selectedCategory.toLowerCase();
+      const inSubcategory =
+        selectedSubcategory === 'All' ||
+        (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
+
+      const matchesSearch =
+        !search ||
+        product.name.toLowerCase().includes(search) ||
+        product.nameAm.includes(query.trim()) ||
+        (product.brand ?? '').toLowerCase().includes(search) ||
+        product.category.toLowerCase().includes(search) ||
+        (product.subcategory ?? '').toLowerCase().includes(search) ||
+        (product.styleTags ?? []).some((tag) => tag.toLowerCase().includes(search)) ||
+        (product.colorSwatches ?? []).some((sw) => sw.name.toLowerCase().includes(search));
+
+      const matchesColor =
+        colorFilter === 'All' ||
+        (product.colorSwatches ?? []).some((sw) =>
+          sw.name.toLowerCase().includes(colorFilter.toLowerCase()),
+        ) ||
+        (product.variants ?? []).some((v) =>
+          v.color.toLowerCase().includes(colorFilter.toLowerCase()),
+        );
+
+      const matchesSize =
+        sizeFilter === 'All' ||
+        (product.variants ?? []).some(
+          (v) => v.size.toLowerCase() === sizeFilter.toLowerCase() && v.stock > 0,
+        );
+
+      const matchesPrice =
+        priceBand === 'all' ||
+        (priceBand === 'under-2500' && product.price < 2500) ||
+        (priceBand === '2500-5000' && product.price >= 2500 && product.price <= 5000) ||
+        (priceBand === 'over-5000' && product.price > 5000);
+
+      const matchesDeal =
+        !dealsOnly ||
+        Boolean(product.compareAtPrice && product.compareAtPrice > product.price) ||
+        product.badge === 'Flash Drop';
+
+      const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
+      const matchesStock = !inStockOnly || totalStock > 0;
+
+      const isSaved = view !== 'wishlist' || favorites.includes(product.id);
+      return (
+        inDepartment &&
+        inCategory &&
+        inSubcategory &&
+        matchesSearch &&
+        matchesColor &&
+        matchesSize &&
+        matchesPrice &&
+        matchesDeal &&
+        matchesStock &&
+        isSaved
+      );
+    });
+
+    const sorted = [...filtered];
+    if (sortBy === 'price-asc') sorted.sort((a, b) => a.price - b.price);
+    else if (sortBy === 'price-desc') sorted.sort((a, b) => b.price - a.price);
+    else if (sortBy === 'rating') sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    else if (sortBy === 'bestselling') {
+      sorted.sort((a, b) => (b.soldCount ?? 0) - (a.soldCount ?? 0));
+    } else if (sortBy === 'newest') {
+      sorted.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+    }
+    return sorted;
+  }, [
+    publishedProducts,
+    department,
+    selectedCategory,
+    selectedSubcategory,
+    query,
+    colorFilter,
+    sizeFilter,
+    priceBand,
+    dealsOnly,
+    inStockOnly,
+    sortBy,
+    view,
+    favorites,
+  ]);
+
+  const sizeOptions = (product: Product): string[] => {
+    if (product.variants?.length) {
+      return [...new Set(product.variants.map((variant) => variant.size))];
+    }
+    return ['Unspecified'];
+  };
+
+  const colorOptions = (product: Product, size?: string | null): string[] => {
+    const variants = product.variants ?? [];
+    return [
+      ...new Set(
+        variants
+          .filter((variant) => !size || variant.size === size)
+          .map((variant) => variant.color),
+      ),
+    ];
+  };
+
+  const findVariant = (product: Product, size: string, color: string) =>
+    product.variants?.find((variant) => variant.size === size && variant.color === color);
+
+  const departmentLabel = (item: Department) =>
+    ({ All: t.all, Men: t.men, Women: t.women, Kids: t.kids }[item]);
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((current) =>
+      current.includes(id) ? current.filter((saved) => saved !== id) : [...current, id],
+    );
+  };
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 2) return [prev[0], id];
+      return [...prev, id];
+    });
+  };
+
+  const openProductDetails = (
+    product: Product,
+    preferredColor?: string,
+    preferredSize?: string,
+  ) => {
+    const sizes = sizeOptions(product);
+    const defaultSize =
+      preferredSize && sizes.includes(preferredSize) ? preferredSize : sizes[0] ?? null;
+    const colors = colorOptions(product, defaultSize);
+    const initColor =
+      preferredColor && colors.includes(preferredColor)
+        ? preferredColor
+        : colors[0] ?? null;
+
+    setSelectedProduct(product);
+    setDetailInitialColor(initColor);
+    setDetailInitialSize(defaultSize);
+    setRecentlyViewedIds((prev) =>
+      [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8),
+    );
+  };
+
+  const resetAllFilters = () => {
+    setDepartment('All');
+    setSelectedCategory('All');
+    setSelectedSubcategory('All');
+    setColorFilter('All');
+    setSizeFilter('All');
+    setPriceBand('all');
+    setDealsOnly(false);
+    setInStockOnly(false);
+    setSortBy('featured');
+    setQuery('');
+  };
+
+  const addToCart = (
+    product: Product,
+    size: string | null,
+    color: string | null,
+    qty = 1,
+    noteOverride = '',
+  ) => {
+    if (!size || !color) {
+      setToast(t.chooseVariant);
+      return false;
+    }
+    const variant = findVariant(product, size, color);
+    if (!variant) {
+      setToast(t.chooseVariant);
+      return false;
+    }
+    const trimmedNote = noteOverride.trim();
+    const itemId = `${product.id}::${variant.id}::${trimmedNote}`;
+    const totalForVariant = cartItems
+      .filter((item) => item.productId === product.id && item.variantId === variant.id)
+      .reduce((sum, item) => sum + item.quantity, 0);
+
+    if (variant.stock < totalForVariant + qty) {
+      setToast(t.stockError);
+      return false;
+    }
+
+    setCartItems((current) => {
+      const existing = current.find((item) => item.id === itemId);
+      if (existing) {
+        return current.map((item) =>
+          item.id === itemId ? { ...item, quantity: item.quantity + qty } : item,
+        );
+      }
+      return [
+        ...current,
+        {
+          id: itemId,
+          productId: product.id,
+          variantId: variant.id,
+          size,
+          color,
+          quantity: qty,
+          customNote: trimmedNote || undefined,
+        },
+      ];
+    });
+    setToast(
+      language === 'en'
+        ? `Added ${qty}× ${product.name} (${size} · ${color}) to bag`
+        : `${product.nameAm} (${size} · ${color}) ወደ ጋሪ ተጨምሯል`,
+    );
+    return true;
+  };
+
+  const handleQuickAddSize = (product: Product, size: string, color?: string, qty = 1) => {
+    const availableColors = colorOptions(product, size);
+    const chosenCardColor = color || cardSelectedColors[product.id];
+    const colorToUse =
+      chosenCardColor && availableColors.includes(chosenCardColor)
+        ? chosenCardColor
+        : availableColors[0] ?? null;
+    if (addToCart(product, size, colorToUse, qty)) {
+      setQuickAddProductId(null);
+      setShowBagDrawer(true);
+    }
+  };
+
+  const handleQuickAddRecommendation = (product: Product) => {
+    const firstInStock = product.variants?.find((v) => v.stock > 0);
+    if (!firstInStock) {
+      setToast(t.outOfStock);
+      return;
+    }
+    addToCart(product, firstInStock.size, firstInStock.color, 1);
+  };
+
+  const handleMoveToWishlist = (item: CartItem) => {
+    setFavorites((prev) => (prev.includes(item.productId) ? prev : [...prev, item.productId]));
+    setCartItems((current) => current.filter((c) => c.id !== item.id));
+    setToast(
+      language === 'en' ? 'Saved to your wishlist' : 'ወደ ምወዳቸው ዝርዝር ተቀምጧል',
+    );
+  };
+
+  const handleReorder = (order: StoreOrder) => {
+    let addedCount = 0;
+    for (const line of order.items) {
+      const prod = products.find((p) => p.id === line.productId && p.status !== 'draft');
+      if (!prod) continue;
+      const variant = prod.variants?.find(
+        (v) => v.id === line.variantId || (v.size === line.size && v.color === line.color),
+      );
+      if (!variant || variant.stock <= 0) continue;
+      const qtyToAdd = Math.min(line.quantity, variant.stock);
+      if (addToCart(prod, variant.size, variant.color, qtyToAdd, line.customNote || '')) {
+        addedCount += qtyToAdd;
+      }
+    }
+    if (addedCount > 0) {
+      setShowBagDrawer(true);
+    } else {
+      setToast(
+        language === 'en'
+          ? 'Items from this order are currently out of stock.'
+          : 'የዚህ ትዕዛዝ እቃዎች አሁን ከክምችት አልቀዋል።',
+      );
+    }
+  };
+
+  const changeCartQuantity = (itemId: string, difference: number) => {
+    const item = cartItems.find((candidate) => candidate.id === itemId);
+    if (!item) return;
+    const product = products.find((candidate) => candidate.id === item.productId);
+    const variant = product?.variants?.find((candidate) => candidate.id === item.variantId);
+    if (difference > 0 && variant && item.quantity >= variant.stock) {
+      setOrderNotice({ type: 'error', text: t.stockError });
+      setToast(t.stockError);
+      return;
+    }
+    setCartItems((current) =>
+      current.map((entry) =>
+        entry.id === itemId
+          ? { ...entry, quantity: Math.max(1, entry.quantity + difference) }
+          : entry,
+      ),
+    );
+  };
+
+  const removeCartItem = (itemId: string) => {
+    setCartItems((current) => current.filter((item) => item.id !== itemId));
+  };
+
+  const handleApplyPromoCode = (rawCode?: string) => {
+    const code = (rawCode ?? promoInput).trim().toUpperCase();
+    if (!code) return;
+    const found = promos.find((p) => p.active && p.code.toUpperCase() === code);
+    if (!found) {
+      setToast(
+        language === 'en'
+          ? `Code "${code}" is invalid or paused.`
+          : `ኮድ "${code}" ትክክል አይደለም።`,
+      );
+      return;
+    }
+    if (found.minSubtotal && cartSubtotal < found.minSubtotal) {
+      setAppliedPromoCode(found.code);
+      setPromoInput(found.code);
+      setToast(
+        language === 'en'
+          ? `Code ${found.code} saved — add ETB ${(found.minSubtotal - cartSubtotal).toLocaleString('en-US')} more to activate.`
+          : `ኮድ ${found.code} ተይዟል፤ ለመጠቀም ETB ${found.minSubtotal} ይሙሉ።`,
+      );
+      return;
+    }
+    setAppliedPromoCode(found.code);
+    setPromoInput(found.code);
+    setToast(
+      language === 'en' ? `Promo ${found.code} applied!` : `የቅናሽ ኮድ ${found.code} ተተግብሯል!`,
+    );
+  };
+
+  const handleShareProduct = async (product: Product) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?product=${encodeURIComponent(product.id)}`;
+    const text = `${product.name} · ETB ${product.price.toLocaleString('en-US')} at Belika Online Store (Addis Ababa)`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.name, text, url: shareUrl });
+      } else {
+        await navigator.clipboard.writeText(`${text} — ${shareUrl}`);
+        setToast(language === 'en' ? 'Product link copied to clipboard' : 'ሊንኩ ተቀድቷል');
+      }
+    } catch {
+      // Ignore cancel
+    }
+  };
+
+  const handleCopyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setToast(
+        language === 'en' ? `Copied ${label} number: ${value}` : `${value} ተቀድቷል`,
+      );
+    } catch {
+      setToast(value);
+    }
+  };
+
+  const handleAddReview = (
+    productId: string,
+    review: Omit<ProductReview, 'id' | 'createdAt'>,
+  ) => {
+    const nextReview: ProductReview = {
+      id: `rev-${Date.now()}`,
+      ...review,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setProducts((current) =>
+      current.map((p) => {
+        if (p.id !== productId) return p;
+        const reviews = [nextReview, ...(p.reviews ?? [])];
+        const count = (p.reviewCount ?? 0) + 1;
+        const prevTotal = (p.rating ?? 4.8) * (p.reviewCount ?? 0);
+        const nextAvg = Number(((prevTotal + review.rating) / count).toFixed(1));
+        const updated = { ...p, reviews, reviewCount: count, rating: nextAvg };
+        setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
+        return updated;
+      }),
+    );
+    setToast(language === 'en' ? 'Review saved locally' : 'ግምገማዎ ተቀምጧል');
+  };
+
+  const syncProductsToServer = (nextProducts: Product[]) => {
+    if (!isStaffUser) return;
+    fetch('/api/admin/products', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders(true),
+      body: JSON.stringify({ products: nextProducts }),
+    }).catch(() => {});
+  };
+
+  const syncPromosToServer = (nextPromos: PromoCode[]) => {
+    if (!isStaffUser) return;
+    fetch('/api/admin/promos', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders(true),
+      body: JSON.stringify({ promos: nextPromos }),
+    }).catch(() => {});
+  };
+
+  const handleStaffSetPromos: React.Dispatch<React.SetStateAction<PromoCode[]>> = (updater) => {
+    setPromos((current) => {
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      syncPromosToServer(next);
+      return next;
+    });
+  };
+
+  const handleStaffSetProducts: React.Dispatch<React.SetStateAction<Product[]>> = (updater) => {
+    setProducts((current) => {
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      syncProductsToServer(next);
+      return next;
+    });
+  };
+
+  const handleAdjustStock = (
+    productId: string,
+    variantId: string,
+    difference: number,
+    kind: StockMovement['kind'],
+  ) => {
+    const product = products.find((item) => item.id === productId);
+    const variant = product?.variants?.find((item) => item.id === variantId);
+    if (!variant) return { ok: false, message: 'Variant not found.' };
+    if (difference < 0 && variant.stock < Math.abs(difference)) {
+      return { ok: false, message: t.outOfStock };
+    }
+    setProducts((current) => {
+      const next = current.map((item) =>
+        item.id !== productId
+          ? item
+          : {
+              ...item,
+              variants: item.variants?.map((entry) =>
+                entry.id === variantId
+                  ? { ...entry, stock: Math.max(0, entry.stock + difference) }
+                  : entry,
+              ),
+            },
+      );
+      syncProductsToServer(next);
+      return next;
+    });
+    setMovements((current) =>
+      [
+        {
+          id: `move-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          productId,
+          variantId,
+          kind,
+          quantity: difference,
+          createdAt: new Date().toISOString(),
+        },
+        ...current,
+      ].slice(0, 200),
+    );
+    return { ok: true };
+  };
+
+  const applyAuthenticatedUser = (user: AuthUser, token: string) => {
+    setCurrentUser(user);
+    setAuthToken(token);
+    if (user.name && !customerName) setCustomerName(user.name);
+    if (user.phone && !customerPhone) setCustomerPhone(user.phone);
+    if (user.email && !customerEmail) setCustomerEmail(user.email);
+    setShowAuthModal(false);
+    setShowOtpStep(false);
+    setOtpCode('');
+    setDevOtpHint(null);
+    setPendingOtpEmail('');
+    setAuthPassword('');
+    setAuthPasscode('');
+    setAuthError(null);
+
+    setNotifications((prev) => [
+      {
+        id: `welcome-${Date.now()}`,
+        userId: user.id,
+        contact: user.identifier,
+        title: language === 'en' ? `Welcome to Belika, ${user.name}!` : `እንኳን ደህና መጡ ${user.name}!`,
+        titleAm: `እንኳን ደህና መጡ ${user.name}!`,
+        body: language === 'en' ? 'Your account is active. Explore Addis flagship boutiques and new drops.' : 'መለያዎ ገብቷል። አዳዲስ ምርቶችን ያስሱ።',
+        bodyAm: 'መለያዎ ገብቷል። አዳዲስ ምርቶችን ያስሱ።',
+        kind: 'system',
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+
+    if (user.role === 'merchant' || user.role === 'owner') {
+      setView('staff');
+      setToast(
+        language === 'en'
+          ? `Signed in as ${user.name} (${user.role === 'owner' ? 'Owner Admin' : 'Merchant'})`
+          : `${user.name} በነጋዴ መለያ ገብተዋል`,
+      );
+    } else {
+      setToast(language === 'en' ? `Welcome, ${user.name}!` : `እንኳን ደህና መጡ ${user.name}!`);
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    if (!authIdentifier.trim() || !authPassword) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter your phone or email and password.'
+          : 'ስልክ ወይም ኢሜይል እና የይለፍ ቃል ያስገቡ።',
+      );
+      return;
+    }
+    if (authMode === 'signup' && authPassword !== authConfirmPassword) {
+      setAuthError(
+        language === 'en'
+          ? 'Passwords do not match.'
+          : 'የይለፍ ቃሎቹ አይዛመዱም።',
+      );
+      return;
+    }
+
+    const parseJsonOrProxyError = async (res: Response) => {
+      const rawText = await res.text();
+      if (rawText.trim().startsWith('<')) {
+        throw new Error(
+          language === 'en'
+            ? 'Preview session refreshed or server restarted. Please reload the Preview tab and try again.'
+            : 'የገጹ ግንኙነት ታድሷል። እባክዎ ገጹን እንደገና ጭነው (Reload) ይሞክሩ።',
+        );
+      }
+      try {
+        return JSON.parse(rawText) as Record<string, any>;
+      } catch {
+        throw new Error('Unexpected response from server. Please reload and try again.');
+      }
+    };
+
+    const emailInput = authIdentifier.trim().toLowerCase();
+    const isEmailRegistration = (authMode === 'signup' || authMode === 'claim-owner') && emailInput.includes('@');
+
+    setAuthLoading(true);
+    try {
+      if (isEmailRegistration && !showOtpStep) {
+        const res = await fetch('/api/auth/send-otp', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+          body: JSON.stringify({
+            email: emailInput,
+            name: authName.trim() || (authMode === 'claim-owner' ? 'Belika Owner' : 'Customer'),
+            identifier: emailInput,
+            password: authPassword,
+            isOwner: authMode === 'claim-owner',
+            passcode: authMode === 'claim-owner' ? authPasscode.trim() || undefined : undefined,
+          }),
+        });
+        const data = await parseJsonOrProxyError(res);
+        if (!res.ok) {
+          throw new Error(data?.error || 'Failed to send verification code.');
+        }
+        setPendingOtpEmail(emailInput);
+        if (data?.devCode) setDevOtpHint(data.devCode);
+        setShowOtpStep(true);
+        return;
+      }
+
+      const endpoint =
+        authMode === 'claim-owner'
+          ? '/api/auth/claim-owner'
+          : authMode === 'signup'
+            ? '/api/auth/register'
+            : '/api/auth/login';
+      const payload =
+        authMode === 'claim-owner'
+          ? {
+              name: authName.trim() || 'Belika Owner',
+              identifier: authIdentifier.trim(),
+              password: authPassword,
+              passcode: authPasscode.trim() || undefined,
+            }
+          : authMode === 'signup'
+            ? {
+                name: authName.trim(),
+                identifier: authIdentifier.trim(),
+                password: authPassword,
+              }
+            : {
+                identifier: authIdentifier.trim(),
+                password: authPassword,
+              };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(payload),
+      });
+      const data = await parseJsonOrProxyError(res);
+      if (!res.ok) {
+        throw new Error(data?.error || 'Authentication failed.');
+      }
+      if (authMode === 'claim-owner') {
+        setAuthStatus((prev) => ({ ...prev, hasOwner: true }));
+      }
+      applyAuthenticatedUser(data.user, data.token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setAuthError(null);
+    const cleanCode = otpCode.trim();
+    if (!cleanCode || cleanCode.length !== 6) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter the 6-digit verification code sent to your email.'
+          : 'የ6 አሃዝ ማረጋገጫ ኮድ ያስገቡ።',
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/verify-and-register', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          email: pendingOtpEmail,
+          code: cleanCode,
+        }),
+      });
+      const rawText = await res.text();
+      if (rawText.trim().startsWith('<')) {
+        throw new Error(
+          language === 'en'
+            ? 'Preview session refreshed or server restarted. Please reload the Preview tab and try again.'
+            : 'የገጹ ግንኙነት ታድሷል። እባክዎ ገጹን እንደገና ጭነው (Reload) ይሞክሩ።',
+        );
+      }
+      const data = JSON.parse(rawText) as { user?: AuthUser; token?: string; error?: string };
+      if (!res.ok || !data.user || !data.token) {
+        throw new Error(data?.error || 'Failed to verify code.');
+      }
+      if (data.user.role === 'owner') {
+        setAuthStatus((prev) => ({ ...prev, hasOwner: true }));
+      }
+      applyAuthenticatedUser(data.user, data.token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleCancelOtp = () => {
+    setShowOtpStep(false);
+    setOtpCode('');
+    setDevOtpHint(null);
+    setAuthError(null);
+  };
+
+  const handleStartForgotPassword = () => {
+    setAuthError(null);
+    setResetIdentifier(authIdentifier);
+    setResetCode('');
+    setResetNewPassword('');
+    setDevResetHint(null);
+    setResetStep('request');
+  };
+
+  const handleRequestResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const clean = resetIdentifier.trim();
+    if (!clean) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter your registered email or phone number.'
+          : 'የተመዘገበ ኢሜይል ወይም ስልክ ያስገቡ።',
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not send password reset code.');
+      }
+      setResetEmail(data.email || clean);
+      setDevResetHint(data.devCode || null);
+      setResetStep('verify');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Password reset failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleCompleteResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    if (resetCode.trim().length !== 6 || resetNewPassword.length < 6) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter the 6-digit code and a new password (6+ chars).'
+          : 'የ6 አሃዝ ኮድ እና አዲስ የይለፍ ቃል (6+) ያስገቡ።',
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          email: resetEmail,
+          code: resetCode.trim(),
+          newPassword: resetNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to reset password.');
+      }
+      setResetStep(null);
+      setResetCode('');
+      setResetNewPassword('');
+      setDevResetHint(null);
+      applyAuthenticatedUser(data.user, data.token);
+      setToast(
+        language === 'en'
+          ? 'Password updated and signed in!'
+          : 'የይለፍ ቃል ተቀይሯል!',
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Password reset failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleCancelReset = () => {
+    setResetStep(null);
+    setResetCode('');
+    setResetNewPassword('');
+    setDevResetHint(null);
+    setAuthError(null);
+  };
+
+  const handleMarkNotificationsRead = (id?: string) => {
+    setNotifications((prev) => {
+      const next = prev.map((n) => (!id || n.id === id ? { ...n, isRead: true } : n));
+      setUnreadNotificationCount(next.filter((n) => !n.isRead).length);
+      return next;
+    });
+    if (currentUser) {
+      fetch('/api/notifications/read', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(id ? { id } : {}),
+      }).catch(() => {});
+    }
+  };
+
+  const handleSignOut = async () => {
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(),
+    }).catch(() => {});
+    setAuthToken('');
+    setCurrentUser(null);
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    if (view === 'staff') setView('shop');
+    setToast(language === 'en' ? 'Signed out' : 'ወጥተዋል');
+  };
+
+  const handleSaveBranches = async (
+    next: Record<BranchDepartment, BranchInfo>,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const normalized = normalizeBranchMap(next);
+    setBranches(normalized);
+    if (!isStaffUser) return { ok: true };
+    try {
+      const res = await fetch('/api/admin/branches', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ branches: normalized }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Could not sync branch settings.' };
+      }
+      if (data?.branches) {
+        setBranches(normalizeBranchMap(data.branches));
+      }
+      setToast(
+        language === 'en' ? 'Branch contacts & addresses updated' : 'የቅርንጫፍ አድራሻ ተቀምጧል',
+      );
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+    }
+  };
+
+  const handleSubmitSupport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supportBody.trim()) return;
+    setSupportSending(true);
+    try {
+      const payload = {
+        orderId: supportOrderId,
+        customerName: customerName.trim() || currentUser?.name || 'Customer',
+        contact:
+          supportContact.trim() || customerPhone.trim() || currentUser?.identifier || 'Walk-in',
+        department: supportDepartment,
+        topic: supportTopic,
+        message: supportBody.trim(),
+      };
+      const res = await fetch('/api/support', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      const created: SupportMessage = data?.supportMessage ?? {
+        id: `sup-${Date.now()}`,
+        ...payload,
+        status: 'open',
+        createdAt: new Date().toISOString(),
+      };
+      setSupportMessages((prev) => [created, ...prev]);
+      setSupportBody('');
+      setShowSupportModal(false);
+      setToast(
+        language === 'en'
+          ? 'Support message sent! Belika staff will reply shortly.'
+          : 'መልእክትዎ ተልኳል! የበሊካ የድጋፍ ቡድን በቅርቡ ይመልሳል።',
+      );
+    } finally {
+      setSupportSending(false);
+    }
+  };
+
+  const handleReplySupport = async (
+    id: string,
+    reply: string,
+    status: 'open' | 'resolved',
+  ): Promise<{ ok: boolean }> => {
+    setSupportMessages((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, reply, status } : m)),
+    );
+    if (!isStaffUser) return { ok: true };
+    try {
+      await fetch(`/api/support/${id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ reply, status }),
+      });
+      return { ok: true };
+    } catch {
+      return { ok: true };
+    }
+  };
+
+  const handleShareMyGpsLocation = () => {
+    if (!navigator.geolocation) {
+      setToast('GPS location is unavailable on this browser.');
+      return;
+    }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
+        const isAddis = deliveryCity === 'Addis Ababa';
+        const fee = isAddis ? estimateAddisDeliveryFee(dist) : 280;
+        const zoneLabel = isAddis
+          ? `${deliverySubcity} (${dist.toFixed(1)} km GPS)`
+          : `${deliveryCity === 'Other' ? customCityInput || 'Regional' : deliveryCity} GPS`;
+        setDeliveryCoords(coords);
+        setDeliveryDistanceKm(dist);
+        setEstimatedDeliveryFee(fee);
+        setDeliveryZone(zoneLabel);
+        let resolvedAddress = `GPS Pin (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}), ${
+          isAddis ? `${deliverySubcity}, Addis Ababa` : deliveryCity
+        }`;
+        try {
+          const res = await fetch(
+            `/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.formattedAddress) resolvedAddress = data.formattedAddress;
+          }
+        } catch {
+          // Keep coordinate fallback
+        }
+        setDeliveryAddress(resolvedAddress);
+        setGpsLoading(false);
+        setToast(
+          language === 'en'
+            ? 'Current GPS location attached for courier!'
+            : 'የአሁኑ ቦታዎ (GPS) ተያይዟል!',
+        );
+      },
+      () => {
+        setGpsLoading(false);
+        setToast(
+          language === 'en'
+            ? 'Could not read GPS. Pick subcity or tap the map.'
+            : 'GPS ማንበብ አልተቻለም። ክፍለ ከተማ ወይም ካርታውን ይምረጡ።',
+        );
+      },
+      { enableHighAccuracy: true, timeout: 9000 },
+    );
+  };
+
+  const handlePaymentProofSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToOptimizedDataUrl(file, 760, 0.65);
+      setPaymentProofImage(dataUrl);
+      setToast(
+        language === 'en' ? 'Payment screenshot attached' : 'የክፍያ ማረጋገጫ ፎቶ ተያይዟል',
+      );
+    } catch {
+      setToast('Could not read payment screenshot.');
+    }
+  };
+
+  const handleDeliveryMapLocation = (loc: SelectedDeliveryLocation) => {
+    setDeliveryAddress(loc.address);
+    setDeliveryCoords(loc.coords);
+    setDeliveryZone(loc.zone);
+    setDeliveryDistanceKm(loc.distanceKm);
+    setEstimatedDeliveryFee(loc.estimatedFeeEtb);
+  };
+
+  const handleRequestOrder = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!cartItems.length || submittingOrder) return;
+    if (!currentUser) {
+      setOrderNotice({
+        type: 'error',
+        text:
+          language === 'en'
+            ? 'Please sign in or create an account with your phone/email & password to submit your order.'
+            : 'ትዕዛዝ ለማስገባት እባክዎ በስልክ ወይም ኢሜይል ይግቡ ወይም መለያ ይፍጠሩ።',
+      });
+      setAuthMode('signup');
+      setShowAuthModal(true);
+      return;
+    }
+    const resolvedCity =
+      deliveryCity === 'Other'
+        ? customCityInput.trim() || 'Regional Ethiopia'
+        : deliveryCity;
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setOrderNotice({ type: 'error', text: t.contactRequired });
+      return;
+    }
+    if (fulfillment === 'delivery' && !deliveryAddress.trim()) {
+      setOrderNotice({ type: 'error', text: t.deliveryAddressRequired });
+      return;
+    }
+
+    if (saveProfileInfo) {
+      setCustomerProfile({
+        name: customerName.trim(),
+        phone: customerPhone.trim(),
+        email: customerEmail.trim() || currentUser.email,
+        preferredCity: resolvedCity,
+        preferredSubcity: deliveryCity === 'Addis Ababa' ? deliverySubcity : undefined,
+        preferredAddress:
+          fulfillment === 'delivery' ? deliveryAddress.trim() : customerProfile.preferredAddress,
+        preferredLandmark:
+          fulfillment === 'delivery'
+            ? deliveryLandmark.trim()
+            : customerProfile.preferredLandmark,
+        preferredCoords:
+          fulfillment === 'delivery' ? deliveryCoords : customerProfile.preferredCoords,
+        preferredZone: fulfillment === 'delivery' ? deliveryZone : customerProfile.preferredZone,
+        preferredDistanceKm:
+          fulfillment === 'delivery' ? deliveryDistanceKm : customerProfile.preferredDistanceKm,
+        preferredFee:
+          fulfillment === 'delivery' ? estimatedDeliveryFee : customerProfile.preferredFee,
+      });
+    }
+
+    const idempotencyKey = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const orderPayload = {
+      idempotencyKey,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      customerEmail: customerEmail.trim() || currentUser.email,
+      fulfillment,
+      deliveryProvider: fulfillment === 'pickup' ? 'pickup' : deliveryProvider,
+      deliveryCity: fulfillment === 'delivery' ? resolvedCity : undefined,
+      deliverySubcity:
+        fulfillment === 'delivery' && deliveryCity === 'Addis Ababa'
+          ? deliverySubcity
+          : undefined,
+      paymentMethod,
+      paymentReference: paymentReference.trim() || undefined,
+      paymentProofImage: paymentMethod !== 'cod' ? paymentProofImage || undefined : undefined,
+      promoCode: activePromo?.code,
+      deliveryAddress: fulfillment === 'delivery' ? deliveryAddress.trim() : undefined,
+      deliveryLandmark:
+        fulfillment === 'delivery' && deliveryLandmark.trim()
+          ? deliveryLandmark.trim()
+          : undefined,
+      deliveryCoords: fulfillment === 'delivery' ? deliveryCoords : undefined,
+      deliveryZone: fulfillment === 'delivery' ? deliveryZone : undefined,
+      deliveryDistanceKm: fulfillment === 'delivery' ? deliveryDistanceKm : undefined,
+      items: cartItems.map((item) => ({ ...item })),
+    };
+
+    setSubmittingOrder(true);
+    setOrderNotice(null);
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          ...buildAuthHeaders(true),
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(orderPayload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.order) {
+        setOrderNotice({
+          type: 'error',
+          text:
+            data?.error ||
+            (language === 'en'
+              ? 'Could not place order. Please check your details and try again.'
+              : 'ትዕዛዝ ማስገባት አልተቻለም። እባክዎ ደግመው ይሞክሩ።'),
+        });
+        return;
+      }
+
+      const savedOrder = data.order as StoreOrder;
+      setOrders((current) => [savedOrder, ...current.filter((o) => o.id !== savedOrder.id)]);
+      setCartItems([]);
+      setAppliedPromoCode(null);
+      setPromoInput('');
+      setPaymentReference('');
+      setPaymentProofImage(null);
+      setTrackingOrder(savedOrder);
+      setOrderNotice({
+        type: 'success',
+        text: `${savedOrder.id} — ${t.orderSaved}`,
+      });
+    } catch {
+      setOrderNotice({
+        type: 'error',
+        text:
+          language === 'en'
+            ? 'Network error while submitting your order. Your bag was preserved.'
+            : 'የኔትወርክ ችግር ተፈጥሯል። ቦርሳዎ እንደተጠበቀ ነው።',
+      });
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
+
+  const handlePaymentDecision = async (
+    orderId: string,
+    decision: 'verified' | 'rejected',
+  ): Promise<{ ok: boolean; message?: string }> => {
+    if (!isStaffUser) {
+      return { ok: false, message: 'Merchant or Owner session required.' };
+    }
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/payment-decision`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.order) {
+        return { ok: false, message: data?.error || 'Could not update payment status.' };
+      }
+      const updatedOrder = data.order as StoreOrder;
+      setOrders((current) =>
+        current.map((item) => (item.id === orderId ? updatedOrder : item)),
+      );
+      return {
+        ok: true,
+        message:
+          decision === 'verified'
+            ? `Payment confirmed for Order ${orderId}.`
+            : `Payment rejected for Order ${orderId}.`,
+      };
+    } catch {
+      return { ok: false, message: 'Network error updating payment status.' };
+    }
+  };
+
+  const handleUpdateOrderStatus = async (
+    orderId: string,
+    nextStatus: OrderStatus,
+    meta?: { riderName?: string; riderPhone?: string; reason?: string },
+  ): Promise<{ ok: boolean; message?: string }> => {
+    const order = orders.find((item) => item.id === orderId);
+    if (!order) return { ok: false, message: 'Order not found.' };
+
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({
+          status: nextStatus,
+          deliveryRiderName: meta?.riderName,
+          deliveryRiderPhone: meta?.riderPhone,
+          cancellationReason: meta?.reason,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.order) {
+        return { ok: false, message: data?.error || t.stockError };
+      }
+
+      const updatedOrder = data.order as StoreOrder;
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+
+      if (nextStatus === 'confirmed' && order.status === 'requested') {
+        setMovements((current) =>
+          [
+            ...order.items.map((line) => ({
+              id: `move-${Date.now()}-${line.id}`,
+              productId: line.productId,
+              variantId: line.variantId,
+              kind: 'order' as const,
+              quantity: -line.quantity,
+              createdAt: new Date().toISOString(),
+            })),
+            ...current,
+          ].slice(0, 200),
+        );
+      } else if (
+        nextStatus === 'cancelled' &&
+        (order.status === 'confirmed' || order.status === 'out-for-delivery')
+      ) {
+        setMovements((current) =>
+          [
+            ...order.items.map((line) => ({
+              id: `return-${Date.now()}-${line.id}`,
+              productId: line.productId,
+              variantId: line.variantId,
+              kind: 'return' as const,
+              quantity: line.quantity,
+              createdAt: new Date().toISOString(),
+            })),
+            ...current,
+          ].slice(0, 200),
+        );
+      }
+
+      setOrders((current) =>
+        current.map((item) => (item.id === orderId ? updatedOrder : item)),
+      );
+      return { ok: true };
+    } catch {
+      return { ok: false, message: 'Network error updating order status.' };
+    }
+  };
+
+  const handleCustomerCancelOrder = async (orderId: string, reason?: string) => {
+    const order = orders.find((o) => o.id === orderId);
+    if (!order) return { ok: false, message: 'Order not found' };
+
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ reason: reason || 'Customer requested cancellation' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.order) {
+        const msg = data?.error || 'Could not cancel this order.';
+        setToast(msg);
+        return { ok: false, message: msg };
+      }
+
+      const cancelledOrder = data.order as StoreOrder;
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+
+      setOrders((current) =>
+        current.map((item) => (item.id === orderId ? cancelledOrder : item)),
+      );
+
+      setToast(language === 'en' ? `Order ${orderId} cancelled.` : `ትዕዛዝ ${orderId} ተሰርዟል።`);
+      return { ok: true };
+    } catch {
+      const msg = 'Network error cancelling order.';
+      setToast(msg);
+      return { ok: false, message: msg };
+    }
+  };
+
+  const similarProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    return publishedProducts
+      .filter(
+        (p) =>
+          p.id !== selectedProduct.id &&
+          (p.category === selectedProduct.category || p.department === selectedProduct.department),
+      )
+      .slice(0, 4);
+  }, [selectedProduct, publishedProducts]);
+
+  const orderStatusLabel = (status: OrderStatus) => {
+    if (status === 'requested') return t.requested;
+    if (status === 'confirmed') return t.confirmed;
+    if (status === 'out-for-delivery') return t.outForDelivery;
+    if (status === 'completed') return t.completed;
+    return t.cancelled;
+  };
+
+  const renderOrderStepper = (status: OrderStatus) => {
+    if (status === 'cancelled') {
+      return (
+        <div className="mt-2 bg-[#FDF2F2] px-3 py-1.5 text-xs font-semibold text-[#C83228] transition-all">
+          {t.cancelled}
+        </div>
+      );
+    }
+    const steps: Array<{ id: OrderStatus; label: string }> = [
+      { id: 'requested', label: t.requested },
+      { id: 'confirmed', label: t.confirmed },
+      { id: 'out-for-delivery', label: t.outForDelivery },
+      { id: 'completed', label: t.completed },
+    ];
+    const currentIndex = Math.max(
+      0,
+      steps.findIndex((s) => s.id === status),
+    );
+    return (
+      <div className="mt-3 space-y-2">
+        <div className="grid grid-cols-4 gap-1.5">
+          {steps.map((step, idx) => {
+            const done = idx <= currentIndex;
+            const isCurrent = idx === currentIndex;
+            return (
+              <div key={step.id} className="space-y-1.5">
+                <div className="relative flex items-center">
+                  <div
+                    className={`h-2 w-full transition-all duration-500 ${
+                      done ? 'bg-[#111111]' : 'bg-[#E6E6E2]'
+                    }`}
+                  />
+                  <div
+                    className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
+                      done
+                        ? 'bg-[#111111] text-white scale-100 shadow-md'
+                        : 'bg-[#E6E6E2] text-[#666664] scale-90'
+                    } ${isCurrent ? 'ring-4 ring-[#C83228]/30 scale-110 animate-pulse' : ''}`}
+                  >
+                    {idx < currentIndex ? '✓' : idx + 1}
+                  </div>
+                </div>
+                <p
+                  className={`truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
+                    done ? 'text-[#111111]' : 'text-[#8E8E89]'
+                  }`}
+                >
+                  {step.label}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const activeBranchInfo = department === 'All' ? branches.Women : branches[department];
+  const currentHeroSlide = HERO_PROMO_SLIDES[activeHeroIdx % HERO_PROMO_SLIDES.length];
+  const trendingTerms = language === 'en' ? TRENDING_TERMS_EN : TRENDING_TERMS_AM;
+
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
+  return (
+    <WaitlistProvider
+      products={products}
+      language={language}
+      isStaffUser={isStaffUser}
+      authToken={authToken}
+      onNotifyToast={setToast}
+    >
+      <div className="min-h-screen bg-white pb-16 text-[#111111] md:pb-0">
+      {/* Slim Dismissible Announcement Bar */}
+      {showAnnouncement && (
+        <div className="flex h-8 items-center justify-between bg-[#111111] px-4 text-[11px] font-medium text-white">
+          <div className="mx-auto flex items-center gap-2.5 truncate">
+            <span className="truncate">{t.announcementText}</span>
+            <button
+              type="button"
+              onClick={() => {
+                handleApplyPromoCode('BELIKA10');
+                setShowBagDrawer(true);
+              }}
+              className="shrink-0 bg-[#C83228] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#AA271E]"
+            >
+              BELIKA10
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAnnouncement(false)}
+            aria-label="Dismiss announcement"
+            className="ml-2 shrink-0 text-white/70 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Strict Single-Row Gallery Top Header (3 zones, gap-8) */}
+      <header className="sticky top-0 z-40 border-b border-[#E6E6E2] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            type="button"
+            onClick={handleRefreshToHome}
+            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#111111] sm:gap-2.5"
+            aria-label="Belika Online Store Home"
+          >
+            <img
+              src={belikaLogoTransparent}
+              alt="Belika"
+              className="h-6 w-auto object-contain sm:h-8"
+            />
+            <span className="inline-flex items-center gap-2 sm:gap-2.5">
+              <span className="h-3.5 w-px bg-[#DCDCD7] sm:h-4" aria-hidden="true" />
+              <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#5E5E5B] sm:text-[11px] sm:tracking-[0.14em]">
+                {language === 'en' ? 'Online Store' : 'ኦንላይን መደብር'}
+              </span>
+            </span>
+          </button>
+
+          {/* Zone 2: Single-line Department & Primary Navigation */}
+          <nav
+            aria-label="Store departments"
+            className="hidden items-center gap-7 md:flex"
+          >
+            {(
+              [
+                { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም', targetView: 'shop' },
+                { id: 'Women', label: t.women, targetView: 'shop' },
+                { id: 'Men', label: t.men, targetView: 'shop' },
+                { id: 'Kids', label: t.kids, targetView: 'shop' },
+              ] as const
+            ).map((navItem) => {
+              const isActive = view === 'shop' && department === navItem.id;
+              return (
+                <button
+                  key={navItem.id}
+                  type="button"
+                  onClick={() => {
+                    setView('shop');
+                    setDepartment(navItem.id);
+                    setSelectedCategory('All');
+                    setSelectedSubcategory('All');
+                  }}
+                  className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-[#111111]'
+                      : 'text-[#5E5E5B] hover:text-[#111111]'
+                  }`}
+                >
+                  {navItem.label}
+                  {isActive && (
+                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#111111]" />
+                  )}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setView('wishlist')}
+              className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                view === 'wishlist' ? 'text-[#C83228]' : 'text-[#5E5E5B] hover:text-[#111111]'
+              }`}
+            >
+              <span>{t.wishlist}</span>
+              {favorites.length > 0 && (
+                <span className="text-[11px] font-bold tabular-nums">
+                  ({favorites.length})
+                </span>
+              )}
+              {view === 'wishlist' && (
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C83228]" />
+              )}
+            </button>
+
+            {isStaffUser && (
+              <button
+                type="button"
+                onClick={() => setView('staff')}
+                className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  view === 'staff' ? 'text-[#C83228]' : 'text-[#5E5E5B] hover:text-[#111111]'
+                }`}
+              >
+                {t.staff}
+                {view === 'staff' && (
+                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C83228]" />
+                )}
+              </button>
+            )}
+          </nav>
+
+          {/* Zone 3: Language, Account, Primary Bag Action */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
+              className="flex h-9 items-center justify-center border border-[#DCDCD7] bg-white px-2.5 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111]"
+            >
+              {language === 'en' ? 'አማ' : 'EN'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('signin');
+                setAuthError(null);
+                setResetStep(null);
+                setShowAuthModal(true);
+              }}
+              aria-label="Account"
+              className="relative hidden h-9 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111] sm:inline-flex"
+            >
+              <User className="h-3.5 w-3.5" />
+              <span className="max-w-[100px] truncate">
+                {currentUser
+                  ? currentUser.name.split(' ')[0]
+                  : language === 'en'
+                    ? 'Sign In'
+                    : 'ግባ'}
+              </span>
+              {unreadNotificationCount > 0 && (
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C83228] px-1 text-[10px] font-bold text-white tabular-nums">
+                  {unreadNotificationCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowBagDrawer(true)}
+              className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C83228] tabular-nums"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
+              <span>
+                {t.bag} ({cartCount})
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Google Maps Quota Fallback Notice */}
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#C83228]" />
+            <span>
+              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold text-amber-950 hover:text-amber-800"
+              >
+                maps developer site
+              </a>{' '}
+              for instructions to update your account.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Live Back-in-Stock Restock Alert Banner */}
+      {view !== 'staff' && (
+        <WaitlistManager
+          mode="banner"
+          language={language}
+          onOpenProduct={openProductDetails}
+        />
+      )}
+
+      {/* Storefront Views: Shop & Wishlist */}
+      {(view === 'shop' || view === 'wishlist') && (
+        <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-16 sm:px-6 sm:pt-4 lg:px-8">
+          {/* SHEIN-Inspired Compact Mobile Department Tabs */}
+          <div className="-mx-4 mb-3 flex border-b border-[#E6E6E2] px-4 md:hidden">
+            {(
+              [
+                { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
+                { id: 'Women', label: language === 'en' ? 'Women' : 'ሴቶች' },
+                { id: 'Men', label: language === 'en' ? 'Men' : 'ወንዶች' },
+                { id: 'Kids', label: language === 'en' ? 'Kids' : 'ልጆች' },
+              ] as const
+            ).map((dep) => {
+              const active = view === 'shop' && department === dep.id;
+              return (
+                <button
+                  key={`mob-tab-${dep.id}`}
+                  type="button"
+                  onClick={() => {
+                    setView('shop');
+                    setDepartment(dep.id);
+                    setSelectedCategory('All');
+                    setSelectedSubcategory('All');
+                  }}
+                  className={`relative flex-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active ? 'text-[#111111]' : 'text-[#666664]'
+                  }`}
+                >
+                  {dep.label}
+                  {active && (
+                    <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#111111]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* SHEIN-Inspired Discovery Workspace Toolbar */}
+          <section className="mb-4 border-b border-[#E6E6E2] pb-3.5 sm:mb-5 sm:pb-4">
+            <div className="flex items-center gap-2 lg:gap-3">
+              {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#666664]" />
+                <input
+                  value={query}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t.search}
+                  aria-label="Search Belika collection"
+                  className="h-10 w-full border border-[#DCDCD7] bg-[#F7F7F5] pr-20 pl-9 text-xs text-[#111111] placeholder:text-[#787874] focus:border-[#111111] focus:bg-white focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
+                />
+                <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery('')}
+                      aria-label="Clear search"
+                      className="flex h-7 w-7 items-center justify-center text-[#666664] hover:text-[#111111]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowCameraSearch(true)}
+                    aria-label={t.cameraSearch}
+                    title={t.cameraSearch}
+                    className="flex h-7 w-8 items-center justify-center bg-[#111111] text-white transition-colors hover:bg-[#C83228] lg:hidden"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {searchFocused && hasSearchSuggestions && (
+                  <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E6E6E2] bg-white p-3 shadow-xl">
+                    {searchSuggestions.categories.length > 0 && (
+                      <div className="mb-2.5">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                          {t.categories}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {searchSuggestions.categories.map((cat) => (
+                            <button
+                              key={`sug-cat-${cat}`}
+                              type="button"
+                              onMouseDown={() => {
+                                setSelectedCategory(cat);
+                                setSelectedSubcategory('All');
+                                setQuery('');
+                                setSearchFocused(false);
+                              }}
+                              className="border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {searchSuggestions.brands.length > 0 && (
+                      <div className="mb-2.5">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                          Brands
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {searchSuggestions.brands.map((br) => (
+                            <button
+                              key={`sug-br-${br}`}
+                              type="button"
+                              onMouseDown={() => {
+                                setQuery(br);
+                                setSearchFocused(false);
+                              }}
+                              className="border border-[#DCDCD7] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                            >
+                              {br}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {searchSuggestions.products.length > 0 && (
+                      <div>
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                          {language === 'en' ? 'Matching Items' : 'የተገኙ እቃዎች'}
+                        </p>
+                        <div className="divide-y divide-[#F0F0EC]">
+                          {searchSuggestions.products.map((p) => (
+                            <button
+                              key={`sug-p-${p.id}`}
+                              type="button"
+                              onMouseDown={() => {
+                                setSearchFocused(false);
+                                openProductDetails(p);
+                              }}
+                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#F7F7F5]"
+                            >
+                              <span className="truncate font-medium text-[#111111]">
+                                {language === 'en' ? p.name : p.nameAm}
+                              </span>
+                              <span className="ml-2 shrink-0 font-bold text-[#C83228] tabular-nums">
+                                ETB {p.price.toLocaleString('en-US')}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Action Controls Cluster — Single Row on Mobile & Desktop */}
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCameraSearch(true)}
+                  className="hidden h-11 items-center gap-2 border border-[#111111] bg-[#111111] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C83228] hover:border-[#C83228] lg:inline-flex"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>{t.cameraSearch}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDealsOnly((prev) => !prev)}
+                  className={`hidden h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
+                    dealsOnly
+                      ? 'border-[#C83228] bg-[#C83228] text-white'
+                      : 'border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]'
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>{language === 'en' ? 'Flash Deals' : 'ቅናሾች'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFilters(true)}
+                  className="inline-flex h-10 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111] sm:h-11 sm:px-4"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>{t.filters}</span>
+                  {activeFilterCount > 0 && (
+                    <span className="bg-[#111111] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Trending Quick Searches + Mobile Flash Deals Trigger */}
+            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+              <button
+                type="button"
+                onClick={() => setDealsOnly((prev) => !prev)}
+                className={`inline-flex shrink-0 items-center gap-1 border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
+                  dealsOnly
+                    ? 'border-[#C83228] bg-[#C83228] text-white'
+                    : 'border-[#E6E6E2] bg-[#FDF2F2] text-[#C83228]'
+                }`}
+              >
+                <Flame className="h-3 w-3" />
+                <span>{language === 'en' ? 'Flash Deals' : 'ቅናሽ'}</span>
+              </button>
+              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#666664] sm:inline">
+                {language === 'en' ? 'Trending:' : 'ተፈላጊ:'}
+              </span>
+              {trendingTerms.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => {
+                    setView('shop');
+                    setQuery(term);
+                    scrollToCatalog();
+                  }}
+                  className="shrink-0 border border-[#E6E6E2] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
+                >
+                  {term}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Wishlist Banner */}
+          {view === 'wishlist' && (
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
+                  {t.wishlist}
+                </p>
+                <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+                  {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={() => setView('shop')}
+                className="border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white"
+              >
+                {t.backToShop}
+              </button>
+            </section>
+          )}
+
+          {/* Immersive Full-Bleed Editorial Hero Banner with Text Overlay */}
+          {view === 'shop' && !query.trim() && department === 'All' && selectedCategory === 'All' && !dealsOnly && (
+            <section
+              className="mb-7 sm:mb-8"
+              onMouseEnter={() => setHeroPaused(true)}
+              onMouseLeave={() => setHeroPaused(false)}
+            >
+              <div className="relative overflow-hidden border border-[#E6E6E2] bg-[#111111] h-[340px] sm:h-[420px] lg:h-[480px]">
+                <img
+                  src={currentHeroSlide.image}
+                  alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 hover:scale-102"
+                />
+                {/* Rich Gradient Scrim Overlay for Maximum Readability */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
+
+                {/* Overlaid Editorial Content */}
+                <div className="absolute inset-0 flex flex-col justify-between p-5 text-white sm:p-8 lg:p-12">
+                  <div className="max-w-2xl">
+                    <span className="inline-block bg-[#C83228] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white sm:text-[11px]">
+                      {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
+                    </span>
+                    <h1 className="mt-2.5 font-display text-3xl leading-[1.08] font-semibold text-white sm:mt-3.5 sm:text-5xl lg:text-6xl drop-shadow-sm">
+                      {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                    </h1>
+                    <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#EBEBE6] sm:mt-3 sm:text-sm drop-shadow-sm">
+                      {language === 'en'
+                        ? currentHeroSlide.subtitleEn
+                        : currentHeroSlide.subtitleAm}
+                    </p>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-6">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDepartment(currentHeroSlide.department);
+                          setSelectedCategory('All');
+                          setSelectedSubcategory('All');
+                          scrollToCatalog();
+                        }}
+                        className="inline-flex min-h-[42px] items-center gap-2 bg-white px-6 text-xs font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#C83228] hover:text-white sm:min-h-[46px] sm:px-7 sm:text-sm shadow-md"
+                      >
+                        <span>
+                          {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
+                        </span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bottom Carousel Navigation & Indicators */}
+                  <div className="flex items-center justify-between border-t border-white/20 pt-3 sm:pt-4">
+                    <div className="flex items-center gap-2">
+                      {HERO_PROMO_SLIDES.map((sl, idx) => (
+                        <button
+                          key={sl.id}
+                          type="button"
+                          onClick={() => setActiveHeroIdx(idx)}
+                          aria-label={`Hero slide ${idx + 1}`}
+                          className={`h-1.5 transition-all ${
+                            idx === activeHeroIdx ? 'w-10 bg-white' : 'w-4 bg-white/40 hover:bg-white/70'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveHeroIdx(
+                            (prev) =>
+                              (prev - 1 + HERO_PROMO_SLIDES.length) % HERO_PROMO_SLIDES.length,
+                          )
+                        }
+                        aria-label="Previous slide"
+                        className="flex h-8 w-8 items-center justify-center border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveHeroIdx((prev) => (prev + 1) % HERO_PROMO_SLIDES.length)
+                        }
+                        aria-label="Next slide"
+                        className="flex h-8 w-8 items-center justify-center border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4-Column Ethiopian Boutique Service Strip */}
+              <div className="grid grid-cols-2 border-x border-b border-[#E6E6E2] bg-[#F7F7F5] lg:grid-cols-4">
+                <div className="flex items-center gap-2.5 border-r border-b border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
+                  <Truck className="h-4 w-4 shrink-0 text-[#111111]" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                      <span className="sm:hidden">
+                        {language === 'en' ? 'Same-Day Addis' : 'ፈጣን ማድረስ'}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {language === 'en' ? 'Same-Day Addis Delivery' : 'ፈጣን የአዲስ አበባ ማድረስ'}
+                      </span>
+                    </p>
+                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                      Mela & Bike Courier
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 border-b border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#C83228]" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                      <span className="sm:hidden">
+                        {language === 'en' ? 'Free Delivery 5k+' : 'ከ5,000 በላይ ነጻ'}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {language === 'en' ? 'Free Shipping ETB 5,000+' : 'ከ5,000 ብር በላይ ነጻ'}
+                      </span>
+                    </p>
+                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                      Code BELIKA10 · 10% Off
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 border-r border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+                  <RefreshCw className="h-4 w-4 shrink-0 text-[#111111]" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                      <span className="sm:hidden">
+                        {language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {language === 'en' ? '7-Day Size Exchange' : 'የ7 ቀን የመጠን መቀየሪያ'}
+                      </span>
+                    </p>
+                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                      <span className="sm:hidden">Megenagna · Genet Ctr.</span>
+                      <span className="hidden sm:inline">Megenagna · Genet Center 2F</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#111111]" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                      {getActivePaymentMethods(activeBranchInfo, language)
+                        .filter((m) => m.id !== 'cod')
+                        .map((m) => m.shortLabel)
+                        .concat(['COD'])
+                        .join(' · ')}
+                    </p>
+                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                      {language === 'en' ? 'Pay your preferred way' : 'በመረጡት መንገድ ይክፈሉ'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Branch Boutique Banner when Specific Department Selected */}
+          {view === 'shop' && department !== 'All' && (
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
+                  {departmentLabel(department)}
+                </p>
+                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#111111]">
+                  {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
+                </h2>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5E5E5B]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-[#C83228]" />
+                    {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
+                  </span>
+                  <span>·</span>
+                  <span>{language === 'en' ? activeBranchInfo.hours : activeBranchInfo.hoursAm}</span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`tel:${activeBranchInfo.salesPhone}`}
+                  className="inline-flex h-9 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>{activeBranchInfo.salesPhone}</span>
+                </a>
+                <a
+                  href={activeBranchInfo.mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#C83228]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Maps</span>
+                </a>
+              </div>
+            </section>
+          )}
+
+          {/* Visual Category Story Strip (Real Studio Garment Thumbnails) */}
+          <section className="mb-7">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-widest text-[#111111]">
+                {t.categories}
+              </h2>
+              {selectedCategory !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('All');
+                    setSelectedSubcategory('All');
+                  }}
+                  className="text-xs font-semibold text-[#C83228] hover:underline"
+                >
+                  {t.allCategories}
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('All');
+                  setSelectedSubcategory('All');
+                }}
+                className="group flex shrink-0 flex-col items-center gap-1.5 text-center"
+              >
+                <div
+                  className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
+                    selectedCategory === 'All'
+                      ? 'border-[#111111] bg-[#111111] text-white shadow-sm'
+                      : 'border-[#E6E6E2] bg-[#F7F7F5] text-[#111111] group-hover:border-[#111111]'
+                  }`}
+                >
+                  <LayoutGrid className="h-5 w-5" />
+                </div>
+                <span
+                  className={`max-w-[84px] truncate text-[11px] font-semibold ${
+                    selectedCategory === 'All' ? 'text-[#111111]' : 'text-[#5E5E5B]'
+                  }`}
+                >
+                  {language === 'en' ? 'All Styles' : 'ሁሉም'}
+                </span>
+              </button>
+
+              {visibleCategories.map((cat) => {
+                const isSelected = selectedCategory === cat.name;
+                const thumb = CATEGORY_THUMBNAILS[cat.name];
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(isSelected ? 'All' : cat.name);
+                      setSelectedSubcategory('All');
+                    }}
+                    className="group flex shrink-0 flex-col items-center gap-1.5 text-center"
+                  >
+                    <div
+                      className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-[#F7F7F5] transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
+                        isSelected
+                          ? 'border-[#C83228] ring-2 ring-[#C83228]/20 shadow-md'
+                          : 'border-[#E6E6E2] group-hover:border-[#111111]'
+                      }`}
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={cat.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <Store className="h-5 w-5 text-[#666664]" />
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={`max-w-[88px] truncate text-[11px] font-semibold ${
+                        isSelected ? 'text-[#C83228]' : 'text-[#333331]'
+                      }`}
+                    >
+                      {language === 'en' ? cat.name : cat.nameAm}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Subcategory Filter Bar when Active Category has Subcategories */}
+            {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F0F0EC] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubcategory('All')}
+                  className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    selectedSubcategory === 'All'
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                  }`}
+                >
+                  {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
+                </button>
+                {activeCategoryObj.subcategories.map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() =>
+                      setSelectedSubcategory(selectedSubcategory === sub ? 'All' : sub)
+                    }
+                    className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      selectedSubcategory === sub
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* SHEIN-Inspired Swipeable Flash Deals Carousel */}
+          {view === 'shop' &&
+            !query.trim() &&
+            department === 'All' &&
+            selectedCategory === 'All' &&
+            !dealsOnly &&
+            flashDropPicks.length > 0 && (
+              <section className="mb-8 border border-[#E6E6E2] bg-[#F7F7F5] py-4 pl-4 sm:mb-10 sm:p-6">
+                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 pr-4 sm:mb-4 sm:pr-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="font-display text-xl font-semibold text-[#111111] sm:text-2xl">
+                      {t.flashDrops}
+                    </h2>
+                    <div className="inline-flex items-center gap-1.5 bg-[#111111] px-2 py-1 text-[11px] font-bold text-white tabular-nums sm:px-2.5 sm:text-xs">
+                      <Clock className="h-3 w-3 text-[#C83228]" />
+                      <span>
+                        {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDealsOnly(true);
+                        scrollToCatalog();
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C83228] whitespace-nowrap hover:underline"
+                    >
+                      <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                    <div className="hidden items-center gap-1 sm:inline-flex">
+                      <button
+                        type="button"
+                        aria-label="Scroll flash deals left"
+                        onClick={() =>
+                          flashRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
+                        }
+                        className="flex h-7 w-7 items-center justify-center border border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Scroll flash deals right"
+                        onClick={() =>
+                          flashRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
+                        }
+                        className="flex h-7 w-7 items-center justify-center border border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  ref={flashRailRef}
+                  className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pr-4 pb-1 scroll-smooth scrollbar-none sm:gap-3.5 sm:pr-0"
+                >
+                  {flashDropPicks.map((item) => {
+                    const pct =
+                      item.compareAtPrice && item.compareAtPrice > item.price
+                        ? Math.round(
+                            ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
+                          )
+                        : null;
+                    return (
+                      <div
+                        key={`flash-${item.id}`}
+                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col border border-[#E6E6E2] bg-white transition-colors hover:border-[#111111] sm:w-[164px] sm:max-w-none lg:w-[184px]"
+                      >
+                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F0F0EC]">
+                          <button
+                            type="button"
+                            onClick={() => openProductDetails(item)}
+                            className="h-full w-full text-left"
+                          >
+                            {item.images?.[0] && (
+                              <img
+                                src={item.images[0]}
+                                alt={language === 'en' ? item.name : item.nameAm}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            )}
+                          </button>
+                          {pct && (
+                            <span className="pointer-events-none absolute top-1.5 left-1.5 bg-[#C83228] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
+                              -{pct}%
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAddRecommendation(item)}
+                            aria-label={`Quick add ${item.name}`}
+                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center border border-[#E6E6E2] bg-white/95 text-[#111111] shadow-sm transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
+                          >
+                            <ShoppingBag className="h-3 w-3" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openProductDetails(item)}
+                          className="flex flex-1 flex-col justify-between p-2 text-left"
+                        >
+                          <p className="line-clamp-1 text-[11px] font-medium text-[#111111]">
+                            {language === 'en' ? item.name : item.nameAm}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+                            <span className="text-[11px] font-bold whitespace-nowrap text-[#C83228] tabular-nums">
+                              ETB {item.price.toLocaleString('en-US')}
+                            </span>
+                            {item.compareAtPrice && (
+                              <span className="text-[9px] whitespace-nowrap text-[#8E8E89] line-through tabular-nums">
+                                ETB {item.compareAtPrice.toLocaleString('en-US')}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+          {/* Curated Boutique Feed Header & Controls */}
+          <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+                {view === 'wishlist'
+                  ? language === 'en'
+                    ? 'Wishlist Collection'
+                    : 'የተመረጡ'
+                  : selectedCategory !== 'All'
+                    ? selectedCategory
+                    : dealsOnly
+                      ? t.flashDrops
+                      : t.featured}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#666664] tabular-nums">
+                {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
+                {activeFilterCount > 0 ? ` · ${activeFilterCount} active filters` : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Sort catalog"
+                className="h-9 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
+              >
+                <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
+                <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
+                <option value="newest">{language === 'en' ? 'Newest Drops' : 'አዲስ የገቡ'}</option>
+                <option value="price-asc">{language === 'en' ? 'Price: Low–High' : 'ዋጋ፡ ዝቅ–ከፍ'}</option>
+                <option value="price-desc">{language === 'en' ? 'Price: High–Low' : 'ዋጋ፡ ከፍ–ዝቅ'}</option>
+                <option value="rating">{language === 'en' ? 'Top Rated' : 'ከፍተኛ ደረጃ'}</option>
+              </select>
+
+              <div className="hidden items-center border border-[#DCDCD7] bg-white lg:inline-flex">
+                <button
+                  type="button"
+                  onClick={() => setGridColumns(3)}
+                  aria-label="3 column grid"
+                  className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
+                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                  }`}
+                >
+                  3×
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGridColumns(4)}
+                  aria-label="4 column grid"
+                  className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
+                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                  }`}
+                >
+                  4×
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Active Filter Summary Chips */}
+          {(activeFilterCount > 0 || query.trim() || department !== 'All') && (
+            <div className="mb-5 flex flex-wrap items-center gap-1.5">
+              {department !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setDepartment('All')}
+                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-white"
+                >
+                  <span>{departmentLabel(department)}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {selectedCategory !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('All');
+                    setSelectedSubcategory('All');
+                  }}
+                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>{selectedCategory}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {selectedSubcategory !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubcategory('All')}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>{selectedSubcategory}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {dealsOnly && (
+                <button
+                  type="button"
+                  onClick={() => setDealsOnly(false)}
+                  className="inline-flex items-center gap-1 border border-[#C83228] bg-[#FDF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#C83228]"
+                >
+                  <span>Flash Deals</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {inStockOnly && (
+                <button
+                  type="button"
+                  onClick={() => setInStockOnly(false)}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>In Stock Only</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {colorFilter !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setColorFilter('All')}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>Color: {colorFilter}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {sizeFilter !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setSizeFilter('All')}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>Size: {sizeFilter}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {priceBand !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setPriceBand('all')}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>Price: {priceBand}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                >
+                  <span>“{query.trim()}”</span>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="ml-1 text-[11px] font-semibold text-[#C83228] hover:underline"
+              >
+                {t.clearFilters}
+              </button>
+            </div>
+          )}
+
+          {/* Product Catalog Grid */}
+          {results.length === 0 ? (
+            <div className="border border-[#E6E6E2] bg-[#F7F7F5] px-6 py-16 text-center">
+              <Store className="mx-auto h-10 w-10 text-[#9E9E99]" />
+              <p className="mx-auto mt-3 max-w-md text-sm text-[#5E5E5B]">
+                {view === 'wishlist' ? t.wishlistEmpty : t.empty}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  resetAllFilters();
+                  setView('shop');
+                }}
+                className="mt-5 bg-[#111111] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#C83228]"
+              >
+                {t.clearFilters}
+              </button>
+            </div>
+          ) : (
+            <div
+              className={`grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-9 md:grid-cols-3 ${
+                gridColumns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+              }`}
+            >
+              {results.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  language={language}
+                  isSaved={favorites.includes(product.id)}
+                  isCompared={compareIds.includes(product.id)}
+                  isQuickAddOpen={quickAddProductId === product.id}
+                  activeCardColor={cardSelectedColors[product.id]}
+                  departmentLabel={departmentLabel}
+                  quickAddLabel={t.quickAdd}
+                  chooseSizeLabel={t.chooseSize}
+                  compareLabel={t.compare}
+                  onOpenDetails={openProductDetails}
+                  onSelectCardColor={(productId, colorName) =>
+                    setCardSelectedColors((prev) => ({ ...prev, [productId]: colorName }))
+                  }
+                  onToggleFavorite={toggleFavorite}
+                  onToggleCompare={toggleCompare}
+                  onToggleQuickAdd={setQuickAddProductId}
+                  onQuickAddSize={handleQuickAddSize}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Customer Restock Alert Subscriptions in Wishlist View */}
+          {view === 'wishlist' && (
+            <WaitlistManager
+              mode="customer"
+              language={language}
+              onOpenProduct={openProductDetails}
+            />
+          )}
+
+          {/* Recently Viewed Strip */}
+          {view === 'shop' && recentlyViewedProducts.length > 0 && (
+            <section className="mt-14 border-t border-[#E6E6E2] pt-8">
+              <h2 className="mb-4 font-display text-2xl font-semibold text-[#111111]">
+                {t.recentlyViewed}
+              </h2>
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 sm:gap-5">
+                {recentlyViewedProducts.map((p) => (
+                  <button
+                    key={`recent-${p.id}`}
+                    type="button"
+                    onClick={() => openProductDetails(p)}
+                    className="group flex items-center gap-3 border border-[#E6E6E2] bg-white p-2.5 text-left hover:border-[#111111]"
+                  >
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F7F5]">
+                      {p.images?.[0] && (
+                        <img
+                          src={p.images[0]}
+                          alt={p.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-[#111111] group-hover:text-[#C83228]">
+                        {language === 'en' ? p.name : p.nameAm}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums">
+                        ETB {p.price.toLocaleString('en-US')}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </main>
+      )}
+
+      {/* Full Cart & Checkout View */}
+      {view === 'cart' && (
+        <CheckoutView
+          language={language}
+          currentUser={currentUser}
+          authToken={authToken}
+          submittingOrder={submittingOrder}
+          cartItems={cartItems}
+          cartCount={cartCount}
+          cartSubtotal={cartSubtotal}
+          products={products}
+          promos={promos}
+          orders={orders}
+          activeBranchInfo={activeBranchInfo}
+          activePromo={activePromo}
+          promoDiscountAmount={promoDiscountAmount}
+          promoInput={promoInput}
+          qualifiesFreeDelivery={qualifiesFreeDelivery}
+          freeDeliveryRemaining={freeDeliveryRemaining}
+          freeDeliveryProgressPct={freeDeliveryProgressPct}
+          effectiveDeliveryFee={effectiveDeliveryFee}
+          orderTotalWithDelivery={orderTotalWithDelivery}
+          orderNotice={orderNotice}
+          customerName={customerName}
+          customerPhone={customerPhone}
+          customerEmail={customerEmail}
+          saveProfileInfo={saveProfileInfo}
+          fulfillment={fulfillment}
+          deliveryProvider={deliveryProvider}
+          deliveryCity={deliveryCity}
+          customCityInput={customCityInput}
+          deliverySubcity={deliverySubcity}
+          deliveryAddress={deliveryAddress}
+          deliveryLandmark={deliveryLandmark}
+          deliveryDistanceKm={deliveryDistanceKm}
+          estimatedDeliveryFee={estimatedDeliveryFee}
+          gpsLoading={gpsLoading}
+          paymentMethod={paymentMethod}
+          paymentReference={paymentReference}
+          paymentProofImage={paymentProofImage}
+          chapaConfigured={Boolean(authStatus.chapaConfigured)}
+          onBackToShop={() => setView('shop')}
+          onChangeQty={changeCartQuantity}
+          onRemoveItem={removeCartItem}
+          onOpenAuth={(mode) => {
+            setAuthMode(mode);
+            setAuthError(null);
+            setShowAuthModal(true);
+          }}
+          onOpenSupport={(ordId) => {
+            setSupportOrderId(ordId);
+            setShowSupportModal(true);
+          }}
+          onSetCustomerName={setCustomerName}
+          onSetCustomerPhone={setCustomerPhone}
+          onSetCustomerEmail={setCustomerEmail}
+          onSetSaveProfileInfo={setSaveProfileInfo}
+          onSetFulfillment={setFulfillment}
+          onSetDeliveryProvider={setDeliveryProvider}
+          onSetDeliveryCity={setDeliveryCity}
+          onSetCustomCityInput={setCustomCityInput}
+          onSetDeliverySubcity={setDeliverySubcity}
+          onSetDeliveryAddress={setDeliveryAddress}
+          onSetDeliveryLandmark={setDeliveryLandmark}
+          onSetDeliveryCoords={setDeliveryCoords}
+          onSetDeliveryZone={setDeliveryZone}
+          onSetDeliveryDistanceKm={setDeliveryDistanceKm}
+          onSetEstimatedDeliveryFee={setEstimatedDeliveryFee}
+          onShareGps={handleShareMyGpsLocation}
+          onMapLocation={handleDeliveryMapLocation}
+          onSetPaymentMethod={setPaymentMethod}
+          onSetPaymentReference={setPaymentReference}
+          onSelectPaymentProof={handlePaymentProofSelect}
+          onClearPaymentProof={() => setPaymentProofImage(null)}
+          onSetPromoInput={setPromoInput}
+          onApplyPromo={handleApplyPromoCode}
+          onSubmitOrder={handleRequestOrder}
+          onViewOrderReceipt={setTrackingOrder}
+          onReorder={handleReorder}
+          onCopyText={handleCopyText}
+          orderStatusLabel={orderStatusLabel}
+          renderOrderStepper={renderOrderStepper}
+        />
+      )}
+
+      {/* Staff Merchant Studio */}
+      {view === 'staff' && isStaffUser && currentUser && (
+        <StaffConsole
+          language={language}
+          currentUser={currentUser}
+          authToken={authToken}
+          onSignOut={handleSignOut}
+          products={products}
+          setProducts={handleStaffSetProducts}
+          categories={categories}
+          setCategories={setCategories}
+          promos={promos}
+          setPromos={handleStaffSetPromos}
+          branches={branches}
+          onSaveBranches={handleSaveBranches}
+          orders={orders}
+          supportMessages={supportMessages}
+          onReplySupport={handleReplySupport}
+          movements={movements}
+          telegramCandidates={telegramCandidates}
+          setTelegramCandidates={setTelegramCandidates}
+          onUpdateOrderStatus={handleUpdateOrderStatus}
+          onVerifyOrderPayment={handlePaymentDecision}
+          onAdjustStock={handleAdjustStock}
+          onBackToShop={() => setView('shop')}
+        />
+      )}
+
+      {/* Editorial Storefront Footer */}
+      {view !== 'staff' && (
+        <footer className="border-t border-[#E3DFD8] bg-[#0B0B0A] pb-24 text-white md:pb-0">
+          <div className="mx-auto grid max-w-[1440px] gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+            <div>
+              <button
+                type="button"
+                onClick={handleRefreshToHome}
+                aria-label="Belika Home"
+                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-[#C5A059]"
+              >
+                <img
+                  src={belikaLogoTransparent}
+                  alt="Belika"
+                  className="h-7 w-auto brightness-0 invert object-contain"
+                />
+              </button>
+              <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#B5B5B0]">
+                {t.demoNotice}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a
+                  href={department === 'All' ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022' : branches[department].mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 border border-[#C5A059]/40 px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#C5A059] bg-[#C5A059]/10"
+                >
+                  <MapPin className="h-3 w-3 text-[#C5A059]" />
+                  <span>{language === 'en' ? 'Megenagna · Genet Commercial Center' : 'መገናኛ · ገነት ኮሜርሻል ሴንተር'}</span>
+                </a>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+                {department === 'All' ? (language === 'en' ? 'Flagship Branches' : 'ዋና መደብሮች') : t.departments}
+              </p>
+              {department === 'All' ? (
+                <ul className="mt-3 space-y-2 text-xs text-[#D4D4D0]">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => { setView('shop'); setDepartment('Women'); setSelectedCategory('All'); scrollToCatalog(); }}
+                      className="text-left hover:text-[#C5A059] transition"
+                    >
+                      <strong className="text-white font-medium">Belika Women</strong> · Megenagna 2nd Fl
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => { setView('shop'); setDepartment('Men'); setSelectedCategory('All'); scrollToCatalog(); }}
+                      className="text-left hover:text-[#C5A059] transition"
+                    >
+                      <strong className="text-white font-medium">Belika Man</strong> · Megenagna 2nd Fl
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => { setView('shop'); setDepartment('Kids'); setSelectedCategory('All'); scrollToCatalog(); }}
+                      className="text-left hover:text-[#C5A059] transition"
+                    >
+                      <strong className="text-white font-medium">Belika Kids</strong> · Megenagna 2nd Fl
+                    </button>
+                  </li>
+                </ul>
+              ) : (
+                <div className="mt-3 space-y-1.5 text-xs text-[#D4D4D0]">
+                  <p className="font-medium text-white">{branches[department].title}</p>
+                  <p className="text-[#B5B5B0] text-[11px]">{branches[department].address}</p>
+                  <p className="text-[11px] text-[#C5A059]">{branches[department].hours}</p>
+                  <div className="pt-1 flex flex-col gap-0.5 text-[11px] text-[#B5B5B0]">
+                    <span>Sales: <span className="text-white font-mono">{branches[department].salesPhone}</span></span>
+                    <span>Support: <span className="text-white font-mono">{branches[department].supportPhone}</span></span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+                {language === 'en' ? 'Telegram Channels' : 'ቴሌግራም ቻናሎች'}
+              </p>
+              <p className="mt-2 text-xs text-[#B5B5B0]">
+                {language === 'en'
+                  ? 'Daily drops, restocks & direct updates.'
+                  : 'አዳዲስ ምርቶች እና ዕቃዎች በቴሌግራም።'}
+              </p>
+              <div className="mt-3 space-y-1.5 text-xs">
+                {department === 'All' ? (
+                  <ul className="space-y-1.5 text-xs text-[#D4D4D0]">
+                    <li>
+                      <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
+                        <Send className="h-3 w-3 text-[#C5A059]" />
+                        <span>Belika Women (<span className="font-mono text-[11px]">@belikawomen</span>)</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
+                        <Send className="h-3 w-3 text-[#C5A059]" />
+                        <span>Belika Man (<span className="font-mono text-[11px]">@belikaman</span>)</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
+                        <Send className="h-3 w-3 text-[#C5A059]" />
+                        <span>Belika Kids (<span className="font-mono text-[11px]">@belikakids</span>)</span>
+                      </a>
+                    </li>
+                  </ul>
+                ) : (
+                  <a href={branches[department].telegramChannel} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
+                    <Send className="h-3 w-3 text-[#C5A059]" />
+                    <span>{branches[department].title} (<span className="font-mono text-[11px]">{branches[department].telegramChannel}</span>)</span>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+                {language === 'en' ? 'Client Services & Payment' : 'አገልግሎቶች እና ክፍያ'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setSupportOrderId(undefined); setShowSupportModal(true); }}
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                >
+                  <MessageCircle className="h-3 w-3 text-[#C5A059]" />
+                  <span>{language === 'en' ? 'Support' : 'ድጋፍ'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTrackLookupOrderId(undefined); setShowTrackLookupModal(true); }}
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                >
+                  <PackageSearch className="h-3 w-3 text-[#C5A059]" />
+                  <span>{language === 'en' ? 'Track' : 'ተከታተል'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('signin'); setShowAuthModal(true); }}
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                >
+                  <User className="h-3 w-3 text-[#C5A059]" />
+                  <span>{currentUser ? currentUser.name : 'Account'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setDownloadTab('expo'); setShowExpoModal(true); }}
+                  className="inline-flex items-center gap-1.5 bg-[#C5A059] px-2.5 py-1.5 text-[11px] font-medium text-[#0B0B0A] hover:bg-[#D4AF37]"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Expo App</span>
+                </button>
+              </div>
+              <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#B5B5B0]">
+                <p className="font-medium text-white">Payments</p>
+                <p className="mt-0.5">Telebirr: <span className="text-[#C5A059] font-mono">0917229698</span> | BOA: <span className="text-[#C5A059] font-mono">150114877</span></p>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-white/10">
+            <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-3 text-[11px] text-[#8E8E89] sm:flex-row sm:items-center sm:px-6 lg:px-8">
+              <p>
+                © {new Date().getFullYear()} Belika Online Store · Megenagna Genet Commercial Center
+              </p>
+              <div className="flex items-center gap-3">
+                <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="transition hover:text-white">Women TG</a>
+                <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="transition hover:text-white">Man TG</a>
+                <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="transition hover:text-white">Kids TG</a>
+              </div>
+            </div>
+          </div>
+        </footer>
+      )}
+
+      {/* Floating Compare Bar */}
+      {compareIds.length > 0 && view !== 'staff' && (
+        <div
+          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
+            cartCount > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
+              ? 'bottom-32'
+              : 'bottom-20'
+          }`}
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
+            <Scale className="h-4 w-4 text-[#C83228]" />
+            <span>
+              {compareIds.length}/2 {t.compare}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCompareIds([])}
+              className="text-[11px] font-medium text-[#B5B5B0] hover:text-white"
+            >
+              {t.clearFilters}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCompareModal(true)}
+              className="bg-white px-3 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#C83228] hover:text-white"
+            >
+              {t.compareNow}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Mobile View Bag Summary Bar */}
+      {cartCount > 0 &&
+        view !== 'cart' &&
+        view !== 'staff' &&
+        !selectedProduct &&
+        !showBagDrawer &&
+        !showCategoryDrawer && (
+          <div className="fixed inset-x-3 bottom-[66px] z-30 md:hidden">
+            <button
+              type="button"
+              onClick={() => setShowBagDrawer(true)}
+              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#222222]"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#C83228] text-white">
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold tabular-nums">
+                    {language === 'en'
+                      ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
+                      : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
+                  </p>
+                  <p className="truncate text-[10px] text-[#C8C8C4]">
+                    {cartSubtotal >= FREE_DELIVERY_THRESHOLD
+                      ? language === 'en'
+                        ? 'Free Addis Ababa delivery unlocked'
+                        : 'ነጻ የአዲስ አበባ መላኪያ ተከፍቷል'
+                      : language === 'en'
+                        ? `Add ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} for free delivery`
+                        : `ለነጻ መላኪያ ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} ይጨምሩ`}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+                <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          </div>
+        )}
+
+      {/* Mobile Bottom Navigation Bar (Compact h-14, Categories instead of duplicate Bag) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E6E6E2] bg-white md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setShowCategoryDrawer(false);
+            setView('shop');
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
+              ? 'text-[#111111]'
+              : 'text-[#787874]'
+          }`}
+        >
+          <Store className="h-4 w-4" />
+          <span>{t.shop}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowCategoryDrawer(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
+              ? 'text-[#111111]'
+              : 'text-[#787874]'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          <span>{t.categories}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowCategoryDrawer(false);
+            setShowCameraSearch(true);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C83228]"
+        >
+          <Camera className="h-4 w-4" />
+          <span>{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowCategoryDrawer(false);
+            setView('wishlist');
+          }}
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            view === 'wishlist' ? 'text-[#111111]' : 'text-[#787874]'
+          }`}
+        >
+          <Heart className="h-4 w-4" />
+          <span className="tabular-nums">
+            {t.wishlist}
+            {favorites.length > 0 ? ` (${favorites.length})` : ''}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowCategoryDrawer(false);
+            setAuthMode('signin');
+            setAuthError(null);
+            setResetStep(null);
+            setShowAuthModal(true);
+          }}
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#787874]"
+        >
+          <User className="h-4 w-4" />
+          {unreadNotificationCount > 0 && (
+            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#C83228]" />
+          )}
+          <span className="max-w-[54px] truncate">
+            {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
+          </span>
+        </button>
+      </nav>
+
+      {/* Modular Drawers & Modals */}
+      {selectedProduct && (
+        <ProductDetailModal
+          key={`${selectedProduct.id}-${detailInitialColor ?? 'd'}-${detailInitialSize ?? 's'}`}
+          product={selectedProduct}
+          language={language}
+          isFavorite={favorites.includes(selectedProduct.id)}
+          similarProducts={similarProducts}
+          initialColor={detailInitialColor}
+          initialSize={detailInitialSize}
+          departmentLabel={departmentLabel}
+          onClose={() => setSelectedProduct(null)}
+          onShare={handleShareProduct}
+          onToggleFavorite={toggleFavorite}
+          onSelectSimilar={(sim) => openProductDetails(sim)}
+          onFindSimilarCategory={(cat, dep) => {
+            setSelectedProduct(null);
+            setView('shop');
+            setDepartment(dep);
+            setSelectedCategory(cat);
+            setSelectedSubcategory('All');
+            scrollToCatalog();
+          }}
+          onAddToCart={addToCart}
+          onOpenBagDrawer={() => setShowBagDrawer(true)}
+          onGoToCheckout={() => setView('cart')}
+          onAddReview={handleAddReview}
+        />
+      )}
+
+      <BagDrawer
+        open={showBagDrawer}
+        language={language}
+        cartItems={cartItems}
+        products={products}
+        promos={promos}
+        promoInput={promoInput}
+        activePromo={activePromo}
+        promoDiscountAmount={promoDiscountAmount}
+        cartSubtotal={cartSubtotal}
+        cartCount={cartCount}
+        ordersCount={orders.length}
+        qualifiesFreeDelivery={qualifiesFreeDelivery}
+        freeDeliveryRemaining={freeDeliveryRemaining}
+        freeDeliveryProgressPct={freeDeliveryProgressPct}
+        onClose={() => setShowBagDrawer(false)}
+        onViewOrders={() => {
+          setShowBagDrawer(false);
+          setView('cart');
+        }}
+        onChangeQty={changeCartQuantity}
+        onRemoveItem={removeCartItem}
+        onMoveToWishlist={handleMoveToWishlist}
+        onPromoInputChange={setPromoInput}
+        onApplyPromo={handleApplyPromoCode}
+        onQuickAddRecommendation={handleQuickAddRecommendation}
+        onProceedToCheckout={() => {
+          setShowBagDrawer(false);
+          setView('cart');
+        }}
+      />
+
+      <CategoryDrawer
+        open={showCategoryDrawer}
+        language={language}
+        activeDepartment={department}
+        selectedCategory={selectedCategory}
+        categories={categories}
+        products={publishedProducts}
+        departmentLabel={departmentLabel}
+        onClose={() => setShowCategoryDrawer(false)}
+        onSelectCategory={(dep, category, subcategory = 'All') => {
+          setView('shop');
+          setDepartment(dep);
+          setSelectedCategory(category);
+          setSelectedSubcategory(subcategory);
+          scrollToCatalog();
+        }}
+      />
+
+      <FilterDrawer
+        open={showFilters}
+        language={language}
+        department={department}
+        availableColors={availableColors}
+        availableSizes={availableSizes}
+        colorFilter={colorFilter}
+        sizeFilter={sizeFilter}
+        priceBand={priceBand}
+        sortBy={sortBy}
+        dealsOnly={dealsOnly}
+        inStockOnly={inStockOnly}
+        resultCount={results.length}
+        departmentLabel={departmentLabel}
+        onClose={() => setShowFilters(false)}
+        onSetDepartment={(dep) => {
+          setDepartment(dep);
+          setSelectedCategory('All');
+          setSelectedSubcategory('All');
+        }}
+        onSetColor={setColorFilter}
+        onSetSize={setSizeFilter}
+        onSetPriceBand={setPriceBand}
+        onSetSortBy={setSortBy}
+        onSetDealsOnly={setDealsOnly}
+        onSetInStockOnly={setInStockOnly}
+        onResetAll={resetAllFilters}
+      />
+
+      <CompareModal
+        open={showCompareModal}
+        language={language}
+        compareIds={compareIds}
+        products={products}
+        departmentLabel={departmentLabel}
+        onClose={() => setShowCompareModal(false)}
+        onRemoveCompare={toggleCompare}
+        onViewProduct={(prod) => openProductDetails(prod)}
+      />
+
+      <TrackingReceiptModal
+        order={trackingOrder}
+        language={language}
+        products={products}
+        telegramUrl={activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel}
+        onClose={() => setTrackingOrder(null)}
+        onCancelOrder={handleCustomerCancelOrder}
+        onMessageSupport={(orderId) => {
+          setTrackingOrder(null);
+          setSupportOrderId(orderId);
+          setSupportTopic(`Order ${orderId}`);
+          setShowSupportModal(true);
+        }}
+        onToast={setToast}
+        orderStatusLabel={orderStatusLabel}
+        renderOrderStepper={renderOrderStepper}
+      />
+
+      <TrackOrderLookupModal
+        open={showTrackLookupModal}
+        language={language}
+        products={products}
+        localOrders={orders}
+        initialOrderId={trackLookupOrderId}
+        telegramUrl={activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel}
+        onClose={() => setShowTrackLookupModal(false)}
+        onCancelOrder={handleCustomerCancelOrder}
+        onMessageSupport={(orderId) => {
+          setSupportOrderId(orderId);
+          setSupportTopic(`Order ${orderId}`);
+          setShowSupportModal(true);
+        }}
+        onToast={setToast}
+        orderStatusLabel={orderStatusLabel}
+        renderOrderStepper={renderOrderStepper}
+      />
+
+      <AuthAccountModal
+        open={showAuthModal}
+        language={language}
+        logoSrc={belikaLogoTransparent}
+        currentUser={currentUser}
+        isStaffUser={isStaffUser}
+        authMode={authMode}
+        authStatus={authStatus}
+        authName={authName}
+        authIdentifier={authIdentifier}
+        authPassword={authPassword}
+        authConfirmPassword={authConfirmPassword}
+        authPasscode={authPasscode}
+        authLoading={authLoading}
+        authError={authError}
+        ordersCount={orders.length}
+        favoritesCount={favorites.length}
+        orders={orders}
+        products={products}
+        onCancelOrder={handleCustomerCancelOrder}
+        orderStatusLabel={orderStatusLabel}
+        renderOrderStepper={renderOrderStepper}
+        onMessageSupport={(orderId) => {
+          setShowAuthModal(false);
+          setSupportOrderId(orderId);
+          setSupportTopic(orderId ? `Order ${orderId}` : 'Customer Support');
+          setShowSupportModal(true);
+        }}
+        showOtpStep={showOtpStep}
+        otpCode={otpCode}
+        pendingOtpEmail={pendingOtpEmail}
+        devOtpHint={devOtpHint}
+        resetStep={resetStep}
+        resetIdentifier={resetIdentifier}
+        resetEmail={resetEmail}
+        resetCode={resetCode}
+        resetNewPassword={resetNewPassword}
+        devResetHint={devResetHint}
+        notifications={notifications}
+        unreadNotificationCount={unreadNotificationCount}
+        onSetOtpCode={setOtpCode}
+        onVerifyOtp={handleVerifyOtp}
+        onCancelOtp={handleCancelOtp}
+        onStartForgotPassword={handleStartForgotPassword}
+        onSetResetIdentifier={setResetIdentifier}
+        onSetResetCode={setResetCode}
+        onSetResetNewPassword={setResetNewPassword}
+        onRequestResetOtp={handleRequestResetOtp}
+        onCompleteResetPassword={handleCompleteResetPassword}
+        onCancelReset={handleCancelReset}
+        onMarkNotificationsRead={handleMarkNotificationsRead}
+        onClose={() => {
+          setShowAuthModal(false);
+          setShowOtpStep(false);
+          setOtpCode('');
+          setDevOtpHint(null);
+          setResetStep(null);
+          setResetCode('');
+          setResetNewPassword('');
+          setDevResetHint(null);
+        }}
+        onSetAuthMode={(mode) => {
+          setAuthMode(mode);
+          setAuthError(null);
+          setShowOtpStep(false);
+          setOtpCode('');
+          setDevOtpHint(null);
+          setResetStep(null);
+        }}
+        onSetAuthName={setAuthName}
+        onSetAuthIdentifier={setAuthIdentifier}
+        onSetAuthPassword={setAuthPassword}
+        onSetAuthConfirmPassword={setAuthConfirmPassword}
+        onSetAuthPasscode={setAuthPasscode}
+        onSubmit={handleAuthSubmit}
+        onSignOut={handleSignOut}
+        onGoToStaff={() => {
+          setShowAuthModal(false);
+          setView('staff');
+        }}
+        onGoToOrders={() => {
+          setShowAuthModal(false);
+          setView('cart');
+        }}
+        onGoToWishlist={() => {
+          setShowAuthModal(false);
+          setView('wishlist');
+        }}
+        onOpenTrackOrder={() => {
+          setTrackLookupOrderId(undefined);
+          setShowTrackLookupModal(true);
+        }}
+      />
+
+      <SupportModal
+        open={showSupportModal}
+        language={language}
+        activeBranchInfo={activeBranchInfo}
+        supportDepartment={supportDepartment}
+        supportContact={supportContact}
+        supportTopic={supportTopic}
+        supportBody={supportBody}
+        supportSending={supportSending}
+        supportMessages={supportMessages}
+        onClose={() => setShowSupportModal(false)}
+        onSetDepartment={setSupportDepartment}
+        onSetContact={setSupportContact}
+        onSetTopic={setSupportTopic}
+        onSetBody={setSupportBody}
+        onSubmit={handleSubmitSupport}
+      />
+
+      <ExpoExportModal
+        open={showExpoModal}
+        downloadTab={downloadTab}
+        downloadingZip={downloadingZip}
+        expoAppSource={expoAppSource}
+        handoffGuideSource={handoffGuideSource}
+        onClose={() => setShowExpoModal(false)}
+        onSetDownloadTab={setDownloadTab}
+        onDownloadZip={downloadZipFromApi}
+        onToast={setToast}
+      />
+
+      <CameraSearchModal
+        open={showCameraSearch}
+        language={language}
+        products={publishedProducts}
+        onClose={() => setShowCameraSearch(false)}
+        onSelectProduct={(product) => openProductDetails(product)}
+        onApplyColorFilter={(colorName) => {
+          setView('shop');
+          setColorFilter(colorName);
+          setToast(
+            language === 'en'
+              ? `Filtered catalog by detected color: ${colorName}`
+              : `በተገኘው ቀለም (${colorName}) ተጣርቷል`,
+          );
+          scrollToCatalog();
+        }}
+      />
+
+      {/* Toast Feedback */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed left-1/2 z-50 -translate-x-1/2 bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
+            cartCount > 0 && view !== 'cart' && view !== 'staff' ? 'bottom-32' : 'bottom-20'
+          }`}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+    </WaitlistProvider>
+  );
+}
