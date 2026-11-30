@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
   FolderPlus,
   ImagePlus,
@@ -106,6 +107,7 @@ interface StaffConsoleProps {
     kind: StockMovement['kind'],
   ) => { ok: boolean; message?: string };
   onBackToShop: () => void;
+  onOpenDownloads?: () => void;
 }
 
 export function StaffConsole({
@@ -129,6 +131,7 @@ export function StaffConsole({
   onVerifyOrderPayment,
   onAdjustStock,
   onBackToShop,
+  onOpenDownloads,
 }: StaffConsoleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
@@ -170,10 +173,13 @@ export function StaffConsole({
   const [originalUploadedPhotos, setOriginalUploadedPhotos] = useState<string[]>([]);
   const [studioBackdrop, setStudioBackdrop] = useState<StudioBackdropPreset>('ivory');
   const [studioPrepping, setStudioPrepping] = useState(false);
-  const [studioAppliedMode, setStudioAppliedMode] = useState<'none' | 'clean' | 'lookbook'>('none');
+  const [studioAppliedMode, setStudioAppliedMode] = useState<'none' | 'cutout' | 'clean' | 'lookbook'>('none');
   const [perImageColors, setPerImageColors] = useState<string[]>([]);
   const [aiAnalyzing, setAiAnalyzing] = useState(false);
   const [batchAnalyzing, setBatchAnalyzing] = useState(false);
+  const [aiPreferredProvider, setAiPreferredProvider] = useState<
+    'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github' | 'browser'
+  >('auto');
   const [aiNote, setAiNote] = useState('');
   const [aiSourceUsed, setAiSourceUsed] = useState<string | null>(null);
   const [aiOnlineMatches, setAiOnlineMatches] = useState<Array<{ title: string; uri: string }>>([]);
@@ -402,12 +408,20 @@ export function StaffConsole({
     const aiReadyImages = await Promise.all(
       targetPhotos.map((img) => downscaleDataUrlForAi(img, 448, 0.65)),
     );
+    if (aiPreferredProvider === 'browser') {
+      return runBrowserGarmentAnalysis({
+        images: aiReadyImages,
+        note: aiNote,
+        existingCategories: categories.map((c) => c.name),
+      });
+    }
     const parsed = await fetchAiJsonWithRetry<AiGarmentAnalysis & { error?: string }>(
       '/api/ai/analyze-garment',
       {
         images: aiReadyImages,
         note: aiNote,
         existingCategories: categories.map((c) => c.name),
+        preferredProvider: aiPreferredProvider,
       },
       1,
       authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
@@ -573,7 +587,7 @@ export function StaffConsole({
           price: analysis.suggestedPriceEtb > 0 ? analysis.suggestedPriceEtb : 2500,
           badge: 'New',
           sizes: sizeList.length > 1 ? `${sizeList[0]}–${sizeList[sizeList.length - 1]}` : sizeList[0],
-          sizeGuidance: analysis.sizeGuidance || 'Verify measurements with Belika staff.',
+          sizeGuidance: analysis.sizeGuidance || 'Standard boutique fit. Confirm size with Belika staff.',
           sizeGuidanceAm: analysis.sizeGuidanceAm || 'ልኩን ከቤሊካ ሰራተኞች ጋር ያረጋግጡ።',
           fabric: analysis.fabric || undefined,
           pattern: analysis.pattern || undefined,
@@ -620,7 +634,7 @@ export function StaffConsole({
     }
   };
 
-  const handleApplyStudioPrep = async (mode: 'clean' | 'lookbook') => {
+  const handleApplyStudioPrep = async (mode: 'cutout' | 'clean' | 'lookbook') => {
     const sourceSet =
       originalUploadedPhotos.length === uploadedPhotos.length && originalUploadedPhotos.length > 0
         ? originalUploadedPhotos
@@ -639,7 +653,7 @@ export function StaffConsole({
       for (let i = 0; i < sourceSet.length; i += 1) {
         const out = await generateStudioProductPhoto(sourceSet[i], {
           backdrop: studioBackdrop,
-          removeBackground: true,
+          removeBackground: mode === 'cutout',
           addLookbookOverlay: mode === 'lookbook' && i === 0,
           title: newName.trim() || 'Belika Boutique Item',
           subtitle:
@@ -660,8 +674,10 @@ export function StaffConsole({
         text:
           language === 'en'
             ? mode === 'lookbook'
-              ? 'Studio Lookbook post ready! Background cleaned and original product preserved.'
-              : 'Background removed onto clean boutique studio canvas (original product unchanged).'
+              ? 'Studio Lookbook post ready! Original product preserved.'
+              : mode === 'cutout'
+                ? 'Outer background stripped onto clean boutique studio canvas.'
+                : 'Framed onto clean boutique studio canvas (original photo uncropped).'
             : 'ፎቶው በንጹህ የስቱዲዮ ዳራ ተዘጋጅቷል (ዋናው ምርት አልተቀየረም)።',
       });
     } catch (err) {
@@ -787,7 +803,7 @@ export function StaffConsole({
       badge: newBadge || (publishImmediately ? 'New' : undefined),
       sizes: uniqueSizes.length > 1 ? `${uniqueSizes[0]}–${uniqueSizes[uniqueSizes.length - 1]}` : uniqueSizes[0],
       sizeGuidance:
-        newSizeGuidance.trim() || 'Verify measurements with Belika staff before confirming.',
+        newSizeGuidance.trim() || 'Standard boutique fit. Confirm size with Belika staff.',
       sizeGuidanceAm:
         newSizeGuidanceAm.trim() || 'ልኩን ከቤሊካ ሰራተኞች ጋር ያረጋግጡ።',
       fabric: newFabric.trim() || undefined,
@@ -2345,7 +2361,7 @@ export function StaffConsole({
               ))}
             </div>
 
-            {adminSubTab !== 'team' && (
+              {adminSubTab !== 'team' && (
               <div className="flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] p-0.5">
                 {(['Women', 'Men', 'Kids'] as const).map((dep) => (
                   <button
@@ -2362,6 +2378,17 @@ export function StaffConsole({
                   </button>
                 ))}
               </div>
+            )}
+
+            {onOpenDownloads && (
+              <button
+                type="button"
+                onClick={onOpenDownloads}
+                className="inline-flex min-h-[34px] items-center gap-1.5 bg-[#0B0B0A] px-3 py-1.5 text-xs font-bold text-[#C5A059] transition hover:bg-[#1A1917]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Download Expo / Project ZIP' : 'የExpo እና ፕሮጀክት ZIP አውርድ'}</span>
+              </button>
             )}
           </div>
 
@@ -2949,15 +2976,49 @@ export function StaffConsole({
                     type="button"
                     disabled={aiAnalyzing || batchAnalyzing || uploadedPhotos.length === 0}
                     onClick={() => void handleAnalyzeWithAi()}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 bg-[#111111] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#2B2B2B] disabled:opacity-45"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 bg-[#0B0B0A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#2B2B2B] disabled:opacity-45"
                   >
                     {aiAnalyzing ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 text-[#C83228]" />
+                      <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
                     )}
                     <span>{t.analyzeWithAi}</span>
                   </button>
+
+                  <div className="sm:col-span-2 flex items-center justify-between gap-2 border border-[#E3DFD8] bg-white px-2.5 py-1.5">
+                    <span className="text-[11px] font-semibold text-[#555553]">
+                      {language === 'en' ? 'AI Engine:' : 'AI ሞተር:'}
+                    </span>
+                    <select
+                      value={aiPreferredProvider}
+                      onChange={(e) =>
+                        setAiPreferredProvider(
+                          e.target.value as
+                            | 'auto'
+                            | 'gemini'
+                            | 'groq'
+                            | 'openrouter'
+                            | 'hf'
+                            | 'github'
+                            | 'browser',
+                        )
+                      }
+                      className="flex-1 bg-transparent text-right text-[11px] font-bold text-[#0B0B0A] focus:outline-none"
+                    >
+                      <option value="auto">
+                        {language === 'en' ? 'Auto-Switch (All Free AIs)' : 'ራስ-ሰር (ሁሉም AI)'}
+                      </option>
+                      <option value="gemini">Gemini 4 Vision (Free)</option>
+                      <option value="groq">Groq Llama 4 Vision (Free)</option>
+                      <option value="openrouter">OpenRouter Qwen/Gemma VL (Free)</option>
+                      <option value="hf">HuggingFace Qwen 2.5 VL (Free)</option>
+                      <option value="github">GitHub GPT-4o Mini (Free)</option>
+                      <option value="browser">
+                        {language === 'en' ? 'On-Device MobileNet (Offline)' : 'በስልክ ላይ ብቻ'}
+                      </option>
+                    </select>
+                  </div>
 
                   <input
                     ref={photoInputRef}
@@ -3048,16 +3109,24 @@ export function StaffConsole({
                         <button
                           type="button"
                           disabled={studioPrepping}
-                          onClick={() => void handleApplyStudioPrep('clean')}
-                          className="inline-flex items-center gap-1 border border-[#111111] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:bg-[#F7F7F5] disabled:opacity-50"
+                          onClick={() => void handleApplyStudioPrep('cutout')}
+                          className="inline-flex items-center gap-1 border border-[#0B0B0A] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A] hover:bg-[#F7F5F0] disabled:opacity-50"
                         >
-                          {studioPrepping ? 'Preparing…' : language === 'en' ? 'Remove BG & Studio Frame' : 'ዳራ አጽዳ'}
+                          {studioPrepping ? 'Preparing…' : language === 'en' ? 'Clean BG Cutout' : 'ዳራ አጽዳ'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={studioPrepping}
+                          onClick={() => void handleApplyStudioPrep('clean')}
+                          className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A] hover:border-[#0B0B0A] disabled:opacity-50"
+                        >
+                          {language === 'en' ? 'Frame Original' : 'በፍሬም አስውብ'}
                         </button>
                         <button
                           type="button"
                           disabled={studioPrepping}
                           onClick={() => void handleApplyStudioPrep('lookbook')}
-                          className="inline-flex items-center gap-1 bg-[#C83228] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 bg-[#0B0B0A] px-2.5 py-1 text-[11px] font-semibold text-[#C5A059] hover:opacity-90 disabled:opacity-50"
                         >
                           {language === 'en' ? 'Lookbook Post Card' : 'የማስታወቂያ ፖስት'}
                         </button>
@@ -3454,19 +3523,7 @@ export function StaffConsole({
                   className="w-full border border-[#DCDCD7] bg-[#F7F7F5] px-3 py-2 text-xs text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
                 />
 
-                <label className="flex items-center gap-2 py-0.5 text-xs font-medium text-[#111111]">
-                  <input
-                    type="checkbox"
-                    checked={newCustomizable}
-                    onChange={(e) => setNewCustomizable(e.target.checked)}
-                    className="h-4 w-4 accent-[#111111]"
-                  />
-                  <span>
-                    {language === 'en'
-                      ? 'Allow custom tailoring / measurement note on checkout'
-                      : 'ደንበኞች የልክ ማስተካከያ ማስታወሻ እንዲጽፉ ፍቀድ'}
-                  </span>
-                </label>
+
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
@@ -4244,21 +4301,7 @@ export function StaffConsole({
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-medium text-[#111111]">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingProduct.customizable)}
-                  onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, customizable: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-[#111111]"
-                />
-                <span>
-                  {language === 'en'
-                    ? 'Allow custom tailoring / measurement note'
-                    : 'የልክ ማስተካከያ ማስታወሻ ፍቀድ'}
-                </span>
-              </label>
+
 
               <div className="flex gap-2 pt-2">
                 <button

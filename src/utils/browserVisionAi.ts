@@ -94,8 +94,8 @@ const GARMENT_RULES: GarmentTaxonomyRule[] = [
     department: 'Women',
     fabric: 'Soft Woven Cotton Blend',
     sizes: ['S', 'M', 'L', 'XL'],
-    sizeGuidance: 'Flowing silhouette; optional tailoring note available at checkout.',
-    sizeGuidanceAm: 'ለሰውነት ምቹ የሆነ ልክ፤ የልክ ማስተካከያ ማስታወሻ መጻፍ ይቻላል።',
+    sizeGuidance: 'Flowing silhouette; standard boutique sizing.',
+    sizeGuidanceAm: 'ለሰውነት ምቹ የሆነ ልክ።',
     tags: ['dress', 'kemis', 'elegant', 'occasion'],
     suggestedPriceEtb: 4900,
   },
@@ -154,8 +154,8 @@ const GARMENT_RULES: GarmentTaxonomyRule[] = [
     department: 'Women',
     fabric: 'Soft Woven Cotton Blend',
     sizes: ['S', 'M', 'L', 'XL'],
-    sizeGuidance: 'Flowing silhouette; optional tailoring note available at checkout.',
-    sizeGuidanceAm: 'ለሰውነት ምቹ የሆነ ልክ፤ የልክ ማስተካከያ ማስታወሻ መጻፍ ይቻላል።',
+    sizeGuidance: 'Flowing silhouette; standard boutique sizing.',
+    sizeGuidanceAm: 'ለሰውነት ምቹ የሆነ ልክ።',
     tags: ['dress', 'kemis', 'elegant', 'occasion'],
     suggestedPriceEtb: 4900,
   },
@@ -316,6 +316,60 @@ function extractDominantGarmentColor(img: HTMLImageElement): PaletteEntry {
   return ranked[0]?.entry ?? FASHION_PALETTE[0];
 }
 
+function extractGarmentColorsList(img: HTMLImageElement): PaletteEntry[] {
+  const size = 72;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return [FASHION_PALETTE[0]];
+
+  ctx.drawImage(img, 0, 0, size, size);
+  const { data } = ctx.getImageData(0, 0, size, size);
+
+  const counts = new Map<string, { entry: PaletteEntry; weight: number }>();
+  let totalWeight = 0;
+  let whiteWeight = 0;
+  let nonWhiteWeight = 0;
+
+  const minBound = Math.floor(size * 0.16);
+  const maxBound = Math.ceil(size * 0.84);
+
+  for (let y = minBound; y < maxBound; y += 1) {
+    for (let x = minBound; x < maxBound; x += 1) {
+      const idx = (y * size + x) * 4;
+      if (data[idx + 3] < 128) continue;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const isStudioWhite = r > 236 && g > 236 && b > 236;
+      const matched = closestPaletteColor(r, g, b);
+      const dx = (x - size / 2) / (size / 2);
+      const dy = (y - size / 2) / (size / 2);
+      const centerWeight = 1.5 - Math.min(1, Math.hypot(dx, dy)) * 0.7;
+      totalWeight += centerWeight;
+      if (isStudioWhite) whiteWeight += centerWeight;
+      else nonWhiteWeight += centerWeight;
+
+      const prev = counts.get(matched.name);
+      counts.set(matched.name, {
+        entry: matched,
+        weight: (prev?.weight ?? 0) + centerWeight,
+      });
+    }
+  }
+
+  let ranked = Array.from(counts.values()).sort((a, b) => b.weight - a.weight);
+  if (ranked[0]?.entry.name === 'White' && nonWhiteWeight > whiteWeight * 0.28) {
+    ranked = ranked.filter((item) => item.entry.name !== 'White');
+  }
+  const picked = ranked
+    .filter((item, idx) => idx === 0 || item.weight >= Math.max(totalWeight * 0.14, ranked[0].weight * 0.3))
+    .slice(0, 3)
+    .map((item) => item.entry);
+  return picked.length > 0 ? picked : [FASHION_PALETTE[0]];
+}
+
 function matchGarmentRule(
   labels: string[],
   note: string,
@@ -387,12 +441,15 @@ export async function runBrowserGarmentAnalysis(options: {
 }): Promise<AiGarmentAnalysis> {
   const imgElements = await Promise.all(options.images.map((src) => loadImageElement(src)));
 
-  // Extract real garment color for every photo immediately
-  const perImagePalette = imgElements.map((img) => extractDominantGarmentColor(img));
+  // Extract real garment colors (supports multi-tone prints & trims) for every photo
+  const perImagePaletteLists = imgElements.map((img) => extractGarmentColorsList(img));
+  const perImagePalette = perImagePaletteLists.map((list) => list[0]);
   const uniqueSwatches = new Map<string, { name: string; nameAm: string; hex: string }>();
-  for (const c of perImagePalette) {
-    if (!uniqueSwatches.has(c.name)) {
-      uniqueSwatches.set(c.name, { name: c.name, nameAm: c.nameAm, hex: c.hex });
+  for (const list of perImagePaletteLists) {
+    for (const c of list) {
+      if (!uniqueSwatches.has(c.name)) {
+        uniqueSwatches.set(c.name, { name: c.name, nameAm: c.nameAm, hex: c.hex });
+      }
     }
   }
 

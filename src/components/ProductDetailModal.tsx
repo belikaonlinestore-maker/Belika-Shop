@@ -541,7 +541,7 @@ export function ProductDetailModal({
         ref={modalScrollRef}
         onScroll={handleScroll}
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto bg-white shadow-2xl sm:rounded-xl md:max-h-[92vh]"
+        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto overflow-x-hidden bg-white shadow-2xl sm:rounded-xl md:max-h-[92vh]"
       >
         {/* Floating Mini Buy Header on Scroll (SHEIN / ASOS style) */}
         <div
@@ -617,14 +617,14 @@ export function ProductDetailModal({
 
         {/* Regular Top Navigation Bar */}
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>{departmentLabel(product.department)}</span>
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-slate-500 sm:text-xs">
+            <span className="shrink-0">{departmentLabel(product.department)}</span>
             <span aria-hidden="true">/</span>
-            <span>{product.category}</span>
+            <span className="truncate">{product.category}</span>
             {product.subcategory && (
               <>
-                <span aria-hidden="true">/</span>
-                <span className="font-medium text-slate-900">{product.subcategory}</span>
+                <span aria-hidden="true" className="hidden sm:inline">/</span>
+                <span className="hidden truncate font-medium text-slate-900 sm:inline">{product.subcategory}</span>
               </>
             )}
           </div>
@@ -673,7 +673,7 @@ export function ProductDetailModal({
           </div>
         )}
 
-        <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-12 lg:gap-8">
+        <div className="grid gap-4 p-3 sm:gap-6 sm:p-6 lg:grid-cols-12 lg:gap-8">
           {/* Left Hero Gallery Column */}
           <div className="lg:col-span-6">
             <div className="lg:sticky lg:top-16">
@@ -715,10 +715,13 @@ export function ProductDetailModal({
                   setIsDraggingZoom(false);
                   dragStartRef.current = null;
                 }}
-                className={`group relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 select-none ${
+                className={`group relative h-[42vh] sm:h-[48vh] lg:h-[520px] w-full overflow-hidden rounded-xl border border-slate-200 bg-[#f8f8fa] select-none ${
                   zoomLevel > 1 ? 'cursor-grab touch-none active:cursor-grabbing' : ''
                 }`}
               >
+                {/* Subtle top vignette for badge readability */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 via-transparent to-transparent z-5" />
+
                 {product.images && product.images.length > 0 ? (
                   <img
                     src={product.images[selectedImageIndex] ?? product.images[0]}
@@ -746,7 +749,7 @@ export function ProductDetailModal({
                     style={{
                       transform: `translate(${zoomOffset.x}px, ${zoomOffset.y}px) scale(${zoomLevel})`,
                     }}
-                    className={`h-full w-full object-cover transition-transform duration-200 ${
+                    className={`h-full w-full object-contain transition-transform duration-200 ${
                       zoomLevel === 1 ? 'cursor-zoom-in group-hover:scale-[1.02]' : ''
                     }`}
                   />
@@ -760,7 +763,7 @@ export function ProductDetailModal({
                 )}
 
                 {/* SHEIN Top Urgency Tags on Photo */}
-                <div className="absolute top-3 left-3 flex flex-col gap-1.5 pointer-events-none">
+                <div className="absolute top-3 left-3 z-10 flex flex-col gap-1.5 pointer-events-none">
                   {discountPct && (
                     <span className="flex items-center gap-1 rounded bg-[#C83228] px-2.5 py-1 text-xs font-black text-white shadow-sm tabular-nums">
                       <Zap className="h-3.5 w-3.5 fill-white" />
@@ -776,7 +779,7 @@ export function ProductDetailModal({
 
                 {/* Floating In-Card Zoom & Lightbox Dock (Restored & Enhanced) */}
                 {product.images && product.images.length > 0 && (
-                  <div className="absolute right-3 bottom-3 flex items-center gap-1.5 z-10">
+                  <div className="absolute right-3 bottom-3 z-15 flex items-center gap-1.5">
                     <div className="flex items-center rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm tabular-nums">
                       {selectedImageIndex + 1} / {product.images.length}
                     </div>
@@ -840,7 +843,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Previous image"
-                      className="absolute top-1/2 left-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md backdrop-blur-xs hover:bg-white"
+                      className="absolute top-1/2 left-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200/50 bg-white/90 text-slate-800 shadow-sm backdrop-blur-xs hover:bg-white active:scale-95 transition"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -854,7 +857,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Next image"
-                      className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md backdrop-blur-xs hover:bg-white"
+                      className="absolute top-1/2 right-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200/50 bg-white/90 text-slate-800 shadow-sm backdrop-blur-xs hover:bg-white active:scale-95 transition"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -864,7 +867,7 @@ export function ProductDetailModal({
 
               {/* Thumbnail Strip with Active Glow */}
               {product.images && product.images.length > 1 && (
-                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                <div className="mt-2.5 flex w-full gap-2 overflow-x-auto pb-1 no-scrollbar">
                   {product.images.map((image, index) => (
                     <button
                       key={index}
@@ -874,7 +877,7 @@ export function ProductDetailModal({
                         setZoomLevel(1);
                         setZoomOffset({ x: 0, y: 0 });
                       }}
-                      className={`h-18 w-14 shrink-0 overflow-hidden rounded-lg border-2 transition-all ${
+                      className={`h-14 w-11 sm:h-16 sm:w-13 shrink-0 overflow-hidden rounded-lg border-2 transition-all ${
                         selectedImageIndex === index
                           ? 'border-slate-950 ring-2 ring-slate-950/20'
                           : 'border-slate-200 opacity-60 hover:opacity-100'
@@ -891,13 +894,13 @@ export function ProductDetailModal({
                 </div>
               )}
 
-              <p className="mt-2 text-center text-[11px] text-slate-500">
+              <p className="mt-1.5 px-2 text-center text-[11px] text-slate-500 leading-relaxed break-words">
                 {zoomLevel > 1
                   ? language === 'en'
                     ? 'Drag photo to inspect stitching & fabric weave · Double-tap to reset.'
                     : 'ጨርቁን ለማየት ፎቶውን ይጎትቱ · ወደ ነበረበት ለመመለስ ሁለቴ ይንኩ።'
                   : language === 'en'
-                    ? 'Use zoom controls or pinch on mobile to inspect fabric texture. Swipe to view photos.'
+                    ? 'Pinch or use zoom controls to inspect fabric texture. Swipe to browse photos.'
                     : 'ጨርቁን ለማየት በ2 ጣት ይቆንጥጡ ወይም +/- ይጠቀሙ። ፎቶዎችን ለማየት ያንሸራትቱ።'}
               </p>
             </div>
@@ -1512,7 +1515,6 @@ export function ProductDetailModal({
                       {product.careInstructions}
                     </p>
                   )}
-                  {product.measurements && <p>{product.measurements}</p>}
                   <p className="text-slate-500">{t.photoHelp}</p>
                 </div>
               )}
@@ -1771,8 +1773,8 @@ export function ProductDetailModal({
           </div>
         </div>
 
-        {/* Sticky Mobile Bottom Buy Bar */}
-        <div className="sticky right-0 bottom-0 left-0 z-20 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md sm:hidden">
+        {/* Sticky Mobile Bottom Buy Bar (SHEIN high-converting pattern) */}
+        <div className="sticky right-0 bottom-0 left-0 z-20 border-t border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur-md sm:hidden">
           {isOutOfStock ? (
             <WaitlistManager
               mode="variant-notify"
@@ -1787,12 +1789,12 @@ export function ProductDetailModal({
               onError={setDetailError}
             />
           ) : (
-            <>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onToggleFavorite(product.id)}
                 aria-label="Toggle wishlist"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900 transition-transform active:scale-95"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900 transition-transform active:scale-95"
               >
                 <Heart
                   onAnimationEnd={() => setHeartPop(false)}
@@ -1811,7 +1813,7 @@ export function ProductDetailModal({
                     setDetailError(t.stockError);
                   }
                 }}
-                className="h-12 flex-1 rounded-xl border-2 border-slate-950 bg-white text-xs font-bold text-slate-950"
+                className="h-11 flex-1 rounded-xl border-2 border-slate-950 bg-white text-xs font-bold text-slate-950 transition-colors active:scale-98 hover:bg-slate-50"
               >
                 {t.addToCart}
               </button>
@@ -1825,11 +1827,16 @@ export function ProductDetailModal({
                     setDetailError(t.stockError);
                   }
                 }}
-                className="h-12 flex-1 rounded-xl bg-slate-950 text-xs font-bold text-white shadow-md"
+                className="h-11 flex-1 rounded-xl bg-slate-950 text-xs font-bold text-white shadow-md transition-colors active:scale-98 hover:bg-[#C83228]"
               >
-                {t.buyNow}
+                <span className="flex items-center justify-center gap-1.5">
+                  <span>{t.buyNow}</span>
+                  <span className="text-[10px] font-normal text-white/80 tabular-nums">
+                    · ETB {product.price.toLocaleString('en-US')}
+                  </span>
+                </span>
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>

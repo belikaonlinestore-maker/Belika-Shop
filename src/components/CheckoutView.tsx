@@ -453,7 +453,7 @@ export function CheckoutView({
                         </p>
                         {item.customNote && (
                           <p className="mt-1 bg-[#F7F7F5] px-2 py-0.5 text-[11px] font-medium text-[#4A4A48]">
-                            {language === 'en' ? 'Custom fit:' : 'ልዩ ማስታወሻ:'} {item.customNote}
+                            {language === 'en' ? 'Note:' : 'ማስታወሻ:'} {item.customNote}
                           </p>
                         )}
                       </div>

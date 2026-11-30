@@ -445,6 +445,7 @@ interface AuthAccountModalProps {
   onGoToOrders: () => void;
   onGoToWishlist: () => void;
   onOpenTrackOrder?: () => void;
+  onOpenDownloads?: () => void;
 }
 
 export function AuthAccountModal({
@@ -506,6 +507,7 @@ export function AuthAccountModal({
   onGoToOrders,
   onGoToWishlist,
   onOpenTrackOrder,
+  onOpenDownloads,
 }: AuthAccountModalProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -1093,6 +1095,21 @@ export function AuthAccountModal({
                   )}
                 </div>
 
+                {currentUser.role === 'owner' && onOpenDownloads && (
+                  <button
+                    type="button"
+                    onClick={onOpenDownloads}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 border border-[#C5A059] bg-[#0B0B0A] px-3 text-xs font-bold text-[#C5A059] transition hover:bg-[#1A1917]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {language === 'en'
+                        ? 'Download Expo Bundle & Full Project (.zip)'
+                        : 'የExpo እና ሙሉ ፕሮጀክት ፋይሎችን አውርድ (.zip)'}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={onSignOut}
@@ -1588,11 +1605,13 @@ export function SupportModal({
 
 interface ExpoExportModalProps {
   open: boolean;
+  isOwner?: boolean;
   downloadTab: 'expo' | 'handoff';
   downloadingZip: string | null;
   expoAppSource: string;
   handoffGuideSource: string;
   onClose: () => void;
+  onOpenOwnerAuth?: () => void;
   onSetDownloadTab: (tab: 'expo' | 'handoff') => void;
   onDownloadZip: (endpoint: string, filename: string) => void;
   onToast: (msg: string) => void;
@@ -1600,11 +1619,13 @@ interface ExpoExportModalProps {
 
 export function ExpoExportModal({
   open,
+  isOwner = false,
   downloadTab,
   downloadingZip,
   expoAppSource,
   handoffGuideSource,
   onClose,
+  onOpenOwnerAuth,
   onSetDownloadTab,
   onDownloadZip,
   onToast,
@@ -1682,13 +1703,30 @@ export function ExpoExportModal({
           )}
         </div>
 
+        {!isOwner && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[#F2C6C2] bg-[#FDF2F2] p-3 text-xs text-[#9E241C]">
+            <span>
+              <strong>Owner sign-in required</strong> to download ZIP backups with source &amp; photos.
+            </span>
+            {onOpenOwnerAuth && (
+              <button
+                type="button"
+                onClick={onOpenOwnerAuth}
+                className="bg-[#111111] px-3 py-1.5 text-[11px] font-bold text-white"
+              >
+                Sign In as Owner
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="mb-4 flex flex-wrap gap-2">
           {downloadTab === 'expo' && (
             <button
               type="button"
-              disabled={downloadingZip !== null}
+              disabled={downloadingZip !== null || !isOwner}
               onClick={() => onDownloadZip('/api/export-expo.zip', 'belika-expo-bundle.zip')}
-              className="inline-flex min-h-[40px] items-center gap-2 bg-[#C83228] px-4 py-2 text-xs font-bold text-white hover:bg-[#AA271E] disabled:opacity-60"
+              className="inline-flex min-h-[40px] items-center gap-2 bg-[#C83228] px-4 py-2 text-xs font-bold text-white hover:bg-[#AA271E] disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
               {downloadingZip === 'belika-expo-bundle.zip'
@@ -1698,11 +1736,11 @@ export function ExpoExportModal({
           )}
           <button
             type="button"
-            disabled={downloadingZip !== null}
+            disabled={downloadingZip !== null || !isOwner}
             onClick={() =>
               onDownloadZip('/api/export-project.zip', 'belika-online-store-full-project.zip')
             }
-            className="inline-flex min-h-[40px] items-center gap-2 border border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] hover:bg-[#F7F7F5] disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-2 border border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] hover:bg-[#F7F7F5] disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
             {downloadingZip === 'belika-online-store-full-project.zip'

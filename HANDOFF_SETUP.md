@@ -63,19 +63,16 @@ Configure in your **new AI Studio account** (do not hardcode secrets in files):
 
 ---
 
-## 4. Android Expo Go + Termux Commands
+## 4. Android Expo Go + Termux Commands (No Acode Needed)
 
-### First-Time Expo Project Setup
+### Clean Fresh Setup in One Folder (`~/belika`)
+1. Open the store preview → tap **Expo App** → sign in as **Owner** → tap **Download Full Project (.zip)**.
+2. In **Termux**, extract into a single clean folder:
 ```bash
-npx create-expo-app@latest BelikaShop --template blank-typescript
-cd BelikaShop
-npx expo install expo-image-picker @react-native-async-storage/async-storage react-native-gesture-handler
-```
-
-### Updating `App.tsx` + `assets/*.jpg` in `~/BelikaShop`
-After tapping **Expo App.tsx** → **Download Expo Bundle (.zip with all Photos)** in the Belika Store Chrome preview:
-```bash
-mkdir -p ~/BelikaShop_old_backups && mv ~/BelikaShop/App.before-redesign.tsx ~/BelikaShop/_backups ~/BelikaShop_old_backups/ 2>/dev/null; cd ~/BelikaShop && unzip -o "$(ls -t /storage/emulated/0/Download/belika-expo-bundle*.zip | head -n 1)" && npx tsc --noEmit && npx expo start -c
+termux-setup-storage
+rm -rf ~/belika && mkdir -p ~/belika && cd ~/belika
+unzip -o "$(ls -t /storage/emulated/0/Download/belika-online-store-full-project*.zip | head -n 1)"
+cd expo && npm install && npx tsc --noEmit && npx expo start -c
 ```
 
 ---

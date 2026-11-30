@@ -257,7 +257,13 @@ export default function App() {
   );
 
   // Role-based Auth State
-  const [authToken, setAuthToken] = useState<string>('');
+  const [authToken, setAuthToken] = useState<string>(() => {
+    try {
+      return window.sessionStorage.getItem('belika_session_token_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<{
     hasOwner: boolean;
@@ -542,12 +548,22 @@ export default function App() {
       })
       .catch(() => {});
 
-    fetch('/api/auth/me', { credentials: 'include' })
+    const meHeaders: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+    if (authToken) meHeaders.Authorization = `Bearer ${authToken}`;
+    fetch('/api/auth/me', { credentials: 'include', headers: meHeaders })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data?.user) {
           const restored = data.user as AuthUser;
           setCurrentUser(restored);
+          if (typeof data.token === 'string' && data.token.trim()) {
+            setAuthToken(data.token.trim());
+            try {
+              window.sessionStorage.setItem('belika_session_token_v1', data.token.trim());
+            } catch {
+              // ignore storage quota errors
+            }
+          }
           if (restored.name) setCustomerName((prev) => prev || restored.name);
           if (restored.phone) setCustomerPhone((prev) => prev || restored.phone || '');
           if (restored.email) setCustomerEmail((prev) => prev || restored.email || '');
@@ -1337,6 +1353,13 @@ export default function App() {
   const applyAuthenticatedUser = (user: AuthUser, token: string) => {
     setCurrentUser(user);
     setAuthToken(token);
+    try {
+      if (token) {
+        window.sessionStorage.setItem('belika_session_token_v1', token);
+      }
+    } catch {
+      // ignore storage errors
+    }
     if (user.name && !customerName) setCustomerName(user.name);
     if (user.phone && !customerPhone) setCustomerPhone(user.phone);
     if (user.email && !customerEmail) setCustomerEmail(user.email);
@@ -1656,6 +1679,11 @@ export default function App() {
       headers: buildAuthHeaders(),
     }).catch(() => {});
     setAuthToken('');
+    try {
+      window.sessionStorage.removeItem('belika_session_token_v1');
+    } catch {
+      // ignore storage errors
+    }
     setCurrentUser(null);
     setNotifications([]);
     setUnreadNotificationCount(0);
@@ -3479,6 +3507,10 @@ export default function App() {
           onVerifyOrderPayment={handlePaymentDecision}
           onAdjustStock={handleAdjustStock}
           onBackToShop={() => setView('shop')}
+          onOpenDownloads={() => {
+            setDownloadTab('expo');
+            setShowExpoModal(true);
+          }}
         />
       )}
 
@@ -4067,6 +4099,11 @@ export default function App() {
           setTrackLookupOrderId(undefined);
           setShowTrackLookupModal(true);
         }}
+        onOpenDownloads={() => {
+          setShowAuthModal(false);
+          setDownloadTab('expo');
+          setShowExpoModal(true);
+        }}
       />
 
       <SupportModal
@@ -4089,11 +4126,17 @@ export default function App() {
 
       <ExpoExportModal
         open={showExpoModal}
+        isOwner={currentUser?.role === 'owner'}
         downloadTab={downloadTab}
         downloadingZip={downloadingZip}
         expoAppSource={expoAppSource}
         handoffGuideSource={handoffGuideSource}
         onClose={() => setShowExpoModal(false)}
+        onOpenOwnerAuth={() => {
+          setShowExpoModal(false);
+          setAuthMode(authStatus.hasOwner ? 'signin' : 'claim-owner');
+          setShowAuthModal(true);
+        }}
         onSetDownloadTab={setDownloadTab}
         onDownloadZip={downloadZipFromApi}
         onToast={setToast}

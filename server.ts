@@ -818,7 +818,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(401).json({ error: 'Not signed in.' });
       return;
     }
-    res.json({ user: toPublicUser(acc) });
+    const authHeader = req.headers.authorization;
+    const bearerToken =
+      authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || '';
+    res.json({
+      token: bearerToken || cookieToken || undefined,
+      user: toPublicUser(acc),
+    });
   });
 
   app.post('/api/auth/push-token', (req, res) => {
@@ -2209,8 +2216,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
       return;
     }
-    if (IS_PRODUCTION && process.env.ALLOW_SOURCE_EXPORT !== 'true') {
-      res.status(403).json({ error: 'Project source export is disabled in production.' });
+    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
+      res.status(403).json({ error: 'Project source export is disabled by server configuration.' });
       return;
     }
     try {
@@ -2302,11 +2309,15 @@ export async function createApp(options: CreateAppOptions = {}) {
       zip.file('App.tsx', fs.readFileSync(expoAppPath));
       const expoPackagePath = path.resolve(__dirname, 'expo/package.json');
       const expoAppJsonPath = path.resolve(__dirname, 'expo/app.json');
+      const expoTsconfigPath = path.resolve(__dirname, 'expo/tsconfig.json');
       if (fs.existsSync(expoPackagePath)) {
         zip.file('package.json', fs.readFileSync(expoPackagePath));
       }
       if (fs.existsSync(expoAppJsonPath)) {
         zip.file('app.json', fs.readFileSync(expoAppJsonPath));
+      }
+      if (fs.existsSync(expoTsconfigPath)) {
+        zip.file('tsconfig.json', fs.readFileSync(expoTsconfigPath));
       }
 
       if (fs.existsSync(expoAssetsDir)) {
@@ -2472,10 +2483,16 @@ ${note ? `Merchant note: ${note}` : ''}
 5. Select the exact department ("Men", "Women", or "Kids"), the best matching store "category", and the specific style line in "subcategory".
 6. Inspect ONLY the garment fabric (ignore studio background, wall, floor, or mannequin stand) in EVERY uploaded photo from 1 to ${parsedImages.length}, listing EVERY distinct garment color with accurate CSS hex codes (#RRGGBB), English names, and Amharic names in "colors", plus "perImageColors" of length ${parsedImages.length} in exact photo order (e.g. ["Chocolate Brown", "Ivory White", "Sand Beige", "Navy Blue"]).`;
 
+    const rawPref = typeof req.body?.preferredProvider === 'string' ? req.body.preferredProvider : 'auto';
+    const preferredProvider = (
+      ['auto', 'gemini', 'groq', 'openrouter', 'hf', 'github'].includes(rawPref) ? rawPref : 'auto'
+    ) as 'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github';
+
     const result = await runAutoSwitchingAi({
       mode: 'garment',
       images: parsedImages,
       prompt,
+      preferredProvider,
     });
 
     if (!result.ok) {
@@ -2525,10 +2542,16 @@ ${note ? `Merchant note: ${note}` : ''}
 Catalog:
 ${JSON.stringify(catalog)}`;
 
+    const rawPref = typeof req.body?.preferredProvider === 'string' ? req.body.preferredProvider : 'auto';
+    const preferredProvider = (
+      ['auto', 'gemini', 'groq', 'openrouter', 'hf', 'github'].includes(rawPref) ? rawPref : 'auto'
+    ) as 'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github';
+
     const result = await runAutoSwitchingAi({
       mode: 'visual-search',
       images: [{ data: parsedImage.data, mimeType: parsedImage.mimeType }],
       prompt,
+      preferredProvider,
     });
 
     if (!result.ok) {

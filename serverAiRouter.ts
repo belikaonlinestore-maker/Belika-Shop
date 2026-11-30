@@ -622,10 +622,13 @@ export function getConfiguredAiSources(): Array<{ id: string; label: string; coo
   }));
 }
 
+export type PreferredAiProvider = 'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github';
+
 export async function runAutoSwitchingAi(options: {
   mode: 'garment' | 'visual-search';
   images: ParsedImage[];
   prompt: string;
+  preferredProvider?: PreferredAiProvider;
 }): Promise<
   | { ok: true; data: Record<string, unknown>; aiSource: AiSourceMeta }
   | { ok: false; status: number; error: string; tried: string[] }
@@ -641,10 +644,20 @@ export async function runAutoSwitchingAi(options: {
     };
   }
 
-  // Prefer providers not currently in cooldown; if all are in cooldown, try them in order anyway
+  const pref = options.preferredProvider && options.preferredProvider !== 'auto'
+    ? `${options.preferredProvider}:`
+    : null;
+
+  // Prefer selected provider first (if set), then providers not currently in cooldown
   const ready = pool.filter((p) => !getCooldown(p.id));
   const cooling = pool.filter((p) => Boolean(getCooldown(p.id)));
-  const ordered = [...ready, ...cooling];
+  const baseOrdered = [...ready, ...cooling];
+  const ordered = pref
+    ? [
+        ...baseOrdered.filter((p) => p.id.startsWith(pref)),
+        ...baseOrdered.filter((p) => !p.id.startsWith(pref)),
+      ]
+    : baseOrdered;
 
   const switchedFrom: string[] = [];
   let lastError: unknown = null;

@@ -7,3 +7,9 @@ coverage/
 .env*
 !.env.example
 .belika_store*
+
+node_modules/
+.expo/
+dist/
+build/
+*.zip

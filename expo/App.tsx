@@ -1416,11 +1416,11 @@ const COPY = {
     viewDetails: 'View',
     details: 'Item details',
     chooseSize: 'Choose size',
-    sizeGuidance: 'Fit & fabric notes',
+    sizeGuidance: 'Fit & Fabric Details',
     sizeHelp: 'Sizes come from shop notes. Confirm exact fit availability with staff.',
     photoHelp: 'Colors are extracted from photos; confirm exact shade with the shop.',
-    customFitLabel: 'Custom fit / tailoring note (optional)',
-    customFitPlaceholder: 'e.g., Hem 132cm or slim waist…',
+    customFitLabel: 'Gift / Delivery Note (optional)',
+    customFitPlaceholder: 'e.g., Gift wrap or delivery note…',
     addToCart: 'Add to bag',
     cartTitle: 'Your bag',
     emptyCart: 'Your bag is empty.',
@@ -1514,8 +1514,8 @@ const COPY = {
     sizeGuidance: 'የመጠን እና የጨርቅ መመሪያ',
     sizeHelp: 'መጠኖቹ ከፖስቱ የተወሰዱ ናቸው፤ ከሱቁ ጋር ያረጋግጡ።',
     photoHelp: 'ቀለሞቹ ከፎቶዎቹ የተለዩ ናቸው፤ ከሱቁ ጋር ያረጋግጡ።',
-    customFitLabel: 'የልክ ማስተካከያ / ማስታወሻ (አማራጭ)',
-    customFitPlaceholder: 'ለምሳሌ፦ ርዝመት 132 ሴ.ሜ…',
+    customFitLabel: 'የማድረሻ / የስጦታ ማስታወሻ (አማራጭ)',
+    customFitPlaceholder: 'ለምሳሌ፦ የስጦታ ማሸጊያ…',
     addToCart: 'ወደ ጋሪ ጨምር',
     cartTitle: 'ጋሪዎ',
     emptyCart: 'ጋሪዎ ባዶ ነው።',
@@ -1580,22 +1580,22 @@ const COPY = {
 };
 
 const COLORS = {
-  ivory: '#FFFFFF',
-  forest: '#111111',
-  forestSoft: '#222222',
-  ink: '#111111',
+  ivory: '#FAFAFA',
+  forest: '#0B0B0A',
+  forestSoft: '#1A1917',
+  ink: '#0B0B0A',
   terracotta: '#C83228',
   crimson: '#C83228',
   crimsonSoft: '#FDF2F2',
   crimsonBorder: '#F2C6C2',
-  gold: '#C99D54',
+  gold: '#C5A059',
   white: '#FFFFFF',
-  muted: '#666664',
-  subtle: '#8E8E89',
-  line: '#E6E6E2',
-  lineStrong: '#DCDCD7',
-  sand: '#F7F7F5',
-  surfaceAlt: '#F0F0EC',
+  muted: '#66635E',
+  subtle: '#8A867E',
+  line: '#E3DFD8',
+  lineStrong: '#D4CFC7',
+  sand: '#F7F5F0',
+  surfaceAlt: '#EFECE6',
 };
 
 const HERO_PREVIEW_PHOTO = require('./assets/hero_editorial.jpg');
@@ -2269,9 +2269,11 @@ export default function App() {
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [customFitNote, setCustomFitNote] = useState('');
   const [pdpQty, setPdpQty] = useState(1);
   const [pdpTab, setPdpTab] = useState<'overview' | 'size-guide' | 'reviews'>('overview');
+  const [calcHeightCm, setCalcHeightCm] = useState('170');
+  const [calcWeightKg, setCalcWeightKg] = useState('65');
+  const [calcFitPref, setCalcFitPref] = useState<'slim' | 'regular' | 'relaxed'>('regular');
   const [sizeUnit, setSizeUnit] = useState<'cm' | 'in'>('cm');
   const [reviewFilter, setReviewFilter] = useState<'all' | 'true-to-size' | 'runs-small' | 'runs-large'>('all');
   const [reviewAuthor, setReviewAuthor] = useState('');
@@ -2287,6 +2289,7 @@ export default function App() {
   const [visualResult, setVisualResult] = useState<VisualSearchResult | null>(null);
 
   // Staff Upload & AI State
+  const [aiPreferredProvider, setAiPreferredProvider] = useState<'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github'>('auto');
   const [uploadedPhotoUris, setUploadedPhotoUris] = useState<string[]>([]);
   const [uploadedBase64Images, setUploadedBase64Images] = useState<string[]>([]);
   const [perImageColors, setPerImageColors] = useState<string[]>([]);
@@ -2308,7 +2311,6 @@ export default function App() {
   const [newFabric, setNewFabric] = useState('');
   const [newSizeGuidance, setNewSizeGuidance] = useState('');
   const [newSizeGuidanceAm, setNewSizeGuidanceAm] = useState('');
-  const [newCustomizable, setNewCustomizable] = useState(false);
 
   // Staff Category Builder
   const [catName, setCatName] = useState('');
@@ -3007,6 +3009,7 @@ export default function App() {
         body: JSON.stringify({
           imageBase64: asset.base64,
           mimeType: asset.mimeType || 'image/jpeg',
+          preferredProvider: aiPreferredProvider,
           catalog: publishedProducts.map((p) => ({
             id: p.id,
             name: p.name,
@@ -3111,6 +3114,7 @@ export default function App() {
         body: JSON.stringify({
           images: targetImages,
           existingCategories: categories.map((c) => c.name),
+          preferredProvider: aiPreferredProvider,
         }),
       });
 
@@ -3153,7 +3157,6 @@ export default function App() {
       setNewFabric(data.fabric || '');
       setNewSizeGuidance(data.sizeGuidance || '');
       setNewSizeGuidanceAm(data.sizeGuidanceAm || '');
-      setNewCustomizable(Boolean(data.customizable));
 
       const sourceTag = data.aiSource?.label ? ` [${data.aiSource.label}]` : '';
       const summary =
@@ -3191,6 +3194,7 @@ export default function App() {
           body: JSON.stringify({
             images: [uploadedBase64Images[i]],
             existingCategories: categories.map((c) => c.name),
+            preferredProvider: aiPreferredProvider,
           }),
         });
         const sizeList: string[] =
@@ -3226,7 +3230,7 @@ export default function App() {
           sizeGuidanceAm: data.sizeGuidanceAm || undefined,
           fabric: data.fabric || undefined,
           colorSwatches: swatches,
-          customizable: Boolean(data.customizable),
+          customizable: false,
           rating: 5.0,
           reviewCount: 0,
           emoji: '🛍️',
@@ -4056,7 +4060,6 @@ export default function App() {
     const imgIdx = defaultColor ? resolveImageIndexForColor(product, defaultColor) : 0;
     setSelectedImageIndex(imgIdx);
     setIsImageZoomed(false);
-    setCustomFitNote('');
     setPdpQty(1);
     setPdpTab('overview');
     setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
@@ -4214,8 +4217,7 @@ export default function App() {
       Alert.alert(t.chooseVariant);
       return false;
     }
-    const note = customFitNote.trim();
-    const itemId = `${product.id}::${variant.id}::${note}`;
+    const itemId = `${product.id}::${variant.id}`;
     const totalForVariant = cartItems
       .filter((item) => item.productId === product.id && item.variantId === variant.id)
       .reduce((sum, item) => sum + item.quantity, 0);
@@ -4239,7 +4241,6 @@ export default function App() {
           size,
           color,
           quantity: quantityToAdd,
-          customNote: note || undefined,
         },
       ];
     });
@@ -4549,7 +4550,7 @@ export default function App() {
       sizeGuidanceAm: newSizeGuidanceAm.trim() || undefined,
       fabric: newFabric.trim() || undefined,
       colorSwatches: swatches,
-      customizable: newCustomizable,
+      customizable: false,
       rating: 5.0,
       reviewCount: 0,
       emoji: '🛍️',
@@ -6220,135 +6221,139 @@ export default function App() {
               </View>
             )}
 
-            {/* Editorial Dark Footer Card (Full Web Social Media & Client Services Parity) */}
+            {/* Editorial Dark Footer Card (Full Web Obsidian + Gold Luxury Parity) */}
             {(() => {
               const footDept: BranchDepartment = department === 'All' ? 'Women' : department;
               const footBranch = branches[footDept];
               const tiktokRaw = footBranch.tiktokUrl?.trim() ?? '';
-              const tiktokHandle = tiktokRaw.includes('@')
-                ? `@${tiktokRaw.split('@').pop()?.replace(/\/.*$/, '') ?? ''}`
-                : tiktokRaw;
-              const activeFooterPayments = getActivePaymentMethods(branches.Women, language)
-                .map((m) => m.label)
-                .join(' · ');
               return (
                 <View style={styles.footerCard}>
-                  <Text style={styles.footerTitle}>BELIKA ONLINE STORE</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveTab('shop');
+                      setDepartment('All');
+                      setSelectedCategory('All');
+                      setSelectedSubcategory('All');
+                      setDealsOnly(false);
+                      mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+                    }}
+                    accessibilityLabel="Belika Home"
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    <Image
+                      source={BELIKA_LOGO_TRANSPARENT}
+                      style={styles.footerLogoWhite}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+
                   <Text style={styles.footerCopy}>
-                    {footBranch.address}, Addis Ababa, Ethiopia · {footBranch.hours}
-                  </Text>
-                  <Text style={styles.footerSub}>
-                    7-day size exchange · {activeFooterPayments}
+                    {t.demo}
                   </Text>
 
-                  <View style={[styles.footerChipsRow, { marginBottom: 14 }]}>
+                  <View style={[styles.footerChipsRow, { marginTop: 12, marginBottom: 4 }]}>
                     <TouchableOpacity
-                      style={styles.footerChip}
-                      onPress={() => void openExternalUrl(footBranch.mapsUrl, 'Addis Boutiques')}
+                      style={styles.footerGoldOutlineChip}
+                      onPress={() =>
+                        void openExternalUrl(
+                          department === 'All'
+                            ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022'
+                            : footBranch.mapsUrl,
+                          'Megenagna Boutiques',
+                        )
+                      }
                     >
-                      <Text style={styles.footerChipText}>
-                        📍 {language === 'en' ? 'Addis Boutiques (Maps)' : 'የአዲስ አበባ መደብሮች'}
+                      <Text style={styles.footerGoldOutlineText}>
+                        📍{' '}
+                        {language === 'en'
+                          ? 'Megenagna · Genet Commercial Center'
+                          : 'መገናኛ · ገነት ኮሜርሻል ሴንተር'}
                       </Text>
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.footerSectionLabel}>{t.departments.toUpperCase()}</Text>
-                  <View style={styles.footerChipsRow}>
-                    {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
-                      <TouchableOpacity
-                        key={`foot-${dep}`}
-                        style={styles.footerChip}
-                        onPress={() => {
-                          setDepartment(dep);
-                          setSelectedCategory('All');
-                          setSelectedSubcategory('All');
-                          mainScrollRef.current?.scrollTo({ y: 0, animated: true });
-                        }}
-                      >
-                        <Text style={styles.footerChipText}>{departmentLabel(dep)}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
                   <Text style={styles.footerSectionLabel}>
-                    {language === 'en' ? 'SOCIAL MEDIA' : 'ማህበራዊ ሚዲያ'}
+                    {department === 'All'
+                      ? language === 'en'
+                        ? 'FLAGSHIP BRANCHES'
+                        : 'ዋና መደብሮች'
+                      : t.departments.toUpperCase()}
                   </Text>
-                  <Text style={[styles.footerSub, { marginBottom: 10 }]}>
-                    {language === 'en'
-                      ? 'Daily drops, restock alerts & styling reels.'
-                      : 'አዳዲስ ምርቶችን እና የፋሽን ቪዲዮዎችን በየቀኑ ይከታተሉ።'}
-                  </Text>
-
-                  <TouchableOpacity
-                    style={styles.footerSocialCard}
-                    onPress={() => void openExternalUrl(footBranch.telegramChannel, 'Telegram')}
-                  >
-                    <View style={styles.footerSocialLeft}>
-                      <View style={styles.footerSocialIconBox}>
-                        <Text style={{ color: COLORS.white, fontSize: 13 }}>✈️</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.footerSocialTitle}>Telegram</Text>
-                        <Text style={styles.footerSocialSub}>
-                          {language === 'en'
-                            ? `${footDept} channel & restocks`
-                            : 'አዳዲስ ዕቃዎች በቴሌግራም'}
-                        </Text>
-                      </View>
+                  {department === 'All' ? (
+                    <View style={{ gap: 8 }}>
+                      {(
+                        [
+                          { dep: 'Women' as BranchDepartment, label: 'Belika Women' },
+                          { dep: 'Men' as BranchDepartment, label: 'Belika Man' },
+                          { dep: 'Kids' as BranchDepartment, label: 'Belika Kids' },
+                        ] as const
+                      ).map((b) => (
+                        <TouchableOpacity
+                          key={`foot-br-${b.dep}`}
+                          onPress={() => {
+                            setDepartment(b.dep);
+                            setSelectedCategory('All');
+                            setSelectedSubcategory('All');
+                            mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+                          }}
+                        >
+                          <Text style={styles.footerBranchRow}>
+                            <Text style={{ color: COLORS.white, fontWeight: '800' }}>
+                              {b.label}
+                            </Text>
+                            {' · Megenagna 2nd Fl'}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
-                    <Text style={styles.footerSocialArrow}>↗</Text>
-                  </TouchableOpacity>
-
-                  {Boolean(tiktokRaw) && (
-                    <TouchableOpacity
-                      style={styles.footerSocialCard}
-                      onPress={() => void openExternalUrl(footBranch.tiktokUrl, 'TikTok')}
-                    >
-                      <View style={styles.footerSocialLeft}>
-                        <View style={styles.footerSocialIconBox}>
-                          <Text style={{ color: COLORS.white, fontSize: 13 }}>🎵</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.footerSocialTitle}>TikTok</Text>
-                          <Text style={styles.footerSocialSub}>{tiktokHandle}</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.footerSocialArrow}>↗</Text>
-                    </TouchableOpacity>
+                  ) : (
+                    <View style={{ gap: 3 }}>
+                      <Text style={[styles.footerSocialTitle, { marginTop: 2 }]}>
+                        {footBranch.title}
+                      </Text>
+                      <Text style={styles.footerCopy}>{footBranch.address}</Text>
+                      <Text style={[styles.footerSub, { color: COLORS.gold, fontWeight: '700' }]}>
+                        {footBranch.hours}
+                      </Text>
+                      <Text style={styles.footerSub}>
+                        Sales: <Text style={{ color: COLORS.white }}>{footBranch.salesPhone}</Text> · Support:{' '}
+                        <Text style={{ color: COLORS.white }}>{footBranch.supportPhone}</Text>
+                      </Text>
+                    </View>
                   )}
 
-                  <TouchableOpacity
-                    style={styles.footerSocialCard}
-                    onPress={() => void openExternalUrl(INSTAGRAM_URL, 'Instagram')}
-                  >
-                    <View style={styles.footerSocialLeft}>
-                      <View style={styles.footerSocialIconBox}>
-                        <Text style={{ color: COLORS.white, fontSize: 13 }}>📸</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.footerSocialTitle}>Instagram</Text>
-                        <Text style={styles.footerSocialSub}>@belika.store</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.footerSocialArrow}>↗</Text>
-                  </TouchableOpacity>
+                  <Text style={styles.footerSectionLabel}>
+                    {language === 'en' ? 'TELEGRAM CHANNELS' : 'ቴሌግራም ቻናሎች'}
+                  </Text>
+                  <Text style={[styles.footerSub, { marginBottom: 8 }]}>
+                    {language === 'en'
+                      ? 'Daily drops, restocks & direct updates.'
+                      : 'አዳዲስ ምርቶች እና ዕቃዎች በቴሌግራም።'}
+                  </Text>
 
-                  <View style={styles.footerQuickLinksRow}>
-                    <Text style={styles.footerQuickLabel}>
-                      {language === 'en' ? 'Telegram:' : 'ቴሌግራም:'}
-                    </Text>
-                    {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
+                  <View style={{ gap: 8, marginBottom: 6 }}>
+                    {(
+                      [
+                        { name: 'Belika Women', handle: '@belikawomen', url: 'https://t.me/belikawomen' },
+                        { name: 'Belika Man', handle: '@belikaman', url: 'https://t.me/belikaman' },
+                        { name: 'Belika Kids', handle: '@belikakids', url: 'https://t.me/belikakids' },
+                      ] as const
+                    ).map((tg) => (
                       <TouchableOpacity
-                        key={`foot-tg-${dep}`}
-                        onPress={() => void openExternalUrl(branches[dep].telegramChannel, `${dep} Telegram`)}
+                        key={tg.handle}
+                        onPress={() => void openExternalUrl(tg.url, tg.name)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }}
                       >
-                        <Text style={styles.footerQuickLinkText}>{departmentLabel(dep)}</Text>
+                        <Text style={{ color: COLORS.gold, fontSize: 13 }}>✈️</Text>
+                        <Text style={{ color: '#D4D4D0', fontSize: 12 }}>
+                          {tg.name} ({tg.handle})
+                        </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
 
                   <Text style={styles.footerSectionLabel}>
-                    {language === 'en' ? 'CLIENT SERVICES' : 'አገልግሎቶች'}
+                    {language === 'en' ? 'CLIENT SERVICES & PAYMENT' : 'አገልግሎቶች እና ክፍያ'}
                   </Text>
                   <View style={styles.footerChipsRow}>
                     <TouchableOpacity
@@ -6359,7 +6364,7 @@ export default function App() {
                       }}
                     >
                       <Text style={styles.footerChipText}>
-                        💬 {language === 'en' ? 'Customer Support' : 'የደንበኞች ድጋፍ'}
+                        💬 {language === 'en' ? 'Support' : 'ድጋፍ'}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -6371,15 +6376,15 @@ export default function App() {
                       }}
                     >
                       <Text style={styles.footerChipText}>
-                        📦 {language === 'en' ? 'Track Order' : 'ትዕዛዝ ተከታተል'}
+                        📦 {language === 'en' ? 'Track' : 'ተከታተል'}
                       </Text>
                     </TouchableOpacity>
                     {isStaffUser ? (
                       <TouchableOpacity
-                        style={styles.footerStaffBtn}
+                        style={styles.footerGoldActionBtn}
                         onPress={() => setShowStaff(true)}
                       >
-                        <Text style={styles.footerStaffBtnText}>
+                        <Text style={styles.footerGoldActionBtnText}>
                           {language === 'en' ? 'Merchant Studio' : 'የነጋዴ ክፍል'}
                         </Text>
                       </TouchableOpacity>
@@ -6392,19 +6397,35 @@ export default function App() {
                         }}
                       >
                         <Text style={styles.footerChipText}>
-                          {currentUser ? currentUser.name : language === 'en' ? 'Account / Sign In' : 'መለያ / ግባ'}
+                          {currentUser ? currentUser.name : language === 'en' ? 'Account' : 'መለያ'}
                         </Text>
                       </TouchableOpacity>
                     )}
                   </View>
 
+                  <View style={styles.footerPaymentsBox}>
+                    <Text style={styles.footerPaymentsTitle}>
+                      {language === 'en' ? 'Payments' : 'ክፍያ'}
+                    </Text>
+                    <Text style={styles.footerPaymentsDetails}>
+                      Telebirr: <Text style={{ color: COLORS.gold, fontWeight: '800' }}>0917229698</Text> | BOA:{' '}
+                      <Text style={{ color: COLORS.gold, fontWeight: '800' }}>150114877</Text>
+                    </Text>
+                  </View>
+
                   <View style={styles.footerBottomBar}>
                     <Text style={styles.footerBottomCopy}>
-                      © {new Date().getFullYear()} Belika Online Store · Addis Ababa
+                      © {new Date().getFullYear()} Belika Online Store · Megenagna Genet Commercial Center
                     </Text>
                     <View style={{ flexDirection: 'row', gap: 12 }}>
-                      <TouchableOpacity onPress={() => void openExternalUrl(footBranch.telegramChannel, 'Telegram')}>
-                        <Text style={styles.footerBottomLink}>Telegram</Text>
+                      <TouchableOpacity onPress={() => void openExternalUrl('https://t.me/belikawomen', 'Women TG')}>
+                        <Text style={styles.footerBottomLink}>Women TG</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => void openExternalUrl('https://t.me/belikaman', 'Man TG')}>
+                        <Text style={styles.footerBottomLink}>Man TG</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => void openExternalUrl('https://t.me/belikakids', 'Kids TG')}>
+                        <Text style={styles.footerBottomLink}>Kids TG</Text>
                       </TouchableOpacity>
                       {Boolean(tiktokRaw) && (
                         <TouchableOpacity onPress={() => void openExternalUrl(footBranch.tiktokUrl, 'TikTok')}>
@@ -7599,11 +7620,11 @@ export default function App() {
                           {selectedProduct.images.map((img, idx) => (
                             <View
                               key={`${selectedProduct.id}-slide-${idx}`}
-                              style={{ width: GALLERY_WIDTH, height: 310 }}
+                              style={{ width: GALLERY_WIDTH, height: 350, backgroundColor: '#f8f8fa' }}
                             >
                               <ZoomablePhoto
                                 source={resolveImageSource(img, apiBaseUrl)}
-                                resizeMode="cover"
+                                resizeMode="contain"
                                 onZoomChange={setIsImageZoomed}
                               />
                             </View>
@@ -7679,6 +7700,27 @@ export default function App() {
                         ))}
                       </ScrollView>
                     )}
+
+                    <View
+                      style={{
+                        backgroundColor: COLORS.crimson,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 6,
+                        marginHorizontal: 16,
+                        marginTop: 10,
+                      }}
+                    >
+                      <Text style={{ color: COLORS.white, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 }}>
+                        ⚡ {language === 'en' ? 'FLASH SALE · 20% OFF' : 'የፍላሽ ቅናሽ · 20%'}
+                      </Text>
+                      <Text style={{ color: COLORS.white, fontSize: 11, fontWeight: '700' }}>
+                        {language === 'en' ? 'Ends Soon' : 'በቅርቡ ያልቃል'}
+                      </Text>
+                    </View>
 
                     <View style={styles.detailTitleRow}>
                       <View style={{ flex: 1 }}>
@@ -7863,21 +7905,12 @@ export default function App() {
                       </View>
                     )}
 
-                    <Text style={styles.detailSizeLabel}>{t.customFitLabel}</Text>
-                    <TextInput
-                      value={customFitNote}
-                      onChangeText={setCustomFitNote}
-                      placeholder={t.customFitPlaceholder}
-                      placeholderTextColor={COLORS.muted}
-                      style={styles.formInput}
-                    />
-
-                    {/* PDP 3 Tabs: Overview / Size Guide / Reviews */}
+                    {/* PDP 3 Tabs: Overview / Size & Fit Finder / Reviews */}
                     <View style={styles.pdpTabsBar}>
                       {(
                         [
-                          { id: 'overview', label: language === 'en' ? 'Specs & Care' : 'መረጃ' },
-                          { id: 'size-guide', label: language === 'en' ? 'Size Guide' : 'የልክ ሰንጠረዥ' },
+                          { id: 'overview', label: language === 'en' ? 'Specs & Care' : 'ዝርዝር' },
+                          { id: 'size-guide', label: language === 'en' ? 'Size & Fit Finder' : 'መጠን እና ልክ' },
                           {
                             id: 'reviews',
                             label: `${language === 'en' ? 'Reviews' : 'ግምገማ'} (${selectedProduct.reviews?.length ?? 0})`,
@@ -7903,6 +7936,27 @@ export default function App() {
 
                     {pdpTab === 'overview' && (
                       <View style={styles.guidanceCard}>
+                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                          <View style={{ flex: 1, backgroundColor: COLORS.sand, padding: 8, borderRadius: 4, borderWidth: 1, borderColor: COLORS.line }}>
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: COLORS.muted, textTransform: 'uppercase' }}>
+                              {language === 'en' ? 'Stretch Level' : 'መለጠጥ'}
+                            </Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink, marginTop: 2 }}>
+                              {selectedProduct.category.toLowerCase().includes('jumpsuit') ||
+                              selectedProduct.category.toLowerCase().includes('active')
+                                ? 'High Stretch'
+                                : 'Comfort Stretch'}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1, backgroundColor: COLORS.sand, padding: 8, borderRadius: 4, borderWidth: 1, borderColor: COLORS.line }}>
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: COLORS.muted, textTransform: 'uppercase' }}>
+                              {language === 'en' ? 'Sheerness' : 'ግልጽነት'}
+                            </Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink, marginTop: 2 }}>
+                              100% Non-Sheer
+                            </Text>
+                          </View>
+                        </View>
                         <Text style={styles.guidanceTitle}>{t.sizeGuidance}</Text>
                         <Text style={styles.detailNote}>
                           {language === 'en'
@@ -7910,10 +7964,7 @@ export default function App() {
                             : selectedProduct.sizeGuidanceAm ?? t.sizeHelp}
                         </Text>
                         {selectedProduct.fabric ? (
-                          <Text style={styles.detailNote}>
-                            🧵 {selectedProduct.fabric}
-                            {selectedProduct.measurements ? ` · ${selectedProduct.measurements}` : ''}
-                          </Text>
+                          <Text style={styles.detailNote}>🧵 {selectedProduct.fabric}</Text>
                         ) : null}
                         {selectedProduct.careInstructions ? (
                           <Text style={styles.detailNote}>🧼 {selectedProduct.careInstructions}</Text>
@@ -7922,45 +7973,146 @@ export default function App() {
                       </View>
                     )}
 
-                    {pdpTab === 'size-guide' && (
-                      <View style={styles.guidanceCard}>
-                        <View style={styles.filterPanelHead}>
-                          <Text style={styles.guidanceTitle}>
-                            {language === 'en' ? 'Belika Sizing Chart' : 'የቤሊካ የመጠን ሰንጠረዥ'}
-                          </Text>
-                          <View style={styles.langSwitch}>
-                            {(['cm', 'in'] as const).map((u) => (
+                    {pdpTab === 'size-guide' && (() => {
+                      const opts = sizeOptions(selectedProduct);
+                      const recSize = (() => {
+                        if (opts.includes('Free size')) return 'Free size';
+                        if (selectedProduct.category.toLowerCase().includes('shoe')) {
+                          return opts[Math.floor(opts.length / 2)] ?? opts[0];
+                        }
+                        const h = Number(calcHeightCm) || 170;
+                        const w = Number(calcWeightKg) || 65;
+                        let score = (w - 50) * 0.6 + (h - 160) * 0.35;
+                        if (calcFitPref === 'slim') score -= 4;
+                        if (calcFitPref === 'relaxed') score += 5;
+                        let ideal = 'M';
+                        if (score < 8) ideal = opts.includes('S') ? 'S' : 'M';
+                        else if (score < 16) ideal = 'M';
+                        else if (score < 24) ideal = 'L';
+                        else if (score < 32) ideal = 'XL';
+                        else if (score < 40) ideal = 'XXL';
+                        else ideal = opts.includes('3XL') ? '3XL' : 'XXL';
+                        return opts.includes(ideal) ? ideal : opts[0];
+                      })();
+                      return (
+                        <View style={styles.guidanceCard}>
+                          <View
+                            style={{
+                              backgroundColor: COLORS.sand,
+                              borderWidth: 1,
+                              borderColor: COLORS.lineStrong,
+                              borderRadius: 4,
+                              padding: 10,
+                              marginBottom: 12,
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink }}>
+                                ✨ {language === 'en' ? 'Interactive Fit Finder' : 'የልክ አማካሪ'}
+                              </Text>
                               <TouchableOpacity
-                                key={u}
-                                onPress={() => setSizeUnit(u)}
-                                style={[styles.langOption, sizeUnit === u && styles.langOptionActive]}
+                                onPress={() => {
+                                  if (recSize) setSelectedSize(recSize);
+                                }}
+                                style={{
+                                  backgroundColor: COLORS.ink,
+                                  paddingHorizontal: 9,
+                                  paddingVertical: 4,
+                                  borderRadius: 12,
+                                }}
                               >
-                                <Text style={[styles.languageText, sizeUnit === u && styles.languageTextActive]}>
-                                  {u.toUpperCase()}
+                                <Text style={{ color: COLORS.gold, fontSize: 10.5, fontWeight: '800' }}>
+                                  {language === 'en' ? `Rec: ${recSize} (Tap)` : `የሚመከር: ${recSize}`}
                                 </Text>
                               </TouchableOpacity>
-                            ))}
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '700', marginBottom: 3 }}>
+                                  Height (cm)
+                                </Text>
+                                <TextInput
+                                  value={calcHeightCm}
+                                  onChangeText={setCalcHeightCm}
+                                  keyboardType="numeric"
+                                  style={[styles.inlineInput, { minHeight: 34, marginBottom: 0, textAlign: 'center' }]}
+                                />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '700', marginBottom: 3 }}>
+                                  Weight (kg)
+                                </Text>
+                                <TextInput
+                                  value={calcWeightKg}
+                                  onChangeText={setCalcWeightKg}
+                                  keyboardType="numeric"
+                                  style={[styles.inlineInput, { minHeight: 34, marginBottom: 0, textAlign: 'center' }]}
+                                />
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                              {(
+                                [
+                                  { id: 'slim', label: 'Slim Fit' },
+                                  { id: 'regular', label: 'Regular' },
+                                  { id: 'relaxed', label: 'Relaxed' },
+                                ] as const
+                              ).map((fp) => (
+                                <TouchableOpacity
+                                  key={fp.id}
+                                  onPress={() => setCalcFitPref(fp.id)}
+                                  style={[
+                                    styles.miniChip,
+                                    { flex: 1, justifyContent: 'center', marginRight: 0 },
+                                    calcFitPref === fp.id && styles.miniChipActive,
+                                  ]}
+                                >
+                                  <Text style={[styles.miniChipText, calcFitPref === fp.id && styles.miniChipTextActive]}>
+                                    {fp.label}
+                                  </Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
                           </View>
+
+                          <View style={styles.filterPanelHead}>
+                            <Text style={styles.guidanceTitle}>
+                              {language === 'en' ? 'Belika Sizing Chart' : 'የቤሊካ የመጠን ሰንጠረዥ'}
+                            </Text>
+                            <View style={styles.langSwitch}>
+                              {(['cm', 'in'] as const).map((u) => (
+                                <TouchableOpacity
+                                  key={u}
+                                  onPress={() => setSizeUnit(u)}
+                                  style={[styles.langOption, sizeUnit === u && styles.langOptionActive]}
+                                >
+                                  <Text style={[styles.languageText, sizeUnit === u && styles.languageTextActive]}>
+                                    {u.toUpperCase()}
+                                  </Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          </View>
+                          {selectedProduct.category.toLowerCase().includes('shoe')
+                            ? SIZE_GUIDE_CHARTS.shoes.map((row) => (
+                                <View key={row.eu} style={styles.summaryRow}>
+                                  <Text style={styles.staffCardTitle}>EU {row.eu}</Text>
+                                  <Text style={styles.staffMeta}>
+                                    {sizeUnit === 'cm' ? `${row.cm} cm` : `${(Number(row.cm) / 2.54).toFixed(1)} in`} · UK {row.uk}
+                                  </Text>
+                                </View>
+                              ))
+                            : SIZE_GUIDE_CHARTS.apparel.map((row) => (
+                                <View key={row.size} style={styles.summaryRow}>
+                                  <Text style={styles.staffCardTitle}>{row.size}</Text>
+                                  <Text style={styles.staffMeta}>
+                                    Chest {row.chestCm}cm · Waist {row.waistCm}cm · Len {row.lengthCm}cm
+                                  </Text>
+                                </View>
+                              ))}
                         </View>
-                        {selectedProduct.category.toLowerCase().includes('shoe')
-                          ? SIZE_GUIDE_CHARTS.shoes.map((row) => (
-                              <View key={row.eu} style={styles.summaryRow}>
-                                <Text style={styles.staffCardTitle}>EU {row.eu}</Text>
-                                <Text style={styles.staffMeta}>
-                                  {sizeUnit === 'cm' ? `${row.cm} cm` : `${(Number(row.cm) / 2.54).toFixed(1)} in`} · UK {row.uk}
-                                </Text>
-                              </View>
-                            ))
-                          : SIZE_GUIDE_CHARTS.apparel.map((row) => (
-                              <View key={row.size} style={styles.summaryRow}>
-                                <Text style={styles.staffCardTitle}>{row.size}</Text>
-                                <Text style={styles.staffMeta}>
-                                  Chest {row.chestCm}cm · Waist {row.waistCm}cm · Len {row.lengthCm}cm
-                                </Text>
-                              </View>
-                            ))}
-                      </View>
-                    )}
+                      );
+                    })()}
 
                     {pdpTab === 'reviews' && (
                       <View style={styles.guidanceCard}>
@@ -8109,7 +8261,9 @@ export default function App() {
                       }}
                     >
                       <Text style={styles.detailAddButtonText}>
-                        {language === 'en' ? 'Buy Now' : 'አሁን ይዘዙ'}
+                        {language === 'en'
+                          ? `Buy Now · ETB ${(selectedProduct.price * pdpQty).toLocaleString('en-US')}`
+                          : `አሁን ይዘዙ · ETB ${(selectedProduct.price * pdpQty).toLocaleString('en-US')}`}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -8838,53 +8992,107 @@ export default function App() {
               )}
 
               {currentUser ? (
-                <View style={styles.guidanceCard}>
-                  <Text style={styles.detailEyebrow}>{currentUser.role.toUpperCase()}</Text>
-                  <Text style={styles.detailName}>{currentUser.name}</Text>
-                  <Text style={styles.staffMeta}>{currentUser.identifier}</Text>
-                  <View style={[styles.staffActions, { marginTop: 12 }]}>
-                    <TouchableOpacity
-                      style={styles.secondarySmallButton}
-                      onPress={() => {
-                        setShowAuthModal(false);
-                        setActiveTab('cart');
-                      }}
-                    >
-                      <Text style={styles.secondarySmallButtonText}>
-                        🛍 {t.bag} ({cartCount})
+                <View style={{ gap: 10 }}>
+                  {/* Identity Header Card matching Web Customer Dashboard */}
+                  <View
+                    style={{
+                      backgroundColor: COLORS.sand,
+                      borderWidth: 1,
+                      borderColor: COLORS.line,
+                      padding: 14,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.detailName}>{currentUser.name}</Text>
+                      <Text style={styles.staffMeta}>{currentUser.identifier}</Text>
+                    </View>
+                    <View style={{ backgroundColor: COLORS.ink, paddingHorizontal: 10, paddingVertical: 5 }}>
+                      <Text style={{ color: COLORS.white, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 }}>
+                        {currentUser.role === 'owner' ? 'OWNER ADMIN' : currentUser.role.toUpperCase()}
                       </Text>
-                    </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Store & Delivery Policy Card */}
+                  <View style={styles.guidanceCard}>
+                    <Text style={styles.guidanceTitle}>
+                      {language === 'en' ? 'Store & Delivery Policy' : 'የማድረስ መመሪያ'}
+                    </Text>
+                    <Text style={styles.detailNote}>
+                      • <Text style={{ fontWeight: '800', color: COLORS.ink }}>Addis Ababa:</Text> Flat 300 ETB store delivery fee. Delivered directly to your home or office.
+                    </Text>
+                    <Text style={styles.detailNote}>
+                      • <Text style={{ fontWeight: '800', color: COLORS.ink }}>Regional (Hawassa, Bahir Dar, etc.):</Text> Dispatched safely via regional bus/cargo service with tracking.
+                    </Text>
+                  </View>
+
+                  {/* 2-Column Wishlist & Merchant Portal Grid */}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
                     <TouchableOpacity
-                      style={styles.secondarySmallButton}
+                      style={{
+                        flex: 1,
+                        backgroundColor: COLORS.white,
+                        borderWidth: 1,
+                        borderColor: COLORS.line,
+                        padding: 12,
+                      }}
                       onPress={() => {
                         setShowAuthModal(false);
                         setActiveTab('wishlist');
                       }}
                     >
-                      <Text style={styles.secondarySmallButtonText}>
-                        ♡ {t.wishlist} ({favorites.length})
+                      <Text style={{ fontSize: 11, color: COLORS.muted }}>{t.wishlist}</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.ink, marginTop: 4 }}>
+                        {favorites.length} {language === 'en' ? 'items' : 'ዕቃዎች'}
                       </Text>
                     </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.secondarySmallButton}
-                      onPress={() => {
-                        setShowAuthModal(false);
-                        setTrackLookupResult(null);
-                        setTrackLookupError(null);
-                        setShowTrackLookupModal(true);
-                      }}
-                    >
-                      <Text style={styles.secondarySmallButtonText}>
-                        📦 {language === 'en' ? 'Track Order' : 'ትዕዛዝ ክትትል'}
-                      </Text>
-                    </TouchableOpacity>
+                    {isStaffUser ? (
+                      <TouchableOpacity
+                        style={{
+                          flex: 1,
+                          backgroundColor: COLORS.ink,
+                          padding: 12,
+                        }}
+                        onPress={() => {
+                          setShowAuthModal(false);
+                          setShowStaff(true);
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, color: '#B5B5B0' }}>Merchant Portal</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: COLORS.white, marginTop: 4 }}>
+                          Studio →
+                        </Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        style={{
+                          flex: 1,
+                          backgroundColor: COLORS.white,
+                          borderWidth: 1,
+                          borderColor: COLORS.line,
+                          padding: 12,
+                        }}
+                        onPress={() => {
+                          setShowAuthModal(false);
+                          setActiveTab('cart');
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, color: COLORS.muted }}>{t.bag}</Text>
+                        <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.ink, marginTop: 4 }}>
+                          {cartCount} {language === 'en' ? 'items' : 'ዕቃዎች'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   {/* In-App Notifications Feed */}
                   <View
                     style={{
-                      marginTop: 14,
-                      backgroundColor: '#F7F7F5',
+                      backgroundColor: COLORS.sand,
                       borderWidth: 1,
                       borderColor: COLORS.line,
                       borderRadius: 2,
@@ -8938,23 +9146,25 @@ export default function App() {
                     )}
                   </View>
 
-                  {isStaffUser && (
-                    <TouchableOpacity
-                      style={[styles.primaryButton, { backgroundColor: COLORS.ink, marginTop: 12 }]}
-                      onPress={() => {
-                        setShowAuthModal(false);
-                        setShowStaff(true);
-                      }}
-                    >
-                      <Text style={styles.primaryButtonText}>{t.staffTitle}</Text>
-                    </TouchableOpacity>
-                  )}
                   <TouchableOpacity
-                    style={[styles.secondarySmallButton, { marginTop: 12, minHeight: 44 }]}
+                    style={[styles.secondarySmallButton, { minHeight: 42, borderColor: COLORS.crimsonBorder }]}
                     onPress={handleLogout}
                   >
+                    <Text style={[styles.secondarySmallButtonText, { color: COLORS.crimson }]}>
+                      {language === 'en' ? '↪ Sign Out' : '↪ ውጣ'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.secondarySmallButton, { minHeight: 42 }]}
+                    onPress={() => {
+                      setShowAuthModal(false);
+                      setTrackLookupResult(null);
+                      setTrackLookupError(null);
+                      setShowTrackLookupModal(true);
+                    }}
+                  >
                     <Text style={styles.secondarySmallButtonText}>
-                      {language === 'en' ? 'Sign Out' : 'ውጣ'}
+                      📦 {language === 'en' ? 'Track an Order (Order ID + Phone)' : 'ትዕዛዝ ተከታተል'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -10319,6 +10529,40 @@ export default function App() {
                     </View>
                     <Text style={styles.staffMeta}>{t.addProductHelp}</Text>
 
+                    <Text style={[styles.filterSubLabel, { marginTop: 10 }]}>
+                      {language === 'en' ? 'AI Vision Engine' : 'የAI ሞተር ምርጫ'}
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                      {(
+                        [
+                          { id: 'auto', label: 'Auto-Switch' },
+                          { id: 'gemini', label: 'Gemini 4' },
+                          { id: 'groq', label: 'Groq Llama 4' },
+                          { id: 'openrouter', label: 'OpenRouter' },
+                          { id: 'hf', label: 'HuggingFace' },
+                          { id: 'github', label: 'GitHub GPT-4o' },
+                        ] as const
+                      ).map((eng) => (
+                        <TouchableOpacity
+                          key={`ai-eng-${eng.id}`}
+                          onPress={() => setAiPreferredProvider(eng.id)}
+                          style={[
+                            styles.miniChip,
+                            aiPreferredProvider === eng.id && styles.miniChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.miniChipText,
+                              aiPreferredProvider === eng.id && styles.miniChipTextActive,
+                            ]}
+                          >
+                            {eng.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
                     <View style={styles.studioUploadDashedZone}>
                       <TouchableOpacity
                         style={styles.studioOutlineBtn}
@@ -11594,7 +11838,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
+    borderColor: COLORS.gold,
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -11744,9 +11988,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 2,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.ink,
     borderWidth: 1,
-    borderColor: COLORS.line,
+    borderColor: COLORS.ink,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 6,
@@ -12563,7 +12807,7 @@ const styles = StyleSheet.create({
     top: -7,
     width: 28,
     height: 2,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.gold,
   },
 
   /* Categories Split-Rail Modal */
@@ -13862,13 +14106,20 @@ const styles = StyleSheet.create({
   },
   kpiVal: { color: COLORS.ink, fontSize: 17, fontWeight: '900' },
 
-  /* Dark Editorial Footer */
+  /* Dark Editorial Footer (Obsidian & Champagne Gold) */
   footerCard: {
     backgroundColor: COLORS.ink,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
     borderRadius: 2,
     padding: 18,
     marginTop: 12,
     marginBottom: 8,
+  },
+  footerLogoWhite: {
+    width: 112,
+    height: 28,
+    tintColor: COLORS.white,
   },
   footerTitle: {
     color: COLORS.white,
@@ -13876,22 +14127,32 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.2,
   },
-  footerCopy: { color: '#D4D4CE', fontSize: 12, lineHeight: 18, marginTop: 6 },
-  footerSub: { color: '#9E9E98', fontSize: 11, lineHeight: 16, marginTop: 4 },
+  footerCopy: { color: '#B5B5B0', fontSize: 12, lineHeight: 18, marginTop: 8 },
+  footerSub: { color: '#B5B5B0', fontSize: 11, lineHeight: 16, marginTop: 4 },
+  footerGoldOutlineChip: {
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(197, 160, 89, 0.45)',
+    backgroundColor: 'rgba(197, 160, 89, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  footerGoldOutlineText: { color: COLORS.white, fontSize: 11, fontWeight: '600' },
+  footerBranchRow: { color: '#D4D4D0', fontSize: 12, lineHeight: 18 },
   footerSectionLabel: {
-    color: '#9E9E98',
-    fontSize: 10,
+    color: COLORS.gold,
+    fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.9,
-    marginTop: 14,
+    letterSpacing: 1.2,
+    marginTop: 16,
     marginBottom: 8,
   },
   footerChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   footerChip: {
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#333330',
-    backgroundColor: '#1C1C1A',
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: '#161614',
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
@@ -13903,6 +14164,24 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   footerStaffBtnText: { color: COLORS.ink, fontSize: 11.5, fontWeight: '800' },
+  footerGoldActionBtn: {
+    borderRadius: 2,
+    backgroundColor: COLORS.gold,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  footerGoldActionBtnText: { color: COLORS.ink, fontSize: 11.5, fontWeight: '800' },
+  footerPaymentsBox: {
+    marginTop: 12,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  footerPaymentsTitle: { color: COLORS.white, fontSize: 11, fontWeight: '700' },
+  footerPaymentsDetails: { color: '#B5B5B0', fontSize: 11, marginTop: 2 },
 
   /* Branch Directory & Checkout Proof */
   branchDirCard: {
