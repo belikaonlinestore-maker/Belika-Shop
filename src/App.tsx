@@ -5,10 +5,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Download,
   ExternalLink,
-  Flame,
   Heart,
   LayoutGrid,
   MapPin,
@@ -28,15 +25,13 @@ import {
   User,
   X,
 } from 'lucide-react';
-import expoAppSource from '../expo/App.tsx?raw';
-import handoffGuideSource from '../HANDOFF_SETUP.md?raw';
 import {
-  ADDIS_SUBCITIES,
   AppNotification,
   AuthUser,
   BELIKA_SHOP_COORDS,
   BranchDepartment,
   BranchInfo,
+  calculateDeliveryFee,
   CartItem,
   CATEGORY_THUMBNAILS,
   colorSwatchHex,
@@ -51,7 +46,6 @@ import {
   DeliveryCoordinates,
   DeliveryProvider,
   Department,
-  estimateAddisDeliveryFee,
   FREE_DELIVERY_THRESHOLD,
   getActivePaymentMethods,
   getContextualSizes,
@@ -69,8 +63,6 @@ import {
   StoreCategory,
   StoreOrder,
   SupportMessage,
-  TELEGRAM_PREVIEW_CANDIDATES,
-  TelegramCandidate,
 } from './data/belikaCatalog';
 import { StaffConsole } from './components/StaffConsole';
 import { WaitlistManager, WaitlistProvider } from './components/WaitlistManager';
@@ -85,7 +77,6 @@ import { CompareModal } from './components/CompareModal';
 import { CheckoutView } from './components/CheckoutView';
 import {
   AuthAccountModal,
-  ExpoExportModal,
   SupportModal,
   TrackingReceiptModal,
   TrackOrderLookupModal,
@@ -94,9 +85,6 @@ import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 
 type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
-
-const CATALOG_SEED_FLAG = 'belika:v4:catalog-seeded';
-const BRANCHES_MIGRATION_FLAG = 'belika:v5:branches-megenagna';
 
 function mergeServerProducts(serverProducts: Product[]): Product[] {
   const defaultsById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
@@ -139,24 +127,6 @@ function normalizeBranchMap(
   return out;
 }
 
-function loadInitialBranches(): Record<BranchDepartment, BranchInfo> {
-  try {
-    const migrated = window.localStorage.getItem(BRANCHES_MIGRATION_FLAG);
-    if (!migrated) {
-      window.localStorage.setItem(BRANCHES_MIGRATION_FLAG, '1');
-      window.localStorage.setItem(STORAGE_KEYS.branches, JSON.stringify(DEFAULT_BRANCHES));
-      return DEFAULT_BRANCHES;
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-  const stored = safeLoad<Record<BranchDepartment, BranchInfo>>(
-    STORAGE_KEYS.branches,
-    DEFAULT_BRANCHES,
-  );
-  return normalizeBranchMap(stored);
-}
-
 function safeLoad<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
@@ -169,24 +139,6 @@ function safeLoad<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-function loadInitialProducts(): Product[] {
-  const stored = safeLoad<Product[]>(STORAGE_KEYS.products, DEFAULT_PRODUCTS);
-  try {
-    const alreadySeeded = window.localStorage.getItem(CATALOG_SEED_FLAG);
-    if (!alreadySeeded) {
-      const existingIds = new Set(stored.map((p) => p.id));
-      const missingSamples = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
-      window.localStorage.setItem(CATALOG_SEED_FLAG, '1');
-      if (missingSamples.length > 0) {
-        return [...stored, ...missingSamples];
-      }
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-  return stored;
 }
 
 const TRENDING_TERMS_EN = ['Kemis', 'Coord', 'Pleated', 'Polo', 'Cargo', 'Suit', 'Kids'];
@@ -220,14 +172,10 @@ export default function App() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [gridColumns, setGridColumns] = useState<3 | 4>(4);
 
-  // Persisted Store State
-  const [products, setProducts] = useState<Product[]>(loadInitialProducts);
-  const [categories, setCategories] = useState<StoreCategory[]>(() =>
-    safeLoad<StoreCategory[]>(STORAGE_KEYS.categories, DEFAULT_CATEGORIES),
-  );
-  const [promos, setPromos] = useState<PromoCode[]>(() =>
-    safeLoad<PromoCode[]>(STORAGE_KEYS.promos, DEFAULT_PROMO_CODES),
-  );
+  // Server-Authoritative Catalog & Store State + Customer Local Bag/Saved State
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [categories, setCategories] = useState<StoreCategory[]>(DEFAULT_CATEGORIES);
+  const [promos, setPromos] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
   const [favorites, setFavorites] = useState<string[]>(() =>
     safeLoad<string[]>(STORAGE_KEYS.favorites, []),
   );
@@ -237,24 +185,13 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() =>
     safeLoad<CartItem[]>(STORAGE_KEYS.cart, []),
   );
-  const [orders, setOrders] = useState<StoreOrder[]>(() =>
-    safeLoad<StoreOrder[]>(STORAGE_KEYS.orders, []),
-  );
-  const [movements, setMovements] = useState<StockMovement[]>(() =>
-    safeLoad<StockMovement[]>(STORAGE_KEYS.movements, []),
-  );
-  const [telegramCandidates, setTelegramCandidates] = useState<TelegramCandidate[]>(() =>
-    safeLoad<TelegramCandidate[]>(STORAGE_KEYS.telegramCandidates, TELEGRAM_PREVIEW_CANDIDATES),
-  );
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile>(() =>
     safeLoad<CustomerProfile>(STORAGE_KEYS.profile, { name: '', phone: '' }),
   );
-  const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(
-    loadInitialBranches,
-  );
-  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>(() =>
-    safeLoad<SupportMessage[]>(STORAGE_KEYS.supportMessages, []),
-  );
+  const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(DEFAULT_BRANCHES);
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
 
   // Role-based Auth State
   const [authToken, setAuthToken] = useState<string>(() => {
@@ -310,20 +247,6 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [detailInitialColor, setDetailInitialColor] = useState<string | null>(null);
   const [detailInitialSize, setDetailInitialSize] = useState<string | null>(null);
-
-  // Flash Sale Countdown Timer
-  const [flashTime, setFlashTime] = useState({ hours: 2, minutes: 48, seconds: 15 });
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setFlashTime((prev) => {
-        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
-        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
-        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        return { hours: 3, minutes: 59, seconds: 59 };
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   // Checkout, Promos, Payments, Delivery State
   const [customerName, setCustomerName] = useState(() => customerProfile.name || '');
@@ -382,14 +305,11 @@ export default function App() {
   );
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [showExpoModal, setShowExpoModal] = useState(false);
-  const [downloadTab, setDownloadTab] = useState<'expo' | 'handoff'>('expo');
-  const [downloadingZip, setDownloadingZip] = useState<string | null>(null);
   const [showCameraSearch, setShowCameraSearch] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const catalogRef = useRef<HTMLDivElement>(null);
-  const flashRailRef = useRef<HTMLDivElement>(null);
+  const curatedRailRef = useRef<HTMLDivElement>(null);
   const t = COPY[language];
   const isStaffUser = currentUser?.role === 'merchant' || currentUser?.role === 'owner';
 
@@ -430,7 +350,6 @@ export default function App() {
     setSelectedProduct(null);
     setTrackingOrder(null);
     setShowSupportModal(false);
-    setShowExpoModal(false);
     setQuickAddProductId(null);
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -440,6 +359,15 @@ export default function App() {
       .then((data) => {
         if (data?.branches) {
           setBranches(normalizeBranchMap(data.branches));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/categories')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategories(data.categories as StoreCategory[]);
         }
       })
       .catch(() => {});
@@ -467,12 +395,7 @@ export default function App() {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (Array.isArray(data?.orders)) {
-            const serverOrders = data.orders as StoreOrder[];
-            const serverIds = new Set(serverOrders.map((o) => o.id));
-            setOrders((prev) => [
-              ...serverOrders,
-              ...prev.filter((o) => !serverIds.has(o.id)),
-            ]);
+            setOrders(data.orders as StoreOrder[]);
           }
         })
         .catch(() => {});
@@ -497,6 +420,15 @@ export default function App() {
           }
         })
         .catch(() => {});
+
+      fetch('/api/stock-movements', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.movements)) {
+            setMovements(data.movements as StockMovement[]);
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -513,6 +445,15 @@ export default function App() {
       .then((data) => {
         if (active && data?.branches) {
           setBranches(normalizeBranchMap(data.branches));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/categories')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategories(data.categories as StoreCategory[]);
         }
       })
       .catch(() => {});
@@ -577,7 +518,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      setOrders([]);
+      setMovements([]);
+      setSupportMessages([]);
+      return;
+    }
     const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
@@ -585,12 +531,7 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.orders)) {
-          const serverOrders = data.orders as StoreOrder[];
-          const serverIds = new Set(serverOrders.map((o) => o.id));
-          setOrders((prev) => [
-            ...serverOrders,
-            ...prev.filter((o) => !serverIds.has(o.id)),
-          ]);
+          setOrders(data.orders as StoreOrder[]);
         }
       })
       .catch(() => {});
@@ -614,46 +555,30 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/stock-movements', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.movements)) {
+          setMovements(data.movements as StockMovement[]);
+        }
+      })
+      .catch(() => {});
   }, [currentUser, authToken, isStaffUser]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
-      window.localStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(categories));
-      window.localStorage.setItem(STORAGE_KEYS.promos, JSON.stringify(promos));
       window.localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
       window.localStorage.setItem(
         STORAGE_KEYS.recentlyViewed,
         JSON.stringify(recentlyViewedIds),
       );
       window.localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cartItems));
-      const slimOrders = orders.map(({ paymentProofImage: _proof, ...rest }) => rest);
-      window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(slimOrders));
-      window.localStorage.setItem(STORAGE_KEYS.movements, JSON.stringify(movements));
-      window.localStorage.setItem(
-        STORAGE_KEYS.telegramCandidates,
-        JSON.stringify(telegramCandidates),
-      );
       window.localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(customerProfile));
-      window.localStorage.setItem(STORAGE_KEYS.branches, JSON.stringify(branches));
-      window.localStorage.setItem(STORAGE_KEYS.supportMessages, JSON.stringify(supportMessages));
     } catch {
       // Ignore storage quota errors
     }
-  }, [
-    products,
-    categories,
-    promos,
-    favorites,
-    recentlyViewedIds,
-    cartItems,
-    orders,
-    movements,
-    telegramCandidates,
-    customerProfile,
-    branches,
-    supportMessages,
-  ]);
+  }, [favorites, recentlyViewedIds, cartItems, customerProfile]);
 
   useEffect(() => {
     if (heroPaused || view !== 'shop' || query.trim()) return;
@@ -715,35 +640,6 @@ export default function App() {
     }
   }, [department, selectedProduct]);
 
-  const downloadZipFromApi = async (endpoint: string, filename: string) => {
-    try {
-      setDownloadingZip(filename);
-      setToast(`Preparing ${filename}...`);
-      const res = await fetch(endpoint, {
-        credentials: 'include',
-        headers: buildAuthHeaders(),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || `Download failed (HTTP ${res.status})`);
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setToast(`Downloaded ${filename} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
-    } catch (err) {
-      setToast(err instanceof Error ? err.message : `Could not download ${filename}`);
-    } finally {
-      setDownloadingZip(null);
-    }
-  };
-
   const cartCount = useMemo(
     () => cartItems.reduce((count, item) => count + item.quantity, 0),
     [cartItems],
@@ -776,19 +672,25 @@ export default function App() {
     return Math.min(cartSubtotal, activePromo.value);
   }, [activePromo, cartSubtotal]);
 
-  const qualifiesFreeDelivery = cartSubtotal >= FREE_DELIVERY_THRESHOLD;
-  const effectiveDeliveryFee =
-    fulfillment === 'delivery' ? (qualifiesFreeDelivery ? 0 : estimatedDeliveryFee) : 0;
+  const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
+  const qualifiesFreeDelivery =
+    fulfillment === 'delivery' &&
+    deliveryCity === 'Addis Ababa' &&
+    discountedSubtotal >= FREE_DELIVERY_THRESHOLD;
+  const effectiveDeliveryFee = calculateDeliveryFee({
+    fulfillment,
+    deliveryCity: deliveryCity === 'Other' ? customCityInput || 'Regional Ethiopia' : deliveryCity,
+    deliverySubcity,
+    deliveryDistanceKm,
+    discountedSubtotal,
+  });
 
-  const orderTotalWithDelivery = Math.max(
-    0,
-    cartSubtotal - promoDiscountAmount + effectiveDeliveryFee,
-  );
+  const orderTotalWithDelivery = Math.max(0, discountedSubtotal + effectiveDeliveryFee);
 
-  const freeDeliveryRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - cartSubtotal);
+  const freeDeliveryRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - discountedSubtotal);
   const freeDeliveryProgressPct = Math.min(
     100,
-    Math.round((cartSubtotal / FREE_DELIVERY_THRESHOLD) * 100),
+    Math.round((discountedSubtotal / FREE_DELIVERY_THRESHOLD) * 100),
   );
 
   const publishedProducts = useMemo(
@@ -1246,28 +1148,61 @@ export default function App() {
     }
   };
 
-  const handleAddReview = (
+  const handleAddReview = async (
     productId: string,
     review: Omit<ProductReview, 'id' | 'createdAt'>,
-  ) => {
-    const nextReview: ProductReview = {
-      id: `rev-${Date.now()}`,
-      ...review,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    setProducts((current) =>
-      current.map((p) => {
-        if (p.id !== productId) return p;
-        const reviews = [nextReview, ...(p.reviews ?? [])];
-        const count = (p.reviewCount ?? 0) + 1;
-        const prevTotal = (p.rating ?? 4.8) * (p.reviewCount ?? 0);
-        const nextAvg = Number(((prevTotal + review.rating) / count).toFixed(1));
-        const updated = { ...p, reviews, reviewCount: count, rating: nextAvg };
-        setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
-        return updated;
-      }),
-    );
-    setToast(language === 'en' ? 'Review saved locally' : 'ግምገማዎ ተቀምጧል');
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) {
+      setAuthMode('signin');
+      setShowAuthModal(true);
+      return {
+        ok: false,
+        error:
+          language === 'en'
+            ? 'Please sign in to post a product review.'
+            : 'ግምገማ ለመጻፍ እባክዎ መጀመሪያ ይግቡ።',
+      };
+    }
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(review),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          error:
+            data?.error ||
+            (language === 'en' ? 'Could not save review.' : 'ግምገማውን ማስቀመጥ አልተቻለም።'),
+        };
+      }
+      const serverReviews = Array.isArray(data?.reviews) ? (data.reviews as ProductReview[]) : [];
+      const nextRating = Number(data?.rating ?? review.rating);
+      const nextCount = Number(data?.reviewCount ?? serverReviews.length);
+      setProducts((current) =>
+        current.map((p) => {
+          if (p.id !== productId) return p;
+          const updated = {
+            ...p,
+            reviews: serverReviews,
+            rating: nextRating,
+            reviewCount: nextCount,
+          };
+          setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
+          return updated;
+        }),
+      );
+      setToast(language === 'en' ? 'Review published!' : 'ግምገማዎ ተቀምጧል');
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error: language === 'en' ? 'Network error saving review.' : 'የኔትወርክ ችግር ተፈጥሯል።',
+      };
+    }
   };
 
   const syncProductsToServer = (nextProducts: Product[]) => {
@@ -1290,6 +1225,76 @@ export default function App() {
     }).catch(() => {});
   };
 
+  const handleStaffSetCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>> = (
+    updater,
+  ) => {
+    setCategories((current) => {
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      if (isStaffUser) {
+        fetch('/api/categories', {
+          method: 'PUT',
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({ categories: next }),
+        }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleCreateCategory = async (
+    cat: Omit<StoreCategory, 'id'> & { id?: string },
+  ): Promise<{ ok: boolean; category?: StoreCategory; error?: string }> => {
+    if (!isStaffUser) {
+      return { ok: false, error: 'Merchant or Owner session required.' };
+    }
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(cat),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.category) {
+        return { ok: false, error: data?.error || 'Could not create category.' };
+      }
+      if (Array.isArray(data.categories)) {
+        setCategories(data.categories as StoreCategory[]);
+      } else {
+        setCategories((prev) => [...prev, data.category as StoreCategory]);
+      }
+      return { ok: true, category: data.category as StoreCategory };
+    } catch {
+      return { ok: false, error: 'Network error creating category.' };
+    }
+  };
+
+  const handleDeleteCategory = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!isStaffUser) {
+      return { ok: false, error: 'Merchant or Owner session required.' };
+    }
+    try {
+      const res = await fetch(`/api/categories/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Could not delete category.' };
+      }
+      if (Array.isArray(data.categories)) {
+        setCategories(data.categories as StoreCategory[]);
+      } else {
+        setCategories((prev) => prev.filter((c) => c.id !== id));
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error deleting category.' };
+    }
+  };
+
   const handleStaffSetPromos: React.Dispatch<React.SetStateAction<PromoCode[]>> = (updater) => {
     setPromos((current) => {
       const next = typeof updater === 'function' ? updater(current) : updater;
@@ -1306,48 +1311,36 @@ export default function App() {
     });
   };
 
-  const handleAdjustStock = (
+  const handleAdjustStock = async (
     productId: string,
     variantId: string,
     difference: number,
     kind: StockMovement['kind'],
-  ) => {
-    const product = products.find((item) => item.id === productId);
-    const variant = product?.variants?.find((item) => item.id === variantId);
-    if (!variant) return { ok: false, message: 'Variant not found.' };
-    if (difference < 0 && variant.stock < Math.abs(difference)) {
-      return { ok: false, message: t.outOfStock };
+  ): Promise<{ ok: boolean; message?: string }> => {
+    if (!isStaffUser) {
+      return { ok: false, message: 'Merchant or Owner session required.' };
     }
-    setProducts((current) => {
-      const next = current.map((item) =>
-        item.id !== productId
-          ? item
-          : {
-              ...item,
-              variants: item.variants?.map((entry) =>
-                entry.id === variantId
-                  ? { ...entry, stock: Math.max(0, entry.stock + difference) }
-                  : entry,
-              ),
-            },
-      );
-      syncProductsToServer(next);
-      return next;
-    });
-    setMovements((current) =>
-      [
-        {
-          id: `move-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          productId,
-          variantId,
-          kind,
-          quantity: difference,
-          createdAt: new Date().toISOString(),
-        },
-        ...current,
-      ].slice(0, 200),
-    );
-    return { ok: true };
+    try {
+      const res = await fetch('/api/admin/stock-adjustments', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ productId, variantId, difference, kind }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, message: data?.error || t.stockError };
+      }
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+      if (data.movement) {
+        setMovements((current) => [data.movement as StockMovement, ...current].slice(0, 200));
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, message: 'Network error adjusting stock.' };
+    }
   };
 
   const applyAuthenticatedUser = (user: AuthUser, token: string) => {
@@ -1793,7 +1786,13 @@ export default function App() {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
         const isAddis = deliveryCity === 'Addis Ababa';
-        const fee = isAddis ? estimateAddisDeliveryFee(dist) : 280;
+        const fee = calculateDeliveryFee({
+          fulfillment: 'delivery',
+          deliveryCity: deliveryCity === 'Other' ? customCityInput || 'Regional Ethiopia' : deliveryCity,
+          deliverySubcity,
+          deliveryDistanceKm: dist,
+          discountedSubtotal,
+        });
         const zoneLabel = isAddis
           ? `${deliverySubcity} (${dist.toFixed(1)} km GPS)`
           : `${deliveryCity === 'Other' ? customCityInput || 'Regional' : deliveryCity} GPS`;
@@ -2150,7 +2149,7 @@ export default function App() {
   const renderOrderStepper = (status: OrderStatus) => {
     if (status === 'cancelled') {
       return (
-        <div className="mt-2 bg-[#FDF2F2] px-3 py-1.5 text-xs font-semibold text-[#C83228] transition-all">
+        <div className="mt-2 rounded-[2px] bg-[#FBF0EE] px-3 py-1.5 text-xs font-semibold text-[#9E3B2B] transition-all">
           {t.cancelled}
         </div>
       );
@@ -2175,23 +2174,23 @@ export default function App() {
               <div key={step.id} className="space-y-1.5">
                 <div className="relative flex items-center">
                   <div
-                    className={`h-2 w-full transition-all duration-500 ${
-                      done ? 'bg-[#111111]' : 'bg-[#E6E6E2]'
+                    className={`h-1.5 w-full transition-all duration-500 ${
+                      done ? 'bg-[#0B0B0A]' : 'bg-[#E3DFD8]'
                     }`}
                   />
                   <div
-                    className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
+                    className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 ${
                       done
-                        ? 'bg-[#111111] text-white scale-100 shadow-md'
-                        : 'bg-[#E6E6E2] text-[#666664] scale-90'
-                    } ${isCurrent ? 'ring-4 ring-[#C83228]/30 scale-110 animate-pulse' : ''}`}
+                        ? 'bg-[#0B0B0A] text-white shadow-sm'
+                        : 'bg-[#E3DFD8] text-[#57534E]'
+                    } ${isCurrent ? 'ring-2 ring-[#C5A059] ring-offset-1' : ''}`}
                   >
                     {idx < currentIndex ? '✓' : idx + 1}
                   </div>
                 </div>
                 <p
                   className={`truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
-                    done ? 'text-[#111111]' : 'text-[#8E8E89]'
+                    done ? 'text-[#0B0B0A]' : 'text-[#57534E]'
                   }`}
                 >
                   {step.label}
@@ -2208,20 +2207,19 @@ export default function App() {
   const currentHeroSlide = HERO_PROMO_SLIDES[activeHeroIdx % HERO_PROMO_SLIDES.length];
   const trendingTerms = language === 'en' ? TRENDING_TERMS_EN : TRENDING_TERMS_AM;
 
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-
   return (
     <WaitlistProvider
       products={products}
       language={language}
       isStaffUser={isStaffUser}
+      isSignedIn={Boolean(currentUser)}
       authToken={authToken}
       onNotifyToast={setToast}
     >
-      <div className="min-h-screen bg-white pb-16 text-[#111111] md:pb-0">
+      <div className="min-h-screen bg-[#F7F5F0] pb-16 text-[#0B0B0A] md:pb-0">
       {/* Slim Dismissible Announcement Bar */}
       {showAnnouncement && (
-        <div className="flex h-8 items-center justify-between bg-[#111111] px-4 text-[11px] font-medium text-white">
+        <div className="flex h-8 items-center justify-between bg-[#0B0B0A] px-4 text-[11px] font-medium text-white">
           <div className="mx-auto flex items-center gap-2.5 truncate">
             <span className="truncate">{t.announcementText}</span>
             <button
@@ -2230,7 +2228,7 @@ export default function App() {
                 handleApplyPromoCode('BELIKA10');
                 setShowBagDrawer(true);
               }}
-              className="shrink-0 bg-[#C83228] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#AA271E]"
+              className="shrink-0 rounded-[2px] bg-[#C5A059] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0B0B0A] uppercase hover:bg-[#D4AF37]"
             >
               BELIKA10
             </button>
@@ -2246,14 +2244,14 @@ export default function App() {
         </div>
       )}
 
-      {/* Strict Single-Row Gallery Top Header (3 zones, gap-8) */}
-      <header className="sticky top-0 z-40 border-b border-[#E6E6E2] bg-white/95 backdrop-blur-sm">
+      {/* Single-Row Editorial Top Header */}
+      <header className="sticky top-0 z-40 border-b border-[#E3DFD8] bg-[#F7F5F0]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
             onClick={handleRefreshToHome}
-            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#111111] sm:gap-2.5"
+            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#0B0B0A] sm:gap-2.5"
             aria-label="Belika Online Store Home"
           >
             <img
@@ -2262,8 +2260,8 @@ export default function App() {
               className="h-6 w-auto object-contain sm:h-8"
             />
             <span className="inline-flex items-center gap-2 sm:gap-2.5">
-              <span className="h-3.5 w-px bg-[#DCDCD7] sm:h-4" aria-hidden="true" />
-              <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#5E5E5B] sm:text-[11px] sm:tracking-[0.14em]">
+              <span className="h-3.5 w-px bg-[#D4CEC3] sm:h-4" aria-hidden="true" />
+              <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#57534E] sm:text-[11px] sm:tracking-[0.14em]">
                 {language === 'en' ? 'Online Store' : 'ኦንላይን መደብር'}
               </span>
             </span>
@@ -2295,13 +2293,13 @@ export default function App() {
                   }}
                   className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#111111]'
-                      : 'text-[#5E5E5B] hover:text-[#111111]'
+                      ? 'text-[#0B0B0A]'
+                      : 'text-[#57534E] hover:text-[#0B0B0A]'
                   }`}
                 >
                   {navItem.label}
                   {isActive && (
-                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#111111]" />
+                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#0B0B0A]" />
                   )}
                 </button>
               );
@@ -2311,7 +2309,7 @@ export default function App() {
               type="button"
               onClick={() => setView('wishlist')}
               className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                view === 'wishlist' ? 'text-[#C83228]' : 'text-[#5E5E5B] hover:text-[#111111]'
+                view === 'wishlist' ? 'text-[#9E3B2B]' : 'text-[#57534E] hover:text-[#0B0B0A]'
               }`}
             >
               <span>{t.wishlist}</span>
@@ -2321,7 +2319,7 @@ export default function App() {
                 </span>
               )}
               {view === 'wishlist' && (
-                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C83228]" />
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#9E3B2B]" />
               )}
             </button>
 
@@ -2330,12 +2328,12 @@ export default function App() {
                 type="button"
                 onClick={() => setView('staff')}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  view === 'staff' ? 'text-[#C83228]' : 'text-[#5E5E5B] hover:text-[#111111]'
+                  view === 'staff' ? 'text-[#C5A059]' : 'text-[#57534E] hover:text-[#0B0B0A]'
                 }`}
               >
                 {t.staff}
                 {view === 'staff' && (
-                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C83228]" />
+                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C5A059]" />
                 )}
               </button>
             )}
@@ -2346,7 +2344,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
-              className="flex h-9 items-center justify-center border border-[#DCDCD7] bg-white px-2.5 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111]"
+              className="flex h-9 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A]"
             >
               {language === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -2360,7 +2358,7 @@ export default function App() {
                 setShowAuthModal(true);
               }}
               aria-label="Account"
-              className="relative hidden h-9 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111] sm:inline-flex"
+              className="relative hidden h-9 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A] sm:inline-flex"
             >
               <User className="h-3.5 w-3.5" />
               <span className="max-w-[100px] truncate">
@@ -2371,7 +2369,7 @@ export default function App() {
                     : 'ግባ'}
               </span>
               {unreadNotificationCount > 0 && (
-                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C83228] px-1 text-[10px] font-bold text-white tabular-nums">
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#9E3B2B] px-1 text-[10px] font-bold text-white tabular-nums">
                   {unreadNotificationCount}
                 </span>
               )}
@@ -2380,7 +2378,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C83228] tabular-nums"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#0B0B0A] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] tabular-nums"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>
@@ -2424,8 +2422,8 @@ export default function App() {
       {/* Storefront Views: Shop & Wishlist */}
       {(view === 'shop' || view === 'wishlist') && (
         <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-16 sm:px-6 sm:pt-4 lg:px-8">
-          {/* SHEIN-Inspired Compact Mobile Department Tabs */}
-          <div className="-mx-4 mb-3 flex border-b border-[#E6E6E2] px-4 md:hidden">
+          {/* Compact Mobile Department Tabs */}
+          <div className="-mx-4 mb-3 flex border-b border-[#E3DFD8] px-4 md:hidden">
             {(
               [
                 { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
@@ -2446,24 +2444,24 @@ export default function App() {
                     setSelectedSubcategory('All');
                   }}
                   className={`relative flex-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active ? 'text-[#111111]' : 'text-[#666664]'
+                    active ? 'text-[#0B0B0A]' : 'text-[#57534E]'
                   }`}
                 >
                   {dep.label}
                   {active && (
-                    <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#111111]" />
+                    <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#0B0B0A]" />
                   )}
                 </button>
               );
             })}
           </div>
 
-          {/* SHEIN-Inspired Discovery Workspace Toolbar */}
-          <section className="mb-4 border-b border-[#E6E6E2] pb-3.5 sm:mb-5 sm:pb-4">
+          {/* Editorial Discovery & Search Toolbar */}
+          <section className="mb-4 border-b border-[#E3DFD8] pb-3.5 sm:mb-5 sm:pb-4">
             <div className="flex items-center gap-2 lg:gap-3">
               {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#666664]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534E]" />
                 <input
                   value={query}
                   onFocus={() => setSearchFocused(true)}
@@ -2471,7 +2469,7 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-10 w-full border border-[#DCDCD7] bg-[#F7F7F5] pr-20 pl-9 text-xs text-[#111111] placeholder:text-[#787874] focus:border-[#111111] focus:bg-white focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
+                  className="h-10 w-full rounded-[2px] border border-[#E3DFD8] bg-white pr-20 pl-9 text-xs text-[#0B0B0A] placeholder:text-[#57534E] focus:border-[#0B0B0A] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
                 />
                 <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
                   {query && (
@@ -2479,7 +2477,7 @@ export default function App() {
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="flex h-7 w-7 items-center justify-center text-[#666664] hover:text-[#111111]"
+                      className="flex h-7 w-7 items-center justify-center text-[#57534E] hover:text-[#0B0B0A]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -2489,17 +2487,17 @@ export default function App() {
                     onClick={() => setShowCameraSearch(true)}
                     aria-label={t.cameraSearch}
                     title={t.cameraSearch}
-                    className="flex h-7 w-8 items-center justify-center bg-[#111111] text-white transition-colors hover:bg-[#C83228] lg:hidden"
+                    className="flex h-7 w-8 items-center justify-center rounded-[2px] bg-[#0B0B0A] text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:hidden"
                   >
                     <Camera className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 {searchFocused && hasSearchSuggestions && (
-                  <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E6E6E2] bg-white p-3 shadow-xl">
+                  <div className="absolute right-0 left-0 z-30 mt-1 rounded-[2px] border border-[#E3DFD8] bg-white p-3 shadow-xl">
                     {searchSuggestions.categories.length > 0 && (
                       <div className="mb-2.5">
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                           {t.categories}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -2513,7 +2511,7 @@ export default function App() {
                                 setQuery('');
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                              className="rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
                             >
                               {cat}
                             </button>
@@ -2524,7 +2522,7 @@ export default function App() {
 
                     {searchSuggestions.brands.length > 0 && (
                       <div className="mb-2.5">
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                           Brands
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -2536,7 +2534,7 @@ export default function App() {
                                 setQuery(br);
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#DCDCD7] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                              className="rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
                             >
                               {br}
                             </button>
@@ -2547,10 +2545,10 @@ export default function App() {
 
                     {searchSuggestions.products.length > 0 && (
                       <div>
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                           {language === 'en' ? 'Matching Items' : 'የተገኙ እቃዎች'}
                         </p>
-                        <div className="divide-y divide-[#F0F0EC]">
+                        <div className="divide-y divide-[#E3DFD8]/60">
                           {searchSuggestions.products.map((p) => (
                             <button
                               key={`sug-p-${p.id}`}
@@ -2559,12 +2557,12 @@ export default function App() {
                                 setSearchFocused(false);
                                 openProductDetails(p);
                               }}
-                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#F7F7F5]"
+                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#F7F5F0]"
                             >
-                              <span className="truncate font-medium text-[#111111]">
+                              <span className="truncate font-medium text-[#0B0B0A]">
                                 {language === 'en' ? p.name : p.nameAm}
                               </span>
-                              <span className="ml-2 shrink-0 font-bold text-[#C83228] tabular-nums">
+                              <span className="ml-2 shrink-0 font-bold text-[#9E3B2B] tabular-nums">
                                 ETB {p.price.toLocaleString('en-US')}
                               </span>
                             </button>
@@ -2581,7 +2579,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 border border-[#111111] bg-[#111111] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C83228] hover:border-[#C83228] lg:inline-flex"
+                  className="hidden h-11 items-center gap-2 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:inline-flex"
                 >
                   <Camera className="h-4 w-4" />
                   <span>{t.cameraSearch}</span>
@@ -2590,25 +2588,25 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDealsOnly((prev) => !prev)}
-                  className={`hidden h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
+                  className={`hidden h-11 items-center gap-1.5 rounded-[2px] border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
                     dealsOnly
-                      ? 'border-[#C83228] bg-[#C83228] text-white'
-                      : 'border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]'
+                      ? 'border-[#9E3B2B] bg-[#9E3B2B] text-white'
+                      : 'border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]'
                   }`}
                 >
-                  <Flame className="h-3.5 w-3.5" />
-                  <span>{language === 'en' ? 'Flash Deals' : 'ቅናሾች'}</span>
+                  <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
+                  <span>{language === 'en' ? 'Seasonal Offers' : 'ቅናሾች'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-10 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 hover:border-[#111111] sm:h-11 sm:px-4"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A] sm:h-11 sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>{t.filters}</span>
                   {activeFilterCount > 0 && (
-                    <span className="bg-[#111111] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    <span className="rounded-[2px] bg-[#0B0B0A] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
@@ -2616,21 +2614,21 @@ export default function App() {
               </div>
             </div>
 
-            {/* Trending Quick Searches + Mobile Flash Deals Trigger */}
+            {/* Trending Quick Searches + Mobile Seasonal Offers Trigger */}
             <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
               <button
                 type="button"
                 onClick={() => setDealsOnly((prev) => !prev)}
-                className={`inline-flex shrink-0 items-center gap-1 border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
                   dealsOnly
-                    ? 'border-[#C83228] bg-[#C83228] text-white'
-                    : 'border-[#E6E6E2] bg-[#FDF2F2] text-[#C83228]'
+                    ? 'border-[#9E3B2B] bg-[#9E3B2B] text-white'
+                    : 'border-[#9E3B2B]/30 bg-[#FBF0EE] text-[#9E3B2B]'
                 }`}
               >
-                <Flame className="h-3 w-3" />
-                <span>{language === 'en' ? 'Flash Deals' : 'ቅናሽ'}</span>
+                <Sparkles className="h-3 w-3" />
+                <span>{language === 'en' ? 'Offers' : 'ቅናሽ'}</span>
               </button>
-              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#666664] sm:inline">
+              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#57534E] sm:inline">
                 {language === 'en' ? 'Trending:' : 'ተፈላጊ:'}
               </span>
               {trendingTerms.map((term) => (
@@ -2642,7 +2640,7 @@ export default function App() {
                     setQuery(term);
                     scrollToCatalog();
                   }}
-                  className="shrink-0 border border-[#E6E6E2] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
+                  className="shrink-0 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B0B0A] hover:border-[#0B0B0A]"
                 >
                   {term}
                 </button>
@@ -2652,52 +2650,52 @@ export default function App() {
 
           {/* Wishlist Banner */}
           {view === 'wishlist' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#E3DFD8] bg-white p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9E3B2B]">
                   {t.wishlist}
                 </p>
-                <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+                <h1 className="mt-1 font-display text-2xl font-semibold text-[#0B0B0A] sm:text-3xl">
                   {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
                 </h1>
               </div>
               <button
                 type="button"
                 onClick={() => setView('shop')}
-                className="border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white"
+                className="rounded-[2px] border border-[#0B0B0A] bg-white px-4 py-2 text-xs font-semibold text-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white"
               >
                 {t.backToShop}
               </button>
             </section>
           )}
 
-          {/* Immersive Full-Bleed Editorial Hero Banner with Text Overlay */}
+          {/* Editorial Boutique Full-Bleed Hero Banner */}
           {view === 'shop' && !query.trim() && department === 'All' && selectedCategory === 'All' && !dealsOnly && (
             <section
               className="mb-7 sm:mb-8"
               onMouseEnter={() => setHeroPaused(true)}
               onMouseLeave={() => setHeroPaused(false)}
             >
-              <div className="relative overflow-hidden border border-[#E6E6E2] bg-[#111111] h-[340px] sm:h-[420px] lg:h-[480px]">
+              <div className="relative h-[340px] overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-[#0B0B0A] sm:h-[420px] lg:h-[480px]">
                 <img
                   src={currentHeroSlide.image}
                   alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 hover:scale-102"
                 />
-                {/* Rich Gradient Scrim Overlay for Maximum Readability */}
+                {/* Rich Gradient Scrim Overlay */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
 
                 {/* Overlaid Editorial Content */}
                 <div className="absolute inset-0 flex flex-col justify-between p-5 text-white sm:p-8 lg:p-12">
                   <div className="max-w-2xl">
-                    <span className="inline-block bg-[#C83228] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white sm:text-[11px]">
+                    <span className="inline-block rounded-[2px] bg-[#C5A059] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#0B0B0A] sm:text-[11px]">
                       {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                     </span>
-                    <h1 className="mt-2.5 font-display text-3xl leading-[1.08] font-semibold text-white sm:mt-3.5 sm:text-5xl lg:text-6xl drop-shadow-sm">
+                    <h1 className="mt-2.5 font-display text-3xl leading-[1.08] font-semibold text-white drop-shadow-sm sm:mt-3.5 sm:text-5xl lg:text-6xl">
                       {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                     </h1>
-                    <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#EBEBE6] sm:mt-3 sm:text-sm drop-shadow-sm">
+                    <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#E9E4DA] drop-shadow-sm sm:mt-3 sm:text-sm">
                       {language === 'en'
                         ? currentHeroSlide.subtitleEn
                         : currentHeroSlide.subtitleAm}
@@ -2712,7 +2710,7 @@ export default function App() {
                           setSelectedSubcategory('All');
                           scrollToCatalog();
                         }}
-                        className="inline-flex min-h-[42px] items-center gap-2 bg-white px-6 text-xs font-bold uppercase tracking-[0.08em] text-[#111111] transition-colors hover:bg-[#C83228] hover:text-white sm:min-h-[46px] sm:px-7 sm:text-sm shadow-md"
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-white px-6 text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0A] shadow-md transition-colors hover:bg-[#C5A059] sm:min-h-[46px] sm:px-7 sm:text-sm"
                       >
                         <span>
                           {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
@@ -2732,7 +2730,7 @@ export default function App() {
                           onClick={() => setActiveHeroIdx(idx)}
                           aria-label={`Hero slide ${idx + 1}`}
                           className={`h-1.5 transition-all ${
-                            idx === activeHeroIdx ? 'w-10 bg-white' : 'w-4 bg-white/40 hover:bg-white/70'
+                            idx === activeHeroIdx ? 'w-10 bg-[#C5A059]' : 'w-4 bg-white/40 hover:bg-white/70'
                           }`}
                         />
                       ))}
@@ -2747,7 +2745,7 @@ export default function App() {
                           )
                         }
                         aria-label="Previous slide"
-                        className="flex h-8 w-8 items-center justify-center border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -2757,7 +2755,7 @@ export default function App() {
                           setActiveHeroIdx((prev) => (prev + 1) % HERO_PROMO_SLIDES.length)
                         }
                         aria-label="Next slide"
-                        className="flex h-8 w-8 items-center justify-center border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -2767,11 +2765,11 @@ export default function App() {
               </div>
 
               {/* 4-Column Ethiopian Boutique Service Strip */}
-              <div className="grid grid-cols-2 border-x border-b border-[#E6E6E2] bg-[#F7F7F5] lg:grid-cols-4">
-                <div className="flex items-center gap-2.5 border-r border-b border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
-                  <Truck className="h-4 w-4 shrink-0 text-[#111111]" />
+              <div className="grid grid-cols-2 border-x border-b border-[#E3DFD8] bg-white lg:grid-cols-4">
+                <div className="flex items-center gap-2.5 border-r border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
+                  <Truck className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? 'Same-Day Addis' : 'ፈጣን ማድረስ'}
                       </span>
@@ -2779,15 +2777,15 @@ export default function App() {
                         {language === 'en' ? 'Same-Day Addis Delivery' : 'ፈጣን የአዲስ አበባ ማድረስ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
                       Mela & Bike Courier
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 border-b border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#C83228]" />
+                <div className="flex items-center gap-2.5 border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#C5A059]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? 'Free Delivery 5k+' : 'ከ5,000 በላይ ነጻ'}
                       </span>
@@ -2795,15 +2793,15 @@ export default function App() {
                         {language === 'en' ? 'Free Shipping ETB 5,000+' : 'ከ5,000 ብር በላይ ነጻ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
                       Code BELIKA10 · 10% Off
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 border-r border-[#E6E6E2] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-                  <RefreshCw className="h-4 w-4 shrink-0 text-[#111111]" />
+                <div className="flex items-center gap-2.5 border-r border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+                  <RefreshCw className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}
                       </span>
@@ -2811,23 +2809,23 @@ export default function App() {
                         {language === 'en' ? '7-Day Size Exchange' : 'የ7 ቀን የመጠን መቀየሪያ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
                       <span className="sm:hidden">Megenagna · Genet Ctr.</span>
                       <span className="hidden sm:inline">Megenagna · Genet Center 2F</span>
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#111111]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#2E5A44]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       {getActivePaymentMethods(activeBranchInfo, language)
                         .filter((m) => m.id !== 'cod')
                         .map((m) => m.shortLabel)
                         .concat(['COD'])
                         .join(' · ')}
                     </p>
-                    <p className="text-[10px] leading-tight text-[#666664] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
                       {language === 'en' ? 'Pay your preferred way' : 'በመረጡት መንገድ ይክፈሉ'}
                     </p>
                   </div>
@@ -2838,17 +2836,17 @@ export default function App() {
 
           {/* Branch Boutique Banner when Specific Department Selected */}
           {view === 'shop' && department !== 'All' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[#E3DFD8] bg-white p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C5A059]">
                   {departmentLabel(department)}
                 </p>
-                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#111111]">
+                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#0B0B0A]">
                   {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
                 </h2>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5E5E5B]">
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#57534E]">
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-[#C83228]" />
+                    <MapPin className="h-3.5 w-3.5 text-[#9E3B2B]" />
                     {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
                   </span>
                   <span>·</span>
@@ -2858,7 +2856,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <a
                   href={`tel:${activeBranchInfo.salesPhone}`}
-                  className="inline-flex h-9 items-center gap-1.5 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span>{activeBranchInfo.salesPhone}</span>
@@ -2867,7 +2865,7 @@ export default function App() {
                   href={activeBranchInfo.mapsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#C83228]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#0B0B0A] px-3 text-xs font-semibold text-white hover:bg-[#C5A059] hover:text-[#0B0B0A]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Maps</span>
@@ -2879,7 +2877,7 @@ export default function App() {
           {/* Visual Category Story Strip (Real Studio Garment Thumbnails) */}
           <section className="mb-7">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-[#111111]">
+              <h2 className="text-xs font-bold uppercase tracking-widest text-[#0B0B0A]">
                 {t.categories}
               </h2>
               {selectedCategory !== 'All' && (
@@ -2889,7 +2887,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="text-xs font-semibold text-[#C83228] hover:underline"
+                  className="text-xs font-semibold text-[#9E3B2B] hover:underline"
                 >
                   {t.allCategories}
                 </button>
@@ -2908,15 +2906,15 @@ export default function App() {
                 <div
                   className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                     selectedCategory === 'All'
-                      ? 'border-[#111111] bg-[#111111] text-white shadow-sm'
-                      : 'border-[#E6E6E2] bg-[#F7F7F5] text-[#111111] group-hover:border-[#111111]'
+                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white shadow-sm'
+                      : 'border-[#E3DFD8] bg-white text-[#0B0B0A] group-hover:border-[#0B0B0A]'
                   }`}
                 >
                   <LayoutGrid className="h-5 w-5" />
                 </div>
                 <span
                   className={`max-w-[84px] truncate text-[11px] font-semibold ${
-                    selectedCategory === 'All' ? 'text-[#111111]' : 'text-[#5E5E5B]'
+                    selectedCategory === 'All' ? 'text-[#0B0B0A]' : 'text-[#57534E]'
                   }`}
                 >
                   {language === 'en' ? 'All Styles' : 'ሁሉም'}
@@ -2937,10 +2935,10 @@ export default function App() {
                     className="group flex shrink-0 flex-col items-center gap-1.5 text-center"
                   >
                     <div
-                      className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-[#F7F7F5] transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
+                      className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-white transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                         isSelected
-                          ? 'border-[#C83228] ring-2 ring-[#C83228]/20 shadow-md'
-                          : 'border-[#E6E6E2] group-hover:border-[#111111]'
+                          ? 'border-[#C5A059] ring-2 ring-[#C5A059]/30 shadow-md'
+                          : 'border-[#E3DFD8] group-hover:border-[#0B0B0A]'
                       }`}
                     >
                       {thumb ? (
@@ -2952,13 +2950,13 @@ export default function App() {
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Store className="h-5 w-5 text-[#666664]" />
+                          <Store className="h-5 w-5 text-[#57534E]" />
                         </div>
                       )}
                     </div>
                     <span
                       className={`max-w-[88px] truncate text-[11px] font-semibold ${
-                        isSelected ? 'text-[#C83228]' : 'text-[#333331]'
+                        isSelected ? 'text-[#0B0B0A]' : 'text-[#57534E]'
                       }`}
                     >
                       {language === 'en' ? cat.name : cat.nameAm}
@@ -2970,14 +2968,14 @@ export default function App() {
 
             {/* Subcategory Filter Bar when Active Category has Subcategories */}
             {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F0F0EC] pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#E3DFD8] pt-3">
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
-                  className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`rounded-[2px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
                     selectedSubcategory === 'All'
-                      ? 'border-[#111111] bg-[#111111] text-white'
-                      : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
+                      : 'border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A]'
                   }`}
                 >
                   {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
@@ -2989,10 +2987,10 @@ export default function App() {
                     onClick={() =>
                       setSelectedSubcategory(selectedSubcategory === sub ? 'All' : sub)
                     }
-                    className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`rounded-[2px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
                       selectedSubcategory === sub
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                        ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
+                        : 'border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A]'
                     }`}
                   >
                     {sub}
@@ -3002,25 +3000,22 @@ export default function App() {
             )}
           </section>
 
-          {/* SHEIN-Inspired Swipeable Flash Deals Carousel */}
+          {/* Editorial Seasonal Offers Rail */}
           {view === 'shop' &&
             !query.trim() &&
             department === 'All' &&
             selectedCategory === 'All' &&
             !dealsOnly &&
             flashDropPicks.length > 0 && (
-              <section className="mb-8 border border-[#E6E6E2] bg-[#F7F7F5] py-4 pl-4 sm:mb-10 sm:p-6">
+              <section className="mb-8 rounded-[2px] border border-[#E3DFD8] bg-white py-4 pl-4 sm:mb-10 sm:p-6">
                 <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 pr-4 sm:mb-4 sm:pr-0">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="font-display text-xl font-semibold text-[#111111] sm:text-2xl">
+                    <h2 className="font-display text-xl font-semibold text-[#0B0B0A] sm:text-2xl">
                       {t.flashDrops}
                     </h2>
-                    <div className="inline-flex items-center gap-1.5 bg-[#111111] px-2 py-1 text-[11px] font-bold text-white tabular-nums sm:px-2.5 sm:text-xs">
-                      <Clock className="h-3 w-3 text-[#C83228]" />
-                      <span>
-                        {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
-                      </span>
-                    </div>
+                    <span className="rounded-[2px] bg-[#F7F5F0] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
+                      {language === 'en' ? 'Seasonal Markdown' : 'የወቅቱ ቅናሽ'}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -3030,7 +3025,7 @@ export default function App() {
                         setDealsOnly(true);
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C83228] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#9E3B2B] whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -3038,21 +3033,21 @@ export default function App() {
                     <div className="hidden items-center gap-1 sm:inline-flex">
                       <button
                         type="button"
-                        aria-label="Scroll flash deals left"
+                        aria-label="Scroll seasonal picks left"
                         onClick={() =>
-                          flashRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
+                          curatedRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
-                        aria-label="Scroll flash deals right"
+                        aria-label="Scroll seasonal picks right"
                         onClick={() =>
-                          flashRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
+                          curatedRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -3061,7 +3056,7 @@ export default function App() {
                 </div>
 
                 <div
-                  ref={flashRailRef}
+                  ref={curatedRailRef}
                   className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pr-4 pb-1 scroll-smooth scrollbar-none sm:gap-3.5 sm:pr-0"
                 >
                   {flashDropPicks.map((item) => {
@@ -3074,9 +3069,9 @@ export default function App() {
                     return (
                       <div
                         key={`flash-${item.id}`}
-                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col border border-[#E6E6E2] bg-white transition-colors hover:border-[#111111] sm:w-[164px] sm:max-w-none lg:w-[184px]"
+                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] transition-colors hover:border-[#0B0B0A] sm:w-[164px] sm:max-w-none lg:w-[184px]"
                       >
-                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F0F0EC]">
+                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-white">
                           <button
                             type="button"
                             onClick={() => openProductDetails(item)}
@@ -3092,7 +3087,7 @@ export default function App() {
                             )}
                           </button>
                           {pct && (
-                            <span className="pointer-events-none absolute top-1.5 left-1.5 bg-[#C83228] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
+                            <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#9E3B2B] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
                               -{pct}%
                             </span>
                           )}
@@ -3100,7 +3095,7 @@ export default function App() {
                             type="button"
                             onClick={() => handleQuickAddRecommendation(item)}
                             aria-label={`Quick add ${item.name}`}
-                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center border border-[#E6E6E2] bg-white/95 text-[#111111] shadow-sm transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
+                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white/95 text-[#0B0B0A] shadow-sm transition-colors hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white"
                           >
                             <ShoppingBag className="h-3 w-3" />
                           </button>
@@ -3111,15 +3106,15 @@ export default function App() {
                           onClick={() => openProductDetails(item)}
                           className="flex flex-1 flex-col justify-between p-2 text-left"
                         >
-                          <p className="line-clamp-1 text-[11px] font-medium text-[#111111]">
+                          <p className="line-clamp-1 text-[11px] font-medium text-[#0B0B0A]">
                             {language === 'en' ? item.name : item.nameAm}
                           </p>
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                            <span className="text-[11px] font-bold whitespace-nowrap text-[#C83228] tabular-nums">
+                            <span className="text-[11px] font-bold whitespace-nowrap text-[#9E3B2B] tabular-nums">
                               ETB {item.price.toLocaleString('en-US')}
                             </span>
                             {item.compareAtPrice && (
-                              <span className="text-[9px] whitespace-nowrap text-[#8E8E89] line-through tabular-nums">
+                              <span className="text-[9px] whitespace-nowrap text-[#57534E] line-through tabular-nums">
                                 ETB {item.compareAtPrice.toLocaleString('en-US')}
                               </span>
                             )}
@@ -3135,7 +3130,7 @@ export default function App() {
           {/* Curated Boutique Feed Header & Controls */}
           <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+              <h2 className="font-display text-2xl font-semibold text-[#0B0B0A] sm:text-3xl">
                 {view === 'wishlist'
                   ? language === 'en'
                     ? 'Wishlist Collection'
@@ -3146,7 +3141,7 @@ export default function App() {
                       ? t.flashDrops
                       : t.featured}
               </h2>
-              <p className="mt-0.5 text-xs text-[#666664] tabular-nums">
+              <p className="mt-0.5 text-xs text-[#57534E] tabular-nums">
                 {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
                 {activeFilterCount > 0 ? ` · ${activeFilterCount} active filters` : ''}
               </p>
@@ -3157,7 +3152,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
+                className="h-9 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] focus:border-[#0B0B0A] focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
@@ -3167,13 +3162,13 @@ export default function App() {
                 <option value="rating">{language === 'en' ? 'Top Rated' : 'ከፍተኛ ደረጃ'}</option>
               </select>
 
-              <div className="hidden items-center border border-[#DCDCD7] bg-white lg:inline-flex">
+              <div className="hidden items-center rounded-[2px] border border-[#E3DFD8] bg-white lg:inline-flex">
                 <button
                   type="button"
                   onClick={() => setGridColumns(3)}
                   aria-label="3 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                    gridColumns === 3 ? 'bg-[#0B0B0A] text-white' : 'text-[#57534E]'
                   }`}
                 >
                   3×
@@ -3183,7 +3178,7 @@ export default function App() {
                   onClick={() => setGridColumns(4)}
                   aria-label="4 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                    gridColumns === 4 ? 'bg-[#0B0B0A] text-white' : 'text-[#57534E]'
                   }`}
                 >
                   4×
@@ -3199,7 +3194,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDepartment('All')}
-                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-white"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-2.5 py-1 text-[11px] font-semibold text-white"
                 >
                   <span>{departmentLabel(department)}</span>
                   <X className="h-3 w-3" />
@@ -3212,7 +3207,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>{selectedCategory}</span>
                   <X className="h-3 w-3" />
@@ -3222,7 +3217,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>{selectedSubcategory}</span>
                   <X className="h-3 w-3" />
@@ -3232,9 +3227,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDealsOnly(false)}
-                  className="inline-flex items-center gap-1 border border-[#C83228] bg-[#FDF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#C83228]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#9E3B2B] bg-[#FBF0EE] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
                 >
-                  <span>Flash Deals</span>
+                  <span>Seasonal Offers</span>
                   <X className="h-3 w-3" />
                 </button>
               )}
@@ -3242,7 +3237,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setInStockOnly(false)}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>In Stock Only</span>
                   <X className="h-3 w-3" />
@@ -3252,7 +3247,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setColorFilter('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>Color: {colorFilter}</span>
                   <X className="h-3 w-3" />
@@ -3262,7 +3257,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSizeFilter('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>Size: {sizeFilter}</span>
                   <X className="h-3 w-3" />
@@ -3272,7 +3267,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPriceBand('all')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>Price: {priceBand}</span>
                   <X className="h-3 w-3" />
@@ -3282,7 +3277,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <span>“{query.trim()}”</span>
                   <X className="h-3 w-3" />
@@ -3291,7 +3286,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="ml-1 text-[11px] font-semibold text-[#C83228] hover:underline"
+                className="ml-1 text-[11px] font-semibold text-[#9E3B2B] hover:underline"
               >
                 {t.clearFilters}
               </button>
@@ -3300,9 +3295,9 @@ export default function App() {
 
           {/* Product Catalog Grid */}
           {results.length === 0 ? (
-            <div className="border border-[#E6E6E2] bg-[#F7F7F5] px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-[#9E9E99]" />
-              <p className="mx-auto mt-3 max-w-md text-sm text-[#5E5E5B]">
+            <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-6 py-16 text-center">
+              <Store className="mx-auto h-10 w-10 text-[#9E988E]" />
+              <p className="mx-auto mt-3 max-w-md text-sm text-[#57534E]">
                 {view === 'wishlist' ? t.wishlistEmpty : t.empty}
               </p>
               <button
@@ -3311,7 +3306,7 @@ export default function App() {
                   resetAllFilters();
                   setView('shop');
                 }}
-                className="mt-5 bg-[#111111] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#C83228]"
+                className="mt-5 rounded-[2px] bg-[#0B0B0A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#C5A059] hover:text-[#0B0B0A]"
               >
                 {t.clearFilters}
               </button>
@@ -3359,8 +3354,8 @@ export default function App() {
 
           {/* Recently Viewed Strip */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
-            <section className="mt-14 border-t border-[#E6E6E2] pt-8">
-              <h2 className="mb-4 font-display text-2xl font-semibold text-[#111111]">
+            <section className="mt-14 border-t border-[#E3DFD8] pt-8">
+              <h2 className="mb-4 font-display text-2xl font-semibold text-[#0B0B0A]">
                 {t.recentlyViewed}
               </h2>
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 sm:gap-5">
@@ -3369,9 +3364,9 @@ export default function App() {
                     key={`recent-${p.id}`}
                     type="button"
                     onClick={() => openProductDetails(p)}
-                    className="group flex items-center gap-3 border border-[#E6E6E2] bg-white p-2.5 text-left hover:border-[#111111]"
+                    className="group flex items-center gap-3 rounded-[2px] border border-[#E3DFD8] bg-white p-2.5 text-left hover:border-[#0B0B0A]"
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F7F5]">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F5F0]">
                       {p.images?.[0] && (
                         <img
                           src={p.images[0]}
@@ -3382,10 +3377,10 @@ export default function App() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#111111] group-hover:text-[#C83228]">
+                      <p className="truncate text-xs font-semibold text-[#0B0B0A] group-hover:text-[#9E3B2B]">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
-                      <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums">
+                      <p className="mt-1 text-xs font-bold text-[#0B0B0A] tabular-nums">
                         ETB {p.price.toLocaleString('en-US')}
                       </p>
                     </div>
@@ -3492,7 +3487,9 @@ export default function App() {
           products={products}
           setProducts={handleStaffSetProducts}
           categories={categories}
-          setCategories={setCategories}
+          setCategories={handleStaffSetCategories}
+          onCreateCategory={handleCreateCategory}
+          onDeleteCategory={handleDeleteCategory}
           promos={promos}
           setPromos={handleStaffSetPromos}
           branches={branches}
@@ -3501,16 +3498,10 @@ export default function App() {
           supportMessages={supportMessages}
           onReplySupport={handleReplySupport}
           movements={movements}
-          telegramCandidates={telegramCandidates}
-          setTelegramCandidates={setTelegramCandidates}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onVerifyOrderPayment={handlePaymentDecision}
           onAdjustStock={handleAdjustStock}
           onBackToShop={() => setView('shop')}
-          onOpenDownloads={() => {
-            setDownloadTab('expo');
-            setShowExpoModal(true);
-          }}
         />
       )}
 
@@ -3663,14 +3654,6 @@ export default function App() {
                   <User className="h-3 w-3 text-[#C5A059]" />
                   <span>{currentUser ? currentUser.name : 'Account'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setDownloadTab('expo'); setShowExpoModal(true); }}
-                  className="inline-flex items-center gap-1.5 bg-[#C5A059] px-2.5 py-1.5 text-[11px] font-medium text-[#0B0B0A] hover:bg-[#D4AF37]"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>Expo App</span>
-                </button>
               </div>
               <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#B5B5B0]">
                 <p className="font-medium text-white">Payments</p>
@@ -3697,14 +3680,14 @@ export default function App() {
       {/* Floating Compare Bar */}
       {compareIds.length > 0 && view !== 'staff' && (
         <div
-          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
+          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
             cartCount > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
               ? 'bottom-32'
               : 'bottom-20'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <Scale className="h-4 w-4 text-[#C83228]" />
+            <Scale className="h-4 w-4 text-[#C5A059]" />
             <span>
               {compareIds.length}/2 {t.compare}
             </span>
@@ -3720,7 +3703,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="bg-white px-3 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#C83228] hover:text-white"
+              className="rounded-[2px] bg-white px-3 py-1.5 text-xs font-bold text-[#0B0B0A] hover:bg-[#C5A059]"
             >
               {t.compareNow}
             </button>
@@ -3739,10 +3722,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#222222]"
+              className="flex w-full items-center justify-between gap-3 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#1E1E1B]"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#C83228] text-white">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] bg-[#C5A059] text-[#0B0B0A]">
                   <ShoppingBag className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -3751,18 +3734,18 @@ export default function App() {
                       ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
                       : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
                   </p>
-                  <p className="truncate text-[10px] text-[#C8C8C4]">
-                    {cartSubtotal >= FREE_DELIVERY_THRESHOLD
+                  <p className="truncate text-[10px] text-[#C8C3B8]">
+                    {qualifiesFreeDelivery
                       ? language === 'en'
                         ? 'Free Addis Ababa delivery unlocked'
                         : 'ነጻ የአዲስ አበባ መላኪያ ተከፍቷል'
                       : language === 'en'
-                        ? `Add ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} for free delivery`
-                        : `ለነጻ መላኪያ ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} ይጨምሩ`}
+                        ? `Add ETB ${freeDeliveryRemaining.toLocaleString('en-US')} for free Addis delivery`
+                        : `ለነጻ መላኪያ ETB ${freeDeliveryRemaining.toLocaleString('en-US')} ይጨምሩ`}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0B0B0A]">
                 <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -3770,10 +3753,10 @@ export default function App() {
           </div>
         )}
 
-      {/* Mobile Bottom Navigation Bar (Compact h-14, Categories instead of duplicate Bag) */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E6E6E2] bg-white md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E3DFD8] bg-[#F7F5F0] md:hidden"
       >
         <button
           type="button"
@@ -3783,8 +3766,8 @@ export default function App() {
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
-              ? 'text-[#111111]'
-              : 'text-[#787874]'
+              ? 'text-[#0B0B0A]'
+              : 'text-[#57534E]'
           }`}
         >
           <Store className="h-4 w-4" />
@@ -3795,8 +3778,8 @@ export default function App() {
           onClick={() => setShowCategoryDrawer(true)}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
-              ? 'text-[#111111]'
-              : 'text-[#787874]'
+              ? 'text-[#0B0B0A]'
+              : 'text-[#57534E]'
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
@@ -3808,7 +3791,7 @@ export default function App() {
             setShowCategoryDrawer(false);
             setShowCameraSearch(true);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C83228]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#9E3B2B]"
         >
           <Camera className="h-4 w-4" />
           <span>{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
@@ -3820,7 +3803,7 @@ export default function App() {
             setView('wishlist');
           }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-            view === 'wishlist' ? 'text-[#111111]' : 'text-[#787874]'
+            view === 'wishlist' ? 'text-[#0B0B0A]' : 'text-[#57534E]'
           }`}
         >
           <Heart className="h-4 w-4" />
@@ -3838,11 +3821,11 @@ export default function App() {
             setResetStep(null);
             setShowAuthModal(true);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#787874]"
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#57534E]"
         >
           <User className="h-4 w-4" />
           {unreadNotificationCount > 0 && (
-            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#C83228]" />
+            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#9E3B2B]" />
           )}
           <span className="max-w-[54px] truncate">
             {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
@@ -4099,11 +4082,6 @@ export default function App() {
           setTrackLookupOrderId(undefined);
           setShowTrackLookupModal(true);
         }}
-        onOpenDownloads={() => {
-          setShowAuthModal(false);
-          setDownloadTab('expo');
-          setShowExpoModal(true);
-        }}
       />
 
       <SupportModal
@@ -4122,24 +4100,6 @@ export default function App() {
         onSetTopic={setSupportTopic}
         onSetBody={setSupportBody}
         onSubmit={handleSubmitSupport}
-      />
-
-      <ExpoExportModal
-        open={showExpoModal}
-        isOwner={currentUser?.role === 'owner'}
-        downloadTab={downloadTab}
-        downloadingZip={downloadingZip}
-        expoAppSource={expoAppSource}
-        handoffGuideSource={handoffGuideSource}
-        onClose={() => setShowExpoModal(false)}
-        onOpenOwnerAuth={() => {
-          setShowExpoModal(false);
-          setAuthMode(authStatus.hasOwner ? 'signin' : 'claim-owner');
-          setShowAuthModal(true);
-        }}
-        onSetDownloadTab={setDownloadTab}
-        onDownloadZip={downloadZipFromApi}
-        onToast={setToast}
       />
 
       <CameraSearchModal
@@ -4164,7 +4124,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed left-1/2 z-50 -translate-x-1/2 bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
+          className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-[2px] border border-[#C5A059]/40 bg-[#0B0B0A] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
             cartCount > 0 && view !== 'cart' && view !== 'staff' ? 'bottom-32' : 'bottom-20'
           }`}
         >

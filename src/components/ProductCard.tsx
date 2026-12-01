@@ -4,16 +4,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Flame,
   Heart,
-  Minus,
-  Plus,
   Scale,
   ShoppingBag,
   Star,
   Store,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   colorSwatchHex,
@@ -118,11 +114,9 @@ export function ProductCard({
 
     if (isHorizontalSwipe) {
       if (dx < 0) {
-        // Swiped left -> next color swatch
         const nextIdx = (activeIndex + 1) % swatches.length;
         onSelectCardColor(product.id, swatches[nextIdx].name);
       } else {
-        // Swiped right -> prev color swatch
         const prevIdx = (activeIndex - 1 + swatches.length) % swatches.length;
         onSelectCardColor(product.id, swatches[prevIdx].name);
       }
@@ -160,13 +154,13 @@ export function ProductCard({
   };
 
   return (
-    <article className="group relative flex flex-col rounded-xl bg-white border border-slate-200/90 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-lg overflow-hidden">
-      {/* Studio 3:4 Portrait Media Container with Swipe Gesture Support */}
+    <article className="group relative flex flex-col overflow-hidden rounded-[3px] border border-[#E3DFD8] bg-[#FFFFFF] transition-colors duration-300 hover:border-[#C5A059]">
+      {/* Studio 3:4 Portrait Media Container */}
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="relative aspect-[3/4] w-full overflow-hidden bg-slate-50 select-none"
+        className="relative aspect-[3/4] w-full overflow-hidden bg-[#F7F5F0] select-none"
       >
         <button
           type="button"
@@ -174,7 +168,7 @@ export function ProductCard({
             if (isSwipingRef.current) return;
             onOpenDetails(product, currentColor);
           }}
-          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-slate-950"
+          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#0B0B0A]"
         >
           {primarySrc ? (
             <>
@@ -183,23 +177,23 @@ export function ProductCard({
                 alt={language === 'en' ? product.name : product.nameAm}
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className={`h-full w-full object-cover object-center transition-all duration-500 group-hover:scale-[1.04] ${
+                className={`h-full w-full object-cover object-center transition-all duration-500 group-hover:scale-[1.03] ${
                   altSrc ? 'group-hover:opacity-0' : ''
-                } ${totalStock <= 0 ? 'opacity-75' : ''}`}
+                } ${totalStock <= 0 ? 'opacity-70' : ''}`}
               />
               {altSrc && (
                 <img
                   src={altSrc}
                   alt={`${product.name} alternate view`}
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover object-center opacity-0 transition-all duration-500 group-hover:scale-[1.04] group-hover:opacity-100"
+                  className="absolute inset-0 h-full w-full object-cover object-center opacity-0 transition-all duration-500 group-hover:scale-[1.03] group-hover:opacity-100"
                 />
               )}
             </>
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-slate-100 p-4 text-center">
-              <Store className="h-7 w-7 text-slate-400" />
-              <span className="mt-2 line-clamp-2 text-xs font-semibold text-slate-600">
+            <div className="flex h-full w-full flex-col items-center justify-center bg-[#EFECE5] p-4 text-center">
+              <Store className="h-7 w-7 text-[#57534E]" />
+              <span className="mt-2 line-clamp-2 text-xs font-medium text-[#57534E]">
                 {language === 'en' ? product.name : product.nameAm}
               </span>
             </div>
@@ -217,7 +211,7 @@ export function ProductCard({
                 const prevIdx = (activeIndex - 1 + swatches.length) % swatches.length;
                 onSelectCardColor(product.id, swatches[prevIdx].name);
               }}
-              className="absolute left-1.5 top-1/2 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white/90 p-1 text-slate-900 shadow-sm transition-all hover:bg-white active:scale-95 group-hover:flex"
+              className="absolute top-1/2 left-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/95 p-1 text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] group-hover:flex"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -229,40 +223,39 @@ export function ProductCard({
                 const nextIdx = (activeIndex + 1) % swatches.length;
                 onSelectCardColor(product.id, swatches[nextIdx].name);
               }}
-              className="absolute right-1.5 top-1/2 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white/90 p-1 text-slate-900 shadow-sm transition-all hover:bg-white active:scale-95 group-hover:flex"
+              className="absolute top-1/2 right-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/95 p-1 text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] group-hover:flex"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </>
         )}
 
-        {/* Color Swatch Pagination Dots Indicator */}
+        {/* Color Swatch Pagination Dots */}
         {swatches.length > 1 && (
-          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-xs">
+          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[2px] bg-[#0B0B0A]/55 px-2 py-0.5">
             {swatches.map((sw, idx) => (
               <span
                 key={sw.name}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  idx === activeIndex ? 'w-3 bg-white' : 'w-1.5 bg-white/50'
+                className={`h-1 rounded-full transition-all duration-200 ${
+                  idx === activeIndex ? 'w-3 bg-[#FFFFFF]' : 'w-1 bg-[#FFFFFF]/50'
                 }`}
               />
             ))}
           </div>
         )}
 
-        {/* Top-Left Corner Tags (SHEIN Style) */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
+        {/* Single Top-Left Editorial Tag */}
+        <div className="pointer-events-none absolute top-2.5 left-2.5 z-10">
           {totalStock <= 0 ? (
-            <span className="rounded bg-slate-950/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs backdrop-blur-xs">
+            <span className="inline-block rounded-[2px] bg-[#0B0B0A]/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FFFFFF]">
               {language === 'en' ? 'Sold Out' : 'አልቋል'}
             </span>
           ) : discountPct ? (
-            <span className="flex items-center gap-1 rounded bg-[#C83228] px-2 py-0.5 text-[10px] font-black tracking-wide text-white shadow-xs tabular-nums">
-              <Zap className="h-3 w-3 fill-white" />
-              -{discountPct}%
+            <span className="inline-block rounded-[2px] bg-[#9E3B2B] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF] tabular-nums">
+              −{discountPct}%
             </span>
           ) : product.badge ? (
-            <span className="rounded bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs backdrop-blur-xs">
+            <span className="inline-block rounded-[2px] bg-[#0B0B0A]/85 px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF]">
               {product.badge}
             </span>
           ) : null}
@@ -273,21 +266,21 @@ export function ProductCard({
           type="button"
           onClick={() => onToggleFavorite(product.id)}
           aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-sm backdrop-blur-xs transition-transform hover:scale-110 hover:bg-white active:scale-95"
+          className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E3DFD8]/80 bg-[#FFFFFF]/90 text-[#0B0B0A] transition-transform hover:scale-105 hover:bg-[#FFFFFF] active:scale-95"
         >
           <Heart
             onAnimationEnd={() => setHeartPop(false)}
-            className={`h-4 w-4 transition-transform duration-200 ${
-              isSaved ? 'fill-[#C83228] text-[#C83228]' : 'text-slate-700'
+            className={`h-3.5 w-3.5 transition-transform duration-200 ${
+              isSaved ? 'fill-[#9E3B2B] text-[#9E3B2B]' : 'text-[#0B0B0A]'
             } ${heartPop ? 'animate-heart-pop' : ''}`}
           />
         </button>
 
-        {/* Desktop SHEIN-Style Hover Quick-Size Bar */}
+        {/* Desktop Hover Quick-Size Bar */}
         {totalStock > 0 && (
-          <div className="pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-2 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block z-10">
-            <div className="rounded-lg border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur-md">
-              <p className="mb-1.5 text-center text-[10px] font-bold tracking-wide text-slate-600">
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 hidden translate-y-2 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
+            <div className="rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/96 p-2 shadow-md">
+              <p className="mb-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
                 {chooseSizeLabel}
               </p>
               <div className="flex flex-wrap justify-center gap-1">
@@ -307,15 +300,15 @@ export function ProductCard({
                         e.stopPropagation();
                         handleQuickAddClick(sz);
                       }}
-                      className={`min-w-[32px] rounded border px-1.5 py-1 text-[10px] font-bold transition-all ${
+                      className={`min-w-[30px] rounded-[2px] border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
                         isSuccess
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          ? 'border-[#2E5A44] bg-[#2E5A44] text-[#FFFFFF]'
                           : out
-                            ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 line-through'
-                            : 'border-slate-300 bg-white text-slate-900 hover:border-slate-950 hover:bg-slate-950 hover:text-white'
+                            ? 'cursor-not-allowed border-[#E3DFD8] bg-[#F7F5F0] text-[#A8A29E] line-through'
+                            : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-[#FFFFFF]'
                       }`}
                     >
-                      {isSuccess ? <Check className="h-3 w-3 mx-auto" /> : sz}
+                      {isSuccess ? <Check className="mx-auto h-3 w-3" /> : sz}
                     </button>
                   );
                 })}
@@ -325,11 +318,10 @@ export function ProductCard({
         )}
       </div>
 
-      {/* Product Metadata Body */}
-      <div className="flex flex-1 flex-col justify-between p-3">
+      {/* Product Metadata Body (Clean 4-datum grid) */}
+      <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
         <div>
-          {/* Brand/Category & Star Rating */}
-          <div className="flex items-center justify-between gap-1.5 text-[11px] text-slate-500">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#57534E]">
             <span className="truncate font-medium">
               <span className="hidden sm:inline">
                 {product.brand || departmentLabel(product.department)} ·{' '}
@@ -337,12 +329,9 @@ export function ProductCard({
               {product.category}
             </span>
             {product.rating && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-slate-900 tabular-nums sm:gap-1">
-                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                <span className="font-bold">{product.rating}</span>
-                {product.soldCount ? (
-                  <span className="hidden text-slate-400 sm:inline">({product.soldCount})</span>
-                ) : null}
+              <span className="inline-flex shrink-0 items-center gap-1 text-[#0B0B0A] tabular-nums">
+                <Star className="h-3 w-3 fill-[#C5A059] text-[#C5A059]" />
+                <span className="font-semibold">{product.rating}</span>
               </span>
             )}
           </div>
@@ -352,12 +341,11 @@ export function ProductCard({
             onClick={() => onOpenDetails(product, currentColor)}
             className="mt-1 block w-full text-left"
           >
-            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-snug font-semibold text-slate-900 transition-colors hover:text-[#C83228] sm:text-sm">
+            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-snug font-medium text-[#0B0B0A] transition-colors hover:text-[#9A6B2F] sm:text-sm">
               {language === 'en' ? product.name : product.nameAm}
             </h3>
           </button>
 
-          {/* Color Dots + Sizes preview */}
           {swatches.length > 0 && (
             <div className="mt-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -372,7 +360,7 @@ export function ProductCard({
                       onClick={() => onSelectCardColor(product.id, sw.name)}
                       className={`h-3.5 w-3.5 rounded-full border transition-transform ${
                         selected
-                          ? 'scale-110 border-slate-950 ring-2 ring-slate-950/20 ring-offset-1'
+                          ? 'scale-110 border-[#0B0B0A] ring-1 ring-[#C5A059] ring-offset-1'
                           : 'border-black/20 hover:scale-110'
                       }`}
                       style={{ backgroundColor: sw.hex }}
@@ -380,29 +368,27 @@ export function ProductCard({
                   );
                 })}
                 {swatches.length > 4 && (
-                  <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                  <span className="text-[10px] font-medium text-[#57534E] tabular-nums">
                     +{swatches.length - 4}
                   </span>
                 )}
               </div>
-              <span className="truncate text-[11px] font-medium text-slate-500">
-                {product.sizes}
-              </span>
+              <span className="truncate text-[11px] text-[#57534E]">{product.sizes}</span>
             </div>
           )}
 
           {/* Mobile Quick-Add Size Drawer */}
           {isQuickAddOpen && (
-            <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+            <div className="mt-2.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-2.5">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="truncate text-[10px] font-bold text-slate-900">
+                <span className="truncate text-[10px] font-semibold text-[#0B0B0A]">
                   {chooseSizeLabel} · {currentColor || 'Standard'}
                 </span>
                 <button
                   type="button"
                   onClick={() => onToggleQuickAdd(null)}
                   aria-label="Close size picker"
-                  className="text-slate-400 hover:text-slate-900"
+                  className="text-[#57534E] hover:text-[#0B0B0A]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -421,12 +407,12 @@ export function ProductCard({
                       type="button"
                       disabled={out}
                       onClick={() => handleQuickAddClick(sz)}
-                      className={`rounded border px-2 py-1 text-[11px] font-bold transition-all ${
+                      className={`rounded-[2px] border px-2 py-1 text-[11px] font-semibold transition-colors ${
                         isSuccess
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          ? 'border-[#2E5A44] bg-[#2E5A44] text-[#FFFFFF]'
                           : out
-                            ? 'border-slate-200 bg-white/50 text-slate-400 line-through'
-                            : 'border-slate-300 bg-white text-slate-900 hover:border-slate-950 hover:bg-slate-950 hover:text-white'
+                            ? 'border-[#E3DFD8] bg-[#FFFFFF]/60 text-[#A8A29E] line-through'
+                            : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-[#FFFFFF]'
                       }`}
                     >
                       {isSuccess ? <Check className="h-3 w-3" /> : sz}
@@ -439,17 +425,17 @@ export function ProductCard({
         </div>
 
         {/* Aligned Price & Action Row */}
-        <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-2 border-t border-[#EFECE5] pt-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
             <span
-              className={`text-sm font-black tabular-nums sm:text-[15px] ${
-                discountPct ? 'text-[#C83228]' : 'text-slate-950'
+              className={`text-sm font-bold tabular-nums sm:text-[15px] ${
+                discountPct ? 'text-[#9E3B2B]' : 'text-[#0B0B0A]'
               }`}
             >
               ETB {product.price.toLocaleString('en-US')}
             </span>
             {product.compareAtPrice && (
-              <span className="text-[11px] text-slate-400 line-through tabular-nums font-normal">
+              <span className="text-[11px] font-normal text-[#78716C] line-through tabular-nums">
                 {product.compareAtPrice.toLocaleString('en-US')}
               </span>
             )}
@@ -461,10 +447,10 @@ export function ProductCard({
               onClick={() => onToggleCompare(product.id)}
               title={compareLabel}
               aria-label={compareLabel}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-[11px] transition-colors ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border text-[11px] transition-colors ${
                 isCompared
-                  ? 'border-slate-950 bg-slate-950 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-950 hover:text-slate-950'
+                  ? 'border-[#0B0B0A] bg-[#0B0B0A] text-[#FFFFFF]'
+                  : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#57534E] hover:border-[#0B0B0A] hover:text-[#0B0B0A]'
               }`}
             >
               <Scale className="h-3.5 w-3.5" />
@@ -473,7 +459,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={() => onOpenDetails(product, currentColor)}
-                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-900 whitespace-nowrap transition-colors hover:bg-slate-950 hover:text-white sm:flex-initial"
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#0B0B0A] whitespace-nowrap transition-colors hover:bg-[#0B0B0A] hover:text-[#FFFFFF] sm:flex-initial"
               >
                 <Bell className="h-3 w-3 shrink-0" />
                 <span>{language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}</span>
@@ -482,7 +468,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={() => onToggleQuickAdd(isQuickAddOpen ? null : product.id)}
-                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-slate-950 px-3 text-[11px] font-bold text-white whitespace-nowrap transition-colors hover:bg-[#C83228] sm:flex-initial shadow-xs"
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] bg-[#0B0B0A] px-3 text-[11px] font-semibold text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#262421] sm:flex-initial"
               >
                 <ShoppingBag className="h-3 w-3 shrink-0" />
                 <span>{quickAddLabel}</span>

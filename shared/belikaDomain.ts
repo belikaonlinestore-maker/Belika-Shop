@@ -1,0 +1,1125 @@
+export type Department = 'All' | 'Men' | 'Women' | 'Kids';
+export type BranchDepartment = Exclude<Department, 'All'>;
+export type Language = 'en' | 'am';
+export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest' | 'bestselling';
+export type PriceBand = 'all' | 'under-2500' | '2500-5000' | 'over-5000';
+export type EthiopianBankId =
+  | 'boa'
+  | 'cbe'
+  | 'awash'
+  | 'dashen'
+  | 'wegagen'
+  | 'hibret'
+  | 'zemen'
+  | 'nib'
+  | 'coop'
+  | 'bunna'
+  | 'enat'
+  | 'berhan'
+  | 'oromia'
+  | 'abay'
+  | 'amhara';
+
+export type PaymentMethod = 'cod' | 'telebirr' | 'chapa' | EthiopianBankId;
+export type DeliveryProvider = 'mela' | 'addis-courier' | 'regional-parcel' | 'pickup';
+export type UserRole = 'customer' | 'merchant' | 'owner';
+
+export const ETHIOPIAN_BANKS: Array<{
+  id: EthiopianBankId;
+  shortName: string;
+  name: string;
+  nameAm: string;
+}> = [
+  { id: 'boa', shortName: 'BOA', name: 'Bank of Abyssinia (BOA)', nameAm: 'አቢሲኒያ ባንክ (BOA)' },
+  { id: 'cbe', shortName: 'CBE', name: 'Commercial Bank of Ethiopia (CBE)', nameAm: 'የኢትዮጵያ ንግድ ባንክ (CBE)' },
+  { id: 'awash', shortName: 'Awash', name: 'Awash Bank', nameAm: 'አዋሽ ባንክ' },
+  { id: 'dashen', shortName: 'Dashen', name: 'Dashen Bank', nameAm: 'ዳሽን ባንክ' },
+  { id: 'wegagen', shortName: 'Wegagen', name: 'Wegagen Bank', nameAm: 'ወጋገን ባንክ' },
+  { id: 'hibret', shortName: 'Hibret', name: 'Hibret Bank', nameAm: 'ህብረት ባንክ' },
+  { id: 'zemen', shortName: 'Zemen', name: 'Zemen Bank', nameAm: 'ዘመን ባንክ' },
+  { id: 'nib', shortName: 'Nib', name: 'Nib International Bank', nameAm: 'ንብ ባንክ' },
+  { id: 'coop', shortName: 'Coop', name: 'Cooperative Bank of Oromia', nameAm: 'የኦሮሚያ ህብረት ስራ ባንክ' },
+  { id: 'bunna', shortName: 'Bunna', name: 'Bunna Bank', nameAm: 'ቡና ባንክ' },
+  { id: 'enat', shortName: 'Enat', name: 'Enat Bank', nameAm: 'እናት ባንክ' },
+  { id: 'berhan', shortName: 'Berhan', name: 'Berhan Bank', nameAm: 'ብርሃን ባንክ' },
+  { id: 'oromia', shortName: 'Oromia', name: 'Oromia Bank', nameAm: 'ኦሮሚያ ባንክ' },
+  { id: 'abay', shortName: 'Abay', name: 'Abay Bank', nameAm: 'አባይ ባንክ' },
+  { id: 'amhara', shortName: 'Amhara', name: 'Amhara Bank', nameAm: 'አማራ ባንክ' },
+];
+
+export type ColorSwatch = {
+  name: string;
+  nameAm?: string;
+  hex: string;
+};
+
+export type DeliveryCoordinates = {
+  lat: number;
+  lng: number;
+};
+
+export type BranchInfo = {
+  department: BranchDepartment;
+  title: string;
+  titleAm: string;
+  address: string;
+  addressAm: string;
+  landmark: string;
+  landmarkAm: string;
+  salesPhone: string;
+  supportPhone: string;
+  telegramChannel: string;
+  telegramSupport: string;
+  tiktokUrl: string;
+  mapsUrl: string;
+  coords: DeliveryCoordinates;
+  hours: string;
+  hoursAm: string;
+  telebirrAccount: string;
+  cbeAccount: string;
+  bankAccounts?: Partial<Record<EthiopianBankId, string>>;
+};
+
+export function createDefaultBankAccounts(): Record<EthiopianBankId, string> {
+  return {
+    boa: '150114877',
+    cbe: '',
+    awash: '',
+    dashen: '',
+    wegagen: '',
+    hibret: '',
+    zemen: '',
+    nib: '',
+    coop: '',
+    bunna: '',
+    enat: '',
+    berhan: '',
+    oromia: '',
+    abay: '',
+    amhara: '',
+  };
+}
+
+export function getBankAccountNumber(branch: BranchInfo, bankId: EthiopianBankId): string {
+  const fromMap = (branch.bankAccounts?.[bankId] ?? '').trim();
+  if (fromMap) return fromMap;
+  if (bankId === 'cbe') return (branch.cbeAccount ?? '').trim();
+  return '';
+}
+
+export function getActivePaymentMethods(
+  branch: BranchInfo,
+  language: Language,
+  chapaConfigured = false,
+): Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> {
+  const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> = [
+    {
+      id: 'cod',
+      shortLabel: 'COD',
+      label: COPY[language].payCod,
+      account: '',
+    },
+  ];
+  if (chapaConfigured) {
+    methods.push({
+      id: 'chapa',
+      shortLabel: 'Chapa',
+      label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
+      account: '',
+    });
+  }
+  const telebirr = (branch.telebirrAccount ?? '').trim();
+  if (telebirr) {
+    methods.push({
+      id: 'telebirr',
+      shortLabel: 'Telebirr',
+      label: COPY[language].payTelebirr,
+      account: telebirr,
+    });
+  }
+  for (const bank of ETHIOPIAN_BANKS) {
+    const account = getBankAccountNumber(branch, bank.id);
+    if (account) {
+      methods.push({
+        id: bank.id,
+        shortLabel: bank.shortName,
+        label: language === 'en' ? bank.name : bank.nameAm,
+        account,
+      });
+    }
+  }
+  return methods;
+}
+
+export function formatPaymentMethodLabel(
+  method: string | undefined,
+  language: Language = 'en',
+): string {
+  if (!method || method === 'cod') return COPY[language].payCod;
+  if (method === 'chapa') return language === 'en' ? 'Chapa Online Checkout' : 'ቻፓ ኦንላይን ክፍያ';
+  if (method === 'telebirr') return COPY[language].payTelebirr;
+  const bank = ETHIOPIAN_BANKS.find((b) => b.id === method);
+  if (bank) return language === 'en' ? bank.name : bank.nameAm;
+  return method.toUpperCase();
+}
+
+export type AuthUser = {
+  id: string;
+  name: string;
+  identifier: string;
+  phone?: string;
+  email?: string;
+  role: UserRole;
+  assignedBranch: Department;
+  active: boolean;
+  createdAt: string;
+};
+
+export type SupportMessage = {
+  id: string;
+  orderId?: string;
+  customerName: string;
+  contact: string;
+  department?: Department;
+  topic: string;
+  message: string;
+  reply?: string;
+  status: 'open' | 'resolved';
+  createdAt: string;
+};
+
+export type AppNotification = {
+  id: string;
+  userId?: string;
+  contact?: string;
+  title: string;
+  titleAm: string;
+  body: string;
+  bodyAm: string;
+  kind: 'order' | 'support' | 'waitlist' | 'system';
+  orderId?: string;
+  isRead: boolean;
+  createdAt: string;
+};
+
+export type StoreCategory = {
+  id: string;
+  name: string;
+  nameAm: string;
+  department: Department;
+  subcategories: string[];
+  accentColor: string;
+  isCustom?: boolean;
+};
+
+export type ProductReview = {
+  id: string;
+  author: string;
+  rating: number;
+  fit: 'runs-small' | 'true-to-size' | 'runs-large';
+  comment: string;
+  verifiedPurchase?: boolean;
+  createdAt: string;
+};
+
+export type ProductVariant = {
+  id: string;
+  size: string;
+  color: string;
+  stock: number;
+};
+
+export type Product = {
+  id: string;
+  department: Exclude<Department, 'All'>;
+  category: string;
+  subcategory?: string;
+  name: string;
+  nameAm: string;
+  brand?: string;
+  price: number;
+  compareAtPrice?: number;
+  badge?: 'Trending' | 'Flash Drop' | 'New' | 'Handmade' | 'Staple';
+  sizes: string;
+  sizeGuidance: string;
+  sizeGuidanceAm: string;
+  fabric?: string;
+  pattern?: string;
+  careInstructions?: string;
+  soldCount?: number;
+  styleTags?: string[];
+  colorSwatches?: ColorSwatch[];
+  customizable?: boolean;
+  measurements?: string;
+  rating?: number;
+  reviewCount?: number;
+  reviews?: ProductReview[];
+  tint: string;
+  images?: string[];
+  imageLabels?: string[];
+  imageLabelsAm?: string[];
+  variants?: ProductVariant[];
+  status?: 'draft' | 'published';
+  isSample?: boolean;
+  createdAt?: string;
+  sourceUrl?: string;
+  sourceChannel?: string;
+  sourceDate?: string;
+};
+
+export type CartItem = {
+  id: string;
+  productId: string;
+  variantId: string;
+  size: string;
+  color: string;
+  quantity: number;
+  customNote?: string;
+};
+
+export type OrderStatus = 'requested' | 'confirmed' | 'out-for-delivery' | 'completed' | 'cancelled';
+
+export type WaitlistEntry = {
+  id: string;
+  productId: string;
+  productName: string;
+  variantId?: string;
+  size: string;
+  color: string;
+  email?: string;
+  phone?: string;
+  createdAt: string;
+  notifiedAt?: string;
+  dismissedAlert?: boolean;
+  status: 'pending' | 'notified';
+};
+
+export type PromoCode = {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal?: number;
+  label: string;
+  labelAm: string;
+  active: boolean;
+};
+
+export type CustomerProfile = {
+  name: string;
+  phone: string;
+  email?: string;
+  preferredCity?: string;
+  preferredSubcity?: string;
+  preferredAddress?: string;
+  preferredLandmark?: string;
+  preferredCoords?: DeliveryCoordinates;
+  preferredZone?: string;
+  preferredDistanceKm?: number;
+  preferredFee?: number;
+};
+
+export type PaymentVerificationStatus =
+  | 'cod'
+  | 'pending_merchant_review'
+  | 'gateway_verified'
+  | 'merchant_verified'
+  | 'rejected';
+
+export type StoreOrder = {
+  id: string;
+  userId?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  fulfillment: 'pickup' | 'delivery';
+  deliveryProvider?: DeliveryProvider;
+  deliveryCity?: string;
+  deliverySubcity?: string;
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  paymentProofImage?: string;
+  paymentStatus?: PaymentVerificationStatus;
+  paymentVerifiedAt?: string;
+  paymentVerifiedBy?: string;
+  promoCode?: string;
+  discountAmount?: number;
+  deliveryAddress?: string;
+  deliveryLandmark?: string;
+  deliveryCoords?: DeliveryCoordinates;
+  deliveryZone?: string;
+  deliveryDistanceKm?: number;
+  estimatedDeliveryFee?: number;
+  items: CartItem[];
+  subtotal: number;
+  total: number;
+  status: OrderStatus;
+  deliveryRiderName?: string;
+  deliveryRiderPhone?: string;
+  cancellationReason?: string;
+  createdAt: string;
+  statusUpdatedAt?: string;
+};
+
+export type StockMovement = {
+  id: string;
+  productId: string;
+  variantId: string;
+  kind: 'restock' | 'sale' | 'order' | 'return';
+  quantity: number;
+  previousStock?: number;
+  newStock?: number;
+  reason?: string;
+  staffLabel?: string;
+  createdAt: string;
+};
+
+export type AiSourceInfo = {
+  id: string;
+  label: string;
+  switchedFrom?: string[];
+};
+
+export type AiGarmentAnalysis = {
+  name: string;
+  nameAm: string;
+  brand: string;
+  department: Exclude<Department, 'All'>;
+  category: string;
+  subcategory: string;
+  colors: Array<{ name: string; nameAm: string; hex: string }>;
+  perImageColors?: string[];
+  pattern: string;
+  fabric: string;
+  suggestedPriceEtb: number;
+  recommendedSizes: string[];
+  sizeGuidance: string;
+  sizeGuidanceAm: string;
+  styleTags: string[];
+  customizable: boolean;
+  description: string;
+  aiSource?: AiSourceInfo;
+  onlineMatches?: Array<{ title: string; uri: string }>;
+};
+
+export type AiVisualSearchResult = {
+  detectedItem: string;
+  detectedItemAm: string;
+  department: Department;
+  category: string;
+  colors: Array<{ name: string; nameAm: string; hex: string }>;
+  styleKeywords: string[];
+  matches: Array<{
+    id: string;
+    score: number;
+    reason: string;
+    reasonAm: string;
+  }>;
+  aiSource?: AiSourceInfo;
+};
+
+export const FREE_DELIVERY_THRESHOLD = 5000;
+export const DEFAULT_ADDIS_DELIVERY_FEE = 220;
+export const DEFAULT_REGIONAL_DELIVERY_FEE = 380;
+
+export const BELIKA_SHOP_COORDS: DeliveryCoordinates = {
+  lat: 9.0205,
+  lng: 38.8022, // Megenagna · Genet Commercial Center, Addis Ababa
+};
+
+export function computeDistanceKm(c1: DeliveryCoordinates, c2: DeliveryCoordinates): number {
+  const R = 6371;
+  const dLat = ((c2.lat - c1.lat) * Math.PI) / 180;
+  const dLng = ((c2.lng - c1.lng) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((c1.lat * Math.PI) / 180) *
+      Math.cos((c2.lat * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
+export function estimateAddisDeliveryFee(distanceKm: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return DEFAULT_ADDIS_DELIVERY_FEE;
+  if (distanceKm <= 3) return 140;
+  if (distanceKm <= 7) return 180;
+  if (distanceKm <= 12) return 220;
+  return 280;
+}
+
+export const ADDIS_SUBCITIES: Array<{
+  id: string;
+  label: string;
+  labelAm: string;
+  en: string;
+  am: string;
+  feeEtb: number;
+  coords: DeliveryCoordinates;
+}> = [
+  { id: 'bole', label: 'Bole Subcity', labelAm: 'ቦሌ ክፍለ ከተማ', en: 'Bole Subcity', am: 'ቦሌ ክፍለ ከተማ', feeEtb: 140, coords: { lat: 8.9974, lng: 38.7868 } },
+  { id: 'kirkos', label: 'Kirkos Subcity', labelAm: 'ቂርቆስ ክፍለ ከተማ', en: 'Kirkos Subcity', am: 'ቂርቆስ ክፍለ ከተማ', feeEtb: 150, coords: { lat: 9.0102, lng: 38.7612 } },
+  { id: 'yeka', label: 'Yeka Subcity', labelAm: 'የካ ክፍለ ከተማ', en: 'Yeka Subcity', am: 'የካ ክፍለ ከተማ', feeEtb: 180, coords: { lat: 9.0321, lng: 38.7901 } },
+  { id: 'arada', label: 'Arada Subcity', labelAm: 'አራዳ ክፍለ ከተማ', en: 'Arada Subcity', am: 'አራዳ ክፍለ ከተማ', feeEtb: 180, coords: { lat: 9.0301, lng: 38.7521 } },
+  { id: 'lideta', label: 'Lideta Subcity', labelAm: 'ልደታ ክፍለ ከተማ', en: 'Lideta Subcity', am: 'ልደታ ክፍለ ከተማ', feeEtb: 180, coords: { lat: 9.0081, lng: 38.7392 } },
+  { id: 'addis-ketema', label: 'Addis Ketema Subcity', labelAm: 'አዲስ ከተማ ክፍለ ከተማ', en: 'Addis Ketema Subcity', am: 'አዲስ ከተማ ክፍለ ከተማ', feeEtb: 200, coords: { lat: 9.0274, lng: 38.7365 } },
+  { id: 'nifas-silk', label: 'Nifas Silk-Lafto', labelAm: 'ንፋስ ስልክ ላፍቶ', en: 'Nifas Silk-Lafto', am: 'ንፋስ ስልክ ላፍቶ', feeEtb: 220, coords: { lat: 8.9754, lng: 38.7281 } },
+  { id: 'kolfe', label: 'Kolfe Keranio', labelAm: 'ኮልፌ ቀራኒዮ', en: 'Kolfe Keranio', am: 'ኮልፌ ቀራኒዮ', feeEtb: 240, coords: { lat: 9.0154, lng: 38.7052 } },
+  { id: 'gulele', label: 'Gulele Subcity', labelAm: 'ጉለሌ ክፍለ ከተማ', en: 'Gulele Subcity', am: 'ጉለሌ ክፍለ ከተማ', feeEtb: 240, coords: { lat: 9.0554, lng: 38.7382 } },
+  { id: 'lemi-kura', label: 'Lemi Kura Subcity', labelAm: 'ለሚ ኩራ ክፍለ ከተማ', en: 'Lemi Kura Subcity', am: 'ለሚ ኩራ ክፍለ ከተማ', feeEtb: 240, coords: { lat: 9.0254, lng: 38.8521 } },
+  { id: 'akaky', label: 'Akaky Kaliti', labelAm: 'አቃቂ ቃሊቲ', en: 'Akaky Kaliti', am: 'አቃቂ ቃሊቲ', feeEtb: 280, coords: { lat: 8.8754, lng: 38.7852 } },
+];
+
+export const ETHIOPIA_REGIONAL_CITIES: Array<{
+  id: string;
+  label: string;
+  labelAm: string;
+  en: string;
+  am: string;
+  feeEtb: number;
+}> = [
+  { id: 'adama', label: 'Adama / Nazret', labelAm: 'አዳማ / ናዝሬት', en: 'Adama / Nazret', am: 'አዳማ / ናዝሬት', feeEtb: 380 },
+  { id: 'bishoftu', label: 'Bishoftu / Debre Zeit', labelAm: 'ቢሾፍቱ / ደብረ ዘይት', en: 'Bishoftu / Debre Zeit', am: 'ቢሾፍቱ / ደብረ ዘይት', feeEtb: 320 },
+  { id: 'hawassa', label: 'Hawassa', labelAm: 'ሐዋሳ', en: 'Hawassa', am: 'ሐዋሳ', feeEtb: 450 },
+  { id: 'bahir-dar', label: 'Bahir Dar', labelAm: 'ባሕር ዳር', en: 'Bahir Dar', am: 'ባሕር ዳር', feeEtb: 480 },
+  { id: 'dire-dawa', label: 'Dire Dawa', labelAm: 'ድሬዳዋ', en: 'Dire Dawa', am: 'ድሬዳዋ', feeEtb: 480 },
+  { id: 'mekelle', label: 'Mekelle', labelAm: 'መቀሌ', en: 'Mekelle', am: 'መቀሌ', feeEtb: 520 },
+  { id: 'gondar', label: 'Gondar', labelAm: 'ጎንደር', en: 'Gondar', am: 'ጎንደር', feeEtb: 520 },
+  { id: 'jimma', label: 'Jimma', labelAm: 'ጅማ', en: 'Jimma', am: 'ጅማ', feeEtb: 450 },
+  { id: 'dessie', label: 'Dessie', labelAm: 'ደሴ', en: 'Dessie', am: 'ደሴ', feeEtb: 450 },
+  { id: 'shashamane', label: 'Shashamane', labelAm: 'ሻሸመኔ', en: 'Shashamane', am: 'ሻሸመኔ', feeEtb: 420 },
+  { id: 'harar', label: 'Harar', labelAm: 'ሐረር', en: 'Harar', am: 'ሐረር', feeEtb: 490 },
+  { id: 'arba-minch', label: 'Arba Minch', labelAm: 'አርባ ምንጭ', en: 'Arba Minch', am: 'አርባ ምንጭ', feeEtb: 490 },
+  { id: 'other-city', label: 'Other Ethiopian City', labelAm: 'ሌላ ከተማ', en: 'Other Ethiopian City', am: 'ሌላ ከተማ', feeEtb: 450 },
+];
+
+export function calculateDeliveryFee(params: {
+  fulfillment: 'pickup' | 'delivery';
+  deliveryCity?: string;
+  deliverySubcity?: string;
+  deliveryDistanceKm?: number;
+  discountedSubtotal: number;
+}): number {
+  if (params.fulfillment === 'pickup') return 0;
+  const city = (params.deliveryCity || 'Addis Ababa').trim();
+  const isAddis = !city || city.toLowerCase() === 'addis ababa';
+  if (isAddis) {
+    if (params.discountedSubtotal >= FREE_DELIVERY_THRESHOLD) return 0;
+    const rawSub = (params.deliverySubcity || '').trim().toLowerCase();
+    if (rawSub) {
+      const matchedSub = ADDIS_SUBCITIES.find(
+        (s) =>
+          s.id.toLowerCase() === rawSub ||
+          s.label.toLowerCase() === rawSub ||
+          s.en.toLowerCase() === rawSub ||
+          s.am.toLowerCase() === rawSub ||
+          rawSub.includes(s.id.toLowerCase()) ||
+          s.en.toLowerCase().includes(rawSub),
+      );
+      if (matchedSub) return matchedSub.feeEtb;
+    }
+    if (
+      typeof params.deliveryDistanceKm === 'number' &&
+      Number.isFinite(params.deliveryDistanceKm) &&
+      params.deliveryDistanceKm > 0
+    ) {
+      return estimateAddisDeliveryFee(params.deliveryDistanceKm);
+    }
+    return DEFAULT_ADDIS_DELIVERY_FEE;
+  }
+  const cityLower = city.toLowerCase();
+  const matchedRegional = ETHIOPIA_REGIONAL_CITIES.find(
+    (rc) =>
+      rc.id.toLowerCase() === cityLower ||
+      rc.label.toLowerCase() === cityLower ||
+      rc.en.toLowerCase() === cityLower ||
+      rc.am.toLowerCase() === cityLower,
+  );
+  return matchedRegional ? matchedRegional.feeEtb : DEFAULT_REGIONAL_DELIVERY_FEE;
+}
+
+export const DELIVERY_PROVIDERS: Array<{
+  id: DeliveryProvider;
+  label: string;
+  labelAm: string;
+  en: string;
+  am: string;
+  note: string;
+  noteAm: string;
+  eta: string;
+  etaAm: string;
+}> = [
+  { id: 'mela', label: 'Mela Delivery', labelAm: 'መላ ዴሊቨሪ (Mela)', en: 'Mela Delivery', am: 'መላ ዴሊቨሪ (Mela)', note: 'Same-day Addis doorstep', noteAm: 'በዚያው ቀን ቤትዎ ድረስ', eta: 'Same-day Addis doorstep', etaAm: 'በዚያው ቀን ቤትዎ ድረስ' },
+  { id: 'addis-courier', label: 'Addis Bike Courier', labelAm: 'አዲስ ሞተር ኩሪየር', en: 'Addis Bike Courier', am: 'አዲስ ሞተር ኩሪየር', note: '2–4 hrs in Addis', noteAm: '2–4 ሰዓት በአዲስ አበባ', eta: '2–4 hrs in Addis', etaAm: '2–4 ሰዓት በአዲስ አበባ' },
+  { id: 'regional-parcel', label: 'Regional Parcel / Bus', labelAm: 'የክልል ፓርሴል / አውቶብስ', en: 'Regional Parcel / Bus', am: 'የክልል ፓርሴል / አውቶብስ', note: '1–2 days nationwide', noteAm: '1–2 ቀናት ወደ ክልል', eta: '1–2 days nationwide', etaAm: '1–2 ቀናት ወደ ክልል' },
+  { id: 'pickup', label: 'In-Store Pickup', labelAm: 'ከሱቅ መውሰድ', en: 'In-Store Pickup', am: 'ከሱቅ መውሰድ', note: 'Ready in 30 mins', noteAm: 'በ30 ደቂቃ ዝግጁ', eta: 'Ready in 30 mins', etaAm: 'በ30 ደቂቃ ዝግጁ' },
+];
+
+export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
+  Women: {
+    department: 'Women',
+    title: 'Belika Women Boutique',
+    titleAm: 'ቤሊካ ሴቶች ቡቲክ',
+    address: 'Megenagna · Genet Commercial Center, 2nd Floor',
+    addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
+    landmark: 'Megenagna Square · Genet Commercial Center',
+    landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
+    salesPhone: '0917229698',
+    supportPhone: '0916084404',
+    telegramChannel: 'https://t.me/belikawomen',
+    telegramSupport: 'https://t.me/belikawomen',
+    tiktokUrl: '',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+    coords: { lat: 9.0205, lng: 38.8022 },
+    hours: 'Mon–Sat 9:00 AM – 8:00 PM',
+    hoursAm: 'ሰኞ–ቅዳሜ 3:00–2:00',
+    telebirrAccount: '0917229698',
+    cbeAccount: '',
+    bankAccounts: createDefaultBankAccounts(),
+  },
+  Men: {
+    department: 'Men',
+    title: 'Belika Man Flagship',
+    titleAm: 'ቤሊካ ወንዶች መደብር',
+    address: 'Megenagna · Genet Commercial Center, 2nd Floor',
+    addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
+    landmark: 'Megenagna Square · Genet Commercial Center',
+    landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
+    salesPhone: '0917229698',
+    supportPhone: '0916084404',
+    telegramChannel: 'https://t.me/belikaman',
+    telegramSupport: 'https://t.me/belikaman',
+    tiktokUrl: '',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+    coords: { lat: 9.0205, lng: 38.8022 },
+    hours: 'Mon–Sat 9:00 AM – 8:30 PM',
+    hoursAm: 'ሰኞ–ቅዳሜ 3:00–2:30',
+    telebirrAccount: '0917229698',
+    cbeAccount: '',
+    bankAccounts: createDefaultBankAccounts(),
+  },
+  Kids: {
+    department: 'Kids',
+    title: 'Belika Kids Corner',
+    titleAm: 'ቤሊካ ልጆች ክፍል',
+    address: 'Megenagna · Genet Commercial Center, 2nd Floor',
+    addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
+    landmark: 'Megenagna Square · Genet Commercial Center',
+    landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
+    salesPhone: '0917229698',
+    supportPhone: '0916084404',
+    telegramChannel: 'https://t.me/belikakids',
+    telegramSupport: 'https://t.me/belikakids',
+    tiktokUrl: '',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+    coords: { lat: 9.0205, lng: 38.8022 },
+    hours: 'Mon–Sat 9:30 AM – 7:30 PM',
+    hoursAm: 'ሰኞ–ቅዳሜ 3:30–1:30',
+    telebirrAccount: '0917229698',
+    cbeAccount: '',
+    bankAccounts: createDefaultBankAccounts(),
+  },
+};
+
+export const SIZE_PRESETS = {
+  apparel: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'],
+  kidsApparel: ['2Y', '4Y', '6Y', '8Y', '10Y', '12Y'],
+  shoes: ['28', '30', '32', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43'],
+  free: ['Free size'],
+};
+
+export function getContextualSizes(
+  products: Product[],
+  department: Department,
+  selectedCategory: string,
+  selectedSubcategory: string,
+  query: string,
+): string[] {
+  const q = query.trim().toLowerCase();
+  const shoeKeywords = ['shoe', 'shoes', 'sneaker', 'flat', 'heel', 'sandal', 'boot', 'ጫማ', 'ስኒከር'];
+  const searchingShoes = shoeKeywords.some((kw) => q.includes(kw)) || selectedCategory.toLowerCase().includes('shoe');
+  const searchingApparel = ['shirt', 'tee', 'polo', 'top', 'dress', 'kemis', 'suit', 'jacket', 'pant', 'cargo', 'trouser', 'skirt', 'jumpsuit', 'ቲሸርት', 'ቀሚስ', 'ሱሪ'].some((kw) => q.includes(kw));
+
+  const contextMatches = products.filter((product) => {
+    if (product.status === 'draft') return false;
+    const inDept = department === 'All' || product.department === department;
+    const inCat =
+      selectedCategory === 'All' ||
+      product.category.toLowerCase() === selectedCategory.toLowerCase();
+    const inSub =
+      selectedSubcategory === 'All' ||
+      (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
+    const matchesQ =
+      !q ||
+      product.name.toLowerCase().includes(q) ||
+      product.nameAm.includes(query.trim()) ||
+      (product.brand ?? '').toLowerCase().includes(q) ||
+      product.category.toLowerCase().includes(q) ||
+      (product.subcategory ?? '').toLowerCase().includes(q) ||
+      (product.styleTags ?? []).some((tag) => tag.toLowerCase().includes(q));
+    return inDept && inCat && inSub && matchesQ;
+  });
+
+  const sizes: string[] = [];
+  for (const p of contextMatches) {
+    const isShoeItem = p.category.toLowerCase().includes('shoe');
+    if (searchingShoes && !isShoeItem) continue;
+    if (searchingApparel && !searchingShoes && isShoeItem) continue;
+    for (const v of p.variants ?? []) {
+      if (v.size && v.size !== 'Unspecified' && !sizes.includes(v.size)) {
+        sizes.push(v.size);
+      }
+    }
+  }
+  return sizes.slice(0, 14);
+}
+
+export function resolveImageIndexForColor(product: Product, colorName: string): number {
+  const labels = product.imageLabels ?? [];
+  if (!labels.length || !colorName) return 0;
+  const target = colorName.trim().toLowerCase();
+  const exactIdx = labels.findIndex((lbl) => lbl.trim().toLowerCase() === target);
+  if (exactIdx >= 0 && exactIdx < (product.images?.length ?? 0)) return exactIdx;
+  const partialIdx = labels.findIndex(
+    (lbl) => lbl.toLowerCase().includes(target) || target.includes(lbl.toLowerCase()),
+  );
+  if (partialIdx >= 0 && partialIdx < (product.images?.length ?? 0)) return partialIdx;
+  const swatchIdx = (product.colorSwatches ?? []).findIndex(
+    (s) => s.name.toLowerCase() === target,
+  );
+  if (swatchIdx >= 0 && swatchIdx < (product.images?.length ?? 0)) return swatchIdx;
+  return 0;
+}
+
+export const DEFAULT_PROMO_CODES: PromoCode[] = [
+  {
+    code: 'BELIKA10',
+    type: 'percent',
+    value: 10,
+    minSubtotal: 1500,
+    label: '10% off orders over ETB 1,500',
+    labelAm: 'ከ1,500 ብር በላይ 10% ቅናሽ',
+    active: true,
+  },
+  {
+    code: 'ADDIS500',
+    type: 'fixed',
+    value: 500,
+    minSubtotal: 4000,
+    label: 'ETB 500 off orders over ETB 4,000',
+    labelAm: 'ከ4,000 ብር በላይ 500 ብር ቅናሽ',
+    active: true,
+  },
+  {
+    code: 'KEMIS15',
+    type: 'percent',
+    value: 15,
+    minSubtotal: 3000,
+    label: '15% off Habesha & Boutique sets (ETB 3,000+)',
+    labelAm: 'ከ3,000 ብር በላይ 15% ቅናሽ',
+    active: true,
+  },
+];
+
+export const SIZE_GUIDE_CHARTS = {
+  apparel: [
+    { size: 'S', chestCm: '90–95', waistCm: '74–79', lengthCm: '68' },
+    { size: 'M', chestCm: '96–104', waistCm: '80–85', lengthCm: '71' },
+    { size: 'L', chestCm: '105–111', waistCm: '86–92', lengthCm: '73' },
+    { size: 'XL', chestCm: '112–118', waistCm: '93–99', lengthCm: '75' },
+    { size: 'XXL', chestCm: '119–125', waistCm: '100–106', lengthCm: '77' },
+    { size: '3XL', chestCm: '126–132', waistCm: '107–114', lengthCm: '79' },
+  ],
+  shoes: [
+    { eu: '36', cm: '23.0', uk: '3.5', usW: '6' },
+    { eu: '37', cm: '23.5', uk: '4', usW: '6.5' },
+    { eu: '38', cm: '24.2', uk: '5', usW: '7.5' },
+    { eu: '39', cm: '25.0', uk: '6', usW: '8.5' },
+    { eu: '40', cm: '25.6', uk: '6.5', usW: '9' },
+    { eu: '41', cm: '26.3', uk: '7.5', usW: '10' },
+  ],
+};
+
+export const DEFAULT_CATEGORIES: StoreCategory[] = [
+  {
+    id: 'cat-w-kemis',
+    name: 'Dresses & Kemis',
+    nameAm: 'ቀሚሶች እና ባህላዊ',
+    department: 'Women',
+    subcategories: ['Kemis Dress', 'Evening', 'Casual Dresses', 'Two-Piece Sets'],
+    accentColor: '#9E3B2B',
+  },
+  {
+    id: 'cat-w-jumpsuits',
+    name: 'Jumpsuits & Sets',
+    nameAm: 'ጃምፕሱት እና ሰቶች',
+    department: 'Women',
+    subcategories: ['Jumpsuits', 'Rompers', 'Co-ord Sets'],
+    accentColor: '#8B5E3C',
+  },
+  {
+    id: 'cat-w-tops',
+    name: 'Tops & Crops',
+    nameAm: 'ቲሸርቶች እና ክሮፕ',
+    department: 'Women',
+    subcategories: ['Crop Tops', 'Blouses', 'Tees', 'Tank Tops'],
+    accentColor: '#C5A059',
+  },
+  {
+    id: 'cat-w-bottoms',
+    name: 'Skirts & Tights',
+    nameAm: 'ቀሚሶች እና ታይት',
+    department: 'Women',
+    subcategories: ['Skirts', 'Tights & Leggings', 'Jeans', 'Trousers'],
+    accentColor: '#5B4636',
+  },
+  {
+    id: 'cat-w-shoes',
+    name: 'Women Shoes',
+    nameAm: 'የሴቶች ጫማዎች',
+    department: 'Women',
+    subcategories: ['Flats', 'Heels', 'Sneakers', 'Sandals'],
+    accentColor: '#7A5438',
+  },
+  {
+    id: 'cat-w-outerwear',
+    name: 'Outerwear & Jackets',
+    nameAm: 'ጃኬቶች እና ኮቶች',
+    department: 'Women',
+    subcategories: ['Leather Jackets', 'Cardigans', 'Blazers', 'Overshirts'],
+    accentColor: '#3B3732',
+  },
+  {
+    id: 'cat-m-polos',
+    name: 'Tops & Polos',
+    nameAm: 'ፖሎ እና ቲሸርት',
+    department: 'Men',
+    subcategories: ['Pique Polo', 'Cotton Tees', 'Shemiz Shirts', 'Tank Tops'],
+    accentColor: '#2E5A44',
+  },
+  {
+    id: 'cat-m-suits',
+    name: 'Suits & Sets',
+    nameAm: 'ሱት እና ሰቶች',
+    department: 'Men',
+    subcategories: ['Complete Suits', 'Two-Piece Sets', 'Traditional Sets'],
+    accentColor: '#0B0B0A',
+  },
+  {
+    id: 'cat-m-trousers',
+    name: 'Trousers & Denim',
+    nameAm: 'ሱሪዎች እና ጂንስ',
+    department: 'Men',
+    subcategories: ['Cargo Pants', 'Jeans', 'Chinos', 'Cherki Suri'],
+    accentColor: '#3B4A40',
+  },
+  {
+    id: 'cat-m-shoes',
+    name: 'Men Shoes',
+    nameAm: 'የወንዶች ጫማዎች',
+    department: 'Men',
+    subcategories: ['Sneakers', 'Flats & Loafers', 'Dress Shoes', 'Boots'],
+    accentColor: '#4A4640',
+  },
+  {
+    id: 'cat-m-outerwear',
+    name: 'Jackets & Outerwear',
+    nameAm: 'ጃኬቶች እና ኮቶች',
+    department: 'Men',
+    subcategories: ['Diplomat Jacket', 'Denim Overshirt', 'Leather Jackets', 'Hoodies'],
+    accentColor: '#244035',
+  },
+  {
+    id: 'cat-k-dresses',
+    name: 'Kids Dresses & Sets',
+    nameAm: 'የልጆች ቀሚስ እና ሰቶች',
+    department: 'Kids',
+    subcategories: ['Dresses', 'Jumpsuits & Rompers', 'Two-Piece Sets'],
+    accentColor: '#2E5A44',
+  },
+  {
+    id: 'cat-k-playwear',
+    name: 'Kids Tops & Bottoms',
+    nameAm: 'የልጆች ቲሸርት እና ሱሪ',
+    department: 'Kids',
+    subcategories: ['Tees & Tops', 'Skirts & Tights', 'Trousers & Shorts'],
+    accentColor: '#3C7056',
+  },
+  {
+    id: 'cat-k-shoes',
+    name: 'Kids Shoes',
+    nameAm: 'የልጆች ጫማዎች',
+    department: 'Kids',
+    subcategories: ['Sneakers', 'Flats', 'Heels & Party', 'Sandals'],
+    accentColor: '#57534E',
+  },
+  {
+    id: 'cat-k-outerwear',
+    name: 'Kids Outerwear',
+    nameAm: 'የልጆች ጃኬቶች',
+    department: 'Kids',
+    subcategories: ['Hoodies', 'Light Jackets', 'Sweaters'],
+    accentColor: '#786D5E',
+  },
+];
+
+export function colorSwatchHex(color: string): string {
+  const key = color.trim().toLowerCase();
+  if (key.includes('tan') || key.includes('sand') || key.includes('camel') || key.includes('beige')) return '#C8A57B';
+  if (key.includes('white') || key.includes('ivory') || key.includes('cream')) return '#F5F2EB';
+  if (key.includes('grey') || key.includes('gray') || key.includes('silver')) return '#B8BDC0';
+  if (key.includes('forest') || key.includes('olive') || key.includes('green') || key.includes('sage')) return '#2E5A44';
+  if (key.includes('navy') || key.includes('blue') || key.includes('denim')) return '#2B425B';
+  if (key.includes('black') || key.includes('charcoal') || key.includes('onyx')) return '#1E1E1C';
+  if (key.includes('brown') || key.includes('terracotta') || key.includes('rust')) return '#9E3B2B';
+  if (key.includes('gold') || key.includes('mustard') || key.includes('yellow')) return '#C5A059';
+  if (key.includes('red') || key.includes('burgundy') || key.includes('wine')) return '#8F2D2D';
+  if (key.includes('pink') || key.includes('blush') || key.includes('rose')) return '#D48A92';
+  return '#B8AEA0';
+}
+
+export const COPY = {
+  en: {
+    shop: 'Shop',
+    wishlist: 'Wishlist',
+    bag: 'Bag',
+    staff: 'Staff Studio',
+    search: 'Search outfits, Kemis, colors, brands, or Amharic…',
+    cameraSearch: 'Camera Search',
+    departments: 'Our Shops',
+    categories: 'Categories',
+    allCategories: 'All Categories',
+    featured: 'Curated Boutique Feed',
+    flashDrops: 'Seasonal Picks',
+    recentlyViewed: 'Recently Viewed',
+    newArrivals: 'New arrivals & staples',
+    all: 'All Shops',
+    men: 'Belika Man',
+    women: 'Belika Women',
+    kids: 'Belika Kids',
+    bannerKicker: 'Addis Ababa, Ethiopia · Belika Online Store',
+    bannerTitle: 'Modern Ethiopian fashion, smartly curated.',
+    bannerText:
+      'Snap any outfit to find matching colors & styles, check exact garment sizing, or pin your Addis Ababa delivery spot on Google Maps.',
+    bannerButton: 'Explore collection',
+    sizes: 'Sizes',
+    demoNotice: 'Curated boutique catalog · confirm final sizing and tailored details directly with Belika.',
+    samplePhoto: 'Studio preview',
+    empty: 'No matching pieces found with current filters.',
+    kidsSoon: 'Kids catalog items will appear here once verified Belika kids stock is added.',
+    wishlistEmpty: 'Your wishlist is empty. Tap the heart on any item to save it here.',
+    viewDetails: 'View',
+    details: 'Item Details',
+    chooseSize: 'Select size',
+    sizeGuidanceTitle: 'Fit & Fabric Details',
+    sizeHelp: 'Listed sizes follow the boutique inventory. Confirm exact fit availability with Belika staff.',
+    photoHelp: 'Colors are matched from studio photos; confirm exact shade with the shop.',
+    customFitLabel: 'Gift / Delivery Note (optional)',
+    customFitPlaceholder: 'e.g., Gift wrap or delivery note…',
+    addToCart: 'Add to bag',
+    buyNow: 'Buy now',
+    quickAdd: 'Quick Add',
+    cartTitle: 'Shopping Bag & Delivery',
+    emptyCart: 'Your bag is empty.',
+    subtotal: 'Items Subtotal',
+    checkoutNote: 'Orders save securely with your payment proof, promo savings, and pinned Addis delivery address.',
+    remove: 'Remove',
+    staffTitle: 'Belika Merchant Studio',
+    staffNotice: 'Authoritative SQLite store inventory · AI photo analysis runs securely via server.',
+    productName: 'Product name (English)',
+    productNameAm: 'Amharic name (አማርኛ)',
+    priceETB: 'Price (ETB)',
+    department: 'Department',
+    categoryLabel: 'Category',
+    subcategoryLabel: 'Subcategory (optional)',
+    colors: 'Colors',
+    sizesInput: 'Sizes (comma separated)',
+    colorsInput: 'Colors (comma separated)',
+    addDraft: 'Save as draft',
+    publishNow: 'Publish immediately',
+    draft: 'Draft',
+    published: 'Published',
+    verifyPublish: 'Verify & publish',
+    stock: 'Stock',
+    orders: 'Orders & Dispatch',
+    noOrders: 'No order requests recorded yet.',
+    orderRequest: 'Checkout, Payment & Delivery',
+    customerName: 'Full name',
+    customerPhone: 'Phone number',
+    fulfillment: 'Receiving method',
+    pickup: 'Shop pickup (Megenagna · Genet Commercial Center)',
+    delivery: 'Addis delivery',
+    deliveryAddress: 'Delivery address / Sub-city & street',
+    deliveryLandmark: 'Nearby landmark / floor / gate code',
+    deliveryFeeNote: 'Free Addis delivery on orders ETB 5,000+. Otherwise fee follows your Addis subcity (ETB 140–280) or regional courier rate.',
+    deliveryAddressRequired: 'Please select or enter a delivery address.',
+    orderSummary: 'Order summary',
+    submitRequest: 'Place Order',
+    requested: 'Requested',
+    confirmed: 'Confirmed',
+    outForDelivery: 'Out for Delivery',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+    confirmOrder: 'Confirm & reserve stock',
+    dispatchOrder: 'Mark out for delivery',
+    completeOrder: 'Mark completed',
+    cancelOrder: 'Cancel',
+    stockError: 'Not enough stock remaining for this variant.',
+    chooseVariant: 'Select a size and color to continue.',
+    remaining: 'in stock',
+    outOfStock: 'Out of stock',
+    orderSaved: 'Order saved! Track status below.',
+    contactRequired: 'Enter your name and phone number.',
+    sampleWarning: 'Variant inventory counts are persisted in SQLite and logged on the stock ledger.',
+    total: 'Total',
+    inventoryHistory: 'Stock movement log',
+    noMovements: 'No stock movements logged yet.',
+    addProductHelp: 'Upload garment photos and tap "AI Recognize & Detect Colors" to auto-fill details.',
+    productFieldsRequired: 'Enter product name, a valid ETB price, and at least one size and color.',
+    zoomHint: 'Use zoom controls or pinch on mobile to inspect fabric texture.',
+    backToShop: 'Back to shop',
+    filters: 'Filters',
+    clearFilters: 'Reset filters',
+    colorFilter: 'Color',
+    sizeFilter: 'Size',
+    priceFilter: 'Price',
+    sortBy: 'Sort',
+    myOrders: 'Track My Orders',
+    uploadPhotos: 'Upload Item Photos',
+    analyzeWithAi: 'AI Recognize & Detect Colors',
+    categoryManager: 'Categories & Promos',
+    compare: 'Compare',
+    compareTitle: 'Side-by-Side Product Comparison',
+    compareMax: 'Select up to 2 products to compare specs, fabric & value',
+    compareEmpty: 'No products selected for comparison. Click "Compare" on any two product cards.',
+    compareNow: 'Compare Now',
+    promoPlaceholder: 'Promo code (e.g. BELIKA10)',
+    applyPromo: 'Apply',
+    paymentMethodLabel: 'Payment Method',
+    payCod: 'Cash on Delivery / Pickup',
+    payTelebirr: 'Telebirr Mobile Money',
+    payCbe: 'Bank Transfer',
+    announcementText: 'Free Addis Ababa delivery on orders ETB 5,000+ · Use code BELIKA10 for 10% off',
+  },
+  am: {
+    shop: 'መደብር',
+    wishlist: 'የምወዳቸው',
+    bag: 'ጋሪ',
+    staff: 'የነጋዴ ክፍል',
+    search: 'ልብሶችን፣ ቀሚስን፣ ቀለምን ይፈልጉ…',
+    cameraSearch: 'በካሜራ ፈልግ',
+    departments: 'ክፍሎቻችን',
+    categories: 'ምድቦች',
+    allCategories: 'ሁሉም ምድቦች',
+    featured: 'የተመረጡ ምርቶች',
+    flashDrops: 'የወቅቱ ምርጫዎች',
+    recentlyViewed: 'በቅርብ የታዩ',
+    newArrivals: 'አዲስ እና ተወዳጅ',
+    all: 'ሁሉም ሱቆች',
+    men: 'ቤሊካ ወንዶች',
+    women: 'ቤሊካ ሴቶች',
+    kids: 'ቤሊካ ልጆች',
+    bannerKicker: 'አዲስ አበባ፣ ኢትዮጵያ · ቤሊካ ኦንላይን ስቶር',
+    bannerTitle: 'ዘመናዊ የኢትዮጵያ ፋሽን እና ብልህ ግዢ።',
+    bannerText: 'በካሜራ ፎቶ አንስተው ተመሳሳይ ልብሶችንና ቀለሞችን ይፈልጉ፣ ልክዎን ያስተካክሉ፣ እና በGoogle Maps አድራሻ ይምረጡ።',
+    bannerButton: 'ስብስቡን ይመልከቱ',
+    sizes: 'መጠን',
+    demoNotice: 'የተመረጠ ካታሎግ · ትክክለኛውን ዋጋ፣ መጠንና ክምችት ከሱቁ ጋር ያረጋግጡ።',
+    samplePhoto: 'የናሙና ምስል',
+    empty: 'በተመረጡት ማጣሪያዎች የሚዛመድ ምርት አልተገኘም።',
+    kidsSoon: 'የተረጋገጡ የልጆች ምርቶች ሲጨመሩ እዚህ ይታያሉ።',
+    wishlistEmpty: 'የምወዳቸው ዝርዝር ባዶ ነው። ለማስቀመጥ የልብ ምልክቱን ይንኩ።',
+    viewDetails: 'ዝርዝር',
+    details: 'የምርት ዝርዝር',
+    chooseSize: 'መጠን ይምረጡ',
+    sizeGuidanceTitle: 'የመጠን እና የጨርቅ መረጃ',
+    sizeHelp: 'መጠኖቹ ከሱቁ ክምችት የተወሰዱ ናቸው፤ ትክክለኛውን ልክ ከቤሊካ ሰራተኞች ጋር ያረጋግጡ።',
+    photoHelp: 'ቀለሞቹ ከፎቶዎቹ የተለዩ ናቸው፤ ትክክለኛውን ቀለም ከሱቁ ጋር ያረጋግጡ።',
+    customFitLabel: 'የማድረሻ / የስጦታ ማስታወሻ (አማራጭ)',
+    customFitPlaceholder: 'ለምሳሌ፦ የስጦታ ማሸጊያ…',
+    addToCart: 'ወደ ጋሪ ጨምር',
+    buyNow: 'አሁን ግዛ',
+    quickAdd: 'በፍጥነት ጨምር',
+    cartTitle: 'የግዢ ጋሪ እና ማድረሻ',
+    emptyCart: 'ጋሪዎ ባዶ ነው።',
+    subtotal: 'የእቃዎች ድምር',
+    checkoutNote: 'ትዕዛዝዎ ከክፍያ ማረጋገጫ፣ ከቅናሽ ኮድ እና ከማድረሻ አድራሻ ጋር በሰርቨር ይቀመጣል።',
+    remove: 'አስወግድ',
+    staffTitle: 'የቤሊካ ነጋዴ መቆጣጠሪያ',
+    staffNotice: 'ዋና የSQLite ዳታቤዝ · የAI የፎቶ ትንተና በደህንነቱ የተጠበቀ ሰርቨር ይሰራል።',
+    productName: 'የምርት ስም (እንግሊዝኛ)',
+    productNameAm: 'የአማርኛ ስም',
+    priceETB: 'ዋጋ በብር',
+    department: 'ክፍል',
+    categoryLabel: 'ምድብ',
+    subcategoryLabel: 'ንዑስ ምድብ (አማራጭ)',
+    colors: 'ቀለሞች',
+    sizesInput: 'መጠኖች (በኮማ ይለዩ)',
+    colorsInput: 'ቀለሞች (በኮማ ይለዩ)',
+    addDraft: 'እንደ ረቂቅ አስቀምጥ',
+    publishNow: 'ወዲያውኑ አትም',
+    draft: 'ረቂቅ',
+    published: 'ታትሟል',
+    verifyPublish: 'አረጋግጥ እና አትም',
+    stock: 'ክምችት',
+    orders: 'ትዕዛዞች እና አቅርቦት',
+    noOrders: 'ገና የትዕዛዝ ጥያቄ የለም።',
+    orderRequest: 'አድራሻ፣ ክፍያ እና ትዕዛዝ',
+    customerName: 'ሙሉ ስም',
+    customerPhone: 'ስልክ ቁጥር',
+    fulfillment: 'የመቀበያ መንገድ',
+    pickup: 'ከሱቅ መውሰድ (መገናኛ · ገነት ኮሜርሻል ሴንተር)',
+    delivery: 'አዲስ አበባ ማድረስ',
+    deliveryAddress: 'የማድረሻ አድራሻ / ክፍለ ከተማ እና ሰፈር',
+    deliveryLandmark: 'የቅርብ ምልክት / ፎቅ / በር',
+    deliveryFeeNote: 'ከ5,000 ብር በላይ ለአዲስ አበባ ማድረስ ነጻ ነው። ካልሆነ እንደ አዲስ አበባ ክፍለ ከተማ (140–280 ብር) ወይም የክልል ዋጋ ይሰላል።',
+    deliveryAddressRequired: 'እባክዎ የማድረሻ አድራሻ ይምረጡ ወይም ያስገቡ።',
+    orderSummary: 'የትዕዛዝ ማጠቃለያ',
+    submitRequest: 'ትዕዛዝ አስገባ',
+    requested: 'ተጠይቋል',
+    confirmed: 'ተረጋግጧል',
+    outForDelivery: 'በመንገድ ላይ ነው',
+    completed: 'ተጠናቋል',
+    cancelled: 'ተሰርዟል',
+    confirmOrder: 'አረጋግጥ እና ክምችት ያዝ',
+    dispatchOrder: 'ለማድረስ ወጥቷል በል',
+    completeOrder: 'ተጠናቋል በል',
+    cancelOrder: 'ሰርዝ',
+    stockError: 'ለዚህ ምርት በቂ ክምችት የለም።',
+    chooseVariant: 'መጠን እና ቀለም ይምረጡ።',
+    remaining: 'ቀሪ',
+    outOfStock: 'ከክምችት ውጪ',
+    orderSaved: 'ትዕዛዝዎ ተቀምጧል! ሁኔታውን ከታች ይከታተሉ።',
+    contactRequired: 'ስምዎን እና ስልክ ቁጥርዎን ያስገቡ።',
+    sampleWarning: 'የክምችት ቁጥሮች በSQLite ዳታቤዝ ይቀመጣሉ እና በክምችት መዝገብ ይመዘገባሉ።',
+    total: 'ጠቅላላ',
+    inventoryHistory: 'የክምችት ለውጥ መዝገብ',
+    noMovements: 'ገና የክምችት ለውጥ አልተመዘገበም።',
+    addProductHelp: 'የልብስ ፎቶ ይጫኑ እና "AI ምስሉን ይለይ" የሚለውን ይጫኑ።',
+    productFieldsRequired: 'የምርት ስም፣ ትክክለኛ ዋጋ፣ እና ቢያንስ አንድ መጠንና ቀለም ያስገቡ።',
+    zoomHint: 'የጨርቁን ጥራት ለማየት ማጉያውን ይጠቀሙ።',
+    backToShop: 'ወደ መደብር ተመለስ',
+    filters: 'ማጣሪያ',
+    clearFilters: 'ማጣሪያ አጽዳ',
+    colorFilter: 'ቀለም',
+    sizeFilter: 'መጠን',
+    priceFilter: 'ዋጋ',
+    sortBy: 'ደርድር',
+    myOrders: 'የትዕዛዝ ክትትል',
+    uploadPhotos: 'ፎቶዎችን ይጫኑ',
+    analyzeWithAi: 'AI ምስሉንና ቀለሞችን ይለይ',
+    categoryManager: 'ምድቦች እና ቅናሾች',
+    compare: 'አወዳድር',
+    compareTitle: 'ጎን ለጎን የምርት ንጽጽር',
+    compareMax: 'ለማወዳደር እስከ 2 ምርቶችን ይምረጡ',
+    compareEmpty: 'ለንጽጽር የተመረጡ ምርቶች የሉም። በማንኛውም ሁለት ምርቶች ላይ "አወዳድር" ይጫኑ።',
+    compareNow: 'አሁን አወዳድር',
+    promoPlaceholder: 'የቅናሽ ኮድ (ለምሳሌ BELIKA10)',
+    applyPromo: 'ተግብር',
+    paymentMethodLabel: 'የክፍያ ዘዴ',
+    payCod: 'በጥሬ ገንዘብ (ሲደርስ / በሱቅ)',
+    payTelebirr: 'ቴሌብር (Telebirr)',
+    payCbe: 'በባንክ ማስተላለፍ',
+    announcementText: 'ከ5,000 ብር በላይ ነጻ የአዲስ አበባ ማድረስ · በBELIKA10 10% ቅናሽ ያግኙ',
+  },
+};

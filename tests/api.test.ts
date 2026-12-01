@@ -247,11 +247,11 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send(forgedPayload);
 
     expect(first.status).toBe(201);
-    // cargo = 4500 ETB; BELIKA10 = 10% (450 ETB) -> 4050 ETB; Addis delivery under 5000 = 300 ETB -> total 4350 ETB
+    // cargo = 4500 ETB; BELIKA10 = 10% (450 ETB) -> 4050 ETB; default Addis delivery under 5000 = 220 ETB -> total 4270 ETB
     expect(first.body.order.subtotal).toBe(4500);
     expect(first.body.order.discountAmount).toBe(450);
-    expect(first.body.order.estimatedDeliveryFee).toBe(300);
-    expect(first.body.order.total).toBe(4350);
+    expect(first.body.order.estimatedDeliveryFee).toBe(220);
+    expect(first.body.order.total).toBe(4270);
 
     const replay = await request(ctx.app)
       .post('/api/orders')
@@ -421,5 +421,82 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({ status: 'cancelled' });
     expect(invalidCancelAfterComplete.status).toBe(409);
+  });
+
+  it('persists categories, staff stock adjustments with waitlist notifications, and verified product reviews in SQLite', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0966666666', 'Reviewer Tester');
+
+    // 1. Categories CRUD
+    const createCat = await request(ctx.app)
+      .post('/api/categories')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Evening Linen',
+        nameAm: 'የምሽት ሊነን',
+        department: 'Women',
+        subcategories: ['Kaftans'],
+      });
+    expect(createCat.status).toBe(201);
+    const createdCatId = createCat.body.category.id as string;
+
+    const listCats = await request(ctx.app).get('/api/categories');
+    expect(listCats.status).toBe(200);
+    expect((listCats.body.categories as Array<{ id: string }>).some((c) => c.id === createdCatId)).toBe(true);
+
+    // 2. Stock adjustment 0 -> +2 notifies matching waitlist subscriber
+    const adjustDown = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', difference: -4, kind: 'sale' });
+    expect(adjustDown.status).toBe(200);
+    expect(adjustDown.body.newStock).toBe(0);
+
+    const waitRes = await request(ctx.app)
+      .post('/api/waitlist')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        productId: 'cargo',
+        productName: 'Utility Ripstop Cargo Trousers',
+        variantId: 'cargo-v0-0',
+        size: 'M',
+        color: 'Olive Green',
+        email: 'waiter@belika.et',
+        phone: '0966666666',
+      });
+    expect(waitRes.status).toBe(201);
+
+    const restock = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', difference: 2, kind: 'restock' });
+    expect(restock.status).toBe(200);
+    expect(restock.body.newStock).toBe(2);
+
+    const waitlistList = await request(ctx.app)
+      .get('/api/waitlist')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(waitlistList.status).toBe(200);
+    const updatedWait = (waitlistList.body.waitlist as Array<{ id: string; status: string }>).find(
+      (w) => w.id === waitRes.body.entry.id,
+    );
+    expect(updatedWait?.status).toBe('notified');
+
+    // 3. Product review creation requires auth and checks completed order for verifiedPurchase
+    const reviewRes = await request(ctx.app)
+      .post('/api/products/cargo/reviews')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        rating: 5,
+        fit: 'true-to-size',
+        comment: 'Great fabric weight and clean tailoring.',
+      });
+    expect(reviewRes.status).toBe(201);
+    expect(reviewRes.body.review.verifiedPurchase).toBe(false);
+    expect(reviewRes.body.reviewCount).toBeGreaterThanOrEqual(1);
   });
 });

@@ -2,6 +2,13 @@ import { DatabaseSync } from 'node:sqlite';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_PROMO_CODES,
+  type ProductReview,
+  type StockMovement,
+  type StoreCategory,
+} from './shared/belikaDomain.ts';
 
 export type StoredRole = 'customer' | 'merchant' | 'owner';
 
@@ -153,35 +160,7 @@ export type PendingOtpRecord = {
   payload: Record<string, unknown>;
 };
 
-export const DEFAULT_SERVER_PROMOS: StoredPromo[] = [
-  {
-    code: 'BELIKA10',
-    type: 'percent',
-    value: 10,
-    minSubtotal: 1500,
-    label: '10% off orders over ETB 1,500',
-    labelAm: 'ከ1,500 ብር በላይ 10% ቅናሽ',
-    active: true,
-  },
-  {
-    code: 'ADDIS500',
-    type: 'fixed',
-    value: 500,
-    minSubtotal: 4000,
-    label: 'ETB 500 off orders over ETB 4,000',
-    labelAm: 'ከ4,000 ብር በላይ 500 ብር ቅናሽ',
-    active: true,
-  },
-  {
-    code: 'KEMIS15',
-    type: 'percent',
-    value: 15,
-    minSubtotal: 3000,
-    label: '15% off Habesha & Boutique sets (ETB 3,000+)',
-    labelAm: 'ከ3,000 ብር በላይ 15% ቅናሽ',
-    active: true,
-  },
-];
+export const DEFAULT_SERVER_PROMOS: StoredPromo[] = DEFAULT_PROMO_CODES;
 
 export function hashOtpCode(code: string, salt?: string): { salt: string; hash: string } {
   const useSalt = salt || crypto.randomBytes(12).toString('hex');
@@ -262,6 +241,7 @@ export class BelikaStoreDatabase {
     }
 
     this.initSchema();
+    this.seedCategoriesIfEmpty();
     if (legacyJsonPath) {
       this.migrateLegacyJsonIfNeeded(legacyJsonPath);
     }
@@ -421,6 +401,47 @@ export class BelikaStoreDatabase {
         value_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_am TEXT NOT NULL,
+        department TEXT NOT NULL,
+        subcategories_json TEXT NOT NULL,
+        accent_color TEXT NOT NULL,
+        is_custom INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS stock_movements (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        previous_stock REAL,
+        new_stock REAL,
+        reason TEXT,
+        staff_label TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS product_reviews (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        user_id TEXT,
+        author TEXT NOT NULL,
+        rating INTEGER NOT NULL,
+        fit TEXT NOT NULL,
+        comment TEXT NOT NULL,
+        verified_purchase INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews(product_id, created_at DESC);
     `);
 
     try {
@@ -763,6 +784,304 @@ export class BelikaStoreDatabase {
 
   savePromos(promos: StoredPromo[]) {
     this.setKv('promos', promos);
+  }
+
+  // Categories
+  private seedCategoriesIfEmpty() {
+    const row = this.db.prepare('SELECT COUNT(1) as cnt FROM categories').get() as
+      | { cnt?: number }
+      | undefined;
+    if (Number(row?.cnt ?? 0) === 0) {
+      this.saveCategories(DEFAULT_CATEGORIES);
+    }
+  }
+
+  getCategories(): StoreCategory[] {
+    const rows = this.db
+      .prepare('SELECT * FROM categories ORDER BY sort_order ASC, rowid ASC')
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      let subcategories: string[] = [];
+      try {
+        const parsed = JSON.parse(String(r.subcategories_json || '[]'));
+        if (Array.isArray(parsed)) {
+          subcategories = parsed.map((s) => String(s));
+        }
+      } catch {
+        subcategories = [];
+      }
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        nameAm: String(r.name_am),
+        department: String(r.department) as StoreCategory['department'],
+        subcategories,
+        accentColor: String(r.accent_color || '#0B0B0A'),
+        isCustom: Boolean(r.is_custom),
+      };
+    });
+  }
+
+  saveCategories(categories: StoreCategory[]) {
+    const now = new Date().toISOString();
+    this.runInTransaction(() => {
+      this.db.prepare('DELETE FROM categories').run();
+      const stmt = this.db.prepare(
+        `INSERT INTO categories (id, name, name_am, department, subcategories_json, accent_color, is_custom, sort_order, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      categories.forEach((cat, idx) => {
+        stmt.run(
+          cat.id,
+          cat.name,
+          cat.nameAm || cat.name,
+          cat.department || 'All',
+          JSON.stringify(Array.isArray(cat.subcategories) ? cat.subcategories : []),
+          cat.accentColor || '#0B0B0A',
+          cat.isCustom ? 1 : 0,
+          idx,
+          now,
+        );
+      });
+    });
+  }
+
+  upsertCategory(cat: StoreCategory) {
+    const existingCount = (
+      this.db.prepare('SELECT COUNT(1) as cnt FROM categories').get() as { cnt?: number } | undefined
+    )?.cnt ?? 0;
+    this.db
+      .prepare(
+        `INSERT INTO categories (id, name, name_am, department, subcategories_json, accent_color, is_custom, sort_order, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           name_am = excluded.name_am,
+           department = excluded.department,
+           subcategories_json = excluded.subcategories_json,
+           accent_color = excluded.accent_color,
+           is_custom = excluded.is_custom,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        cat.id,
+        cat.name,
+        cat.nameAm || cat.name,
+        cat.department || 'All',
+        JSON.stringify(Array.isArray(cat.subcategories) ? cat.subcategories : []),
+        cat.accentColor || '#0B0B0A',
+        cat.isCustom ? 1 : 0,
+        Number(existingCount),
+        new Date().toISOString(),
+      );
+  }
+
+  deleteCategory(id: string) {
+    this.db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  }
+
+  // Stock Movement Ledger
+  getStockMovements(limit = 200): StockMovement[] {
+    const rows = this.db
+      .prepare('SELECT * FROM stock_movements ORDER BY created_at DESC, rowid DESC LIMIT ?')
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      productId: String(r.product_id),
+      variantId: String(r.variant_id),
+      kind: String(r.kind) as StockMovement['kind'],
+      quantity: Number(r.quantity),
+      previousStock: r.previous_stock !== null && r.previous_stock !== undefined ? Number(r.previous_stock) : undefined,
+      newStock: r.new_stock !== null && r.new_stock !== undefined ? Number(r.new_stock) : undefined,
+      reason: r.reason ? String(r.reason) : undefined,
+      staffLabel: r.staff_label ? String(r.staff_label) : undefined,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  addStockMovement(entry: Omit<StockMovement, 'id' | 'createdAt'> & { id?: string; createdAt?: string }): StockMovement {
+    const created: StockMovement = {
+      id: entry.id || `mv-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      productId: entry.productId,
+      variantId: entry.variantId,
+      kind: entry.kind,
+      quantity: entry.quantity,
+      previousStock: entry.previousStock,
+      newStock: entry.newStock,
+      reason: entry.reason,
+      staffLabel: entry.staffLabel,
+      createdAt: entry.createdAt || new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO stock_movements (id, product_id, variant_id, kind, quantity, previous_stock, new_stock, reason, staff_label, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        created.id,
+        created.productId,
+        created.variantId,
+        created.kind,
+        created.quantity,
+        created.previousStock ?? null,
+        created.newStock ?? null,
+        created.reason ?? null,
+        created.staffLabel ?? null,
+        created.createdAt,
+      );
+    return created;
+  }
+
+  adjustVariantStock(params: {
+    productId: string;
+    variantId: string;
+    difference: number;
+    kind: StockMovement['kind'];
+    reason?: string;
+    staffLabel?: string;
+    fallbackCatalog: Array<Record<string, unknown>>;
+  }):
+    | { ok: false; status: number; error: string }
+    | {
+        ok: true;
+        previousStock: number;
+        newStock: number;
+        productName: string;
+        size: string;
+        color: string;
+        movement: StockMovement;
+        products: Array<Record<string, unknown>>;
+      } {
+    return this.runInTransaction(() => {
+      const currentCatalog = this.getProducts() ?? params.fallbackCatalog;
+      const productIndex = currentCatalog.findIndex((p) => p.id === params.productId);
+      if (productIndex < 0) {
+        return { ok: false as const, status: 404, error: 'Product not found.' };
+      }
+      const targetProd = currentCatalog[productIndex];
+      const variants = Array.isArray((targetProd as { variants?: unknown[] }).variants)
+        ? ((targetProd as { variants: Array<Record<string, unknown>> }).variants)
+        : [];
+      const variantIndex = variants.findIndex((v) => v.id === params.variantId);
+      if (variantIndex < 0) {
+        return { ok: false as const, status: 404, error: 'Product variant not found.' };
+      }
+      const targetVariant = variants[variantIndex];
+      const previousStock = Number(targetVariant.stock ?? 0);
+      const nextStock = previousStock + params.difference;
+      if (nextStock < 0) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: `Insufficient stock (${previousStock} remaining).`,
+        };
+      }
+
+      const updatedVariants = variants.map((v, idx) =>
+        idx === variantIndex ? { ...v, stock: nextStock } : v,
+      );
+      const updatedProducts = currentCatalog.map((p, idx) =>
+        idx === productIndex ? { ...p, variants: updatedVariants } : p,
+      );
+      this.saveProducts(updatedProducts);
+
+      const movement = this.addStockMovement({
+        productId: params.productId,
+        variantId: params.variantId,
+        kind: params.kind,
+        quantity: params.difference,
+        previousStock,
+        newStock: nextStock,
+        reason: params.reason,
+        staffLabel: params.staffLabel,
+      });
+
+      return {
+        ok: true as const,
+        previousStock,
+        newStock: nextStock,
+        productName: String(targetProd.name ?? params.productId),
+        size: String(targetVariant.size ?? 'Standard'),
+        color: String(targetVariant.color ?? 'Default'),
+        movement,
+        products: updatedProducts,
+      };
+    });
+  }
+
+  // Product Reviews
+  getReviewsForProduct(productId: string): Array<ProductReview & { userId?: string }> {
+    const rows = this.db
+      .prepare('SELECT * FROM product_reviews WHERE product_id = ? ORDER BY created_at DESC, rowid DESC')
+      .all(productId) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: r.user_id ? String(r.user_id) : undefined,
+      author: String(r.author),
+      rating: Number(r.rating),
+      fit: String(r.fit) as ProductReview['fit'],
+      comment: String(r.comment),
+      verifiedPurchase: Boolean(r.verified_purchase),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  getAllReviewsGrouped(): Record<string, ProductReview[]> {
+    const rows = this.db
+      .prepare('SELECT * FROM product_reviews ORDER BY created_at DESC, rowid DESC')
+      .all() as Array<Record<string, unknown>>;
+    const grouped: Record<string, ProductReview[]> = {};
+    for (const r of rows) {
+      const pid = String(r.product_id);
+      if (!grouped[pid]) grouped[pid] = [];
+      grouped[pid].push({
+        id: String(r.id),
+        author: String(r.author),
+        rating: Number(r.rating),
+        fit: String(r.fit) as ProductReview['fit'],
+        comment: String(r.comment),
+        verifiedPurchase: Boolean(r.verified_purchase),
+        createdAt: String(r.created_at),
+      });
+    }
+    return grouped;
+  }
+
+  addProductReview(entry: {
+    productId: string;
+    userId?: string;
+    author: string;
+    rating: number;
+    fit: ProductReview['fit'];
+    comment: string;
+    verifiedPurchase: boolean;
+  }): ProductReview {
+    const created: ProductReview = {
+      id: `rev-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      author: entry.author.trim().slice(0, 80) || 'Verified Shopper',
+      rating: Math.max(1, Math.min(5, Math.round(entry.rating))),
+      fit: entry.fit,
+      comment: entry.comment.trim().slice(0, 600),
+      verifiedPurchase: entry.verifiedPurchase,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO product_reviews (id, product_id, user_id, author, rating, fit, comment, verified_purchase, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        created.id,
+        entry.productId,
+        entry.userId ?? null,
+        created.author,
+        created.rating,
+        created.fit,
+        created.comment,
+        created.verifiedPurchase ? 1 : 0,
+        created.createdAt,
+      );
+    return created;
   }
 
   // Orders
@@ -1127,6 +1446,9 @@ export class BelikaStoreDatabase {
         waitlist: countOf('waitlist'),
         supportMessages: countOf('support_messages'),
         notifications: countOf('notifications'),
+        categories: countOf('categories'),
+        stockMovements: countOf('stock_movements'),
+        productReviews: countOf('product_reviews'),
       },
     };
   }

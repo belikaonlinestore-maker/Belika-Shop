@@ -3,22 +3,18 @@ import {
   AlertCircle,
   ArrowLeft,
   Bell,
-  Calendar,
   Check,
-  ChevronRight,
   Copy,
-  Download,
   Eye,
   EyeOff,
   LogOut,
   Mail,
-  MapPin,
   PackageSearch,
   Phone,
-  RotateCcw,
   Search,
   Send,
   ShoppingBag,
+  Store,
   Truck,
   User,
   X,
@@ -216,11 +212,11 @@ export function TrackingReceiptModal({
                     <img
                       src={img}
                       alt={prod?.name || item.productId}
-                      className="h-10 w-10 border border-[#E6E6E2] object-cover"
+                      className="h-10 w-10 rounded-[2px] border border-[#E3DFD8] object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 items-center justify-center bg-[#F7F7F5] text-[10px] text-[#888]">
-                      IMG
+                    <div className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0]">
+                      <Store className="h-4 w-4 text-[#8A8378]" />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
@@ -445,7 +441,6 @@ interface AuthAccountModalProps {
   onGoToOrders: () => void;
   onGoToWishlist: () => void;
   onOpenTrackOrder?: () => void;
-  onOpenDownloads?: () => void;
 }
 
 export function AuthAccountModal({
@@ -507,7 +502,6 @@ export function AuthAccountModal({
   onGoToOrders,
   onGoToWishlist,
   onOpenTrackOrder,
-  onOpenDownloads,
 }: AuthAccountModalProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -520,7 +514,7 @@ export function AuthAccountModal({
   if (!open) return null;
   const t = COPY[language];
 
-  // Match orders belonging to this user or fallback to recent store orders
+  // Only show orders belonging to the signed-in user
   const userOrders = orders.filter((o) => {
     if (!currentUser) return false;
     const currentDigits = currentUser.identifier.replace(/\D/g, '').slice(-9);
@@ -535,7 +529,7 @@ export function AuthAccountModal({
     }
     return o.customerPhone === currentUser.identifier;
   });
-  const displayOrders = userOrders.length > 0 ? userOrders : orders;
+  const displayOrders = userOrders;
 
   const handleExecuteCancel = async (orderId: string) => {
     if (!onCancelOrder) return;
@@ -790,11 +784,11 @@ export function AuthAccountModal({
                                       <img
                                         src={img}
                                         alt={prod?.name || item.productId}
-                                        className="h-10 w-10 border border-[#E6E6E2] object-cover"
+                                        className="h-10 w-10 rounded-[2px] border border-[#E3DFD8] object-cover"
                                       />
                                     ) : (
-                                      <div className="flex h-10 w-10 items-center justify-center bg-[#F7F7F5] text-[10px] text-[#888]">
-                                        IMG
+                                      <div className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0]">
+                                        <Store className="h-4 w-4 text-[#8A8378]" />
                                       </div>
                                     )}
                                     <div className="min-w-0 flex-1">
@@ -1008,7 +1002,9 @@ export function AuthAccountModal({
                             {language === 'en' ? item.title : item.titleAm}
                           </span>
                           {!item.isRead && (
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-[#C83228]" />
+                            <span className="rounded-[2px] bg-[#FBF0EE] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9E3B2B]">
+                              {language === 'en' ? 'New' : 'አዲስ'}
+                            </span>
                           )}
                         </div>
                         <p className="mt-1 text-xs">
@@ -1060,15 +1056,15 @@ export function AuthAccountModal({
                   </div>
                 </div>
 
-                <div className="border border-[#E6E6E2] bg-white p-3 text-xs text-[#5E5E5B]">
-                  <p className="font-bold text-[#111111]">
+                <div className="rounded-[2px] border border-[#E3DFD8] bg-white p-3 text-xs text-[#57534E]">
+                  <p className="font-bold text-[#0B0B0A]">
                     {language === 'en' ? 'Store & Delivery Policy' : 'የማድረስ መመሪያ'}
                   </p>
                   <p className="mt-1">
-                    • <strong>Addis Ababa:</strong> Flat 300 ETB store delivery fee. Delivered directly to your home or office.
+                    · <strong>Addis Ababa:</strong> ETB 140–280 based on subcity &amp; distance (Free on Addis orders ETB 5,000+).
                   </p>
                   <p className="mt-0.5">
-                    • <strong>Regional (Hawassa, Bahir Dar, etc.):</strong> Dispatched safely via regional bus/cargo service with tracking.
+                    · <strong>Regional Ethiopia:</strong> ETB 320–520 dispatched via regional bus &amp; parcel courier.
                   </p>
                 </div>
 
@@ -1076,10 +1072,10 @@ export function AuthAccountModal({
                   <button
                     type="button"
                     onClick={onGoToWishlist}
-                    className="border border-[#E6E6E2] bg-white p-3 text-left hover:border-[#111111]"
+                    className="rounded-[2px] border border-[#E3DFD8] bg-white p-3 text-left hover:border-[#0B0B0A]"
                   >
-                    <p className="text-[11px] text-[#666664]">{t.wishlist}</p>
-                    <p className="mt-1 text-lg font-bold text-[#111111] tabular-nums">
+                    <p className="text-[11px] text-[#57534E]">{t.wishlist}</p>
+                    <p className="mt-1 text-lg font-bold text-[#0B0B0A] tabular-nums">
                       {favoritesCount} items
                     </p>
                   </button>
@@ -1087,33 +1083,18 @@ export function AuthAccountModal({
                     <button
                       type="button"
                       onClick={onGoToStaff}
-                      className="border border-[#111111] bg-[#111111] p-3 text-left text-white hover:bg-[#C83228]"
+                      className="rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] p-3 text-left text-white hover:bg-[#C5A059] hover:text-[#0B0B0A]"
                     >
-                      <p className="text-[11px] text-[#DCDCD7]">Merchant Portal</p>
+                      <p className="text-[11px] text-[#D8D3C8]">Merchant Portal</p>
                       <p className="mt-1 text-sm font-bold">Staff Console →</p>
                     </button>
                   )}
                 </div>
 
-                {currentUser.role === 'owner' && onOpenDownloads && (
-                  <button
-                    type="button"
-                    onClick={onOpenDownloads}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 border border-[#C5A059] bg-[#0B0B0A] px-3 text-xs font-bold text-[#C5A059] transition hover:bg-[#1A1917]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {language === 'en'
-                        ? 'Download Expo Bundle & Full Project (.zip)'
-                        : 'የExpo እና ሙሉ ፕሮጀክት ፋይሎችን አውርድ (.zip)'}
-                    </span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 border border-[#F2C6C2] bg-[#FDF2F2] text-xs font-semibold text-[#C83228] transition hover:bg-[#FCE8E6]"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-[#9E3B2B]/30 bg-[#FBF0EE] text-xs font-semibold text-[#9E3B2B] transition hover:bg-[#F5DFDB]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{language === 'en' ? 'Sign Out' : 'ውጣ'}</span>
@@ -1164,9 +1145,13 @@ export function AuthAccountModal({
               <div className="flex items-center gap-2 font-semibold text-[#111111]">
                 <Mail className="h-4 w-4 text-[#C83228]" />
                 <span>
-                  {language === 'en'
-                    ? `Reset code sent to ${resetEmail}`
-                    : `ኮድ ወደ ${resetEmail} ተልኳል`}
+                  {resetEmail
+                    ? language === 'en'
+                      ? `Reset code sent to ${resetEmail}`
+                      : `ኮድ ወደ ${resetEmail} ተልኳል`
+                    : language === 'en'
+                      ? `If an account matches ${resetIdentifier || 'your contact'}, a 6-digit reset code has been emailed.`
+                      : 'መለያው ካለ የ6 አሃዝ የመቀየሪያ ኮድ ወደ ኢሜይልዎ ተልኳል።'}
                 </span>
               </div>
               {devResetHint && (
@@ -1603,203 +1588,7 @@ export function SupportModal({
   );
 }
 
-interface ExpoExportModalProps {
-  open: boolean;
-  isOwner?: boolean;
-  downloadTab: 'expo' | 'handoff';
-  downloadingZip: string | null;
-  expoAppSource: string;
-  handoffGuideSource: string;
-  onClose: () => void;
-  onOpenOwnerAuth?: () => void;
-  onSetDownloadTab: (tab: 'expo' | 'handoff') => void;
-  onDownloadZip: (endpoint: string, filename: string) => void;
-  onToast: (msg: string) => void;
-}
 
-export function ExpoExportModal({
-  open,
-  isOwner = false,
-  downloadTab,
-  downloadingZip,
-  expoAppSource,
-  handoffGuideSource,
-  onClose,
-  onOpenOwnerAuth,
-  onSetDownloadTab,
-  onDownloadZip,
-  onToast,
-}: ExpoExportModalProps) {
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl border border-[#E6E6E2] bg-white p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-xl font-bold text-[#111111]">
-              {downloadTab === 'expo'
-                ? 'Full-Featured Expo App.tsx'
-                : 'Account Migration & Full Setup Guide'}
-            </h3>
-            <p className="text-xs text-[#666664]">
-              {downloadTab === 'expo'
-                ? 'Includes Categories, AI Upload/Color Detection, Camera Search, Comparison, Promos & Order Tracking.'
-                : 'Complete architecture, Termux setup, API setup, and copy-paste prompt for a new AI Studio account.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center border border-[#DCDCD7] bg-white text-[#111111]"
-            aria-label="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mb-3 flex gap-1.5 border border-[#E6E6E2] bg-[#F7F7F5] p-1">
-          <button
-            type="button"
-            onClick={() => onSetDownloadTab('expo')}
-            className={`flex-1 px-3 py-1.5 text-xs font-semibold transition-colors ${
-              downloadTab === 'expo'
-                ? 'bg-[#111111] text-white'
-                : 'text-[#5E5E5B] hover:text-[#111111]'
-            }`}
-          >
-            Expo App.tsx
-          </button>
-          <button
-            type="button"
-            onClick={() => onSetDownloadTab('handoff')}
-            className={`flex-1 px-3 py-1.5 text-xs font-semibold transition-colors ${
-              downloadTab === 'handoff'
-                ? 'bg-[#111111] text-white'
-                : 'text-[#5E5E5B] hover:text-[#111111]'
-            }`}
-          >
-            New Account Handoff (.md)
-          </button>
-        </div>
-
-        <div className="mb-3 border border-[#E6E6E2] bg-[#F7F7F5] p-3 text-[11px] text-[#4A4A48]">
-          {downloadTab === 'expo' ? (
-            <>
-              Tap <strong>Download Expo Bundle (.zip)</strong> so Expo Go loads all studio photos
-              locally from <code>assets/</code> without any sign-in cookies.
-            </>
-          ) : (
-            <>
-              Download the full project archive below (<code>server.ts</code>, <code>src/</code>,{' '}
-              <code>expo/</code>, <code>package.json</code>, <code>HANDOFF_SETUP.md</code>).
-            </>
-          )}
-        </div>
-
-        {!isOwner && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[#F2C6C2] bg-[#FDF2F2] p-3 text-xs text-[#9E241C]">
-            <span>
-              <strong>Owner sign-in required</strong> to download ZIP backups with source &amp; photos.
-            </span>
-            {onOpenOwnerAuth && (
-              <button
-                type="button"
-                onClick={onOpenOwnerAuth}
-                className="bg-[#111111] px-3 py-1.5 text-[11px] font-bold text-white"
-              >
-                Sign In as Owner
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="mb-4 flex flex-wrap gap-2">
-          {downloadTab === 'expo' && (
-            <button
-              type="button"
-              disabled={downloadingZip !== null || !isOwner}
-              onClick={() => onDownloadZip('/api/export-expo.zip', 'belika-expo-bundle.zip')}
-              className="inline-flex min-h-[40px] items-center gap-2 bg-[#C83228] px-4 py-2 text-xs font-bold text-white hover:bg-[#AA271E] disabled:opacity-50"
-            >
-              <Download className="h-4 w-4" />
-              {downloadingZip === 'belika-expo-bundle.zip'
-                ? 'Preparing Expo Bundle...'
-                : 'Download Expo Bundle (.zip)'}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={downloadingZip !== null || !isOwner}
-            onClick={() =>
-              onDownloadZip('/api/export-project.zip', 'belika-online-store-full-project.zip')
-            }
-            className="inline-flex min-h-[40px] items-center gap-2 border border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] hover:bg-[#F7F7F5] disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            {downloadingZip === 'belika-online-store-full-project.zip'
-              ? 'Preparing Full Project...'
-              : 'Download Full Project (.zip)'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const content = downloadTab === 'expo' ? expoAppSource : handoffGuideSource;
-              const filename = downloadTab === 'expo' ? 'App.tsx' : 'HANDOFF_SETUP.md';
-              const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.href = url;
-              link.download = filename;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              URL.revokeObjectURL(url);
-              onToast(`Downloaded ${filename}`);
-            }}
-            className="inline-flex min-h-[40px] items-center gap-2 bg-[#111111] px-4 py-2 text-xs font-semibold text-white"
-          >
-            <Download className="h-4 w-4" />
-            {downloadTab === 'expo' ? 'Download App.tsx only' : 'Download HANDOFF_SETUP.md'}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              const content = downloadTab === 'expo' ? expoAppSource : handoffGuideSource;
-              try {
-                await navigator.clipboard.writeText(content);
-                onToast(
-                  downloadTab === 'expo'
-                    ? 'Copied Expo App.tsx to clipboard'
-                    : 'Copied Handoff Guide to clipboard',
-                );
-              } catch {
-                onToast('Select and copy from the box below');
-              }
-            }}
-            className="inline-flex min-h-[40px] items-center gap-2 border border-[#DCDCD7] bg-white px-4 py-2 text-xs font-semibold text-[#111111]"
-          >
-            <Copy className="h-4 w-4" />
-            {downloadTab === 'expo' ? 'Copy Full Code' : 'Copy Handoff Guide'}
-          </button>
-        </div>
-
-        <textarea
-          readOnly
-          value={downloadTab === 'expo' ? expoAppSource : handoffGuideSource}
-          onFocus={(e) => e.currentTarget.select()}
-          className="h-48 w-full border border-[#DCDCD7] bg-[#F7F7F5] p-3 font-mono text-[11px] text-[#111111] focus:outline-none"
-        />
-      </div>
-    </div>
-  );
-}
 
 interface TrackOrderLookupModalProps {
   open: boolean;
@@ -2090,11 +1879,11 @@ export function TrackOrderLookupModal({
                         <img
                           src={img}
                           alt={prod?.name || item.productId}
-                          className="h-10 w-10 border border-[#E6E6E2] object-cover"
+                          className="h-10 w-10 rounded-[2px] border border-[#E3DFD8] object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center bg-[#F7F7F5] text-[10px] text-[#888]">
-                          IMG
+                        <div className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0]">
+                          <Store className="h-4 w-4 text-[#8A8378]" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">

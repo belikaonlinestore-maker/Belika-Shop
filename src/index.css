@@ -7,21 +7,26 @@
   --color-gold: #C5A059;
   --color-gold-hover: #D4AF37;
   --color-sand: #F7F5F0;
+  --color-paper: #FFFFFF;
+  --color-charcoal: #57534E;
   --color-stone-border: #E3DFD8;
+  --color-olive: #2E5A44;
+  --color-rust: #9E3B2B;
+  --color-amber-warm: #9A6B2F;
 }
 
 @layer base {
   html {
-    background-color: #FAFAFA;
-    color: #121210;
+    background-color: #F7F5F0;
+    color: #0B0B0A;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #FAFAFA;
-    color: #121210;
+    background-color: #F7F5F0;
+    color: #0B0B0A;
   }
 
   .tabular-nums {

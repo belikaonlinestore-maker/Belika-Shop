@@ -47,7 +47,7 @@ export async function sendFreeTransactionalEmail(params: {
     return { sent: false, demoMode: !hasFreeEmailProviderConfigured() };
   }
 
-  // 1. Try Direct Gmail SMTP (Free 500/day, full Google SPF/DKIM/DMARC, zero domain needed)
+  // 1. Direct Gmail SMTP
   const gmail = getGmailTransporter();
   if (gmail) {
     try {
@@ -66,7 +66,7 @@ export async function sendFreeTransactionalEmail(params: {
   const fromEmail =
     process.env.BELIKA_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
 
-  // 2. Fallback: Try Brevo Free Tier (300 emails/day = 9,000/mo free)
+  // 2. Fallback: Brevo
   const brevoKey = process.env.BREVO_API_KEY?.trim();
   if (brevoKey) {
     try {
@@ -95,7 +95,7 @@ export async function sendFreeTransactionalEmail(params: {
     }
   }
 
-  // 3. Fallback: Try Resend Free Tier (3,000 emails/mo, 100/day free)
+  // 3. Fallback: Resend
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     try {
@@ -155,6 +155,20 @@ export async function sendFreeExpoPushNotification(params: {
   }
 }
 
+export function buildBoutiqueEmailHtml(params: {
+  eyebrow?: string;
+  heading: string;
+  bodyHtml: string;
+  footerNote?: string;
+}) {
+  return `<div style="font-family:'Plus Jakarta Sans',Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;background:#F7F5F0;color:#0B0B0A;border:1px solid #E3DFD8;">
+    <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:#C5A059;">${params.eyebrow || 'BELIKA BOUTIQUE · ADDIS ABABA'}</p>
+    <h2 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:600;color:#0B0B0A;">${params.heading}</h2>
+    <div style="font-size:14px;line-height:1.6;color:#57534E;">${params.bodyHtml}</div>
+    ${params.footerNote ? `<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #E3DFD8;font-size:12px;color:#57534E;">${params.footerNote}</p>` : ''}
+  </div>`;
+}
+
 export function buildOtpEmailHtml(params: {
   code: string;
   purpose: 'register' | 'reset-password';
@@ -167,13 +181,14 @@ export function buildOtpEmailHtml(params: {
     params.purpose === 'reset-password'
       ? 'Use the 6-digit verification code below to set a new password:'
       : 'Use the 6-digit verification code below to finish creating your Belika Store account:';
-  return `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#F7F7F5;color:#111111;border:1px solid #E6E6E2;">
-    <p style="margin:0 0 8px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#666664;">BELIKA STORE · ADDIS ABABA</p>
-    <h2 style="margin:0 0 12px;font-size:20px;color:#111111;">${heading}</h2>
-    <p style="margin:0 0 18px;font-size:14px;line-height:1.5;color:#4A4A48;">${subtitle}</p>
-    <div style="background:#FFFFFF;border:1px solid #DCDCD7;padding:16px;text-align:center;margin-bottom:18px;">
-      <span style="font-size:28px;font-weight:700;letter-spacing:6px;color:#C83228;">${params.code}</span>
-    </div>
-    <p style="margin:0;font-size:12px;color:#666664;">This code expires in 10 minutes. If you did not request this, you can safely ignore this email.</p>
-  </div>`;
+  return buildBoutiqueEmailHtml({
+    heading,
+    bodyHtml: `
+      <p style="margin:0 0 18px;">${subtitle}</p>
+      <div style="background:#FFFFFF;border:1px solid #E3DFD8;padding:18px;text-align:center;margin-bottom:8px;">
+        <span style="font-size:30px;font-weight:700;letter-spacing:7px;color:#0B0B0A;">${params.code}</span>
+      </div>
+    `,
+    footerNote: 'This code expires in 10 minutes. If you did not request this, you can safely ignore this email.',
+  });
 }

@@ -16,25 +16,31 @@ import {
   type StoredOrder,
   type StoredOrderItem,
   type StoredPromo,
-  type StoredRole,
   type StoredSupport,
   type StoredWaitlist,
 } from './serverDb.ts';
 import {
+  buildBoutiqueEmailHtml,
   buildOtpEmailHtml,
   hasFreeEmailProviderConfigured,
   sendFreeExpoPushNotification,
   sendFreeTransactionalEmail,
 } from './serverNotify.ts';
+import {
+  calculateDeliveryFee,
+  createDefaultBankAccounts,
+  DEFAULT_BRANCHES,
+  ETHIOPIAN_BANKS,
+  type ProductReview,
+  type StockMovement,
+  type StoreCategory,
+} from './shared/belikaDomain.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
-const FREE_DELIVERY_THRESHOLD_ETB = 5000;
-const ADDIS_STANDARD_DELIVERY_FEE_ETB = 300;
-const REGIONAL_DELIVERY_FEE_ETB = 280;
 const SESSION_COOKIE_NAME = 'belika_session';
 
 const ALLOWED_IMAGE_MIME = new Set([
@@ -129,95 +135,19 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.set('trust proxy', true);
   const STORE_DATA_FILE = path.resolve(__dirname, '.belika_store_data.json');
 
-  const DEFAULT_BANK_ACCOUNTS: Record<string, string> = {
-    boa: '150114877',
-    cbe: '',
-    awash: '',
-    dashen: '',
-    wegagen: '',
-    hibret: '',
-    zemen: '',
-    nib: '',
-    coop: '',
-    bunna: '',
-    enat: '',
-    berhan: '',
-    oromia: '',
-    abay: '',
-    amhara: '',
-  };
+  const DEFAULT_BANK_ACCOUNTS: Record<string, string> = createDefaultBankAccounts();
 
   const VALID_PAYMENT_METHODS = new Set([
     'cod',
     'telebirr',
     'chapa',
-    ...Object.keys(DEFAULT_BANK_ACCOUNTS),
+    ...ETHIOPIAN_BANKS.map((b) => b.id),
   ]);
 
   const DEFAULT_SERVER_BRANCHES: Record<string, Record<string, unknown>> = {
-    Women: {
-      department: 'Women',
-      title: 'Belika Women Boutique',
-      titleAm: 'ቤሊካ ሴቶች ቡቲክ',
-      address: 'Megenagna · Genet Commercial Center, 2nd Floor',
-      addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
-      landmark: 'Megenagna Square · Genet Commercial Center',
-      landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
-      salesPhone: '0917229698',
-      supportPhone: '0916084404',
-      telegramChannel: 'https://t.me/belikawomen',
-      telegramSupport: 'https://t.me/belikawomen',
-      tiktokUrl: '',
-      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
-      coords: { lat: 9.0205, lng: 38.8022 },
-      hours: 'Mon–Sat 9:00 AM – 8:00 PM',
-      hoursAm: 'ሰኞ–ቅዳሜ 3:00–2:00',
-      telebirrAccount: '0917229698',
-      cbeAccount: '',
-      bankAccounts: { ...DEFAULT_BANK_ACCOUNTS },
-    },
-    Men: {
-      department: 'Men',
-      title: 'Belika Man Flagship',
-      titleAm: 'ቤሊካ ወንዶች መደብር',
-      address: 'Megenagna · Genet Commercial Center, 2nd Floor',
-      addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
-      landmark: 'Megenagna Square · Genet Commercial Center',
-      landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
-      salesPhone: '0917229698',
-      supportPhone: '0916084404',
-      telegramChannel: 'https://t.me/belikaman',
-      telegramSupport: 'https://t.me/belikaman',
-      tiktokUrl: '',
-      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
-      coords: { lat: 9.0205, lng: 38.8022 },
-      hours: 'Mon–Sat 9:00 AM – 8:30 PM',
-      hoursAm: 'ሰኞ–ቅዳሜ 3:00–2:30',
-      telebirrAccount: '0917229698',
-      cbeAccount: '',
-      bankAccounts: { ...DEFAULT_BANK_ACCOUNTS },
-    },
-    Kids: {
-      department: 'Kids',
-      title: 'Belika Kids Corner',
-      titleAm: 'ቤሊካ ልጆች ክፍል',
-      address: 'Megenagna · Genet Commercial Center, 2nd Floor',
-      addressAm: 'መገናኛ · ገነት ኮሜርሻል ሴንተር፣ 2ኛ ፎቅ',
-      landmark: 'Megenagna Square · Genet Commercial Center',
-      landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
-      salesPhone: '0917229698',
-      supportPhone: '0916084404',
-      telegramChannel: 'https://t.me/belikakids',
-      telegramSupport: 'https://t.me/belikakids',
-      tiktokUrl: '',
-      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
-      coords: { lat: 9.0205, lng: 38.8022 },
-      hours: 'Mon–Sat 9:30 AM – 7:30 PM',
-      hoursAm: 'ሰኞ–ቅዳሜ 3:30–1:30',
-      telebirrAccount: '0917229698',
-      cbeAccount: '',
-      bankAccounts: { ...DEFAULT_BANK_ACCOUNTS },
-    },
+    Women: DEFAULT_BRANCHES.Women as unknown as Record<string, unknown>,
+    Men: DEFAULT_BRANCHES.Men as unknown as Record<string, unknown>,
+    Kids: DEFAULT_BRANCHES.Kids as unknown as Record<string, unknown>,
   };
 
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
@@ -401,9 +331,41 @@ export async function createApp(options: CreateAppOptions = {}) {
   }
 
   function getCatalogForServer(): Array<Record<string, unknown>> {
-    const saved = db.getProducts();
-    if (Array.isArray(saved) && saved.length > 0) return saved;
-    return DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>;
+    let saved = db.getProducts();
+    if (!Array.isArray(saved)) {
+      saved = DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>;
+      db.saveProducts(saved);
+    }
+    const groupedReviews = db.getAllReviewsGrouped();
+    return saved.map((prod) => {
+      const pid = String(prod.id ?? '');
+      const seedMatch = DEFAULT_SERVER_CATALOG.find((s) => s.id === pid);
+      const baseProd: Record<string, unknown> = seedMatch
+        ? { ...seedMatch, ...prod }
+        : { ...prod };
+      const seedOrExistingReviews = Array.isArray(baseProd.reviews)
+        ? (baseProd.reviews as ProductReview[])
+        : [];
+      const dbReviews = groupedReviews[pid] ?? [];
+      if (dbReviews.length === 0) return baseProd;
+      const seenIds = new Set(dbReviews.map((r) => r.id));
+      const mergedReviews = [
+        ...dbReviews,
+        ...seedOrExistingReviews.filter((r) => !seenIds.has(r.id)),
+      ];
+      const avgRating =
+        mergedReviews.length > 0
+          ? Math.round(
+              (mergedReviews.reduce((acc, r) => acc + r.rating, 0) / mergedReviews.length) * 10,
+            ) / 10
+          : Number(baseProd.rating ?? 5);
+      return {
+        ...baseProd,
+        reviews: mergedReviews,
+        reviewCount: mergedReviews.length,
+        rating: avgRating,
+      };
+    });
   }
 
   function merchantCanAccessOrder(acc: StoredAccount, order: StoredOrder): boolean {
@@ -714,16 +676,20 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Enter your registered email address or phone number.' });
       return;
     }
+
+    const neutralMessage =
+      'If an account with a verified email matches that login, a 6-digit reset code has been dispatched.';
+
     const account = db.findAccountByIdentifierOrEmail(cleanIdent);
-    if (!account) {
-      res.status(404).json({ error: 'No account found with that email or phone.' });
-      return;
-    }
-    const targetEmail = account.email || (account.identifier.includes('@') ? account.identifier : '');
-    if (!targetEmail) {
-      res.status(400).json({
-        error:
-          'This phone-only account has no email address on file. Contact Belika Support to reset your PIN.',
+    const targetEmail =
+      account ? account.email || (account.identifier.includes('@') ? account.identifier : '') : '';
+
+    if (!account || !targetEmail) {
+      res.json({
+        ok: true,
+        emailSent: false,
+        demoMode: allowDemoOtp(),
+        message: neutralMessage,
       });
       return;
     }
@@ -739,16 +705,16 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const responseBody: Record<string, unknown> = {
       ok: true,
-      email: targetEmail,
       emailSent: emailRes.sent,
       demoMode: allowDemoOtp(),
-      message: emailRes.sent
-        ? `Reset code sent to ${targetEmail}.`
-        : `Reset code generated for ${targetEmail}.`,
+      message: allowDemoOtp() ? `Reset code generated for ${targetEmail}.` : neutralMessage,
     };
-    if (allowDemoOtp() && !emailRes.sent) {
-      responseBody.devCode = code;
-      console.log(`[BELIKA RESET OTP for ${targetEmail}]: ${code}`);
+    if (allowDemoOtp()) {
+      responseBody.email = targetEmail;
+      if (!emailRes.sent) {
+        responseBody.devCode = code;
+        console.log(`[BELIKA RESET OTP for ${targetEmail}]: ${code}`);
+      }
     }
     res.json(responseBody);
   });
@@ -1192,6 +1158,28 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ waitlist: db.getWaitlist() });
   });
 
+  app.get('/api/waitlist/mine', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Sign in to view your restock alerts.' });
+      return;
+    }
+    const accEmails = new Set(
+      [acc.email, acc.identifier]
+        .filter((v): v is string => Boolean(v && v.includes('@')))
+        .map((v) => v.trim().toLowerCase()),
+    );
+    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
+    const mine = db.getWaitlist().filter((entry) => {
+      const entryEmail = (entry.email || '').trim().toLowerCase();
+      if (entryEmail && accEmails.has(entryEmail)) return true;
+      const entryPhone = normalizePhoneDigits(entry.phone);
+      if (accPhone.length >= 9 && entryPhone === accPhone) return true;
+      return false;
+    });
+    res.json({ waitlist: mine });
+  });
+
   app.post('/api/waitlist', (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`waitlist-sub:${ip}`, 15, 15 * 60 * 1000)) {
@@ -1316,9 +1304,86 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true });
   });
 
-  // Catalog, Promos & Stock Persistence Endpoints
+  // Catalog, Categories, Reviews, Promos & Stock Persistence Endpoints
+  app.get('/api/categories', (_req, res) => {
+    res.json({ categories: db.getCategories() });
+  });
+
+  app.put('/api/categories', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const incoming = req.body?.categories;
+    if (!Array.isArray(incoming)) {
+      res.status(400).json({ error: 'Categories array is required.' });
+      return;
+    }
+    const sanitized: StoreCategory[] = incoming
+      .filter((c): c is Partial<StoreCategory> => Boolean(c && typeof c === 'object' && c.name))
+      .slice(0, 120)
+      .map((c, idx) => ({
+        id: String(c.id || `cat-${Date.now()}-${idx}`).trim().slice(0, 80),
+        name: String(c.name).trim().slice(0, 80),
+        nameAm: String(c.nameAm || c.name).trim().slice(0, 80),
+        department:
+          c.department === 'Men' || c.department === 'Women' || c.department === 'Kids'
+            ? c.department
+            : 'All',
+        subcategories: Array.isArray(c.subcategories)
+          ? c.subcategories.map((s) => String(s).trim()).filter(Boolean).slice(0, 40)
+          : [],
+        accentColor: String(c.accentColor || '#0B0B0A').trim().slice(0, 20),
+        isCustom: Boolean(c.isCustom),
+      }));
+    db.saveCategories(sanitized);
+    res.json({ categories: db.getCategories() });
+  });
+
+  app.post('/api/categories', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const name = String(req.body?.name ?? '').trim().slice(0, 80);
+    if (!name) {
+      res.status(400).json({ error: 'Category name is required.' });
+      return;
+    }
+    const cat: StoreCategory = {
+      id: String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80),
+      name,
+      nameAm: String(req.body?.nameAm || name).trim().slice(0, 80),
+      department:
+        req.body?.department === 'Men' ||
+        req.body?.department === 'Women' ||
+        req.body?.department === 'Kids'
+          ? req.body.department
+          : 'All',
+      subcategories: Array.isArray(req.body?.subcategories)
+        ? req.body.subcategories.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 40)
+        : [],
+      accentColor: String(req.body?.accentColor || '#0B0B0A').trim().slice(0, 20),
+      isCustom: req.body?.isCustom !== undefined ? Boolean(req.body.isCustom) : true,
+    };
+    db.upsertCategory(cat);
+    res.status(201).json({ category: cat, categories: db.getCategories() });
+  });
+
+  app.delete('/api/categories/:id', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    db.deleteCategory(req.params.id);
+    res.json({ ok: true, categories: db.getCategories() });
+  });
+
   app.get('/api/products', (_req, res) => {
-    res.json({ products: db.getProducts() });
+    res.json({ products: getCatalogForServer() });
   });
 
   app.put('/api/admin/products', (req, res) => {
@@ -1337,6 +1402,201 @@ export async function createApp(options: CreateAppOptions = {}) {
       .slice(0, 600);
     db.saveProducts(nextProducts);
     res.json({ ok: true, count: nextProducts.length });
+  });
+
+  app.get('/api/stock-movements', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    res.json({ movements: db.getStockMovements(200) });
+  });
+
+  app.post('/api/admin/stock-adjustments', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
+    const variantId = String(req.body?.variantId ?? '').trim().slice(0, 80);
+    const difference = Math.round(Number(req.body?.difference ?? 0));
+    const kindRaw = String(req.body?.kind ?? (difference >= 0 ? 'restock' : 'sale'));
+    const kind: StockMovement['kind'] =
+      kindRaw === 'restock' || kindRaw === 'sale' || kindRaw === 'order' || kindRaw === 'return'
+        ? kindRaw
+        : difference >= 0
+          ? 'restock'
+          : 'sale';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 180) : undefined;
+
+    if (!productId || !variantId || !Number.isFinite(difference) || difference === 0) {
+      res.status(400).json({ error: 'Valid productId, variantId, and non-zero difference are required.' });
+      return;
+    }
+
+    const catalogSnapshot = getCatalogForServer();
+    const targetProduct = catalogSnapshot.find((p) => p.id === productId);
+    if (
+      acc.role !== 'owner' &&
+      acc.assignedBranch !== 'All' &&
+      targetProduct &&
+      targetProduct.department !== acc.assignedBranch
+    ) {
+      res.status(403).json({
+        error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.`,
+      });
+      return;
+    }
+
+    const outcome = db.adjustVariantStock({
+      productId,
+      variantId,
+      difference,
+      kind,
+      reason: reason || `Staff adjustment (${acc.name})`,
+      staffLabel: acc.name,
+      fallbackCatalog: catalogSnapshot,
+    });
+
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    if (outcome.previousStock === 0 && outcome.newStock > 0) {
+      const nowIso = new Date().toISOString();
+      for (const entry of db.getWaitlist()) {
+        if (
+          entry.status === 'pending' &&
+          entry.productId === productId &&
+          entry.size.toLowerCase() === outcome.size.toLowerCase() &&
+          entry.color.toLowerCase() === outcome.color.toLowerCase()
+        ) {
+          db.upsertWaitlist({
+            ...entry,
+            status: 'notified',
+            notifiedAt: nowIso,
+            dismissedAlert: false,
+          });
+          const contact = entry.email || entry.phone;
+          if (contact) {
+            db.createNotification({
+              contact,
+              title: `Back in Stock: ${outcome.productName}`,
+              titleAm: `እቃ ተመልሷል፦ ${outcome.productName}`,
+              body: `${outcome.productName} (${outcome.size} · ${outcome.color}) is available to order again.`,
+              bodyAm: `${outcome.productName} (${outcome.size} · ${outcome.color}) አሁን መግዛት ይችላሉ።`,
+              kind: 'waitlist',
+            });
+          }
+        }
+      }
+    }
+
+    res.json({
+      ok: true,
+      movement: outcome.movement,
+      previousStock: outcome.previousStock,
+      newStock: outcome.newStock,
+      products: getCatalogForServer(),
+    });
+  });
+
+  app.get('/api/products/:id/reviews', (req, res) => {
+    const product = getCatalogForServer().find((p) => p.id === req.params.id);
+    if (!product) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    const reviews = Array.isArray(product.reviews) ? (product.reviews as ProductReview[]) : [];
+    res.json({
+      reviews,
+      rating: Number(product.rating ?? 5),
+      reviewCount: Number(product.reviewCount ?? reviews.length),
+    });
+  });
+
+  app.post('/api/products/:id/reviews', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Please sign in to submit a product review.' });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`review:${ip}:${acc.id}`, 12, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many review submissions. Please wait a few minutes.' });
+      return;
+    }
+    const productId = req.params.id;
+    const catalog = getCatalogForServer();
+    const product = catalog.find((p) => p.id === productId);
+    if (!product) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+
+    const rating = Number(req.body?.rating);
+    const fitRaw = String(req.body?.fit ?? 'true-to-size');
+    const fit: ProductReview['fit'] =
+      fitRaw === 'runs-small' || fitRaw === 'runs-large' ? fitRaw : 'true-to-size';
+    const comment = String(req.body?.comment ?? '').trim().slice(0, 600);
+    const author = String(req.body?.author ?? acc.name).trim().slice(0, 80) || acc.name;
+
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      res.status(400).json({ error: 'Rating must be between 1 and 5.' });
+      return;
+    }
+    if (comment.length < 3) {
+      res.status(400).json({ error: 'Please write a short review (at least 3 characters).' });
+      return;
+    }
+
+    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
+    const verifiedPurchase = db.getOrders(500).some((ord) => {
+      if (ord.status !== 'completed') return false;
+      const matchesUser =
+        ord.userId === acc.id ||
+        (accPhone.length >= 9 && normalizePhoneDigits(ord.customerPhone) === accPhone);
+      return matchesUser && ord.items.some((item) => item.productId === productId);
+    });
+
+    const created = db.addProductReview({
+      productId,
+      userId: acc.id,
+      author,
+      rating,
+      fit,
+      comment,
+      verifiedPurchase,
+    });
+
+    const updatedCatalog = getCatalogForServer();
+    const updatedProduct = updatedCatalog.find((p) => p.id === productId);
+    const reviews = Array.isArray(updatedProduct?.reviews)
+      ? (updatedProduct.reviews as ProductReview[])
+      : [created];
+    const nextRating = Number(updatedProduct?.rating ?? created.rating);
+    const nextCount = Number(updatedProduct?.reviewCount ?? reviews.length);
+
+    const savedProducts = db.getProducts();
+    if (Array.isArray(savedProducts)) {
+      db.saveProducts(
+        savedProducts.map((p) =>
+          p.id === productId
+            ? { ...p, rating: nextRating, reviewCount: nextCount }
+            : p,
+        ),
+      );
+    }
+
+    res.status(201).json({
+      review: created,
+      reviews,
+      rating: nextRating,
+      reviewCount: nextCount,
+    });
   });
 
   app.get('/api/promos', (_req, res) => {
@@ -1490,15 +1750,19 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const fulfillment: 'pickup' | 'delivery' = body?.fulfillment === 'pickup' ? 'pickup' : 'delivery';
     const deliveryCity = body?.deliveryCity ? String(body.deliveryCity).trim().slice(0, 80) : 'Addis Ababa';
+    const deliverySubcity = body?.deliverySubcity ? String(body.deliverySubcity).trim().slice(0, 80) : undefined;
+    const deliveryDistanceKm =
+      typeof body?.deliveryDistanceKm === 'number' && Number.isFinite(body.deliveryDistanceKm)
+        ? body.deliveryDistanceKm
+        : undefined;
     const discountedSubtotal = Math.max(0, subtotal - discountAmount);
-    const estimatedDeliveryFee =
-      fulfillment === 'pickup'
-        ? 0
-        : deliveryCity !== 'Addis Ababa'
-          ? REGIONAL_DELIVERY_FEE_ETB
-          : discountedSubtotal >= FREE_DELIVERY_THRESHOLD_ETB
-            ? 0
-            : ADDIS_STANDARD_DELIVERY_FEE_ETB;
+    const estimatedDeliveryFee = calculateDeliveryFee({
+      fulfillment,
+      deliveryCity,
+      deliverySubcity,
+      deliveryDistanceKm,
+      discountedSubtotal,
+    });
 
     const total = Math.max(0, discountedSubtotal + estimatedDeliveryFee);
     const paymentMethod =
@@ -1650,7 +1914,11 @@ export async function createApp(options: CreateAppOptions = {}) {
       void sendFreeTransactionalEmail({
         to: customerEmail,
         subject: `Belika Store Order ${created.id} Received`,
-        html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#F7F7F5;color:#111;"><h2>Order ${created.id} Received</h2><p>Thank you, ${created.customerName}. Total: <strong>ETB ${created.total.toLocaleString('en-US')}</strong>.</p><p>You can track live order progress anytime in the Belika app.</p></div>`,
+        html: buildBoutiqueEmailHtml({
+          heading: `Order ${created.id} Received`,
+          bodyHtml: `<p style="margin:0 0 12px;">Thank you, <strong>${created.customerName}</strong>. We received your order and will confirm items shortly.</p><p style="margin:0;">Order Total: <strong style="color:#0B0B0A;">ETB ${created.total.toLocaleString('en-US')}</strong></p>`,
+          footerNote: 'Track live order status anytime in the Belika Store portal.',
+        }),
       });
     }
 
@@ -1969,9 +2237,21 @@ export async function createApp(options: CreateAppOptions = {}) {
                 (item) => item.productId === prod.id && item.variantId === variant.id,
               );
               if (!line) return variant;
+              const prevStock = Number(variant.stock ?? 0);
+              const nextStock = Math.max(0, prevStock + deltaSign * line.quantity);
+              db.addStockMovement({
+                productId: String(prod.id),
+                variantId: String(variant.id),
+                kind: nextStatus === 'confirmed' ? 'order' : 'return',
+                quantity: deltaSign * line.quantity,
+                previousStock: prevStock,
+                newStock: nextStock,
+                reason: `Order ${order.id} (${nextStatus})`,
+                staffLabel: acc.name,
+              });
               return {
                 ...variant,
-                stock: Math.max(0, Number(variant.stock ?? 0) + deltaSign * line.quantity),
+                stock: nextStock,
               };
             }),
           };
@@ -2077,7 +2357,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       void sendFreeTransactionalEmail({
         to: order.customerEmail,
         subject: `Belika Order ${order.id} is ${statusLabelEn}`,
-        html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#F7F7F5;color:#111;"><h2>Order ${order.id}: ${statusLabelEn}</h2><p>Hi ${order.customerName},</p><p>${notifBodyEn}</p><p>Total: <strong>ETB ${order.total.toLocaleString('en-US')}</strong></p></div>`,
+        html: buildBoutiqueEmailHtml({
+          heading: `Order ${order.id}: ${statusLabelEn}`,
+          bodyHtml: `<p style="margin:0 0 10px;">Hi ${order.customerName},</p><p style="margin:0 0 12px;">${notifBodyEn}</p><p style="margin:0;">Order Total: <strong style="color:#0B0B0A;">ETB ${order.total.toLocaleString('en-US')}</strong></p>`,
+        }),
       });
     }
 
@@ -2125,9 +2408,21 @@ export async function createApp(options: CreateAppOptions = {}) {
                 (item) => item.productId === prod.id && item.variantId === variant.id,
               );
               if (!line) return variant;
+              const prevStock = Number(variant.stock ?? 0);
+              const nextStock = Math.max(0, prevStock + line.quantity);
+              db.addStockMovement({
+                productId: String(prod.id),
+                variantId: String(variant.id),
+                kind: 'return',
+                quantity: line.quantity,
+                previousStock: prevStock,
+                newStock: nextStock,
+                reason: `Order ${order.id} cancelled`,
+                staffLabel: acc.name,
+              });
               return {
                 ...variant,
-                stock: Math.max(0, Number(variant.stock ?? 0) + line.quantity),
+                stock: nextStock,
               };
             }),
           };
@@ -2211,13 +2506,13 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   app.get('/api/export-project.zip', async (req, res) => {
+    if (process.env.ALLOW_SOURCE_EXPORT !== 'true') {
+      res.status(403).json({ error: 'Project source export is disabled on this server.' });
+      return;
+    }
     const acc = getAuthAccount(req);
     if (!acc || acc.role !== 'owner') {
       res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
-      return;
-    }
-    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
-      res.status(403).json({ error: 'Project source export is disabled by server configuration.' });
       return;
     }
     try {
@@ -2291,6 +2586,10 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   app.get('/api/export-expo.zip', async (req, res) => {
+    if (process.env.ALLOW_SOURCE_EXPORT !== 'true') {
+      res.status(403).json({ error: 'Expo source export is disabled on this server.' });
+      return;
+    }
     const acc = getAuthAccount(req);
     if (!acc || acc.role !== 'owner') {
       res.status(403).json({ error: 'Owner Admin authentication is required to export Expo bundle.' });
@@ -2522,18 +2821,24 @@ ${note ? `Merchant note: ${note}` : ''}
       return;
     }
 
-    const rawCatalog = Array.isArray(req.body?.catalog) ? req.body.catalog : [];
-    const catalog = rawCatalog.slice(0, 120).map((item: Record<string, unknown>) => ({
-      id: String(item.id ?? ''),
-      name: String(item.name ?? ''),
-      nameAm: String(item.nameAm ?? ''),
-      department: String(item.department ?? ''),
-      category: String(item.category ?? ''),
-      subcategory: String(item.subcategory ?? ''),
-      colors: Array.isArray(item.colors) ? item.colors : [],
-      styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
-      price: Number(item.price ?? 0),
-    }));
+    const catalog = getCatalogForServer()
+      .filter((item) => item.status !== 'draft')
+      .slice(0, 120)
+      .map((item: Record<string, unknown>) => ({
+        id: String(item.id ?? ''),
+        name: String(item.name ?? ''),
+        nameAm: String(item.nameAm ?? ''),
+        department: String(item.department ?? ''),
+        category: String(item.category ?? ''),
+        subcategory: String(item.subcategory ?? ''),
+        colors: Array.isArray(item.colorSwatches)
+          ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
+          : Array.isArray(item.colors)
+            ? item.colors
+            : [],
+        styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
+        price: Number(item.price ?? 0),
+      }));
 
     const prompt = `You are Belika Shop's visual search engine.
 1. Inspect the uploaded fashion photo: identify the garment/shoe/accessory, its likely department (Men, Women, Kids, or All), category, visible colors (with CSS #RRGGBB hex codes + English & Amharic names), and style keywords.

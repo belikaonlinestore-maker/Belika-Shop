@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Copy,
   CreditCard,
-  Download,
   ExternalLink,
   FolderPlus,
   ImagePlus,
@@ -56,7 +55,6 @@ import {
   StoreCategory,
   StoreOrder,
   SupportMessage,
-  TelegramCandidate,
 } from '../data/belikaCatalog';
 import { DeliveryAddressMap } from './DeliveryAddressMap';
 import { useWaitlist, WaitlistManager } from './WaitlistManager';
@@ -81,6 +79,10 @@ interface StaffConsoleProps {
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   categories: StoreCategory[];
   setCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>>;
+  onCreateCategory?: (
+    cat: Omit<StoreCategory, 'id'> & { id?: string },
+  ) => Promise<{ ok: boolean; category?: StoreCategory; error?: string }>;
+  onDeleteCategory?: (id: string) => Promise<{ ok: boolean; error?: string }>;
   promos: PromoCode[];
   setPromos: React.Dispatch<React.SetStateAction<PromoCode[]>>;
   branches: Record<BranchDepartment, BranchInfo>;
@@ -89,8 +91,6 @@ interface StaffConsoleProps {
   supportMessages: SupportMessage[];
   onReplySupport: (id: string, reply: string, status: 'open' | 'resolved') => Promise<{ ok: boolean; error?: string }>;
   movements: StockMovement[];
-  telegramCandidates: TelegramCandidate[];
-  setTelegramCandidates: React.Dispatch<React.SetStateAction<TelegramCandidate[]>>;
   onUpdateOrderStatus: (
     orderId: string,
     nextStatus: OrderStatus,
@@ -105,9 +105,8 @@ interface StaffConsoleProps {
     variantId: string,
     difference: number,
     kind: StockMovement['kind'],
-  ) => { ok: boolean; message?: string };
+  ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onBackToShop: () => void;
-  onOpenDownloads?: () => void;
 }
 
 export function StaffConsole({
@@ -119,6 +118,8 @@ export function StaffConsole({
   setProducts,
   categories,
   setCategories,
+  onCreateCategory,
+  onDeleteCategory,
   promos,
   setPromos,
   branches,
@@ -131,7 +132,6 @@ export function StaffConsole({
   onVerifyOrderPayment,
   onAdjustStock,
   onBackToShop,
-  onOpenDownloads,
 }: StaffConsoleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
@@ -219,7 +219,7 @@ export function StaffConsole({
   const [catNameAm, setCatNameAm] = useState('');
   const [catDepartment, setCatDepartment] = useState<BranchDepartment>(defaultBranch);
   const [catSubcategories, setCatSubcategories] = useState('');
-  const [catAccent, setCatAccent] = useState('#111111');
+  const [catAccent, setCatAccent] = useState('#0B0B0A');
 
   // Promo Manager State
   const [promoCodeInput, setPromoCodeInput] = useState('');
@@ -474,16 +474,19 @@ export function StaffConsole({
         if (matchedCat) {
           setNewCategory(matchedCat.name);
         } else {
-          const createdCat: StoreCategory = {
-            id: `cat-${Date.now()}`,
+          const payload: Omit<StoreCategory, 'id'> = {
             name: analysis.category,
             nameAm: analysis.category,
             department: analysis.department || 'All',
             subcategories: analysis.subcategory ? [analysis.subcategory] : [],
-            accentColor: '#111111',
+            accentColor: '#0B0B0A',
             isCustom: true,
           };
-          setCategories((prev) => [...prev, createdCat]);
+          if (onCreateCategory) {
+            void onCreateCategory(payload);
+          } else {
+            setCategories((prev) => [...prev, { id: `cat-${Date.now()}`, ...payload }]);
+          }
           setNewCategory(analysis.category);
         }
       }
@@ -596,7 +599,7 @@ export function StaffConsole({
           customizable: Boolean(analysis.customizable),
           rating: 5.0,
           reviewCount: 0,
-          tint: analysis.colors?.[0]?.hex ? `${analysis.colors[0].hex}22` : '#F7F7F5',
+          tint: analysis.colors?.[0]?.hex ? `${analysis.colors[0].hex}22` : '#F7F5F0',
           images: [photo],
           imageLabels: [analysis.perImageColors?.[0] || colorList[0]],
           variants,
@@ -647,7 +650,7 @@ export function StaffConsole({
       const parsedSwatches =
         detectedSwatches.length > 0
           ? detectedSwatches.map((s) => ({ name: s.name, hex: s.hex }))
-          : Object.keys(variantMatrix).map((name) => ({ name, hex: '#111111' }));
+          : Object.keys(variantMatrix).map((name) => ({ name, hex: '#0B0B0A' }));
 
       const processed: string[] = [];
       for (let i = 0; i < sourceSet.length; i += 1) {
@@ -898,7 +901,7 @@ export function StaffConsole({
     setEditingProduct(null);
   };
 
-  const handleAddCategory = (event: React.FormEvent) => {
+  const handleAddCategory = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!catName.trim()) {
       setFeedback({
@@ -907,8 +910,7 @@ export function StaffConsole({
       });
       return;
     }
-    const created: StoreCategory = {
-      id: `cat-${Date.now()}`,
+    const payload: Omit<StoreCategory, 'id'> = {
       name: catName.trim(),
       nameAm: catNameAm.trim() || catName.trim(),
       department: catDepartment,
@@ -919,8 +921,21 @@ export function StaffConsole({
       accentColor: catAccent,
       isCustom: true,
     };
-    setCategories((prev) => [...prev, created]);
-    setNewCategory(created.name);
+    if (onCreateCategory) {
+      const res = await onCreateCategory(payload);
+      if (!res.ok) {
+        setFeedback({
+          type: 'error',
+          text: res.error || (language === 'en' ? 'Could not save category.' : 'ምድብ ማስቀመጥ አልተቻለም።'),
+        });
+        return;
+      }
+      setNewCategory(res.category?.name ?? payload.name);
+    } else {
+      const created: StoreCategory = { id: `cat-${Date.now()}`, ...payload };
+      setCategories((prev) => [...prev, created]);
+      setNewCategory(created.name);
+    }
     setCatName('');
     setCatNameAm('');
     setCatSubcategories('');
@@ -928,8 +943,8 @@ export function StaffConsole({
       type: 'info',
       text:
         language === 'en'
-          ? `Category "${created.name}" added to storefront navigation.`
-          : `"${created.nameAm}" ምድብ ወደ መደብሩ ተጨምሯል።`,
+          ? `Category "${payload.name}" added to storefront navigation.`
+          : `"${payload.nameAm}" ምድብ ወደ መደብሩ ተጨምሯል።`,
     });
   };
 
@@ -1369,22 +1384,22 @@ export function StaffConsole({
   const activeNavMeta = navItems.find((n) => n.id === staffTab) ?? navItems[0];
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F7F7F5]">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F7F5F0]">
       <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
-        {/* Desktop Sidebar Navigation (240px width per SaaS dashboard spec) */}
-        <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E6E6E2] lg:bg-white">
-          <div className="border-b border-[#E6E6E2] px-4 py-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#767676]">
+        {/* Desktop Sidebar Navigation */}
+        <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E3DFD8] lg:bg-white">
+          <div className="border-b border-[#E3DFD8] px-4 py-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#57534E]">
               Belika Merchant Studio
             </p>
-            <p className="mt-1 truncate text-sm font-bold text-[#111111]">
+            <p className="mt-1 truncate text-sm font-bold text-[#0B0B0A]">
               {currentUser.name}
             </p>
             <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="inline-flex items-center border border-[#E6E6E2] bg-[#F7F7F5] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#111111]">
+              <span className="inline-flex items-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#0B0B0A]">
                 {isOwner ? 'Owner Admin' : 'Staff'}
               </span>
-              <span className="text-[11px] text-[#767676]">{currentUser.assignedBranch}</span>
+              <span className="text-[11px] text-[#57534E]">{currentUser.assignedBranch}</span>
             </div>
           </div>
 
@@ -1396,10 +1411,10 @@ export function StaffConsole({
                   key={`side-${tab.id}`}
                   type="button"
                   onClick={() => setStaffTab(tab.id)}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#4A4A48] hover:bg-[#F7F7F5] hover:text-[#111111]'
+                      ? 'bg-[#0B0B0A] text-white'
+                      : 'text-[#57534E] hover:bg-[#F7F5F0] hover:text-[#0B0B0A]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
@@ -1408,12 +1423,12 @@ export function StaffConsole({
                   </span>
                   {tab.count !== null && (
                     <span
-                      className={`shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      className={`shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                         active
                           ? 'bg-white/20 text-white'
                           : (tab.id === 'orders' || tab.id === 'waitlist') && tab.count > 0
-                            ? 'bg-[#FDF2F2] text-[#C83228]'
-                            : 'bg-[#F7F7F5] text-[#5E5E5B]'
+                            ? 'bg-[#FBF0EE] text-[#9E3B2B]'
+                            : 'bg-[#F7F5F0] text-[#57534E]'
                       }`}
                     >
                       {tab.count}
@@ -1424,11 +1439,11 @@ export function StaffConsole({
             })}
           </nav>
 
-          <div className="space-y-1.5 border-t border-[#E6E6E2] p-3">
+          <div className="space-y-1.5 border-t border-[#E3DFD8] p-3">
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex w-full items-center justify-center gap-1.5 border border-[#DCDCD7] bg-white px-3 py-2 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] whitespace-nowrap shrink-0"
+              className="flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#D4CEC3] bg-white px-3 py-2 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -1436,7 +1451,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex w-full items-center justify-center gap-1.5 border border-[#E6E6E2] bg-[#F7F7F5] px-3 py-2 text-xs font-semibold text-[#C83228] transition-colors hover:bg-[#FDF2F2] whitespace-nowrap shrink-0"
+              className="flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2 text-xs font-semibold text-[#9E3B2B] transition-colors hover:bg-[#FBF0EE]"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -1446,22 +1461,22 @@ export function StaffConsole({
 
         {/* Main Workspace Canvas */}
         <div className="min-w-0 flex-1">
-          {/* Top Utility Bar (Breadcrumb + 1-2 Actions) */}
-          <div className="border-b border-[#E6E6E2] bg-white px-3.5 py-3 sm:px-6">
+          {/* Top Utility Bar */}
+          <div className="border-b border-[#E3DFD8] bg-white px-3.5 py-3 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[11px] font-medium text-[#767676]">
+                <p className="text-[11px] font-medium text-[#57534E]">
                   <span>Belika Studio</span>
                   <span className="mx-1.5">/</span>
-                  <span className="font-semibold text-[#111111]">{activeNavMeta.label}</span>
+                  <span className="font-semibold text-[#0B0B0A]">{activeNavMeta.label}</span>
                   {staffTab === 'admin' && isOwner && (
                     <>
                       <span className="mx-1.5">/</span>
-                      <span className="font-semibold text-[#C83228]">{editingBranchTab}</span>
+                      <span className="font-semibold text-[#C5A059]">{editingBranchTab}</span>
                     </>
                   )}
                 </p>
-                <h1 className="mt-0.5 font-display text-xl font-semibold tracking-tight text-[#111111] sm:text-2xl">
+                <h1 className="mt-0.5 font-display text-xl font-semibold tracking-tight text-[#0B0B0A] sm:text-2xl">
                   {staffTab === 'admin' ? (language === 'en' ? 'Owner Store Control' : t.staffTitle) : t.staffTitle}
                 </h1>
               </div>
@@ -1470,7 +1485,7 @@ export function StaffConsole({
                 <button
                   type="button"
                   onClick={onBackToShop}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#DCDCD7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#D4CEC3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>{t.backToShop}</span>
@@ -1478,7 +1493,7 @@ export function StaffConsole({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap border border-[#E6E6E2] bg-[#FDF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#C83228]"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#FBF0EE] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -1490,14 +1505,14 @@ export function StaffConsole({
                   type="button"
                   disabled={savingBranches}
                   onClick={(e) => void handleCommitBranches(e as unknown as React.FormEvent)}
-                  className="hidden lg:inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap bg-[#C83228] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.05em] text-white transition-colors hover:bg-[#AA271E] disabled:opacity-60"
+                  className="hidden min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] bg-[#0B0B0A] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.05em] text-[#C5A059] transition-colors hover:bg-[#23211E] disabled:opacity-60 lg:inline-flex"
                 >
                   <Shield className="h-3.5 w-3.5" />
                   <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
                 </button>
               ) : (
-                <div className="hidden lg:flex items-center gap-2">
-                  <span className="border border-[#E6E6E2] bg-[#F7F7F5] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#111111] tabular-nums whitespace-nowrap shrink-0">
+                <div className="hidden items-center gap-2 lg:flex">
+                  <span className="shrink-0 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#0B0B0A] tabular-nums">
                     {branches.Women.address.split('·')[0].trim()} · {branches.Women.telebirrAccount}
                   </span>
                 </div>
@@ -1505,7 +1520,7 @@ export function StaffConsole({
             </div>
 
             {/* Mobile Horizontal Tabs */}
-            <div className="scrollbar-none -mx-3.5 mt-2.5 flex items-center gap-4 overflow-x-auto border-t border-[#E6E6E2] px-3.5 pt-2 lg:hidden">
+            <div className="scrollbar-none -mx-3.5 mt-2.5 flex items-center gap-4 overflow-x-auto border-t border-[#E3DFD8] px-3.5 pt-2 lg:hidden">
               {navItems.map((tab) => {
                 const active = staffTab === tab.id;
                 return (
@@ -1515,15 +1530,15 @@ export function StaffConsole({
                     onClick={() => setStaffTab(tab.id)}
                     className={`relative inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 pb-1.5 text-xs font-bold uppercase tracking-[0.05em] transition-colors ${
                       active
-                        ? 'border-[#111111] text-[#111111]'
-                        : 'border-transparent text-[#767676] hover:text-[#111111]'
+                        ? 'border-[#0B0B0A] text-[#0B0B0A]'
+                        : 'border-transparent text-[#57534E] hover:text-[#0B0B0A]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     {tab.count !== null && (
                       <span
-                        className={`px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          active ? 'bg-[#111111] text-white' : 'bg-[#F7F7F5] text-[#555555]'
+                        className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          active ? 'bg-[#0B0B0A] text-white' : 'bg-[#F7F5F0] text-[#57534E]'
                         }`}
                       >
                         {tab.count}
@@ -1536,45 +1551,45 @@ export function StaffConsole({
           </div>
 
           <div className="p-3.5 sm:p-6">
-            {/* Compact KPI Strip (Single-Elevation, Tabular Numerals) */}
+            {/* Compact KPI Strip */}
             <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="border border-[#E6E6E2] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
                   {language === 'en' ? 'Active Sales' : 'አጠቃላይ ሽያጭ'}
                 </p>
-                <p className="mt-1 font-mono text-base font-bold text-[#111111] tabular-nums sm:text-lg">
+                <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums sm:text-lg">
                   ETB {kpis.activeOrdersRevenue.toLocaleString('en-US')}
                 </p>
               </div>
-              <div className="border border-[#E6E6E2] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
                   {language === 'en' ? 'Open Orders' : 'በሂደት ላይ'}
                 </p>
                 <p
                   className={`mt-1 font-mono text-base font-bold tabular-nums sm:text-lg ${
-                    kpis.pendingOrdersCount > 0 ? 'text-[#C83228]' : 'text-[#111111]'
+                    kpis.pendingOrdersCount > 0 ? 'text-[#9E3B2B]' : 'text-[#0B0B0A]'
                   }`}
                 >
                   {kpis.pendingOrdersCount}
                 </p>
               </div>
-              <div className="border border-[#E6E6E2] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
                   {language === 'en' ? 'Low Stock Variants' : 'አነስተኛ ክምችት'}
                 </p>
                 <p
                   className={`mt-1 font-mono text-base font-bold tabular-nums sm:text-lg ${
-                    kpis.lowStockVariants > 0 ? 'text-[#D97706]' : 'text-[#16A34A]'
+                    kpis.lowStockVariants > 0 ? 'text-[#9A6B2F]' : 'text-[#2E5A44]'
                   }`}
                 >
                   {kpis.lowStockVariants}
                 </p>
               </div>
-              <div className="border border-[#E6E6E2] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
                   {language === 'en' ? 'Published Items' : 'የታተሙ'}
                 </p>
-                <p className="mt-1 font-mono text-base font-bold text-[#111111] tabular-nums sm:text-lg">
+                <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums sm:text-lg">
                   {kpis.publishedCount}
                 </p>
               </div>
@@ -1582,10 +1597,10 @@ export function StaffConsole({
 
             {feedback && (
               <div
-                className={`mb-4 flex items-center justify-between gap-3 border px-3.5 py-2.5 text-xs ${
+                className={`mb-4 flex items-center justify-between gap-3 rounded-[2px] border px-3.5 py-2.5 text-xs ${
                   feedback.type === 'error'
-                    ? 'border-[#DC2626]/35 bg-[#FDF2F2] text-[#DC2626]'
-                    : 'border-[#16A34A]/35 bg-[#EBF5EE] text-[#15803D]'
+                    ? 'border-[#9E3B2B]/35 bg-[#FBF0EE] text-[#9E3B2B]'
+                    : 'border-[#2E5A44]/35 bg-[#EEF5F0] text-[#2E5A44]'
                 }`}
               >
                 <span className="font-medium">{feedback.text}</span>
@@ -1611,7 +1626,7 @@ export function StaffConsole({
             </span>
           </div>
           {orders.length === 0 ? (
-            <div className="border border-[#E6E6E2] bg-white p-10 text-center text-xs text-[#767676]">
+            <div className="border border-[#E3DFD8] bg-white p-10 text-center text-xs text-[#767676]">
               {t.noOrders}
             </div>
           ) : (
@@ -1626,7 +1641,7 @@ export function StaffConsole({
                       <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#111111] tabular-nums">
                         <span>{order.id}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="uppercase tracking-[0.04em] text-[#C83228]">
+                        <span className="uppercase tracking-[0.04em] text-[#9E3B2B]">
                           {orderStatusBadgeText(order.status)}
                         </span>
                       </div>
@@ -1649,9 +1664,9 @@ export function StaffConsole({
                               className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                                 order.paymentStatus === 'merchant_verified' ||
                                 order.paymentStatus === 'gateway_verified'
-                                  ? 'bg-[#EBF5EE] text-[#1F5E3B]'
+                                  ? 'bg-[#EEF5F0] text-[#2E5A44]'
                                   : order.paymentStatus === 'rejected'
-                                    ? 'bg-[#FDF2F2] text-[#C83228]'
+                                    ? 'bg-[#FBF0EE] text-[#C83228]'
                                     : 'bg-[#FAF6EC] text-[#8B6418]'
                               }`}
                             >
@@ -1676,7 +1691,7 @@ export function StaffConsole({
                           href={order.paymentProofImage}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-1.5 inline-flex items-center gap-2 border border-[#DCDCD7] bg-[#F7F7F5] px-2 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
+                          className="mt-1.5 inline-flex items-center gap-2 border border-[#D4CEC3] bg-[#F7F7F5] px-2 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
                         >
                           <img
                             src={order.paymentProofImage}
@@ -2176,10 +2191,25 @@ export function StaffConsole({
                     {cat.isCustom && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setCategories((prev) => prev.filter((item) => item.id !== cat.id))
-                        }
-                        className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-[#C83228] hover:underline"
+                        onClick={async () => {
+                          if (onDeleteCategory) {
+                            const res = await onDeleteCategory(cat.id);
+                            if (!res.ok) {
+                              setFeedback({
+                                type: 'error',
+                                text: res.error || 'Could not remove category.',
+                              });
+                              return;
+                            }
+                          } else {
+                            setCategories((prev) => prev.filter((item) => item.id !== cat.id));
+                          }
+                          setFeedback({
+                            type: 'info',
+                            text: language === 'en' ? `Removed "${cat.name}".` : `"${cat.nameAm}" ተሰርዟል።`,
+                          });
+                        }}
+                        className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-[#9E3B2B] hover:underline"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>{t.remove}</span>
@@ -2362,33 +2392,22 @@ export function StaffConsole({
             </div>
 
               {adminSubTab !== 'team' && (
-              <div className="flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] p-0.5">
+              <div className="flex items-center gap-1 rounded-[2px] border border-[#D4CEC3] bg-[#F7F5F0] p-0.5">
                 {(['Women', 'Men', 'Kids'] as const).map((dep) => (
                   <button
                     key={`br-edit-${dep}`}
                     type="button"
                     onClick={() => setEditingBranchTab(dep)}
-                    className={`min-h-[30px] px-3 text-xs font-bold transition-colors ${
+                    className={`min-h-[30px] rounded-[2px] px-3 text-xs font-bold transition-colors ${
                       editingBranchTab === dep
-                        ? 'bg-[#111111] text-white'
-                        : 'text-[#555555] hover:text-[#111111]'
+                        ? 'bg-[#0B0B0A] text-white'
+                        : 'text-[#57534E] hover:text-[#0B0B0A]'
                     }`}
                   >
                     {departmentLabel(dep)}
                   </button>
                 ))}
               </div>
-            )}
-
-            {onOpenDownloads && (
-              <button
-                type="button"
-                onClick={onOpenDownloads}
-                className="inline-flex min-h-[34px] items-center gap-1.5 bg-[#0B0B0A] px-3 py-1.5 text-xs font-bold text-[#C5A059] transition hover:bg-[#1A1917]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{language === 'en' ? 'Download Expo / Project ZIP' : 'የExpo እና ፕሮጀክት ZIP አውርድ'}</span>
-              </button>
             )}
           </div>
 
@@ -3544,31 +3563,48 @@ export function StaffConsole({
               </div>
             </div>
 
-            <div className="mt-5 border border-[#E6E6E2] bg-white p-4">
-              <h3 className="text-xs font-bold uppercase tracking-[0.07em] text-[#111111]">
-                {t.inventoryHistory}
-              </h3>
+            <div className="mt-5 rounded-[2px] border border-[#E3DFD8] bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-[0.07em] text-[#0B0B0A]">
+                  {t.inventoryHistory}
+                </h3>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#57534E] tabular-nums">
+                  {movements.length} {language === 'en' ? 'entries' : 'ምዝገባዎች'}
+                </span>
+              </div>
               {movements.length === 0 ? (
-                <p className="mt-2 text-xs text-[#767676]">{t.noMovements}</p>
+                <p className="mt-2 text-xs text-[#57534E]">{t.noMovements}</p>
               ) : (
-                <ul className="mt-2.5 divide-y divide-[#F1F1EE] text-xs">
-                  {movements.slice(0, 15).map((movement) => {
+                <ul className="mt-2.5 divide-y divide-[#EFECE6] text-xs">
+                  {movements.slice(0, 20).map((movement) => {
                     const product = products.find((item) => item.id === movement.productId);
                     const variant = product?.variants?.find((item) => item.id === movement.variantId);
+                    const hasRange =
+                      typeof movement.previousStock === 'number' &&
+                      typeof movement.newStock === 'number';
                     return (
                       <li key={movement.id} className="flex items-center justify-between gap-2 py-2">
-                        <div className="min-w-0 truncate">
-                          <span className="font-semibold text-[#111111]">
-                            {product?.name ?? movement.productId}
-                          </span>
-                          <span className="text-[#767676]">
-                            {' '}
-                            · {variant?.size ?? ''} {variant?.color ?? ''} ({movement.kind})
-                          </span>
+                        <div className="min-w-0">
+                          <p className="truncate">
+                            <span className="font-semibold text-[#0B0B0A]">
+                              {product?.name ?? movement.productId}
+                            </span>
+                            <span className="text-[#57534E]">
+                              {' '}
+                              · {variant?.size ?? ''} {variant?.color ?? ''} ({movement.kind})
+                            </span>
+                          </p>
+                          {(hasRange || movement.reason || movement.staffLabel) && (
+                            <p className="mt-0.5 truncate text-[10px] text-[#8A8378] tabular-nums">
+                              {hasRange ? `${movement.previousStock} → ${movement.newStock}` : ''}
+                              {movement.reason ? `${hasRange ? ' · ' : ''}${movement.reason}` : ''}
+                              {movement.staffLabel ? ` · ${movement.staffLabel}` : ''}
+                            </p>
+                          )}
                         </div>
                         <span
-                          className={`shrink-0 font-bold tabular-nums ${
-                            movement.quantity > 0 ? 'text-[#1F5E3B]' : 'text-[#C83228]'
+                          className={`shrink-0 font-mono font-bold tabular-nums ${
+                            movement.quantity > 0 ? 'text-[#2E5A44]' : 'text-[#9E3B2B]'
                           }`}
                         >
                           {movement.quantity > 0 ? '+' : ''}
@@ -3917,26 +3953,30 @@ export function StaffConsole({
                                               <button
                                                 type="button"
                                                 title="Add 1 to stock"
-                                                onClick={() => {
-                                                  const res = onAdjustStock(product.id, variant.id, 1, 'restock');
+                                                onClick={async () => {
+                                                  const res = await Promise.resolve(
+                                                    onAdjustStock(product.id, variant.id, 1, 'restock'),
+                                                  );
                                                   if (!res.ok && res.message) {
                                                     setFeedback({ type: 'error', text: res.message });
                                                   }
                                                 }}
-                                                className="min-h-[28px] min-w-[32px] bg-[#EBF5EE] px-2 py-0.5 text-xs font-bold text-[#1F5E3B] hover:bg-[#DCEEE2] active:scale-95"
+                                                className="min-h-[28px] min-w-[32px] rounded-[2px] bg-[#EEF5F0] px-2 py-0.5 text-xs font-bold text-[#2E5A44] hover:bg-[#DCECE2] active:scale-95"
                                               >
                                                 +1
                                               </button>
                                               <button
                                                 type="button"
                                                 title="Decrease stock by 1"
-                                                onClick={() => {
-                                                  const res = onAdjustStock(product.id, variant.id, -1, 'sale');
+                                                onClick={async () => {
+                                                  const res = await Promise.resolve(
+                                                    onAdjustStock(product.id, variant.id, -1, 'sale'),
+                                                  );
                                                   if (!res.ok && res.message) {
                                                     setFeedback({ type: 'error', text: res.message });
                                                   }
                                                 }}
-                                                className="min-h-[28px] min-w-[32px] bg-[#FDF2F2] px-2 py-0.5 text-xs font-bold text-[#C83228] hover:bg-[#FCE8E8] active:scale-95"
+                                                className="min-h-[28px] min-w-[32px] rounded-[2px] bg-[#FBF0EE] px-2 py-0.5 text-xs font-bold text-[#9E3B2B] hover:bg-[#F7E0DC] active:scale-95"
                                               >
                                                 −1
                                               </button>
