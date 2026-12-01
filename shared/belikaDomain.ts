@@ -196,8 +196,21 @@ export type AppNotification = {
   titleAm: string;
   body: string;
   bodyAm: string;
-  kind: 'order' | 'support' | 'waitlist' | 'system';
+  kind: 'order' | 'support' | 'waitlist' | 'system' | 'approval' | 'sale' | 'stock';
   orderId?: string;
+  productId?: string;
+  variantId?: string;
+  department?: Department;
+  targetRole?: 'customer' | 'merchant' | 'owner' | 'staff';
+  actionType?: 'order' | 'payment' | 'support' | 'approval' | 'product' | 'sale';
+  itemSummary?: {
+    productName?: string;
+    thumbnail?: string;
+    color?: string;
+    size?: string;
+    quantity?: number;
+    price?: number;
+  };
   isRead: boolean;
   createdAt: string;
 };
@@ -228,6 +241,8 @@ export type ProductVariant = {
   color: string;
   stock: number;
 };
+
+export type ApprovalStatus = 'pending_approval' | 'approved' | 'rejected';
 
 export type Product = {
   id: string;
@@ -260,12 +275,23 @@ export type Product = {
   imageLabelsAm?: string[];
   variants?: ProductVariant[];
   status?: 'draft' | 'published';
+  approvalStatus?: ApprovalStatus;
+  approvalNote?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  submittedBy?: string;
   isSample?: boolean;
   createdAt?: string;
   sourceUrl?: string;
   sourceChannel?: string;
   sourceDate?: string;
 };
+
+export function isProductPubliclyApproved(
+  product: Pick<Product, 'status' | 'approvalStatus'>,
+): boolean {
+  return product.status !== 'draft' && (product.approvalStatus ?? 'approved') === 'approved';
+}
 
 export type CartItem = {
   id: string;
@@ -370,6 +396,24 @@ export type StockMovement = {
   newStock?: number;
   reason?: string;
   staffLabel?: string;
+  createdAt: string;
+};
+
+export type ShopSale = {
+  id: string;
+  productId: string;
+  productName: string;
+  variantId: string;
+  size: string;
+  color: string;
+  department: BranchDepartment;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  customerNote?: string;
+  staffId?: string;
+  staffName: string;
   createdAt: string;
 };
 

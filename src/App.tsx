@@ -5,7 +5,10 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Download,
   ExternalLink,
+  Flame,
   Heart,
   LayoutGrid,
   MapPin,
@@ -25,13 +28,15 @@ import {
   User,
   X,
 } from 'lucide-react';
+import expoAppSource from '../expo/App.tsx?raw';
+import handoffGuideSource from '../HANDOFF_SETUP.md?raw';
 import {
+  ADDIS_SUBCITIES,
   AppNotification,
   AuthUser,
   BELIKA_SHOP_COORDS,
   BranchDepartment,
   BranchInfo,
-  calculateDeliveryFee,
   CartItem,
   CATEGORY_THUMBNAILS,
   colorSwatchHex,
@@ -46,10 +51,13 @@ import {
   DeliveryCoordinates,
   DeliveryProvider,
   Department,
+  estimateAddisDeliveryFee,
   FREE_DELIVERY_THRESHOLD,
   getActivePaymentMethods,
   getContextualSizes,
   HERO_PROMO_SLIDES,
+  HeroPromoSlide,
+  isProductPubliclyApproved,
   Language,
   OrderStatus,
   PaymentMethod,
@@ -57,6 +65,7 @@ import {
   Product,
   ProductReview,
   PromoCode,
+  ShopSale,
   SortOption,
   StockMovement,
   STORAGE_KEYS,
@@ -77,6 +86,7 @@ import { CompareModal } from './components/CompareModal';
 import { CheckoutView } from './components/CheckoutView';
 import {
   AuthAccountModal,
+  ExpoExportModal,
   SupportModal,
   TrackingReceiptModal,
   TrackOrderLookupModal,
@@ -85,6 +95,19 @@ import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 
 type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
+
+const CATALOG_SEED_FLAG = 'belika:v6:catalog-seeded';
+const BRANCHES_MIGRATION_FLAG = 'belika:v5:branches-megenagna';
+const CACHE_KEYS = {
+  branches: 'belika:v5:branches',
+  products: 'belika:v6:products',
+  categories: 'belika:v2:categories',
+  promos: 'belika:v2:promos',
+  orders: 'belika:v2:orders',
+  movements: 'belika:v2:movements',
+  supportMessages: 'belika:v2:supportMessages',
+  shopSales: 'belika:v1:shopSales',
+};
 
 function mergeServerProducts(serverProducts: Product[]): Product[] {
   const defaultsById = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
@@ -127,6 +150,24 @@ function normalizeBranchMap(
   return out;
 }
 
+function loadInitialBranches(): Record<BranchDepartment, BranchInfo> {
+  try {
+    const migrated = window.localStorage.getItem(BRANCHES_MIGRATION_FLAG);
+    if (!migrated) {
+      window.localStorage.setItem(BRANCHES_MIGRATION_FLAG, '1');
+      window.localStorage.setItem(CACHE_KEYS.branches, JSON.stringify(DEFAULT_BRANCHES));
+      return DEFAULT_BRANCHES;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  const stored = safeLoad<Record<BranchDepartment, BranchInfo>>(
+    CACHE_KEYS.branches,
+    DEFAULT_BRANCHES,
+  );
+  return normalizeBranchMap(stored);
+}
+
 function safeLoad<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
@@ -139,6 +180,32 @@ function safeLoad<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function loadInitialProducts(): Product[] {
+  const stored = safeLoad<Product[]>(CACHE_KEYS.products, DEFAULT_PRODUCTS);
+  if (!Array.isArray(stored) || stored.length === 0) {
+    try {
+      window.localStorage.setItem(CATALOG_SEED_FLAG, '1');
+    } catch {
+      // Ignore storage access errors
+    }
+    return DEFAULT_PRODUCTS;
+  }
+  try {
+    const alreadySeeded = window.localStorage.getItem(CATALOG_SEED_FLAG);
+    if (!alreadySeeded) {
+      const existingIds = new Set(stored.map((p) => p.id));
+      const missingSamples = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
+      window.localStorage.setItem(CATALOG_SEED_FLAG, '1');
+      if (missingSamples.length > 0) {
+        return [...stored, ...missingSamples];
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return stored;
 }
 
 const TRENDING_TERMS_EN = ['Kemis', 'Coord', 'Pleated', 'Polo', 'Cargo', 'Suit', 'Kids'];
@@ -172,10 +239,15 @@ export default function App() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [gridColumns, setGridColumns] = useState<3 | 4>(4);
 
-  // Server-Authoritative Catalog & Store State + Customer Local Bag/Saved State
-  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
-  const [categories, setCategories] = useState<StoreCategory[]>(DEFAULT_CATEGORIES);
-  const [promos, setPromos] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
+  // Persisted Store State
+  const [products, setProducts] = useState<Product[]>(loadInitialProducts);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
+  const [categories, setCategories] = useState<StoreCategory[]>(() =>
+    safeLoad<StoreCategory[]>(CACHE_KEYS.categories, DEFAULT_CATEGORIES),
+  );
+  const [promos, setPromos] = useState<PromoCode[]>(() =>
+    safeLoad<PromoCode[]>(CACHE_KEYS.promos, DEFAULT_PROMO_CODES),
+  );
   const [favorites, setFavorites] = useState<string[]>(() =>
     safeLoad<string[]>(STORAGE_KEYS.favorites, []),
   );
@@ -185,13 +257,24 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() =>
     safeLoad<CartItem[]>(STORAGE_KEYS.cart, []),
   );
-  const [orders, setOrders] = useState<StoreOrder[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [orders, setOrders] = useState<StoreOrder[]>(() =>
+    safeLoad<StoreOrder[]>(CACHE_KEYS.orders, []),
+  );
+  const [movements, setMovements] = useState<StockMovement[]>(() =>
+    safeLoad<StockMovement[]>(CACHE_KEYS.movements, []),
+  );
+  const [shopSales, setShopSales] = useState<ShopSale[]>(() =>
+    safeLoad<ShopSale[]>(CACHE_KEYS.shopSales, []),
+  );
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile>(() =>
     safeLoad<CustomerProfile>(STORAGE_KEYS.profile, { name: '', phone: '' }),
   );
-  const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(DEFAULT_BRANCHES);
-  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
+  const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(
+    loadInitialBranches,
+  );
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>(() =>
+    safeLoad<SupportMessage[]>(CACHE_KEYS.supportMessages, []),
+  );
 
   // Role-based Auth State
   const [authToken, setAuthToken] = useState<string>(() => {
@@ -204,10 +287,12 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<{
     hasOwner: boolean;
+    ownerIdentifier?: string | null;
     passcodeRequired: boolean;
     chapaConfigured?: boolean;
   }>({
-    hasOwner: false,
+    hasOwner: true,
+    ownerIdentifier: null,
     passcodeRequired: false,
     chapaConfigured: false,
   });
@@ -236,6 +321,7 @@ export default function App() {
   // Interactive Storefront & Modals State
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const [heroImageErrorId, setHeroImageErrorId] = useState<string | null>(null);
   const [showBagDrawer, setShowBagDrawer] = useState(false);
   const [showCategoryDrawer, setShowCategoryDrawer] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -247,6 +333,20 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [detailInitialColor, setDetailInitialColor] = useState<string | null>(null);
   const [detailInitialSize, setDetailInitialSize] = useState<string | null>(null);
+
+  // Flash Sale Countdown Timer
+  const [flashTime, setFlashTime] = useState({ hours: 2, minutes: 48, seconds: 15 });
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFlashTime((prev) => {
+        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
+        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
+        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
+        return { hours: 3, minutes: 59, seconds: 59 };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Checkout, Promos, Payments, Delivery State
   const [customerName, setCustomerName] = useState(() => customerProfile.name || '');
@@ -305,11 +405,14 @@ export default function App() {
   );
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [showExpoModal, setShowExpoModal] = useState(false);
+  const [downloadTab, setDownloadTab] = useState<'expo' | 'handoff'>('expo');
+  const [downloadingZip, setDownloadingZip] = useState<string | null>(null);
   const [showCameraSearch, setShowCameraSearch] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const catalogRef = useRef<HTMLDivElement>(null);
-  const curatedRailRef = useRef<HTMLDivElement>(null);
+  const flashRailRef = useRef<HTMLDivElement>(null);
   const t = COPY[language];
   const isStaffUser = currentUser?.role === 'merchant' || currentUser?.role === 'owner';
 
@@ -350,6 +453,7 @@ export default function App() {
     setSelectedProduct(null);
     setTrackingOrder(null);
     setShowSupportModal(false);
+    setShowExpoModal(false);
     setQuickAddProductId(null);
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -363,20 +467,20 @@ export default function App() {
       })
       .catch(() => {});
 
-    fetch('/api/categories')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.categories) && data.categories.length > 0) {
-          setCategories(data.categories as StoreCategory[]);
-        }
-      })
-      .catch(() => {});
-
     fetch('/api/products')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.products) && data.products.length > 0) {
           setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/categories')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategories(data.categories as StoreCategory[]);
         }
       })
       .catch(() => {});
@@ -395,7 +499,12 @@ export default function App() {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (Array.isArray(data?.orders)) {
-            setOrders(data.orders as StoreOrder[]);
+            const serverOrders = data.orders as StoreOrder[];
+            const serverIds = new Set(serverOrders.map((o) => o.id));
+            setOrders((prev) => [
+              ...serverOrders,
+              ...prev.filter((o) => !serverIds.has(o.id)),
+            ]);
           }
         })
         .catch(() => {});
@@ -412,11 +521,11 @@ export default function App() {
     }
 
     if (isStaffUser) {
-      fetch('/api/support', { credentials: 'include', headers: buildAuthHeaders() })
+      fetch('/api/admin/products', { credentials: 'include', headers: buildAuthHeaders() })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (Array.isArray(data?.messages)) {
-            setSupportMessages(data.messages);
+          if (Array.isArray(data?.products)) {
+            setProducts(mergeServerProducts(data.products as Product[]));
           }
         })
         .catch(() => {});
@@ -426,6 +535,24 @@ export default function App() {
         .then((data) => {
           if (Array.isArray(data?.movements)) {
             setMovements(data.movements as StockMovement[]);
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/admin/shop-sales', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.sales)) {
+            setShopSales(data.sales as ShopSale[]);
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/support', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.messages)) {
+            setSupportMessages(data.messages);
           }
         })
         .catch(() => {});
@@ -449,20 +576,23 @@ export default function App() {
       })
       .catch(() => {});
 
-    fetch('/api/categories')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && Array.isArray(data?.categories) && data.categories.length > 0) {
-          setCategories(data.categories as StoreCategory[]);
-        }
-      })
-      .catch(() => {});
-
     fetch('/api/products')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && Array.isArray(data?.products) && data.products.length > 0) {
           setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
+
+    fetch('/api/categories')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategories(data.categories as StoreCategory[]);
         }
       })
       .catch(() => {});
@@ -482,6 +612,7 @@ export default function App() {
         if (active && data) {
           setAuthStatus({
             hasOwner: Boolean(data.hasOwner),
+            ownerIdentifier: typeof data.ownerIdentifier === 'string' ? data.ownerIdentifier : null,
             passcodeRequired: Boolean(data.passcodeRequired),
             chapaConfigured: Boolean(data.chapaConfigured),
           });
@@ -518,12 +649,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!currentUser) {
-      setOrders([]);
-      setMovements([]);
-      setSupportMessages([]);
-      return;
-    }
+    if (!currentUser) return;
     const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
@@ -531,7 +657,12 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.orders)) {
-          setOrders(data.orders as StoreOrder[]);
+          const serverOrders = data.orders as StoreOrder[];
+          const serverIds = new Set(serverOrders.map((o) => o.id));
+          setOrders((prev) => [
+            ...serverOrders,
+            ...prev.filter((o) => !serverIds.has(o.id)),
+          ]);
         }
       })
       .catch(() => {});
@@ -547,11 +678,11 @@ export default function App() {
       .catch(() => {});
 
     if (!isStaffUser) return;
-    fetch('/api/support', { credentials: 'include', headers })
+    fetch('/api/admin/products', { credentials: 'include', headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.messages)) {
-          setSupportMessages(data.messages);
+        if (Array.isArray(data?.products)) {
+          setProducts(mergeServerProducts(data.products as Product[]));
         }
       })
       .catch(() => {});
@@ -564,29 +695,155 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/admin/shop-sales', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.sales)) {
+          setShopSales(data.sales as ShopSale[]);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/support', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.messages)) {
+          setSupportMessages(data.messages);
+        }
+      })
+      .catch(() => {});
   }, [currentUser, authToken, isStaffUser]);
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(CACHE_KEYS.products, JSON.stringify(products));
+      window.localStorage.setItem(CACHE_KEYS.categories, JSON.stringify(categories));
+      window.localStorage.setItem(CACHE_KEYS.promos, JSON.stringify(promos));
       window.localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
       window.localStorage.setItem(
         STORAGE_KEYS.recentlyViewed,
         JSON.stringify(recentlyViewedIds),
       );
       window.localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cartItems));
+      const slimOrders = orders.map(({ paymentProofImage: _proof, ...rest }) => rest);
+      window.localStorage.setItem(CACHE_KEYS.orders, JSON.stringify(slimOrders));
+      window.localStorage.setItem(CACHE_KEYS.movements, JSON.stringify(movements));
+      window.localStorage.setItem(CACHE_KEYS.shopSales, JSON.stringify(shopSales));
       window.localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(customerProfile));
+      window.localStorage.setItem(CACHE_KEYS.branches, JSON.stringify(branches));
+      window.localStorage.setItem(CACHE_KEYS.supportMessages, JSON.stringify(supportMessages));
     } catch {
       // Ignore storage quota errors
     }
-  }, [favorites, recentlyViewedIds, cartItems, customerProfile]);
+  }, [
+    products,
+    categories,
+    promos,
+    favorites,
+    recentlyViewedIds,
+    cartItems,
+    orders,
+    movements,
+    shopSales,
+    customerProfile,
+    branches,
+    supportMessages,
+  ]);
+
+  const publishedProducts = useMemo(
+    () => products.filter((product) => isProductPubliclyApproved(product)),
+    [products],
+  );
+
+  const dynamicHeroSlides = useMemo<HeroPromoSlide[]>(() => {
+    // Non-sample approved products that have photos, sorted newest-first
+    const uploadedWithPhotos = publishedProducts
+      .filter((p) => p.isSample !== true && Array.isArray(p.images) && p.images.length > 0)
+      .slice()
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+
+    const pickedIds = new Set<string>();
+
+    const findForDept = (dept: 'Women' | 'Men' | 'Kids') => {
+      const found = uploadedWithPhotos.find((p) => p.department === dept && !pickedIds.has(p.id));
+      if (found) {
+        pickedIds.add(found.id);
+        return found;
+      }
+      return null;
+    };
+
+    const womenItem = findForDept('Women');
+    const menItem = findForDept('Men');
+    const kidsItem = findForDept('Kids');
+    const dealOrNewestItem =
+      uploadedWithPhotos.find(
+        (p) =>
+          !pickedIds.has(p.id) &&
+          ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
+      ) ||
+      uploadedWithPhotos.find((p) => !pickedIds.has(p.id)) ||
+      null;
+
+    const buildSlide = (
+      defaultSlide: HeroPromoSlide,
+      product: Product | null,
+    ): HeroPromoSlide => {
+      if (!product || !product.images || product.images.length === 0) {
+        return defaultSlide;
+      }
+      const discountPct =
+        product.compareAtPrice && product.compareAtPrice > product.price
+          ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+          : null;
+
+      const deptLabelEn =
+        product.department === 'Women' ? 'WOMEN' : product.department === 'Men' ? 'MAN' : 'KIDS';
+      const deptLabelAm =
+        product.department === 'Women'
+          ? 'ሴቶች'
+          : product.department === 'Men'
+            ? 'ወንዶች'
+            : 'ልጆች';
+
+      return {
+        ...defaultSlide,
+        id: `${defaultSlide.id}-${product.id}`,
+        department: product.department,
+        badgeEn: `BELIKA ${deptLabelEn} · NEW ARRIVAL`,
+        badgeAm: `ቤሊካ ${deptLabelAm} · አዲስ የገባ`,
+        titleEn: product.name,
+        titleAm: product.nameAm || product.name,
+        subtitleEn: discountPct
+          ? `Fresh studio piece at ETB ${product.price.toLocaleString()} (${discountPct}% special drop savings).`
+          : `Ethiopian studio piece at ETB ${product.price.toLocaleString()} in ${product.department} collection.`,
+        subtitleAm: discountPct
+          ? `አዲስ የገባ ልዩ ልብስ በETB ${product.price.toLocaleString()} (${discountPct}% ቅናሽ)።`
+          : `ለአዲስ አበባ ፋሽን የተዘጋጀ በETB ${product.price.toLocaleString()}።`,
+        ctaEn: `Shop ${product.name}`,
+        ctaAm: `${product.nameAm || product.name} ይግዙ`,
+        image: product.images[0],
+        accentHex: defaultSlide.accentHex,
+        featuredProduct: product,
+      };
+    };
+
+    return [
+      buildSlide(HERO_PROMO_SLIDES[0], womenItem),
+      buildSlide(HERO_PROMO_SLIDES[1], menItem),
+      buildSlide(HERO_PROMO_SLIDES[2], kidsItem),
+      buildSlide(HERO_PROMO_SLIDES[3], dealOrNewestItem),
+    ];
+  }, [publishedProducts]);
 
   useEffect(() => {
     if (heroPaused || view !== 'shop' || query.trim()) return;
     const interval = window.setInterval(() => {
-      setActiveHeroIdx((prev) => (prev + 1) % HERO_PROMO_SLIDES.length);
+      setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length);
     }, 5200);
     return () => window.clearInterval(interval);
-  }, [heroPaused, view, query]);
+  }, [heroPaused, view, query, dynamicHeroSlides.length]);
 
   useEffect(() => {
     if (!toast) return;
@@ -640,6 +897,35 @@ export default function App() {
     }
   }, [department, selectedProduct]);
 
+  const downloadZipFromApi = async (endpoint: string, filename: string) => {
+    try {
+      setDownloadingZip(filename);
+      setToast(`Preparing ${filename}...`);
+      const res = await fetch(endpoint, {
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || `Download failed (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setToast(`Downloaded ${filename} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : `Could not download ${filename}`);
+    } finally {
+      setDownloadingZip(null);
+    }
+  };
+
   const cartCount = useMemo(
     () => cartItems.reduce((count, item) => count + item.quantity, 0),
     [cartItems],
@@ -672,30 +958,19 @@ export default function App() {
     return Math.min(cartSubtotal, activePromo.value);
   }, [activePromo, cartSubtotal]);
 
-  const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
-  const qualifiesFreeDelivery =
-    fulfillment === 'delivery' &&
-    deliveryCity === 'Addis Ababa' &&
-    discountedSubtotal >= FREE_DELIVERY_THRESHOLD;
-  const effectiveDeliveryFee = calculateDeliveryFee({
-    fulfillment,
-    deliveryCity: deliveryCity === 'Other' ? customCityInput || 'Regional Ethiopia' : deliveryCity,
-    deliverySubcity,
-    deliveryDistanceKm,
-    discountedSubtotal,
-  });
+  const qualifiesFreeDelivery = cartSubtotal >= FREE_DELIVERY_THRESHOLD;
+  const effectiveDeliveryFee =
+    fulfillment === 'delivery' ? (qualifiesFreeDelivery ? 0 : estimatedDeliveryFee) : 0;
 
-  const orderTotalWithDelivery = Math.max(0, discountedSubtotal + effectiveDeliveryFee);
-
-  const freeDeliveryRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - discountedSubtotal);
-  const freeDeliveryProgressPct = Math.min(
-    100,
-    Math.round((discountedSubtotal / FREE_DELIVERY_THRESHOLD) * 100),
+  const orderTotalWithDelivery = Math.max(
+    0,
+    cartSubtotal - promoDiscountAmount + effectiveDeliveryFee,
   );
 
-  const publishedProducts = useMemo(
-    () => products.filter((product) => product.status !== 'draft'),
-    [products],
+  const freeDeliveryRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - cartSubtotal);
+  const freeDeliveryProgressPct = Math.min(
+    100,
+    Math.round((cartSubtotal / FREE_DELIVERY_THRESHOLD) * 100),
   );
 
   const searchSuggestions = useMemo(() => {
@@ -1048,7 +1323,7 @@ export default function App() {
   const handleReorder = (order: StoreOrder) => {
     let addedCount = 0;
     for (const line of order.items) {
-      const prod = products.find((p) => p.id === line.productId && p.status !== 'draft');
+      const prod = products.find((p) => p.id === line.productId && isProductPubliclyApproved(p));
       if (!prod) continue;
       const variant = prod.variants?.find(
         (v) => v.id === line.variantId || (v.size === line.size && v.color === line.color),
@@ -1148,70 +1423,179 @@ export default function App() {
     }
   };
 
-  const handleAddReview = async (
+  const handleAddReview = (
     productId: string,
     review: Omit<ProductReview, 'id' | 'createdAt'>,
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentUser) {
-      setAuthMode('signin');
-      setShowAuthModal(true);
-      return {
-        ok: false,
-        error:
-          language === 'en'
-            ? 'Please sign in to post a product review.'
-            : 'ግምገማ ለመጻፍ እባክዎ መጀመሪያ ይግቡ።',
-      };
-    }
-    try {
-      const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
+  ) => {
+    const nextReview: ProductReview = {
+      id: `rev-${Date.now()}`,
+      ...review,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setProducts((current) =>
+      current.map((p) => {
+        if (p.id !== productId) return p;
+        const reviews = [nextReview, ...(p.reviews ?? [])];
+        const count = (p.reviewCount ?? 0) + 1;
+        const prevTotal = (p.rating ?? 4.8) * (p.reviewCount ?? 0);
+        const nextAvg = Number(((prevTotal + review.rating) / count).toFixed(1));
+        const updated = { ...p, reviews, reviewCount: count, rating: nextAvg };
+        setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
+        return updated;
+      }),
+    );
+    if (currentUser) {
+      fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(true),
         body: JSON.stringify(review),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          ok: false,
-          error:
-            data?.error ||
-            (language === 'en' ? 'Could not save review.' : 'ግምገማውን ማስቀመጥ አልተቻለም።'),
-        };
-      }
-      const serverReviews = Array.isArray(data?.reviews) ? (data.reviews as ProductReview[]) : [];
-      const nextRating = Number(data?.rating ?? review.rating);
-      const nextCount = Number(data?.reviewCount ?? serverReviews.length);
-      setProducts((current) =>
-        current.map((p) => {
-          if (p.id !== productId) return p;
-          const updated = {
-            ...p,
-            reviews: serverReviews,
-            rating: nextRating,
-            reviewCount: nextCount,
-          };
-          setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
-          return updated;
-        }),
-      );
-      setToast(language === 'en' ? 'Review published!' : 'ግምገማዎ ተቀምጧል');
-      return { ok: true };
-    } catch {
-      return {
-        ok: false,
-        error: language === 'en' ? 'Network error saving review.' : 'የኔትወርክ ችግር ተፈጥሯል።',
-      };
+      }).catch(() => {});
     }
+    setToast(language === 'en' ? 'Review saved' : 'ግምገማዎ ተቀምጧል');
   };
 
   const syncProductsToServer = (nextProducts: Product[]) => {
-    if (!isStaffUser) return;
+    if (!isStaffUser || !currentUser) return;
+    const isBranchScoped =
+      currentUser.role === 'merchant' && currentUser.assignedBranch !== 'All';
+    const payloadProducts = isBranchScoped
+      ? nextProducts.filter((p) => p.department === currentUser.assignedBranch)
+      : nextProducts;
     fetch('/api/admin/products', {
       method: 'PUT',
       credentials: 'include',
       headers: buildAuthHeaders(true),
-      body: JSON.stringify({ products: nextProducts }),
+      body: JSON.stringify({ products: payloadProducts }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setToast(data?.error || 'Could not sync products to server.');
+          return;
+        }
+        if (Array.isArray(data?.products)) {
+          setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleApproveProduct = async (
+    productId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ): Promise<{ ok: boolean; message?: string }> => {
+    if (currentUser?.role !== 'owner') {
+      return { ok: false, message: 'Owner Admin access required.' };
+    }
+    try {
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(productId)}/approval`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ decision, note }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.product) {
+        return { ok: false, message: data?.error || 'Could not update approval status.' };
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      } else {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === productId ? (data.product as Product) : p)),
+        );
+      }
+      setToast(
+        decision === 'approved'
+          ? language === 'en'
+            ? 'Item approved & published to customer catalog.'
+            : 'ምርቱ ጸድቆ ለደንበኞች ታትሟል።'
+          : language === 'en'
+            ? 'Item marked rejected.'
+            : 'ምርቱ ውድቅ ተደርጓል።',
+      );
+      return { ok: true };
+    } catch {
+      return { ok: false, message: 'Network error updating approval.' };
+    }
+  };
+
+  const handleRecordShopSale = async (payload: {
+    productId: string;
+    variantId: string;
+    quantity: number;
+    paymentMethod?: string;
+    note?: string;
+  }): Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean }> => {
+    if (!isStaffUser) {
+      return { ok: false, message: 'Merchant or Owner session required.' };
+    }
+    try {
+      const res = await fetch('/api/admin/shop-sales', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.sale) {
+        return { ok: false, message: data?.error || 'Could not record shop sale.' };
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+      if (data.movement) {
+        setMovements((prev) => [data.movement as StockMovement, ...prev].slice(0, 200));
+      }
+      setShopSales((prev) => [data.sale as ShopSale, ...prev].slice(0, 200));
+      fetch('/api/notifications', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((nData) => {
+          if (Array.isArray(nData?.notifications)) {
+            setNotifications(nData.notifications as AppNotification[]);
+            setUnreadNotificationCount(Number(nData.unreadCount) || 0);
+          }
+        })
+        .catch(() => {});
+      return {
+        ok: true,
+        lowStockAlert: Boolean(data.lowStockAlert),
+        message: data.lowStockAlert
+          ? `Walk-in sale recorded (${data.previousStock} → ${data.newStock}). Low stock alert triggered!`
+          : `Walk-in sale recorded (${data.previousStock} → ${data.newStock} remaining).`,
+      };
+    } catch {
+      return { ok: false, message: 'Network error recording walk-in sale.' };
+    }
+  };
+
+  const handleCreateCategory = async (category: StoreCategory) => {
+    setCategories((prev) => [...prev, category]);
+    if (!isStaffUser) return;
+    fetch('/api/categories', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(true),
+      body: JSON.stringify(category),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.categories)) {
+          setCategories(data.categories as StoreCategory[]);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleDeleteCategory = async (categoryId: string) => {
+    setCategories((prev) => prev.filter((item) => item.id !== categoryId));
+    if (!isStaffUser) return;
+    fetch(`/api/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: buildAuthHeaders(),
     }).catch(() => {});
   };
 
@@ -1223,76 +1607,6 @@ export default function App() {
       headers: buildAuthHeaders(true),
       body: JSON.stringify({ promos: nextPromos }),
     }).catch(() => {});
-  };
-
-  const handleStaffSetCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>> = (
-    updater,
-  ) => {
-    setCategories((current) => {
-      const next = typeof updater === 'function' ? updater(current) : updater;
-      if (isStaffUser) {
-        fetch('/api/categories', {
-          method: 'PUT',
-          credentials: 'include',
-          headers: buildAuthHeaders(true),
-          body: JSON.stringify({ categories: next }),
-        }).catch(() => {});
-      }
-      return next;
-    });
-  };
-
-  const handleCreateCategory = async (
-    cat: Omit<StoreCategory, 'id'> & { id?: string },
-  ): Promise<{ ok: boolean; category?: StoreCategory; error?: string }> => {
-    if (!isStaffUser) {
-      return { ok: false, error: 'Merchant or Owner session required.' };
-    }
-    try {
-      const res = await fetch('/api/categories', {
-        method: 'POST',
-        credentials: 'include',
-        headers: buildAuthHeaders(true),
-        body: JSON.stringify(cat),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.category) {
-        return { ok: false, error: data?.error || 'Could not create category.' };
-      }
-      if (Array.isArray(data.categories)) {
-        setCategories(data.categories as StoreCategory[]);
-      } else {
-        setCategories((prev) => [...prev, data.category as StoreCategory]);
-      }
-      return { ok: true, category: data.category as StoreCategory };
-    } catch {
-      return { ok: false, error: 'Network error creating category.' };
-    }
-  };
-
-  const handleDeleteCategory = async (id: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!isStaffUser) {
-      return { ok: false, error: 'Merchant or Owner session required.' };
-    }
-    try {
-      const res = await fetch(`/api/categories/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: buildAuthHeaders(),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { ok: false, error: data?.error || 'Could not delete category.' };
-      }
-      if (Array.isArray(data.categories)) {
-        setCategories(data.categories as StoreCategory[]);
-      } else {
-        setCategories((prev) => prev.filter((c) => c.id !== id));
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Network error deleting category.' };
-    }
   };
 
   const handleStaffSetPromos: React.Dispatch<React.SetStateAction<PromoCode[]>> = (updater) => {
@@ -1311,36 +1625,48 @@ export default function App() {
     });
   };
 
-  const handleAdjustStock = async (
+  const handleAdjustStock = (
     productId: string,
     variantId: string,
     difference: number,
     kind: StockMovement['kind'],
-  ): Promise<{ ok: boolean; message?: string }> => {
-    if (!isStaffUser) {
-      return { ok: false, message: 'Merchant or Owner session required.' };
+  ) => {
+    const product = products.find((item) => item.id === productId);
+    const variant = product?.variants?.find((item) => item.id === variantId);
+    if (!variant) return { ok: false, message: 'Variant not found.' };
+    if (difference < 0 && variant.stock < Math.abs(difference)) {
+      return { ok: false, message: t.outOfStock };
     }
-    try {
-      const res = await fetch('/api/admin/stock-adjustments', {
-        method: 'POST',
-        credentials: 'include',
-        headers: buildAuthHeaders(true),
-        body: JSON.stringify({ productId, variantId, difference, kind }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { ok: false, message: data?.error || t.stockError };
-      }
-      if (Array.isArray(data.products) && data.products.length > 0) {
-        setProducts(mergeServerProducts(data.products as Product[]));
-      }
-      if (data.movement) {
-        setMovements((current) => [data.movement as StockMovement, ...current].slice(0, 200));
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, message: 'Network error adjusting stock.' };
-    }
+    setProducts((current) => {
+      const next = current.map((item) =>
+        item.id !== productId
+          ? item
+          : {
+              ...item,
+              variants: item.variants?.map((entry) =>
+                entry.id === variantId
+                  ? { ...entry, stock: Math.max(0, entry.stock + difference) }
+                  : entry,
+              ),
+            },
+      );
+      syncProductsToServer(next);
+      return next;
+    });
+    setMovements((current) =>
+      [
+        {
+          id: `move-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          productId,
+          variantId,
+          kind,
+          quantity: difference,
+          createdAt: new Date().toISOString(),
+        },
+        ...current,
+      ].slice(0, 200),
+    );
+    return { ok: true };
   };
 
   const applyAuthenticatedUser = (user: AuthUser, token: string) => {
@@ -1680,6 +2006,15 @@ export default function App() {
     setCurrentUser(null);
     setNotifications([]);
     setUnreadNotificationCount(0);
+    setShopSales([]);
+    fetch('/api/products')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.products)) {
+          setProducts(mergeServerProducts(data.products as Product[]));
+        }
+      })
+      .catch(() => {});
     if (view === 'staff') setView('shop');
     setToast(language === 'en' ? 'Signed out' : 'ወጥተዋል');
   };
@@ -1786,13 +2121,7 @@ export default function App() {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
         const isAddis = deliveryCity === 'Addis Ababa';
-        const fee = calculateDeliveryFee({
-          fulfillment: 'delivery',
-          deliveryCity: deliveryCity === 'Other' ? customCityInput || 'Regional Ethiopia' : deliveryCity,
-          deliverySubcity,
-          deliveryDistanceKm: dist,
-          discountedSubtotal,
-        });
+        const fee = isAddis ? estimateAddisDeliveryFee(dist) : 280;
         const zoneLabel = isAddis
           ? `${deliverySubcity} (${dist.toFixed(1)} km GPS)`
           : `${deliveryCity === 'Other' ? customCityInput || 'Regional' : deliveryCity} GPS`;
@@ -2149,7 +2478,7 @@ export default function App() {
   const renderOrderStepper = (status: OrderStatus) => {
     if (status === 'cancelled') {
       return (
-        <div className="mt-2 rounded-[2px] bg-[#FBF0EE] px-3 py-1.5 text-xs font-semibold text-[#9E3B2B] transition-all">
+        <div className="mt-2 bg-[#FDF2F2] px-3 py-1.5 text-xs font-semibold text-[#C83228] transition-all">
           {t.cancelled}
         </div>
       );
@@ -2174,23 +2503,23 @@ export default function App() {
               <div key={step.id} className="space-y-1.5">
                 <div className="relative flex items-center">
                   <div
-                    className={`h-1.5 w-full transition-all duration-500 ${
-                      done ? 'bg-[#0B0B0A]' : 'bg-[#E3DFD8]'
+                    className={`h-2 w-full transition-all duration-500 ${
+                      done ? 'bg-[#111111]' : 'bg-[#E6E6E2]'
                     }`}
                   />
                   <div
-                    className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 ${
+                    className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
                       done
-                        ? 'bg-[#0B0B0A] text-white shadow-sm'
-                        : 'bg-[#E3DFD8] text-[#57534E]'
-                    } ${isCurrent ? 'ring-2 ring-[#C5A059] ring-offset-1' : ''}`}
+                        ? 'bg-[#111111] text-white scale-100 shadow-md'
+                        : 'bg-[#E6E6E2] text-[#666664] scale-90'
+                    } ${isCurrent ? 'ring-4 ring-[#C83228]/30 scale-110' : ''}`}
                   >
                     {idx < currentIndex ? '✓' : idx + 1}
                   </div>
                 </div>
                 <p
                   className={`truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
-                    done ? 'text-[#0B0B0A]' : 'text-[#57534E]'
+                    done ? 'text-[#111111]' : 'text-[#8E8E89]'
                   }`}
                 >
                   {step.label}
@@ -2204,8 +2533,10 @@ export default function App() {
   };
 
   const activeBranchInfo = department === 'All' ? branches.Women : branches[department];
-  const currentHeroSlide = HERO_PROMO_SLIDES[activeHeroIdx % HERO_PROMO_SLIDES.length];
+  const currentHeroSlide = dynamicHeroSlides[activeHeroIdx % dynamicHeroSlides.length];
   const trendingTerms = language === 'en' ? TRENDING_TERMS_EN : TRENDING_TERMS_AM;
+
+  const pad2 = (n: number) => String(n).padStart(2, '0');
 
   return (
     <WaitlistProvider
@@ -2228,7 +2559,7 @@ export default function App() {
                 handleApplyPromoCode('BELIKA10');
                 setShowBagDrawer(true);
               }}
-              className="shrink-0 rounded-[2px] bg-[#C5A059] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0B0B0A] uppercase hover:bg-[#D4AF37]"
+              className="shrink-0 bg-[#C5A059] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0B0B0A] uppercase transition-colors hover:bg-[#D4AF37]"
             >
               BELIKA10
             </button>
@@ -2244,8 +2575,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Single-Row Editorial Top Header */}
-      <header className="sticky top-0 z-40 border-b border-[#E3DFD8] bg-[#F7F5F0]/95 backdrop-blur-sm">
+      {/* Strict Single-Row Gallery Top Header (3 zones, gap-8) */}
+      <header className="sticky top-0 z-40 border-b border-[#E3DFD8] bg-[#FFFFFF]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
           {/* Zone 1: Brand Wordmark */}
           <button
@@ -2260,7 +2591,7 @@ export default function App() {
               className="h-6 w-auto object-contain sm:h-8"
             />
             <span className="inline-flex items-center gap-2 sm:gap-2.5">
-              <span className="h-3.5 w-px bg-[#D4CEC3] sm:h-4" aria-hidden="true" />
+              <span className="h-3.5 w-px bg-[#E3DFD8] sm:h-4" aria-hidden="true" />
               <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#57534E] sm:text-[11px] sm:tracking-[0.14em]">
                 {language === 'en' ? 'Online Store' : 'ኦንላይን መደብር'}
               </span>
@@ -2309,7 +2640,7 @@ export default function App() {
               type="button"
               onClick={() => setView('wishlist')}
               className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                view === 'wishlist' ? 'text-[#9E3B2B]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                view === 'wishlist' ? 'text-[#9A6B2F]' : 'text-[#57534E] hover:text-[#0B0B0A]'
               }`}
             >
               <span>{t.wishlist}</span>
@@ -2319,7 +2650,7 @@ export default function App() {
                 </span>
               )}
               {view === 'wishlist' && (
-                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#9E3B2B]" />
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C5A059]" />
               )}
             </button>
 
@@ -2328,7 +2659,7 @@ export default function App() {
                 type="button"
                 onClick={() => setView('staff')}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  view === 'staff' ? 'text-[#C5A059]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                  view === 'staff' ? 'text-[#9A6B2F]' : 'text-[#57534E] hover:text-[#0B0B0A]'
                 }`}
               >
                 {t.staff}
@@ -2344,7 +2675,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
-              className="flex h-9 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A]"
+              className="flex h-9 items-center justify-center border border-[#E3DFD8] bg-white px-2.5 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A]"
             >
               {language === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -2358,7 +2689,7 @@ export default function App() {
                 setShowAuthModal(true);
               }}
               aria-label="Account"
-              className="relative hidden h-9 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A] sm:inline-flex"
+              className="relative hidden h-9 items-center gap-1.5 border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A] sm:inline-flex"
             >
               <User className="h-3.5 w-3.5" />
               <span className="max-w-[100px] truncate">
@@ -2378,7 +2709,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#0B0B0A] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] tabular-nums"
+              className="inline-flex h-9 items-center gap-1.5 bg-[#0B0B0A] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] tabular-nums"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>
@@ -2423,7 +2754,7 @@ export default function App() {
       {(view === 'shop' || view === 'wishlist') && (
         <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-16 sm:px-6 sm:pt-4 lg:px-8">
           {/* Compact Mobile Department Tabs */}
-          <div className="-mx-4 mb-3 flex border-b border-[#E3DFD8] px-4 md:hidden">
+          <div className="-mx-4 mb-3 flex border-b border-[#E3DFD8] bg-[#FFFFFF] px-4 md:hidden">
             {(
               [
                 { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
@@ -2456,7 +2787,7 @@ export default function App() {
             })}
           </div>
 
-          {/* Editorial Discovery & Search Toolbar */}
+          {/* Discovery Search & Filter Toolbar */}
           <section className="mb-4 border-b border-[#E3DFD8] pb-3.5 sm:mb-5 sm:pb-4">
             <div className="flex items-center gap-2 lg:gap-3">
               {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
@@ -2469,7 +2800,7 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-10 w-full rounded-[2px] border border-[#E3DFD8] bg-white pr-20 pl-9 text-xs text-[#0B0B0A] placeholder:text-[#57534E] focus:border-[#0B0B0A] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
+                  className="h-10 w-full border border-[#E3DFD8] bg-[#FFFFFF] pr-20 pl-9 text-xs text-[#0B0B0A] placeholder:text-[#78746D] focus:border-[#0B0B0A] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
                 />
                 <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
                   {query && (
@@ -2487,14 +2818,14 @@ export default function App() {
                     onClick={() => setShowCameraSearch(true)}
                     aria-label={t.cameraSearch}
                     title={t.cameraSearch}
-                    className="flex h-7 w-8 items-center justify-center rounded-[2px] bg-[#0B0B0A] text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:hidden"
+                    className="flex h-7 w-8 items-center justify-center bg-[#0B0B0A] text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:hidden"
                   >
                     <Camera className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 {searchFocused && hasSearchSuggestions && (
-                  <div className="absolute right-0 left-0 z-30 mt-1 rounded-[2px] border border-[#E3DFD8] bg-white p-3 shadow-xl">
+                  <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E3DFD8] bg-white p-3 shadow-xl">
                     {searchSuggestions.categories.length > 0 && (
                       <div className="mb-2.5">
                         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
@@ -2511,7 +2842,7 @@ export default function App() {
                                 setQuery('');
                                 setSearchFocused(false);
                               }}
-                              className="rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                              className="border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
                             >
                               {cat}
                             </button>
@@ -2534,7 +2865,7 @@ export default function App() {
                                 setQuery(br);
                                 setSearchFocused(false);
                               }}
-                              className="rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                              className="border border-[#E3DFD8] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
                             >
                               {br}
                             </button>
@@ -2548,7 +2879,7 @@ export default function App() {
                         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                           {language === 'en' ? 'Matching Items' : 'የተገኙ እቃዎች'}
                         </p>
-                        <div className="divide-y divide-[#E3DFD8]/60">
+                        <div className="divide-y divide-[#E3DFD8]">
                           {searchSuggestions.products.map((p) => (
                             <button
                               key={`sug-p-${p.id}`}
@@ -2562,7 +2893,7 @@ export default function App() {
                               <span className="truncate font-medium text-[#0B0B0A]">
                                 {language === 'en' ? p.name : p.nameAm}
                               </span>
-                              <span className="ml-2 shrink-0 font-bold text-[#9E3B2B] tabular-nums">
+                              <span className="ml-2 shrink-0 font-bold text-[#9A6B2F] tabular-nums">
                                 ETB {p.price.toLocaleString('en-US')}
                               </span>
                             </button>
@@ -2579,7 +2910,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:inline-flex"
+                  className="hidden h-11 items-center gap-2 border border-[#0B0B0A] bg-[#0B0B0A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:inline-flex"
                 >
                   <Camera className="h-4 w-4" />
                   <span>{t.cameraSearch}</span>
@@ -2588,25 +2919,25 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDealsOnly((prev) => !prev)}
-                  className={`hidden h-11 items-center gap-1.5 rounded-[2px] border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
+                  className={`hidden h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
                     dealsOnly
                       ? 'border-[#9E3B2B] bg-[#9E3B2B] text-white'
                       : 'border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]'
                   }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
-                  <span>{language === 'en' ? 'Seasonal Offers' : 'ቅናሾች'}</span>
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>{language === 'en' ? 'Flash Deals' : 'ቅናሾች'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 hover:border-[#0B0B0A] sm:h-11 sm:px-4"
+                  className="inline-flex h-10 items-center gap-1.5 border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A] sm:h-11 sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>{t.filters}</span>
                   {activeFilterCount > 0 && (
-                    <span className="rounded-[2px] bg-[#0B0B0A] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    <span className="bg-[#0B0B0A] px-1.5 py-0.5 text-[10px] font-bold text-[#C5A059] tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
@@ -2614,21 +2945,21 @@ export default function App() {
               </div>
             </div>
 
-            {/* Trending Quick Searches + Mobile Seasonal Offers Trigger */}
+            {/* Trending Quick Searches + Mobile Flash Deals Trigger */}
             <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
               <button
                 type="button"
                 onClick={() => setDealsOnly((prev) => !prev)}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
+                className={`inline-flex shrink-0 items-center gap-1 border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
                   dealsOnly
-                    ? 'border-[#9E3B2B] bg-[#9E3B2B] text-white'
-                    : 'border-[#9E3B2B]/30 bg-[#FBF0EE] text-[#9E3B2B]'
+                    ? 'border-[#C83228] bg-[#C83228] text-white'
+                    : 'border-[#E6E6E2] bg-[#FDF2F2] text-[#C83228]'
                 }`}
               >
-                <Sparkles className="h-3 w-3" />
-                <span>{language === 'en' ? 'Offers' : 'ቅናሽ'}</span>
+                <Flame className="h-3 w-3" />
+                <span>{language === 'en' ? 'Flash Deals' : 'ቅናሽ'}</span>
               </button>
-              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#57534E] sm:inline">
+              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#666664] sm:inline">
                 {language === 'en' ? 'Trending:' : 'ተፈላጊ:'}
               </span>
               {trendingTerms.map((term) => (
@@ -2640,7 +2971,7 @@ export default function App() {
                     setQuery(term);
                     scrollToCatalog();
                   }}
-                  className="shrink-0 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B0B0A] hover:border-[#0B0B0A]"
+                  className="shrink-0 border border-[#E6E6E2] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
                 >
                   {term}
                 </button>
@@ -2650,122 +2981,196 @@ export default function App() {
 
           {/* Wishlist Banner */}
           {view === 'wishlist' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#E3DFD8] bg-white p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9E3B2B]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
                   {t.wishlist}
                 </p>
-                <h1 className="mt-1 font-display text-2xl font-semibold text-[#0B0B0A] sm:text-3xl">
+                <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
                   {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
                 </h1>
               </div>
               <button
                 type="button"
                 onClick={() => setView('shop')}
-                className="rounded-[2px] border border-[#0B0B0A] bg-white px-4 py-2 text-xs font-semibold text-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white"
+                className="border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white"
               >
                 {t.backToShop}
               </button>
             </section>
           )}
 
-          {/* Editorial Boutique Full-Bleed Hero Banner */}
+          {/* Asymmetric Editorial Split Hero Showcase */}
           {view === 'shop' && !query.trim() && department === 'All' && selectedCategory === 'All' && !dealsOnly && (
             <section
               className="mb-7 sm:mb-8"
               onMouseEnter={() => setHeroPaused(true)}
               onMouseLeave={() => setHeroPaused(false)}
             >
-              <div className="relative h-[340px] overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-[#0B0B0A] sm:h-[420px] lg:h-[480px]">
-                <img
-                  src={currentHeroSlide.image}
-                  alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 hover:scale-102"
-                />
-                {/* Rich Gradient Scrim Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
+              <div className="grid grid-cols-1 items-stretch overflow-hidden border border-[#E3DFD8] bg-[#FFFFFF] lg:grid-cols-12">
+                {/* Editorial Copy & Controls Panel (Left on Desktop, Bottom on Mobile) */}
+                <div className="order-2 flex flex-col justify-between bg-[#FFFFFF] p-5 sm:p-8 lg:order-1 lg:col-span-5 lg:p-10">
+                  <div>
+                    <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#57534E]">
+                      <span
+                        className="inline-block h-[1.5px] w-5 shrink-0"
+                        style={{ backgroundColor: currentHeroSlide.accentHex }}
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums text-[#0B0B0A]">
+                        {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
+                      </span>
+                    </div>
 
-                {/* Overlaid Editorial Content */}
-                <div className="absolute inset-0 flex flex-col justify-between p-5 text-white sm:p-8 lg:p-12">
-                  <div className="max-w-2xl">
-                    <span className="inline-block rounded-[2px] bg-[#C5A059] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#0B0B0A] sm:text-[11px]">
-                      {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
-                    </span>
-                    <h1 className="mt-2.5 font-display text-3xl leading-[1.08] font-semibold text-white drop-shadow-sm sm:mt-3.5 sm:text-5xl lg:text-6xl">
+                    <h1 className="mt-3.5 font-display text-balance text-[clamp(1.9rem,3.3vw,3.2rem)] leading-[1.05] font-semibold tracking-tight text-[#0B0B0A] sm:mt-4">
                       {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                     </h1>
-                    <p className="mt-2 max-w-lg text-xs leading-relaxed text-[#E9E4DA] drop-shadow-sm sm:mt-3 sm:text-sm">
+
+                    <p className="mt-3 max-w-md text-sm leading-relaxed text-[#57534E]">
                       {language === 'en'
                         ? currentHeroSlide.subtitleEn
                         : currentHeroSlide.subtitleAm}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-6">
+                    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-7">
                       <button
                         type="button"
                         onClick={() => {
-                          setDepartment(currentHeroSlide.department);
-                          setSelectedCategory('All');
-                          setSelectedSubcategory('All');
-                          scrollToCatalog();
+                          if (currentHeroSlide.featuredProduct) {
+                            openProductDetails(currentHeroSlide.featuredProduct);
+                          } else {
+                            setDepartment(currentHeroSlide.department);
+                            setSelectedCategory('All');
+                            setSelectedSubcategory('All');
+                            scrollToCatalog();
+                          }
                         }}
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-white px-6 text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0A] shadow-md transition-colors hover:bg-[#C5A059] sm:min-h-[46px] sm:px-7 sm:text-sm"
+                        className="inline-flex min-h-[44px] items-center gap-2 bg-[#0B0B0A] px-6 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors duration-200 hover:bg-[#C5A059] hover:text-[#0B0B0A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A] sm:px-7"
                       >
                         <span>
                           {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
                         </span>
                         <ArrowRight className="h-4 w-4" />
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowCameraSearch(true)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold tracking-[0.04em] text-[#0B0B0A] underline decoration-[#C5A059] decoration-1 underline-offset-4 transition-colors duration-200 hover:text-[#9A6B2F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>
+                          {language === 'en' ? 'Visual Outfit Search' : 'በፎቶ ይፈልጉ'}
+                        </span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Bottom Carousel Navigation & Indicators */}
-                  <div className="flex items-center justify-between border-t border-white/20 pt-3 sm:pt-4">
-                    <div className="flex items-center gap-2">
-                      {HERO_PROMO_SLIDES.map((sl, idx) => (
-                        <button
-                          key={sl.id}
-                          type="button"
-                          onClick={() => setActiveHeroIdx(idx)}
-                          aria-label={`Hero slide ${idx + 1}`}
-                          className={`h-1.5 transition-all ${
-                            idx === activeHeroIdx ? 'w-10 bg-[#C5A059]' : 'w-4 bg-white/40 hover:bg-white/70'
-                          }`}
-                        />
-                      ))}
+                  {/* Editorial Slide Index & Arrow Controls */}
+                  <div className="mt-6 flex items-center justify-between gap-4 border-t border-[#E3DFD8] pt-4 sm:mt-8">
+                    <div className="flex items-center gap-1.5">
+                      {dynamicHeroSlides.map((sl, idx) => {
+                        const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
+                        return (
+                          <button
+                            key={sl.id}
+                            type="button"
+                            onClick={() => setActiveHeroIdx(idx)}
+                            aria-label={`Hero slide ${idx + 1}: ${
+                              language === 'en' ? sl.titleEn : sl.titleAm
+                            }`}
+                            className="flex min-h-[36px] items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                          >
+                            <span
+                              className={`block h-[2px] transition-all duration-200 ${
+                                isActive
+                                  ? 'w-9 bg-[#0B0B0A]'
+                                  : 'w-4 bg-[#E3DFD8] hover:bg-[#C5A059]'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                      <span className="ml-2 text-[11px] font-semibold tracking-[0.14em] text-[#57534E] tabular-nums">
+                        {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')} /{' '}
+                        {String(dynamicHeroSlides.length).padStart(2, '0')}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2">
+
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() =>
                           setActiveHeroIdx(
                             (prev) =>
-                              (prev - 1 + HERO_PROMO_SLIDES.length) % HERO_PROMO_SLIDES.length,
+                              (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
                           )
                         }
                         aria-label="Previous slide"
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                        className="flex h-10 w-10 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] transition-colors duration-200 hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          setActiveHeroIdx((prev) => (prev + 1) % HERO_PROMO_SLIDES.length)
+                          setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
                         }
                         aria-label="Next slide"
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-white/30 bg-black/30 backdrop-blur-xs text-white transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                        className="flex h-10 w-10 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] transition-colors duration-200 hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
                 </div>
+
+                {/* Unobstructed Lookbook Photography Frame (Right on Desktop, Top on Mobile) */}
+                <div
+                  onClick={() => {
+                    if (currentHeroSlide.featuredProduct) {
+                      openProductDetails(currentHeroSlide.featuredProduct);
+                    }
+                  }}
+                  className={`relative order-1 h-[240px] overflow-hidden border-b border-[#E3DFD8] bg-[#F7F5F0] sm:h-[340px] lg:order-2 lg:col-span-7 lg:h-full lg:min-h-[450px] lg:border-b-0 lg:border-l ${
+                    currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
+                  }`}
+                  title={
+                    currentHeroSlide.featuredProduct
+                      ? language === 'en'
+                        ? `View ${currentHeroSlide.featuredProduct.name}`
+                        : `${currentHeroSlide.featuredProduct.nameAm || currentHeroSlide.featuredProduct.name} ይመልከቱ`
+                      : undefined
+                  }
+                >
+                  {heroImageErrorId === currentHeroSlide.id ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-[#F7F5F0] p-8 text-center">
+                      <span className="font-display text-3xl font-semibold tracking-wide text-[#0B0B0A]">
+                        BELIKA
+                      </span>
+                      <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9A6B2F]">
+                        {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
+                      </span>
+                    </div>
+                  ) : (
+                    <img
+                      key={`${currentHeroSlide.id}-${currentHeroSlide.image}`}
+                      src={currentHeroSlide.image}
+                      alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                      referrerPolicy="no-referrer"
+                      onError={() => setHeroImageErrorId(currentHeroSlide.id)}
+                      className="h-full w-full object-cover object-center transition-transform duration-500 ease-out hover:scale-[1.015]"
+                    />
+                  )}
+                </div>
               </div>
 
               {/* 4-Column Ethiopian Boutique Service Strip */}
-              <div className="grid grid-cols-2 border-x border-b border-[#E3DFD8] bg-white lg:grid-cols-4">
+              <div className="grid grid-cols-2 border-x border-b border-[#E3DFD8] bg-[#F7F5F0] lg:grid-cols-4">
                 <div className="flex items-center gap-2.5 border-r border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
                   <Truck className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
                   <div className="min-w-0">
@@ -2783,7 +3188,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#C5A059]" />
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#9A6B2F]" />
                   <div className="min-w-0">
                     <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       <span className="sm:hidden">
@@ -2816,7 +3221,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#2E5A44]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
                   <div className="min-w-0">
                     <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
                       {getActivePaymentMethods(activeBranchInfo, language)
@@ -2836,9 +3241,9 @@ export default function App() {
 
           {/* Branch Boutique Banner when Specific Department Selected */}
           {view === 'shop' && department !== 'All' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[#E3DFD8] bg-white p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E3DFD8] bg-[#FFFFFF] p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C5A059]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A6B2F]">
                   {departmentLabel(department)}
                 </p>
                 <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#0B0B0A]">
@@ -2846,7 +3251,7 @@ export default function App() {
                 </h2>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#57534E]">
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-[#9E3B2B]" />
+                    <MapPin className="h-3.5 w-3.5 text-[#9A6B2F]" />
                     {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
                   </span>
                   <span>·</span>
@@ -2856,7 +3261,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <a
                   href={`tel:${activeBranchInfo.salesPhone}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                  className="inline-flex h-9 items-center gap-1.5 border border-[#E3DFD8] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span>{activeBranchInfo.salesPhone}</span>
@@ -2865,7 +3270,7 @@ export default function App() {
                   href={activeBranchInfo.mapsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#0B0B0A] px-3 text-xs font-semibold text-white hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+                  className="inline-flex h-9 items-center gap-1.5 bg-[#0B0B0A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Maps</span>
@@ -2887,7 +3292,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="text-xs font-semibold text-[#9E3B2B] hover:underline"
+                  className="text-xs font-semibold text-[#9A6B2F] hover:underline"
                 >
                   {t.allCategories}
                 </button>
@@ -2906,8 +3311,8 @@ export default function App() {
                 <div
                   className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                     selectedCategory === 'All'
-                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white shadow-sm'
-                      : 'border-[#E3DFD8] bg-white text-[#0B0B0A] group-hover:border-[#0B0B0A]'
+                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-[#C5A059] shadow-sm'
+                      : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] group-hover:border-[#0B0B0A]'
                   }`}
                 >
                   <LayoutGrid className="h-5 w-5" />
@@ -2935,7 +3340,7 @@ export default function App() {
                     className="group flex shrink-0 flex-col items-center gap-1.5 text-center"
                   >
                     <div
-                      className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-white transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
+                      className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-[#FFFFFF] transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                         isSelected
                           ? 'border-[#C5A059] ring-2 ring-[#C5A059]/30 shadow-md'
                           : 'border-[#E3DFD8] group-hover:border-[#0B0B0A]'
@@ -2956,7 +3361,7 @@ export default function App() {
                     </div>
                     <span
                       className={`max-w-[88px] truncate text-[11px] font-semibold ${
-                        isSelected ? 'text-[#0B0B0A]' : 'text-[#57534E]'
+                        isSelected ? 'text-[#9A6B2F]' : 'text-[#0B0B0A]'
                       }`}
                     >
                       {language === 'en' ? cat.name : cat.nameAm}
@@ -2968,14 +3373,14 @@ export default function App() {
 
             {/* Subcategory Filter Bar when Active Category has Subcategories */}
             {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#E3DFD8] pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F0F0EC] pt-3">
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
-                  className={`rounded-[2px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
                     selectedSubcategory === 'All'
-                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
-                      : 'border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A]'
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
                   }`}
                 >
                   {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
@@ -2987,10 +3392,10 @@ export default function App() {
                     onClick={() =>
                       setSelectedSubcategory(selectedSubcategory === sub ? 'All' : sub)
                     }
-                    className={`rounded-[2px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
                       selectedSubcategory === sub
-                        ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
-                        : 'border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A]'
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
                     }`}
                   >
                     {sub}
@@ -3000,22 +3405,25 @@ export default function App() {
             )}
           </section>
 
-          {/* Editorial Seasonal Offers Rail */}
+          {/* Curated Flash Drops Carousel */}
           {view === 'shop' &&
             !query.trim() &&
             department === 'All' &&
             selectedCategory === 'All' &&
             !dealsOnly &&
             flashDropPicks.length > 0 && (
-              <section className="mb-8 rounded-[2px] border border-[#E3DFD8] bg-white py-4 pl-4 sm:mb-10 sm:p-6">
+              <section className="mb-8 border border-[#E3DFD8] bg-[#FFFFFF] py-4 pl-4 sm:mb-10 sm:p-6">
                 <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 pr-4 sm:mb-4 sm:pr-0">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="font-display text-xl font-semibold text-[#0B0B0A] sm:text-2xl">
                       {t.flashDrops}
                     </h2>
-                    <span className="rounded-[2px] bg-[#F7F5F0] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
-                      {language === 'en' ? 'Seasonal Markdown' : 'የወቅቱ ቅናሽ'}
-                    </span>
+                    <div className="inline-flex items-center gap-1.5 bg-[#0B0B0A] px-2 py-1 text-[11px] font-bold text-white tabular-nums sm:px-2.5 sm:text-xs">
+                      <Clock className="h-3 w-3 text-[#C5A059]" />
+                      <span>
+                        {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -3025,7 +3433,7 @@ export default function App() {
                         setDealsOnly(true);
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#9E3B2B] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A6B2F] whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -3033,21 +3441,21 @@ export default function App() {
                     <div className="hidden items-center gap-1 sm:inline-flex">
                       <button
                         type="button"
-                        aria-label="Scroll seasonal picks left"
+                        aria-label="Scroll flash deals left"
                         onClick={() =>
-                          curatedRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
+                          flashRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] hover:border-[#0B0B0A]"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
-                        aria-label="Scroll seasonal picks right"
+                        aria-label="Scroll flash deals right"
                         onClick={() =>
-                          curatedRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
+                          flashRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] hover:border-[#0B0B0A]"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -3056,7 +3464,7 @@ export default function App() {
                 </div>
 
                 <div
-                  ref={curatedRailRef}
+                  ref={flashRailRef}
                   className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pr-4 pb-1 scroll-smooth scrollbar-none sm:gap-3.5 sm:pr-0"
                 >
                   {flashDropPicks.map((item) => {
@@ -3069,9 +3477,9 @@ export default function App() {
                     return (
                       <div
                         key={`flash-${item.id}`}
-                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] transition-colors hover:border-[#0B0B0A] sm:w-[164px] sm:max-w-none lg:w-[184px]"
+                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col border border-[#E6E6E2] bg-white transition-colors hover:border-[#111111] sm:w-[164px] sm:max-w-none lg:w-[184px]"
                       >
-                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-white">
+                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F0F0EC]">
                           <button
                             type="button"
                             onClick={() => openProductDetails(item)}
@@ -3087,7 +3495,7 @@ export default function App() {
                             )}
                           </button>
                           {pct && (
-                            <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#9E3B2B] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
+                            <span className="pointer-events-none absolute top-1.5 left-1.5 bg-[#C83228] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
                               -{pct}%
                             </span>
                           )}
@@ -3095,7 +3503,7 @@ export default function App() {
                             type="button"
                             onClick={() => handleQuickAddRecommendation(item)}
                             aria-label={`Quick add ${item.name}`}
-                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white/95 text-[#0B0B0A] shadow-sm transition-colors hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white"
+                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center border border-[#E6E6E2] bg-white/95 text-[#111111] shadow-sm transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
                           >
                             <ShoppingBag className="h-3 w-3" />
                           </button>
@@ -3106,15 +3514,15 @@ export default function App() {
                           onClick={() => openProductDetails(item)}
                           className="flex flex-1 flex-col justify-between p-2 text-left"
                         >
-                          <p className="line-clamp-1 text-[11px] font-medium text-[#0B0B0A]">
+                          <p className="line-clamp-1 text-[11px] font-medium text-[#111111]">
                             {language === 'en' ? item.name : item.nameAm}
                           </p>
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                            <span className="text-[11px] font-bold whitespace-nowrap text-[#9E3B2B] tabular-nums">
+                            <span className="text-[11px] font-bold whitespace-nowrap text-[#C83228] tabular-nums">
                               ETB {item.price.toLocaleString('en-US')}
                             </span>
                             {item.compareAtPrice && (
-                              <span className="text-[9px] whitespace-nowrap text-[#57534E] line-through tabular-nums">
+                              <span className="text-[9px] whitespace-nowrap text-[#8E8E89] line-through tabular-nums">
                                 ETB {item.compareAtPrice.toLocaleString('en-US')}
                               </span>
                             )}
@@ -3130,7 +3538,7 @@ export default function App() {
           {/* Curated Boutique Feed Header & Controls */}
           <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-[#0B0B0A] sm:text-3xl">
+              <h2 className="font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
                 {view === 'wishlist'
                   ? language === 'en'
                     ? 'Wishlist Collection'
@@ -3141,7 +3549,7 @@ export default function App() {
                       ? t.flashDrops
                       : t.featured}
               </h2>
-              <p className="mt-0.5 text-xs text-[#57534E] tabular-nums">
+              <p className="mt-0.5 text-xs text-[#666664] tabular-nums">
                 {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
                 {activeFilterCount > 0 ? ` · ${activeFilterCount} active filters` : ''}
               </p>
@@ -3152,7 +3560,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 rounded-[2px] border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] focus:border-[#0B0B0A] focus:outline-none"
+                className="h-9 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
@@ -3162,13 +3570,13 @@ export default function App() {
                 <option value="rating">{language === 'en' ? 'Top Rated' : 'ከፍተኛ ደረጃ'}</option>
               </select>
 
-              <div className="hidden items-center rounded-[2px] border border-[#E3DFD8] bg-white lg:inline-flex">
+              <div className="hidden items-center border border-[#DCDCD7] bg-white lg:inline-flex">
                 <button
                   type="button"
                   onClick={() => setGridColumns(3)}
                   aria-label="3 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 3 ? 'bg-[#0B0B0A] text-white' : 'text-[#57534E]'
+                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#666664]'
                   }`}
                 >
                   3×
@@ -3178,7 +3586,7 @@ export default function App() {
                   onClick={() => setGridColumns(4)}
                   aria-label="4 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 4 ? 'bg-[#0B0B0A] text-white' : 'text-[#57534E]'
+                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#666664]'
                   }`}
                 >
                   4×
@@ -3194,7 +3602,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDepartment('All')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-2.5 py-1 text-[11px] font-semibold text-white"
+                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-white"
                 >
                   <span>{departmentLabel(department)}</span>
                   <X className="h-3 w-3" />
@@ -3207,7 +3615,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>{selectedCategory}</span>
                   <X className="h-3 w-3" />
@@ -3217,7 +3625,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>{selectedSubcategory}</span>
                   <X className="h-3 w-3" />
@@ -3227,9 +3635,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDealsOnly(false)}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#9E3B2B] bg-[#FBF0EE] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
+                  className="inline-flex items-center gap-1 border border-[#C83228] bg-[#FDF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#C83228]"
                 >
-                  <span>Seasonal Offers</span>
+                  <span>Flash Deals</span>
                   <X className="h-3 w-3" />
                 </button>
               )}
@@ -3237,7 +3645,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setInStockOnly(false)}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>In Stock Only</span>
                   <X className="h-3 w-3" />
@@ -3247,7 +3655,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setColorFilter('All')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Color: {colorFilter}</span>
                   <X className="h-3 w-3" />
@@ -3257,7 +3665,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSizeFilter('All')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Size: {sizeFilter}</span>
                   <X className="h-3 w-3" />
@@ -3267,7 +3675,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPriceBand('all')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Price: {priceBand}</span>
                   <X className="h-3 w-3" />
@@ -3277,7 +3685,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>“{query.trim()}”</span>
                   <X className="h-3 w-3" />
@@ -3286,7 +3694,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="ml-1 text-[11px] font-semibold text-[#9E3B2B] hover:underline"
+                className="ml-1 text-[11px] font-semibold text-[#C83228] hover:underline"
               >
                 {t.clearFilters}
               </button>
@@ -3294,9 +3702,31 @@ export default function App() {
           )}
 
           {/* Product Catalog Grid */}
-          {results.length === 0 ? (
-            <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-[#9E988E]" />
+          {catalogLoading && results.length === 0 ? (
+            <div
+              aria-busy="true"
+              aria-label="Loading Belika collection"
+              className={`grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-9 md:grid-cols-3 ${
+                gridColumns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+              }`}
+            >
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={`catalog-skeleton-${idx}`}
+                  className="border border-[#E3DFD8] bg-[#FFFFFF]"
+                >
+                  <div className="aspect-[3/4] w-full bg-[#EFECE6]" />
+                  <div className="space-y-2 p-3">
+                    <div className="h-2.5 w-1/3 bg-[#EFECE6]" />
+                    <div className="h-3.5 w-4/5 bg-[#E3DFD8]" />
+                    <div className="h-3.5 w-1/2 bg-[#EFECE6]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : results.length === 0 ? (
+            <div className="border border-[#E3DFD8] bg-[#FFFFFF] px-6 py-16 text-center">
+              <Store className="mx-auto h-10 w-10 text-[#9A6B2F]" />
               <p className="mx-auto mt-3 max-w-md text-sm text-[#57534E]">
                 {view === 'wishlist' ? t.wishlistEmpty : t.empty}
               </p>
@@ -3306,7 +3736,7 @@ export default function App() {
                   resetAllFilters();
                   setView('shop');
                 }}
-                className="mt-5 rounded-[2px] bg-[#0B0B0A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+                className="mt-5 min-h-[42px] bg-[#0B0B0A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A]"
               >
                 {t.clearFilters}
               </button>
@@ -3354,8 +3784,8 @@ export default function App() {
 
           {/* Recently Viewed Strip */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
-            <section className="mt-14 border-t border-[#E3DFD8] pt-8">
-              <h2 className="mb-4 font-display text-2xl font-semibold text-[#0B0B0A]">
+            <section className="mt-14 border-t border-[#E6E6E2] pt-8">
+              <h2 className="mb-4 font-display text-2xl font-semibold text-[#111111]">
                 {t.recentlyViewed}
               </h2>
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 sm:gap-5">
@@ -3364,9 +3794,9 @@ export default function App() {
                     key={`recent-${p.id}`}
                     type="button"
                     onClick={() => openProductDetails(p)}
-                    className="group flex items-center gap-3 rounded-[2px] border border-[#E3DFD8] bg-white p-2.5 text-left hover:border-[#0B0B0A]"
+                    className="group flex items-center gap-3 border border-[#E6E6E2] bg-white p-2.5 text-left hover:border-[#111111]"
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F5F0]">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F7F5]">
                       {p.images?.[0] && (
                         <img
                           src={p.images[0]}
@@ -3377,10 +3807,10 @@ export default function App() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#0B0B0A] group-hover:text-[#9E3B2B]">
+                      <p className="truncate text-xs font-semibold text-[#111111] group-hover:text-[#C83228]">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
-                      <p className="mt-1 text-xs font-bold text-[#0B0B0A] tabular-nums">
+                      <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums">
                         ETB {p.price.toLocaleString('en-US')}
                       </p>
                     </div>
@@ -3487,7 +3917,7 @@ export default function App() {
           products={products}
           setProducts={handleStaffSetProducts}
           categories={categories}
-          setCategories={handleStaffSetCategories}
+          setCategories={setCategories}
           onCreateCategory={handleCreateCategory}
           onDeleteCategory={handleDeleteCategory}
           promos={promos}
@@ -3498,10 +3928,19 @@ export default function App() {
           supportMessages={supportMessages}
           onReplySupport={handleReplySupport}
           movements={movements}
+          shopSales={shopSales}
+          notifications={notifications}
+          onMarkNotificationsRead={handleMarkNotificationsRead}
+          onApproveProduct={handleApproveProduct}
+          onRecordShopSale={handleRecordShopSale}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onVerifyOrderPayment={handlePaymentDecision}
           onAdjustStock={handleAdjustStock}
           onBackToShop={() => setView('shop')}
+          onOpenDownloads={() => {
+            setDownloadTab('expo');
+            setShowExpoModal(true);
+          }}
         />
       )}
 
@@ -3654,6 +4093,14 @@ export default function App() {
                   <User className="h-3 w-3 text-[#C5A059]" />
                   <span>{currentUser ? currentUser.name : 'Account'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setDownloadTab('expo'); setShowExpoModal(true); }}
+                  className="inline-flex items-center gap-1.5 bg-[#C5A059] px-2.5 py-1.5 text-[11px] font-medium text-[#0B0B0A] hover:bg-[#D4AF37]"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Expo App</span>
+                </button>
               </div>
               <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#B5B5B0]">
                 <p className="font-medium text-white">Payments</p>
@@ -3680,14 +4127,14 @@ export default function App() {
       {/* Floating Compare Bar */}
       {compareIds.length > 0 && view !== 'staff' && (
         <div
-          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
+          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
             cartCount > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
               ? 'bottom-32'
               : 'bottom-20'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <Scale className="h-4 w-4 text-[#C5A059]" />
+            <Scale className="h-4 w-4 text-[#C83228]" />
             <span>
               {compareIds.length}/2 {t.compare}
             </span>
@@ -3703,7 +4150,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="rounded-[2px] bg-white px-3 py-1.5 text-xs font-bold text-[#0B0B0A] hover:bg-[#C5A059]"
+              className="bg-white px-3 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#C83228] hover:text-white"
             >
               {t.compareNow}
             </button>
@@ -3722,10 +4169,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-3 rounded-[2px] border border-[#0B0B0A] bg-[#0B0B0A] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#1E1E1B]"
+              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#222222]"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] bg-[#C5A059] text-[#0B0B0A]">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#C83228] text-white">
                   <ShoppingBag className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -3734,18 +4181,18 @@ export default function App() {
                       ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
                       : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
                   </p>
-                  <p className="truncate text-[10px] text-[#C8C3B8]">
-                    {qualifiesFreeDelivery
+                  <p className="truncate text-[10px] text-[#C8C8C4]">
+                    {cartSubtotal >= FREE_DELIVERY_THRESHOLD
                       ? language === 'en'
                         ? 'Free Addis Ababa delivery unlocked'
                         : 'ነጻ የአዲስ አበባ መላኪያ ተከፍቷል'
                       : language === 'en'
-                        ? `Add ETB ${freeDeliveryRemaining.toLocaleString('en-US')} for free Addis delivery`
-                        : `ለነጻ መላኪያ ETB ${freeDeliveryRemaining.toLocaleString('en-US')} ይጨምሩ`}
+                        ? `Add ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} for free delivery`
+                        : `ለነጻ መላኪያ ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} ይጨምሩ`}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0B0B0A]">
+              <span className="inline-flex shrink-0 items-center gap-1 bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
                 <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -3753,10 +4200,10 @@ export default function App() {
           </div>
         )}
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (Compact h-14, Categories instead of duplicate Bag) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E3DFD8] bg-[#F7F5F0] md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E6E6E2] bg-white md:hidden"
       >
         <button
           type="button"
@@ -3766,8 +4213,8 @@ export default function App() {
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
-              ? 'text-[#0B0B0A]'
-              : 'text-[#57534E]'
+              ? 'text-[#111111]'
+              : 'text-[#787874]'
           }`}
         >
           <Store className="h-4 w-4" />
@@ -3778,8 +4225,8 @@ export default function App() {
           onClick={() => setShowCategoryDrawer(true)}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
-              ? 'text-[#0B0B0A]'
-              : 'text-[#57534E]'
+              ? 'text-[#111111]'
+              : 'text-[#787874]'
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
@@ -3791,7 +4238,7 @@ export default function App() {
             setShowCategoryDrawer(false);
             setShowCameraSearch(true);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#9E3B2B]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C83228]"
         >
           <Camera className="h-4 w-4" />
           <span>{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
@@ -3803,7 +4250,7 @@ export default function App() {
             setView('wishlist');
           }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-            view === 'wishlist' ? 'text-[#0B0B0A]' : 'text-[#57534E]'
+            view === 'wishlist' ? 'text-[#111111]' : 'text-[#787874]'
           }`}
         >
           <Heart className="h-4 w-4" />
@@ -3821,11 +4268,11 @@ export default function App() {
             setResetStep(null);
             setShowAuthModal(true);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#57534E]"
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#787874]"
         >
           <User className="h-4 w-4" />
           {unreadNotificationCount > 0 && (
-            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#9E3B2B]" />
+            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#C83228]" />
           )}
           <span className="max-w-[54px] truncate">
             {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
@@ -4082,6 +4529,28 @@ export default function App() {
           setTrackLookupOrderId(undefined);
           setShowTrackLookupModal(true);
         }}
+        onOpenOrderById={(orderId) => {
+          const found = orders.find((o) => o.id === orderId);
+          setShowAuthModal(false);
+          if (found) {
+            setTrackingOrder(found);
+          } else {
+            setTrackLookupOrderId(orderId);
+            setShowTrackLookupModal(true);
+          }
+        }}
+        onOpenProductById={(productId, color, size) => {
+          const prod = products.find((p) => p.id === productId);
+          if (prod) {
+            setShowAuthModal(false);
+            openProductDetails(prod, color, size);
+          }
+        }}
+        onOpenDownloads={() => {
+          setShowAuthModal(false);
+          setDownloadTab('expo');
+          setShowExpoModal(true);
+        }}
       />
 
       <SupportModal
@@ -4100,6 +4569,24 @@ export default function App() {
         onSetTopic={setSupportTopic}
         onSetBody={setSupportBody}
         onSubmit={handleSubmitSupport}
+      />
+
+      <ExpoExportModal
+        open={showExpoModal}
+        isOwner={currentUser?.role === 'owner'}
+        downloadTab={downloadTab}
+        downloadingZip={downloadingZip}
+        expoAppSource={expoAppSource}
+        handoffGuideSource={handoffGuideSource}
+        onClose={() => setShowExpoModal(false)}
+        onOpenOwnerAuth={() => {
+          setShowExpoModal(false);
+          setAuthMode(authStatus.hasOwner ? 'signin' : 'claim-owner');
+          setShowAuthModal(true);
+        }}
+        onSetDownloadTab={setDownloadTab}
+        onDownloadZip={downloadZipFromApi}
+        onToast={setToast}
       />
 
       <CameraSearchModal
@@ -4124,7 +4611,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-[2px] border border-[#C5A059]/40 bg-[#0B0B0A] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
+          className={`fixed left-1/2 z-50 -translate-x-1/2 bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
             cartCount > 0 && view !== 'cart' && view !== 'staff' ? 'bottom-32' : 'bottom-20'
           }`}
         >

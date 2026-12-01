@@ -13,18 +13,14 @@ You have two instant ways to export the complete codebase:
 
 To download only the mobile client for Android Termux, tap **Download App.tsx** inside the modal.
 
-### Step B — Open in Your New Google AI Studio Account
-1. Sign into your **new Google AI Studio account**.
-2. Create a new Build project from GitHub or upload the extracted files from `belika-online-store-full-project.zip` (all source files: `server.ts`, `src/`, `expo/`, `public/`, `package.json`, `metadata.json`, `index.html`, `tsconfig.json`, `vite.config.ts`, `.env.example`, `HANDOFF_SETUP.md`).
-3. Install dependencies (`npm install`) — `package.json` includes all dependencies:
-   - `@google/genai`, `@vis.gl/react-google-maps`, `express`, `dotenv`, `jszip`, `lucide-react`, `motion`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/vite`, `tsx`, `vite`.
-4. Provision API keys in the **new account** (never copy old keys into code):
-   - **Gemini AI (`GEMINI_API_KEY`)**: Automatically injected by AI Studio runtime / Secrets.
-   - **Google Maps (`VITE_GOOGLE_MAPS_API_KEY`)**: Ask the new AI Studio assistant *"Set up Google Maps Platform for DeliveryAddressMap"* to provision a fresh browser key.
+### Step B — Start a Fresh AI Studio Thread (Via GitHub)
+1. Google AI Studio Build does **not** accept `.zip` file uploads directly in chat. Keep `belika-online-store-full-project.zip` for offline backups and `belika-expo-bundle.zip` for Termux/Expo Go.
+2. In your active AI Studio project, tap the top menu (`...`) → **Save to GitHub** to push your complete project (`server.ts`, `src/`, `expo/`, `public/`, `package.json`, `HANDOFF_SETUP.md`).
+3. Create a fresh Build project via **Import from GitHub** and pick that repository.
+4. **Publishing Note**: New Google accounts without active Cloud billing/permissions may see *"You are not eligible to publish"*. Keep publishing from your primary eligible AI Studio account so `SHARED_API_BASE` (`https://ais-pre-...`) remains live for Expo Go.
 5. **Share / Publish App (Required for Android Expo Go AI & Maps)**:
-   - Click **Share / Publish App** in the top-right toolbar of your new AI Studio project.
-   - Copy your new **Shared App URL** (`https://ais-pre-....run.app`).
-   - Update `SHARED_API_BASE` in `expo/App.tsx` (or paste it inside Merchant Studio → Server URL on your phone).
+   - Click **Share / Publish App** in the top-right toolbar of your eligible AI Studio project and set access to **Anyone with the link**.
+   - Verify your **Shared App URL** (`https://ais-pre-....run.app`) matches `SHARED_API_BASE` in `expo/App.tsx`.
 
 ---
 
@@ -65,14 +61,20 @@ Configure in your **new AI Studio account** (do not hardcode secrets in files):
 
 ## 4. Android Expo Go + Termux Commands (No Acode Needed)
 
-### Clean Fresh Setup in One Folder (`~/belika`)
-1. Open the store preview → tap **Expo App** → sign in as **Owner** → tap **Download Full Project (.zip)**.
-2. In **Termux**, extract into a single clean folder:
+### First-Time Expo Bundle Setup (`~/belika/expo`)
+1. Sign in as **Owner** → open **Owner Profile**, **Staff Admin**, or Footer **Expo App** → tap **Download Expo Bundle (.zip)**.
+2. In **Termux**, extract directly from Android Downloads:
 ```bash
-termux-setup-storage
-rm -rf ~/belika && mkdir -p ~/belika && cd ~/belika
-unzip -o "$(ls -t /storage/emulated/0/Download/belika-online-store-full-project*.zip | head -n 1)"
-cd expo && npm install && npx tsc --noEmit && npx expo start -c
+rm -rf ~/belika && mkdir -p ~/belika/expo && cd ~/belika/expo
+unzip -o /storage/emulated/0/Download/belika-expo-bundle.zip
+npm install --no-audit --no-fund --loglevel=http && npx expo start -c --offline
+```
+
+### Fast Code-Only Updates (Without Re-Downloading ZIP)
+When only `expo/App.tsx` changes, delete any older `App.tsx.txt` in Downloads, tap **Download App.tsx only**, then run:
+```bash
+cp -f /storage/emulated/0/Download/App.tsx.txt ~/belika/expo/App.tsx 2>/dev/null || cp -f /storage/emulated/0/Download/App.tsx ~/belika/expo/App.tsx
+cd ~/belika/expo && npx expo start -c --offline
 ```
 
 ---

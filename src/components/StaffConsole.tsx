@@ -1,12 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Building2,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
   FolderPlus,
   ImagePlus,
@@ -20,10 +22,13 @@ import {
   Pencil,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Shield,
+  ShoppingBag,
   Sparkles,
+  Store,
   Tag,
   Trash2,
   Truck,
@@ -32,6 +37,7 @@ import {
 } from 'lucide-react';
 import {
   AiGarmentAnalysis,
+  AppNotification,
   AuthUser,
   BranchDepartment,
   BranchInfo,
@@ -50,6 +56,7 @@ import {
   Product,
   ProductVariant,
   PromoCode,
+  ShopSale,
   SIZE_PRESETS,
   StockMovement,
   StoreCategory,
@@ -79,10 +86,8 @@ interface StaffConsoleProps {
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   categories: StoreCategory[];
   setCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>>;
-  onCreateCategory?: (
-    cat: Omit<StoreCategory, 'id'> & { id?: string },
-  ) => Promise<{ ok: boolean; category?: StoreCategory; error?: string }>;
-  onDeleteCategory?: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onCreateCategory?: (cat: StoreCategory) => void;
+  onDeleteCategory?: (catId: string) => void;
   promos: PromoCode[];
   setPromos: React.Dispatch<React.SetStateAction<PromoCode[]>>;
   branches: Record<BranchDepartment, BranchInfo>;
@@ -91,6 +96,21 @@ interface StaffConsoleProps {
   supportMessages: SupportMessage[];
   onReplySupport: (id: string, reply: string, status: 'open' | 'resolved') => Promise<{ ok: boolean; error?: string }>;
   movements: StockMovement[];
+  shopSales?: ShopSale[];
+  notifications?: AppNotification[];
+  onMarkNotificationsRead?: (id?: string) => void;
+  onApproveProduct?: (
+    productId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ) => Promise<{ ok: boolean; message?: string }>;
+  onRecordShopSale?: (payload: {
+    productId: string;
+    variantId: string;
+    quantity: number;
+    paymentMethod?: string;
+    note?: string;
+  }) => Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean }>;
   onUpdateOrderStatus: (
     orderId: string,
     nextStatus: OrderStatus,
@@ -105,8 +125,9 @@ interface StaffConsoleProps {
     variantId: string,
     difference: number,
     kind: StockMovement['kind'],
-  ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
+  ) => { ok: boolean; message?: string };
   onBackToShop: () => void;
+  onOpenDownloads?: () => void;
 }
 
 export function StaffConsole({
@@ -128,26 +149,38 @@ export function StaffConsole({
   supportMessages,
   onReplySupport,
   movements,
+  shopSales = [],
+  notifications = [],
+  onMarkNotificationsRead,
+  onApproveProduct,
+  onRecordShopSale,
   onUpdateOrderStatus,
   onVerifyOrderPayment,
   onAdjustStock,
   onBackToShop,
+  onOpenDownloads,
 }: StaffConsoleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
-  const defaultBranch: Exclude<Department, 'All'> =
-    currentUser.assignedBranch === 'Men' ||
-    currentUser.assignedBranch === 'Women' ||
-    currentUser.assignedBranch === 'Kids'
-      ? currentUser.assignedBranch
-      : 'Women';
+  const isBranchScoped =
+    !isOwner &&
+    (currentUser.assignedBranch === 'Men' ||
+      currentUser.assignedBranch === 'Women' ||
+      currentUser.assignedBranch === 'Kids');
+  const scopedBranch: Exclude<Department, 'All'> | null = isBranchScoped
+    ? (currentUser.assignedBranch as Exclude<Department, 'All'>)
+    : null;
+  const defaultBranch: Exclude<Department, 'All'> = scopedBranch ?? 'Women';
 
   const draftSectionRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const editPhotoInputRef = useRef<HTMLInputElement>(null);
 
   const { pendingCount: waitlistPendingCount } = useWaitlist();
-  const [staffTab, setStaffTab] = useState<'inventory' | 'orders' | 'waitlist' | 'categories' | 'promos' | 'admin'>('inventory');
+  const [registeredCustomers, setRegisteredCustomers] = useState<AuthUser[]>([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [staffTab, setStaffTab] = useState<'inventory' | 'sales' | 'orders' | 'waitlist' | 'categories' | 'promos' | 'customers' | 'admin'>('inventory');
   const [feedback, setFeedback] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
   const [expandedSizes, setExpandedSizes] = useState<Record<string, boolean>>({});
@@ -157,13 +190,32 @@ export function StaffConsole({
   const [newSizeColor, setNewSizeColor] = useState('');
   const [newSizeStock, setNewSizeStock] = useState('1');
   const [dispatchRiders, setDispatchRiders] = useState<Record<string, { name: string; phone: string }>>({});
+  const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
 
   // Stock filtering & search
   const [stockQuery, setStockQuery] = useState('');
   const [stockDeptFilter, setStockDeptFilter] = useState<Department>(
-    currentUser.assignedBranch === 'All' ? 'All' : currentUser.assignedBranch,
+    scopedBranch ?? 'All',
   );
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending_approval' | 'rejected'>('all');
+
+  // Owner approval controls
+  const [rejectingProductId, setRejectingProductId] = useState<string | null>(null);
+  const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
+  const [approvingProductId, setApprovingProductId] = useState<string | null>(null);
+
+  // Walk-in Shop Sales POS state
+  const [saleProductId, setSaleProductId] = useState<string>('');
+  const [saleVariantId, setSaleVariantId] = useState<string>('');
+  const [saleQty, setSaleQty] = useState<string>('1');
+  const [salePaymentMethod, setSalePaymentMethod] = useState<string>('cod');
+  const [saleNote, setSaleNote] = useState<string>('');
+  const [saleSubmitting, setSaleSubmitting] = useState(false);
+  const [saleDeptReportFilter, setSaleDeptReportFilter] = useState<Department>(
+    scopedBranch ?? 'All',
+  );
+  const [exportingCsvType, setExportingCsvType] = useState<'sales' | 'inventory' | null>(null);
 
   // Edit product modal state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -219,7 +271,7 @@ export function StaffConsole({
   const [catNameAm, setCatNameAm] = useState('');
   const [catDepartment, setCatDepartment] = useState<BranchDepartment>(defaultBranch);
   const [catSubcategories, setCatSubcategories] = useState('');
-  const [catAccent, setCatAccent] = useState('#0B0B0A');
+  const [catAccent, setCatAccent] = useState('#111111');
 
   // Promo Manager State
   const [promoCodeInput, setPromoCodeInput] = useState('');
@@ -230,6 +282,62 @@ export function StaffConsole({
 
   // Support reply draft per support message id
   const [supportReplies, setSupportReplies] = useState<Record<string, string>>({});
+  const [ordersSubTab, setOrdersSubTab] = useState<'orders' | 'messages'>('orders');
+
+  const scopedProducts = useMemo(
+    () =>
+      isBranchScoped && scopedBranch
+        ? products.filter((p) => p.department === scopedBranch)
+        : products,
+    [products, isBranchScoped, scopedBranch],
+  );
+
+  const pendingApprovalProducts = useMemo(
+    () =>
+      scopedProducts.filter(
+        (p) => (p.approvalStatus ?? 'approved') === 'pending_approval',
+      ),
+    [scopedProducts],
+  );
+
+  const scopedOrders = useMemo(() => {
+    if (!isBranchScoped || !scopedBranch) return orders;
+    const deptIds = new Set(scopedProducts.map((p) => p.id));
+    return orders.filter((o) =>
+      o.items.some((line) => deptIds.has(line.productId)),
+    );
+  }, [orders, isBranchScoped, scopedBranch, scopedProducts]);
+
+  const scopedSupportMessages = useMemo(() => {
+    if (!isBranchScoped || !scopedBranch) return supportMessages;
+    return supportMessages.filter(
+      (m) => m.department === scopedBranch || m.department === 'All',
+    );
+  }, [supportMessages, isBranchScoped, scopedBranch]);
+
+  const scopedShopSales = useMemo(() => {
+    if (!isBranchScoped || !scopedBranch) return shopSales;
+    return shopSales.filter((s) => s.department === scopedBranch);
+  }, [shopSales, isBranchScoped, scopedBranch]);
+
+  const openSupportMessages = useMemo(
+    () => scopedSupportMessages.filter((m) => m.status === 'open'),
+    [scopedSupportMessages],
+  );
+  const pendingOrders = useMemo(
+    () => scopedOrders.filter((o) => o.status === 'requested'),
+    [scopedOrders],
+  );
+
+  const unreadStaffNotifications = useMemo(
+    () =>
+      notifications.filter((n) => {
+        if (n.isRead) return false;
+        if (!isBranchScoped || !scopedBranch) return true;
+        return !n.department || n.department === 'All' || n.department === scopedBranch;
+      }),
+    [notifications, isBranchScoped, scopedBranch],
+  );
 
   // Owner Admin: Staff Management + Branch Editor
   const [staffAccounts, setStaffAccounts] = useState<AuthUser[]>([]);
@@ -250,6 +358,7 @@ export function StaffConsole({
     notificationsCount: number;
     supportCount: number;
     waitlistCount: number;
+    counts?: { shopSales?: number };
     freeResources?: {
       database: string;
       aiProviders: string[];
@@ -263,18 +372,39 @@ export function StaffConsole({
     setBranchDrafts(branches);
   }, [branches]);
 
+  const loadCustomers = React.useCallback(async () => {
+    setCustomersLoading(true);
+    try {
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/customers', { credentials: 'include', headers });
+      const parsed = await safeReadJsonResponse<{ customers?: AuthUser[] }>(res);
+      if (parsed.ok && Array.isArray(parsed.data?.customers)) {
+        setRegisteredCustomers(parsed.data.customers);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setCustomersLoading(false);
+    }
+  }, [authToken]);
+
   const loadStaffAccounts = React.useCallback(async () => {
     if (!isOwner) return;
     setStaffLoading(true);
     try {
       const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
-      const [staffRes, capRes] = await Promise.all([
+      const [staffRes, capRes, custRes] = await Promise.all([
         fetch('/api/admin/staff', {
           credentials: 'include',
           headers,
         }),
         fetch('/api/admin/system-capacity', {
+          credentials: 'include',
+          headers,
+        }),
+        fetch('/api/admin/customers', {
           credentials: 'include',
           headers,
         }),
@@ -287,6 +417,10 @@ export function StaffConsole({
       if (capParsed.ok && capParsed.data) {
         setSystemCapacity(capParsed.data);
       }
+      const custParsed = await safeReadJsonResponse<{ customers?: AuthUser[] }>(custRes);
+      if (custParsed.ok && Array.isArray(custParsed.data?.customers)) {
+        setRegisteredCustomers(custParsed.data.customers);
+      }
     } catch {
       // Ignore offline error
     } finally {
@@ -295,30 +429,87 @@ export function StaffConsole({
   }, [isOwner, authToken]);
 
   React.useEffect(() => {
+    void loadCustomers();
+  }, [loadCustomers]);
+
+  React.useEffect(() => {
+    if (staffTab === 'customers') {
+      void loadCustomers();
+    }
+  }, [staffTab, loadCustomers]);
+
+  React.useEffect(() => {
     if (staffTab === 'admin' && isOwner) {
       void loadStaffAccounts();
     }
   }, [staffTab, isOwner, loadStaffAccounts]);
 
+  const customerStatsMap = useMemo(() => {
+    const map = new Map<string, { orderCount: number; totalSpent: number; lastOrderDate: string | null }>();
+    const cleanDigits = (s?: string) => (s ?? '').replace(/\D+/g, '');
+    for (const cust of registeredCustomers) {
+      const custPhone = cleanDigits(cust.phone || cust.identifier);
+      const custEmail = (cust.email || (cust.identifier.includes('@') ? cust.identifier : '')).trim().toLowerCase();
+      let orderCount = 0;
+      let totalSpent = 0;
+      let lastOrderDate: string | null = null;
+      for (const ord of orders) {
+        const ordPhone = cleanDigits(ord.customerPhone);
+        const ordEmail = (ord.customerEmail ?? '').trim().toLowerCase();
+        const isMatch =
+          (custPhone.length >= 9 && ordPhone.endsWith(custPhone.slice(-9))) ||
+          (custEmail.length > 3 && ordEmail === custEmail);
+        if (isMatch) {
+          orderCount++;
+          if (ord.status !== 'cancelled') {
+            totalSpent += ord.total;
+          }
+          if (!lastOrderDate || new Date(ord.createdAt) > new Date(lastOrderDate)) {
+            lastOrderDate = ord.createdAt;
+          }
+        }
+      }
+      map.set(cust.id, { orderCount, totalSpent, lastOrderDate });
+    }
+    return map;
+  }, [registeredCustomers, orders]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return registeredCustomers;
+    return registeredCustomers.filter((c) => {
+      const name = (c.name || '').toLowerCase();
+      const ident = (c.identifier || '').toLowerCase();
+      const email = (c.email || '').toLowerCase();
+      const phone = (c.phone || '').toLowerCase();
+      return name.includes(q) || ident.includes(q) || email.includes(q) || phone.includes(q);
+    });
+  }, [registeredCustomers, customerSearch]);
+
   // Analytics KPIs
   const kpis = useMemo(() => {
-    const activeOrdersRevenue = orders
+    const onlineRevenue = scopedOrders
       .filter((o) => o.status !== 'cancelled')
       .reduce((sum, o) => sum + o.total, 0);
-    const pendingOrdersCount = orders.filter(
+    const walkInRevenue = scopedShopSales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const activeOrdersRevenue = onlineRevenue + walkInRevenue;
+    const pendingOrdersCount = scopedOrders.filter(
       (o) => o.status === 'requested' || o.status === 'confirmed' || o.status === 'out-for-delivery',
     ).length;
-    const lowStockVariants = products.reduce((count, p) => {
+    const lowStockVariants = scopedProducts.reduce((count, p) => {
       return count + (p.variants ?? []).filter((v) => v.stock <= 2).length;
     }, 0);
-    const publishedCount = products.filter((p) => p.status !== 'draft').length;
+    const publishedCount = scopedProducts.filter(
+      (p) => p.status !== 'draft' && (p.approvalStatus ?? 'approved') === 'approved',
+    ).length;
     return { activeOrdersRevenue, pendingOrdersCount, lowStockVariants, publishedCount };
-  }, [orders, products]);
+  }, [scopedOrders, scopedShopSales, scopedProducts]);
 
   const filteredStockProducts = useMemo(() => {
     const q = stockQuery.trim().toLowerCase();
-    return products.filter((p) => {
-      const matchesDept = stockDeptFilter === 'All' || p.department === stockDeptFilter;
+    return scopedProducts.filter((p) => {
+      const effectiveDeptFilter = isBranchScoped && scopedBranch ? scopedBranch : stockDeptFilter;
+      const matchesDept = effectiveDeptFilter === 'All' || p.department === effectiveDeptFilter;
       const matchesSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -326,9 +517,12 @@ export function StaffConsole({
         (p.brand ?? '').toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q);
       const hasLowStock = (p.variants ?? []).some((v) => v.stock <= 2);
-      return matchesDept && matchesSearch && (!lowStockOnly || hasLowStock);
+      const approval = p.approvalStatus ?? 'approved';
+      const matchesApproval =
+        approvalFilter === 'all' || approval === approvalFilter;
+      return matchesDept && matchesSearch && (!lowStockOnly || hasLowStock) && matchesApproval;
     });
-  }, [products, stockQuery, stockDeptFilter, lowStockOnly]);
+  }, [scopedProducts, isBranchScoped, scopedBranch, stockQuery, stockDeptFilter, lowStockOnly, approvalFilter]);
 
   const strictDepartmentCategories = useMemo(
     () => categories.filter((cat) => cat.department === catViewDept),
@@ -464,7 +658,13 @@ export function StaffConsole({
       setNewName(analysis.name || '');
       setNewNameAm(analysis.nameAm || '');
       setNewBrand(analysis.brand || '');
-      if (analysis.department === 'Men' || analysis.department === 'Women' || analysis.department === 'Kids') {
+      if (isBranchScoped && scopedBranch) {
+        setNewDepartment(scopedBranch);
+      } else if (
+        analysis.department === 'Men' ||
+        analysis.department === 'Women' ||
+        analysis.department === 'Kids'
+      ) {
         setNewDepartment(analysis.department);
       }
       if (analysis.category) {
@@ -474,19 +674,16 @@ export function StaffConsole({
         if (matchedCat) {
           setNewCategory(matchedCat.name);
         } else {
-          const payload: Omit<StoreCategory, 'id'> = {
+          const createdCat: StoreCategory = {
+            id: `cat-${Date.now()}`,
             name: analysis.category,
             nameAm: analysis.category,
             department: analysis.department || 'All',
             subcategories: analysis.subcategory ? [analysis.subcategory] : [],
-            accentColor: '#0B0B0A',
+            accentColor: '#111111',
             isCustom: true,
           };
-          if (onCreateCategory) {
-            void onCreateCategory(payload);
-          } else {
-            setCategories((prev) => [...prev, { id: `cat-${Date.now()}`, ...payload }]);
-          }
+          setCategories((prev) => [...prev, createdCat]);
           setNewCategory(analysis.category);
         }
       }
@@ -581,7 +778,7 @@ export function StaffConsole({
         );
         createdProducts.push({
           id,
-          department: analysis.department || 'Women',
+          department: scopedBranch ?? analysis.department ?? 'Women',
           category: analysis.category || 'Apparel',
           subcategory: analysis.subcategory || undefined,
           name: analysis.name || `Item ${i + 1}`,
@@ -599,11 +796,15 @@ export function StaffConsole({
           customizable: Boolean(analysis.customizable),
           rating: 5.0,
           reviewCount: 0,
-          tint: analysis.colors?.[0]?.hex ? `${analysis.colors[0].hex}22` : '#F7F5F0',
+          tint: analysis.colors?.[0]?.hex ? `${analysis.colors[0].hex}22` : '#F7F7F5',
           images: [photo],
           imageLabels: [analysis.perImageColors?.[0] || colorList[0]],
           variants,
           status: 'published',
+          approvalStatus: isOwner ? 'approved' : 'pending_approval',
+          submittedBy: currentUser.name,
+          approvedBy: isOwner ? currentUser.name : undefined,
+          approvedAt: isOwner ? new Date().toISOString() : undefined,
           isSample: false,
           createdAt: new Date().toISOString(),
         });
@@ -621,10 +822,13 @@ export function StaffConsole({
         setAiOnlineMatches([]);
         setFeedback({
           type: 'info',
-          text:
-            language === 'en'
+          text: isOwner
+            ? language === 'en'
               ? `Batch AI created & published ${createdCount} separate products${lastSourceLabel ? ` via ${lastSourceLabel}` : ''}.`
-              : `AI ${createdCount} የተለያዩ ምርቶችን ፈጥሮ አትሟል።`,
+              : `AI ${createdCount} የተለያዩ ምርቶችን ፈጥሮ አትሟል።`
+            : language === 'en'
+              ? `Batch AI created ${createdCount} products and submitted them for Owner approval.`
+              : `AI ${createdCount} ምርቶችን ፈጥሮ ለባለቤት ማረጋገጫ ልኳል።`,
         });
       }
     } catch (err) {
@@ -650,7 +854,7 @@ export function StaffConsole({
       const parsedSwatches =
         detectedSwatches.length > 0
           ? detectedSwatches.map((s) => ({ name: s.name, hex: s.hex }))
-          : Object.keys(variantMatrix).map((name) => ({ name, hex: '#0B0B0A' }));
+          : Object.keys(variantMatrix).map((name) => ({ name, hex: '#111111' }));
 
       const processed: string[] = [];
       for (let i = 0; i < sourceSet.length; i += 1) {
@@ -795,7 +999,7 @@ export function StaffConsole({
 
     const product: Product = {
       id,
-      department: newDepartment,
+      department: scopedBranch ?? newDepartment,
       category: newCategory || 'Apparel',
       subcategory: newSubcategory.trim() || undefined,
       name: newName.trim(),
@@ -829,6 +1033,10 @@ export function StaffConsole({
           : colorList,
       variants: builtVariants,
       status: publishImmediately ? 'published' : 'draft',
+      approvalStatus: isOwner ? 'approved' : 'pending_approval',
+      submittedBy: currentUser.name,
+      approvedBy: isOwner ? currentUser.name : undefined,
+      approvedAt: isOwner ? new Date().toISOString() : undefined,
       isSample: false,
       createdAt: new Date().toISOString(),
     };
@@ -861,9 +1069,13 @@ export function StaffConsole({
     setFeedback({
       type: 'info',
       text: publishImmediately
-        ? language === 'en'
-          ? `"${product.name}" is now live in the Belika Shop catalog.`
-          : `"${product.nameAm}" በመደብሩ ውስጥ ታትሟል።`
+        ? isOwner
+          ? language === 'en'
+            ? `"${product.name}" is now live in the Belika Shop catalog.`
+            : `"${product.nameAm}" በመደብሩ ውስጥ ታትሟል።`
+          : language === 'en'
+            ? `"${product.name}" submitted for Owner approval before customers see it.`
+            : `"${product.nameAm}" ለባለቤት ማረጋገጫ ተልኳል።`
         : language === 'en'
           ? `Draft "${product.name}" saved.`
           : `ረቂቅ "${product.nameAm}" ተቀምጧል።`,
@@ -881,11 +1093,13 @@ export function StaffConsole({
       editingProduct.compareAtPrice && editingProduct.compareAtPrice > editingProduct.price
         ? editingProduct.compareAtPrice
         : undefined;
+    const nextDepartment = scopedBranch ?? editingProduct.department;
     setProducts((prev) =>
       prev.map((p) =>
         p.id === editingProduct.id
           ? {
               ...editingProduct,
+              department: nextDepartment,
               compareAtPrice: cleanCompare,
             }
           : p,
@@ -901,7 +1115,7 @@ export function StaffConsole({
     setEditingProduct(null);
   };
 
-  const handleAddCategory = async (event: React.FormEvent) => {
+  const handleAddCategory = (event: React.FormEvent) => {
     event.preventDefault();
     if (!catName.trim()) {
       setFeedback({
@@ -910,10 +1124,12 @@ export function StaffConsole({
       });
       return;
     }
-    const payload: Omit<StoreCategory, 'id'> = {
+    const targetDept = scopedBranch ?? catDepartment;
+    const created: StoreCategory = {
+      id: `cat-${Date.now()}`,
       name: catName.trim(),
       nameAm: catNameAm.trim() || catName.trim(),
-      department: catDepartment,
+      department: targetDept,
       subcategories: catSubcategories
         .split(',')
         .map((s) => s.trim())
@@ -922,20 +1138,11 @@ export function StaffConsole({
       isCustom: true,
     };
     if (onCreateCategory) {
-      const res = await onCreateCategory(payload);
-      if (!res.ok) {
-        setFeedback({
-          type: 'error',
-          text: res.error || (language === 'en' ? 'Could not save category.' : 'ምድብ ማስቀመጥ አልተቻለም።'),
-        });
-        return;
-      }
-      setNewCategory(res.category?.name ?? payload.name);
+      onCreateCategory(created);
     } else {
-      const created: StoreCategory = { id: `cat-${Date.now()}`, ...payload };
       setCategories((prev) => [...prev, created]);
-      setNewCategory(created.name);
     }
+    setNewCategory(created.name);
     setCatName('');
     setCatNameAm('');
     setCatSubcategories('');
@@ -943,8 +1150,8 @@ export function StaffConsole({
       type: 'info',
       text:
         language === 'en'
-          ? `Category "${payload.name}" added to storefront navigation.`
-          : `"${payload.nameAm}" ምድብ ወደ መደብሩ ተጨምሯል።`,
+          ? `Category "${created.name}" added to ${targetDept} navigation.`
+          : `"${created.nameAm}" ምድብ ወደ ${targetDept} ተጨምሯል።`,
     });
   };
 
@@ -1342,13 +1549,19 @@ export function StaffConsole({
     {
       id: 'inventory',
       label: language === 'en' ? 'Upload & Stock' : `${t.uploadPhotos} እና ${t.stock}`,
-      count: products.length,
+      count: scopedProducts.length,
       icon: <Package className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'sales',
+      label: language === 'en' ? 'Walk-In Sales' : 'የሱቅ ሽያጭ',
+      count: scopedShopSales.length,
+      icon: <Store className="h-4 w-4 shrink-0" />,
     },
     {
       id: 'orders',
       label: language === 'en' ? 'Orders & Inbox' : t.orders,
-      count: orders.length,
+      count: scopedOrders.length,
       icon: <MessageSquare className="h-4 w-4 shrink-0" />,
     },
     {
@@ -1360,7 +1573,9 @@ export function StaffConsole({
     {
       id: 'categories',
       label: t.categories,
-      count: categories.length,
+      count: isBranchScoped && scopedBranch
+        ? categories.filter((c) => c.department === scopedBranch || c.department === 'All').length
+        : categories.length,
       icon: <FolderPlus className="h-4 w-4 shrink-0" />,
     },
     {
@@ -1369,41 +1584,97 @@ export function StaffConsole({
       count: promos.length,
       icon: <Tag className="h-4 w-4 shrink-0" />,
     },
+    {
+      id: 'customers',
+      label: language === 'en' ? 'Customers' : 'ደንበኞች',
+      count: registeredCustomers.length,
+      icon: <Users className="h-4 w-4 shrink-0" />,
+    },
     ...(isOwner
       ? [
           {
             id: 'admin' as const,
             label: language === 'en' ? 'Owner Admin' : 'አስተዳዳሪ',
-            count: null,
+            count: pendingApprovalProducts.length > 0 ? pendingApprovalProducts.length : null,
             icon: <Building2 className="h-4 w-4 shrink-0" />,
           },
         ]
       : []),
   ];
 
+  const handleDownloadCsvReport = async (reportType: 'sales' | 'inventory') => {
+    setExportingCsvType(reportType);
+    try {
+      const deptParam =
+        !isBranchScoped && stockDeptFilter !== 'All'
+          ? `?department=${encodeURIComponent(stockDeptFilter)}`
+          : '';
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch(`/api/admin/reports/${reportType}.csv${deptParam}`, {
+        credentials: 'include',
+        headers,
+      });
+      if (!res.ok) {
+        setFeedback({
+          type: 'error',
+          text:
+            language === 'en'
+              ? `Could not export ${reportType} CSV (${res.status}).`
+              : 'ሪፖርቱን ማውረድ አልተቻለም።',
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `belika-${reportType}-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setFeedback({
+        type: 'info',
+        text:
+          language === 'en'
+            ? `Exported ${reportType === 'sales' ? 'Sales' : 'Inventory'} CSV ready for Google Sheets.`
+            : `${reportType === 'sales' ? 'የሽያጭ' : 'የክምችት'} CSV ሪፖርት ወርዷል።`,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: language === 'en' ? 'Network error exporting CSV report.' : 'የCSV ሪፖርት ማውረድ አልተቻለም።',
+      });
+    } finally {
+      setExportingCsvType(null);
+    }
+  };
+
   const activeNavMeta = navItems.find((n) => n.id === staffTab) ?? navItems[0];
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F7F5F0]">
       <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
-        {/* Desktop Sidebar Navigation */}
-        <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E3DFD8] lg:bg-white">
-          <div className="border-b border-[#E3DFD8] px-4 py-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#57534E]">
-              Belika Merchant Studio
+        {/* Desktop Sidebar Navigation (256px width per SaaS dashboard spec) */}
+        <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E3DFD8] lg:bg-white">
+          <div className="border-b border-[#E3DFD8] px-5 py-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9A6B2F]">
+              Belika Operations Studio
             </p>
             <p className="mt-1 truncate text-sm font-bold text-[#0B0B0A]">
               {currentUser.name}
             </p>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="inline-flex items-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#0B0B0A]">
-                {isOwner ? 'Owner Admin' : 'Staff'}
+            <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#57534E]">
+              <span className="font-semibold text-[#0B0B0A]">
+                {isOwner ? 'Owner Admin' : 'Branch Staff'}
               </span>
-              <span className="text-[11px] text-[#57534E]">{currentUser.assignedBranch}</span>
+              <span aria-hidden="true">·</span>
+              <span>{currentUser.assignedBranch}</span>
             </div>
           </div>
 
-          <nav aria-label="Studio sections" className="flex-1 space-y-0.5 p-2.5">
+          <nav aria-label="Studio sections" className="flex-1 space-y-0.5 p-3">
             {navItems.map((tab) => {
               const active = staffTab === tab.id;
               return (
@@ -1411,7 +1682,7 @@ export function StaffConsole({
                   key={`side-${tab.id}`}
                   type="button"
                   onClick={() => setStaffTab(tab.id)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-[#0B0B0A] text-white'
                       : 'text-[#57534E] hover:bg-[#F7F5F0] hover:text-[#0B0B0A]'
@@ -1423,11 +1694,11 @@ export function StaffConsole({
                   </span>
                   {tab.count !== null && (
                     <span
-                      className={`shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      className={`shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                         active
-                          ? 'bg-white/20 text-white'
+                          ? 'bg-[#C5A059] text-[#0B0B0A]'
                           : (tab.id === 'orders' || tab.id === 'waitlist') && tab.count > 0
-                            ? 'bg-[#FBF0EE] text-[#9E3B2B]'
+                            ? 'bg-[#F7EBEA] text-[#9E3B2B]'
                             : 'bg-[#F7F5F0] text-[#57534E]'
                       }`}
                     >
@@ -1443,7 +1714,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#D4CEC3] bg-white px-3 py-2 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A]"
+              className="flex w-full items-center justify-center gap-1.5 border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -1451,7 +1722,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2 text-xs font-semibold text-[#9E3B2B] transition-colors hover:bg-[#FBF0EE]"
+              className="flex w-full items-center justify-center gap-1.5 border border-[#E3DFD8] bg-white px-3 py-2 text-xs font-semibold text-[#9E3B2B] transition-colors hover:border-[#9E3B2B] hover:bg-[#FDF6F5] whitespace-nowrap shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -1461,9 +1732,9 @@ export function StaffConsole({
 
         {/* Main Workspace Canvas */}
         <div className="min-w-0 flex-1">
-          {/* Top Utility Bar */}
-          <div className="border-b border-[#E3DFD8] bg-white px-3.5 py-3 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Top Utility Bar (Breadcrumb + CSV Export / Primary Actions) */}
+          <div className="border-b border-[#E3DFD8] bg-white px-3.5 py-3.5 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#57534E]">
                   <span>Belika Studio</span>
@@ -1472,7 +1743,7 @@ export function StaffConsole({
                   {staffTab === 'admin' && isOwner && (
                     <>
                       <span className="mx-1.5">/</span>
-                      <span className="font-semibold text-[#C5A059]">{editingBranchTab}</span>
+                      <span className="font-semibold text-[#9A6B2F]">{editingBranchTab}</span>
                     </>
                   )}
                 </p>
@@ -1481,46 +1752,73 @@ export function StaffConsole({
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2 lg:hidden">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={onBackToShop}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#D4CEC3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  disabled={exportingCsvType !== null}
+                  onClick={() => void handleDownloadCsvReport('sales')}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-1.5 text-[11px] font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] disabled:opacity-50"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>{t.backToShop}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#FBF0EE] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
-                </button>
-              </div>
-
-              {staffTab === 'admin' && isOwner && adminSubTab !== 'team' ? (
-                <button
-                  type="button"
-                  disabled={savingBranches}
-                  onClick={(e) => void handleCommitBranches(e as unknown as React.FormEvent)}
-                  className="hidden min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] bg-[#0B0B0A] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.05em] text-[#C5A059] transition-colors hover:bg-[#23211E] disabled:opacity-60 lg:inline-flex"
-                >
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
-                </button>
-              ) : (
-                <div className="hidden items-center gap-2 lg:flex">
-                  <span className="shrink-0 whitespace-nowrap rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#0B0B0A] tabular-nums">
-                    {branches.Women.address.split('·')[0].trim()} · {branches.Women.telebirrAccount}
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {exportingCsvType === 'sales'
+                      ? 'Exporting…'
+                      : language === 'en'
+                        ? 'Sales CSV'
+                        : 'የሽያጭ CSV'}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingCsvType !== null}
+                  onClick={() => void handleDownloadCsvReport('inventory')}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-1.5 text-[11px] font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {exportingCsvType === 'inventory'
+                      ? 'Exporting…'
+                      : language === 'en'
+                        ? 'Stock CSV'
+                        : 'የክምችት CSV'}
+                  </span>
+                </button>
+
+                {staffTab === 'admin' && isOwner && adminSubTab !== 'team' && (
+                  <button
+                    type="button"
+                    disabled={savingBranches}
+                    onClick={(e) => void handleCommitBranches(e as unknown as React.FormEvent)}
+                    className="hidden lg:inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap bg-[#0B0B0A] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] disabled:opacity-60"
+                  >
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
+                  </button>
+                )}
+
+                <div className="flex items-center gap-2 lg:hidden">
+                  <button
+                    type="button"
+                    onClick={onBackToShop}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>{t.backToShop}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap border border-[#E3DFD8] bg-[#FDF6F5] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Mobile Horizontal Tabs */}
-            <div className="scrollbar-none -mx-3.5 mt-2.5 flex items-center gap-4 overflow-x-auto border-t border-[#E3DFD8] px-3.5 pt-2 lg:hidden">
+            <div className="scrollbar-none -mx-3.5 mt-3 flex items-center gap-4 overflow-x-auto border-t border-[#E3DFD8] px-3.5 pt-2 lg:hidden">
               {navItems.map((tab) => {
                 const active = staffTab === tab.id;
                 return (
@@ -1537,8 +1835,8 @@ export function StaffConsole({
                     <span>{tab.label}</span>
                     {tab.count !== null && (
                       <span
-                        className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          active ? 'bg-[#0B0B0A] text-white' : 'bg-[#F7F5F0] text-[#57534E]'
+                        className={`px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          active ? 'bg-[#0B0B0A] text-[#C5A059]' : 'bg-[#F7F5F0] text-[#57534E]'
                         }`}
                       >
                         {tab.count}
@@ -1551,18 +1849,18 @@ export function StaffConsole({
           </div>
 
           <div className="p-3.5 sm:p-6">
-            {/* Compact KPI Strip */}
-            <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
+            {/* Compact KPI Strip (Single-Elevation, Tabular Numerals) */}
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="border border-[#E3DFD8] bg-white px-4 py-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#57534E]">
                   {language === 'en' ? 'Active Sales' : 'አጠቃላይ ሽያጭ'}
                 </p>
                 <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums sm:text-lg">
                   ETB {kpis.activeOrdersRevenue.toLocaleString('en-US')}
                 </p>
               </div>
-              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
+              <div className="border border-[#E3DFD8] bg-white px-4 py-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#57534E]">
                   {language === 'en' ? 'Open Orders' : 'በሂደት ላይ'}
                 </p>
                 <p
@@ -1573,20 +1871,20 @@ export function StaffConsole({
                   {kpis.pendingOrdersCount}
                 </p>
               </div>
-              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
+              <div className="border border-[#E3DFD8] bg-white px-4 py-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#57534E]">
                   {language === 'en' ? 'Low Stock Variants' : 'አነስተኛ ክምችት'}
                 </p>
                 <p
                   className={`mt-1 font-mono text-base font-bold tabular-nums sm:text-lg ${
-                    kpis.lowStockVariants > 0 ? 'text-[#9A6B2F]' : 'text-[#2E5A44]'
+                    kpis.lowStockVariants > 0 ? 'text-[#D97706]' : 'text-[#2E5A44]'
                   }`}
                 >
                   {kpis.lowStockVariants}
                 </p>
               </div>
-              <div className="rounded-[2px] border border-[#E3DFD8] bg-white px-3.5 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#57534E]">
+              <div className="border border-[#E3DFD8] bg-white px-4 py-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#57534E]">
                   {language === 'en' ? 'Published Items' : 'የታተሙ'}
                 </p>
                 <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums sm:text-lg">
@@ -1595,12 +1893,191 @@ export function StaffConsole({
               </div>
             </div>
 
+            {/* Merchant Studio Clickable Live Store Alerts Bar */}
+            {(unreadStaffNotifications.length > 0 ||
+              openSupportMessages.length > 0 ||
+              pendingOrders.length > 0 ||
+              (isOwner && pendingApprovalProducts.length > 0)) && (
+              <div className="mb-4 border border-[#0B0B0A] bg-[#0B0B0A] p-3.5 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Bell className="h-4 w-4 shrink-0 text-[#C5A059]" />
+                    <span className="text-xs font-bold uppercase tracking-[0.08em] text-white">
+                      {language === 'en' ? 'Live Store Alerts' : 'የመደብር ማሳወቂያዎች'}
+                    </span>
+                    {unreadStaffNotifications.length > 0 && (
+                      <span className="bg-[#9E3B2B] px-2 py-0.5 text-[10px] font-bold tabular-nums text-white">
+                        {unreadStaffNotifications.length} {language === 'en' ? 'Unread' : 'አዲስ'}
+                      </span>
+                    )}
+                    {isOwner && pendingApprovalProducts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaffTab('inventory');
+                          setApprovalFilter('pending_approval');
+                        }}
+                        className="bg-[#C5A059] px-2 py-0.5 text-[10px] font-bold text-[#0B0B0A] hover:opacity-90"
+                      >
+                        {pendingApprovalProducts.length}{' '}
+                        {language === 'en' ? 'Pending Approval' : 'ማረጋገጫ የሚጠብቅ'}
+                      </button>
+                    )}
+                    {openSupportMessages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaffTab('orders');
+                          setOrdersSubTab('messages');
+                        }}
+                        className="border border-white/25 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/20"
+                      >
+                        {openSupportMessages.length}{' '}
+                        {language === 'en' ? 'Customer Inquiries' : 'የደንበኛ ጥያቄዎች'}
+                      </button>
+                    )}
+                    {pendingOrders.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaffTab('orders');
+                          setOrdersSubTab('orders');
+                        }}
+                        className="border border-white/25 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/20"
+                      >
+                        {pendingOrders.length}{' '}
+                        {language === 'en' ? 'Pending Orders' : 'አዳዲስ ትዕዛዞች'}
+                      </button>
+                    )}
+                  </div>
+                  {unreadStaffNotifications.length > 0 && onMarkNotificationsRead && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkNotificationsRead()}
+                      className="text-[11px] font-semibold text-[#C5A059] underline hover:text-white"
+                    >
+                      {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
+                    </button>
+                  )}
+                </div>
+
+                {unreadStaffNotifications.length > 0 && (
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {unreadStaffNotifications.slice(0, 4).map((alert) => {
+                      const linkedProd = alert.productId
+                        ? products.find((p) => p.id === alert.productId)
+                        : undefined;
+                      const thumb = alert.itemSummary?.thumbnail || linkedProd?.images?.[0];
+                      const itemTitle =
+                        alert.itemSummary?.productName ||
+                        linkedProd?.name ||
+                        (language === 'en' ? alert.title : alert.titleAm);
+                      const variantText = alert.itemSummary
+                        ? [
+                            alert.itemSummary.color,
+                            alert.itemSummary.size ? `Size ${alert.itemSummary.size}` : '',
+                            alert.itemSummary.quantity ? `×${alert.itemSummary.quantity}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : '';
+
+                      return (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          onClick={() => {
+                            onMarkNotificationsRead?.(alert.id);
+                            if (alert.kind === 'support') {
+                              setStaffTab('orders');
+                              setOrdersSubTab('messages');
+                              if (alert.orderId) setFocusedOrderId(alert.orderId);
+                            } else if (alert.kind === 'approval') {
+                              setStaffTab('inventory');
+                              setApprovalFilter('pending_approval');
+                              if (alert.productId) {
+                                setExpandedProducts((prev) => ({
+                                  ...prev,
+                                  [alert.productId!]: true,
+                                }));
+                              }
+                            } else if (alert.kind === 'sale') {
+                              setStaffTab('sales');
+                            } else if (alert.kind === 'stock') {
+                              setStaffTab('inventory');
+                              setLowStockOnly(true);
+                              if (alert.productId) {
+                                setExpandedProducts((prev) => ({
+                                  ...prev,
+                                  [alert.productId!]: true,
+                                }));
+                              }
+                            } else if (alert.orderId) {
+                              setStaffTab('orders');
+                              setOrdersSubTab('orders');
+                              setFocusedOrderId(alert.orderId);
+                              window.setTimeout(() => {
+                                document
+                                  .getElementById(`staff-order-${alert.orderId}`)
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }, 80);
+                            } else {
+                              setStaffTab('orders');
+                              setOrdersSubTab('orders');
+                            }
+                          }}
+                          className="flex items-center gap-2.5 border border-white/15 bg-white/5 p-2 text-left transition hover:border-[#C5A059] hover:bg-white/10"
+                        >
+                          <div className="h-11 w-11 shrink-0 overflow-hidden border border-white/20 bg-white">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={itemTitle}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-[#1D1D1B] text-[9px] font-bold text-[#C5A059]">
+                                BELIKA
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="truncate text-[11px] font-bold text-white">
+                                {language === 'en' ? alert.title : alert.titleAm}
+                              </span>
+                              {alert.department && alert.department !== 'All' && (
+                                <span className="shrink-0 bg-[#C5A059] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0B0B0A]">
+                                  {alert.department}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-[#E3DFD8]">
+                              {itemTitle}
+                              {variantText ? ` · ${variantText}` : ''}
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] text-[#B5B5B0]">
+                              {alert.orderId ? `#${alert.orderId} · ` : ''}
+                              {alert.itemSummary?.price
+                                ? `ETB ${alert.itemSummary.price.toLocaleString('en-US')} · `
+                                : ''}
+                              {language === 'en' ? 'Tap to open →' : 'ለመክፈት ይንኩ →'}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {feedback && (
               <div
-                className={`mb-4 flex items-center justify-between gap-3 rounded-[2px] border px-3.5 py-2.5 text-xs ${
+                className={`mb-4 flex items-center justify-between gap-3 border px-3.5 py-2.5 text-xs ${
                   feedback.type === 'error'
-                    ? 'border-[#9E3B2B]/35 bg-[#FBF0EE] text-[#9E3B2B]'
-                    : 'border-[#2E5A44]/35 bg-[#EEF5F0] text-[#2E5A44]'
+                    ? 'border-[#DC2626]/35 bg-[#FDF2F2] text-[#DC2626]'
+                    : 'border-[#16A34A]/35 bg-[#EBF5EE] text-[#15803D]'
                 }`}
               >
                 <span className="font-medium">{feedback.text}</span>
@@ -1617,31 +2094,77 @@ export function StaffConsole({
       {/* ORDERS & DISPATCH TAB */}
       {staffTab === 'orders' && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#111111]">
-              {t.orders}
-            </h2>
-            <span className="text-xs text-[#767676] tabular-nums">
-              {orders.length} {language === 'en' ? 'total' : 'ጠቅላላ'}
-            </span>
-          </div>
-          {orders.length === 0 ? (
-            <div className="border border-[#E3DFD8] bg-white p-10 text-center text-xs text-[#767676]">
-              {t.noOrders}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E6E2] pb-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setOrdersSubTab('orders')}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.05em] transition ${
+                  ordersSubTab === 'orders'
+                    ? 'bg-[#111111] text-white'
+                    : 'border border-[#E6E6E2] bg-white text-[#555555] hover:text-[#111111]'
+                }`}
+              >
+                <Package className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Orders & Dispatch' : 'ትዕዛዞች'}</span>
+                  <span
+                  className={`ml-1 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    ordersSubTab === 'orders' ? 'bg-white/20 text-white' : 'bg-[#F7F7F5] text-[#555555]'
+                  }`}
+                >
+                  {scopedOrders.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOrdersSubTab('messages')}
+                className={`relative inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.05em] transition ${
+                  ordersSubTab === 'messages'
+                    ? 'bg-[#111111] text-white'
+                    : 'border border-[#E6E6E2] bg-white text-[#555555] hover:text-[#111111]'
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Customer Messages' : 'የደንበኛ መልእክቶች'}</span>
+                <span
+                  className={`ml-1 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    ordersSubTab === 'messages' ? 'bg-white/20 text-white' : 'bg-[#F7F7F5] text-[#555555]'
+                  }`}
+                >
+                  {scopedSupportMessages.length}
+                </span>
+                {openSupportMessages.length > 0 && (
+                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C83228] px-1 text-[9px] font-bold text-white">
+                    {openSupportMessages.length}
+                  </span>
+                )}
+              </button>
             </div>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {orders.map((order) => (
+          </div>
+          {ordersSubTab === 'orders' && (
+            scopedOrders.length === 0 ? (
+              <div className="border border-[#E6E6E2] bg-white p-10 text-center text-xs text-[#767676]">
+                {t.noOrders}
+              </div>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+              {scopedOrders.map((order) => (
                 <div
                   key={order.id}
-                  className="border border-[#E6E6E2] bg-white p-4"
+                  id={`staff-order-${order.id}`}
+                  className={`border bg-white p-4 transition ${
+                    focusedOrderId === order.id
+                      ? 'border-[#C5A059] ring-2 ring-[#C5A059]/35'
+                      : 'border-[#E6E6E2]'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-3 border-b border-[#E6E6E2] pb-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#111111] tabular-nums">
                         <span>{order.id}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="uppercase tracking-[0.04em] text-[#9E3B2B]">
+                        <span className="uppercase tracking-[0.04em] text-[#C83228]">
                           {orderStatusBadgeText(order.status)}
                         </span>
                       </div>
@@ -1664,9 +2187,9 @@ export function StaffConsole({
                               className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                                 order.paymentStatus === 'merchant_verified' ||
                                 order.paymentStatus === 'gateway_verified'
-                                  ? 'bg-[#EEF5F0] text-[#2E5A44]'
+                                  ? 'bg-[#EBF5EE] text-[#1F5E3B]'
                                   : order.paymentStatus === 'rejected'
-                                    ? 'bg-[#FBF0EE] text-[#C83228]'
+                                    ? 'bg-[#FDF2F2] text-[#C83228]'
                                     : 'bg-[#FAF6EC] text-[#8B6418]'
                               }`}
                             >
@@ -1691,7 +2214,7 @@ export function StaffConsole({
                           href={order.paymentProofImage}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-1.5 inline-flex items-center gap-2 border border-[#D4CEC3] bg-[#F7F7F5] px-2 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
+                          className="mt-1.5 inline-flex items-center gap-2 border border-[#DCDCD7] bg-[#F7F7F5] px-2 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
                         >
                           <img
                             src={order.paymentProofImage}
@@ -1742,27 +2265,105 @@ export function StaffConsole({
                     </div>
                   </div>
 
-                  <ul className="mt-3 space-y-1.5 text-xs text-[#444444]">
-                    {order.items.map((line) => {
-                      const product = products.find((item) => item.id === line.productId);
-                      return (
-                        <li key={`${order.id}-${line.id}`} className="space-y-0.5">
-                          <div className="flex justify-between gap-2">
-                            <span>
-                              {product ? (language === 'en' ? product.name : product.nameAm) : line.productId}{' '}
-                              ({line.size} / {line.color})
-                            </span>
-                            <span className="shrink-0 font-bold text-[#111111] tabular-nums">× {line.quantity}</span>
+                  <div className="mt-3.5 space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#767676]">
+                      {language === 'en' ? 'Ordered Items & Variants' : 'የታዘዙ ዕቃዎች'} ({order.items.length})
+                    </p>
+                    <div className="space-y-2">
+                      {order.items.map((line) => {
+                        const product = products.find((item) => item.id === line.productId);
+                        const thumb = product?.images?.[0];
+                        const unitPrice = ('price' in line && typeof (line as { price?: unknown }).price === 'number')
+                          ? ((line as { price: number }).price)
+                          : (product?.price ?? 0);
+                        const lineTotal = unitPrice * line.quantity;
+                        return (
+                          <div
+                            key={`${order.id}-${line.id}`}
+                            className="flex items-center gap-3 border border-[#E6E6E2] bg-[#FAF9F5] p-2.5 transition hover:border-[#111111]/30"
+                          >
+                            {/* Product Thumbnail */}
+                            <div className="relative h-14 w-14 shrink-0 overflow-hidden border border-[#DCDCD7] bg-white">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={product?.name ?? 'Item'}
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center bg-[#F0EFEB] text-[10px] font-bold text-[#767676]">
+                                  BELIKA
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Details */}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[#111111] line-clamp-1">
+                                  {product
+                                    ? language === 'en'
+                                      ? product.name
+                                      : product.nameAm || product.name
+                                    : line.productId}
+                                </span>
+                                {product?.department && (
+                                  <span className="bg-[#111111] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                                    {product.department}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#555555]">
+                                <span className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-white px-2 py-0.5 font-medium text-[#111111]">
+                                  <span
+                                    className="h-2 w-2 rounded-full border border-black/20"
+                                    style={{ backgroundColor: colorSwatchHex(line.color) }}
+                                  />
+                                  <span>{line.color}</span>
+                                  <span className="text-[#888888]">·</span>
+                                  <span className="font-bold">Size {line.size}</span>
+                                </span>
+
+                                <span className="font-bold text-[#111111] tabular-nums">
+                                  Qty: {line.quantity}
+                                </span>
+
+                                {unitPrice > 0 && (
+                                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
+                                    ETB {lineTotal.toLocaleString('en-US')}
+                                  </span>
+                                )}
+                              </div>
+
+                              {line.customNote && (
+                                <p className="mt-1 text-[11px] font-medium text-[#C83228]">
+                                  Note: {line.customNote}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Quick Edit / Inspect Product */}
+                            {product && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingProduct({ ...product });
+                                  setStaffTab('inventory');
+                                }}
+                                title="Inspect or edit this product in inventory"
+                                className="inline-flex min-h-[30px] shrink-0 items-center gap-1 border border-[#DCDCD7] bg-white px-2 py-1 text-[10px] font-semibold text-[#111111] hover:border-[#111111] hover:bg-[#F0EFEB]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                <span className="hidden sm:inline">Inspect</span>
+                              </button>
+                            )}
                           </div>
-                          {line.customNote && (
-                            <p className="text-[11px] text-[#C83228]">
-                              Note: {line.customNote}
-                            </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                        );
+                      })}
+                    </div>
+                  </div>
 
                   {order.deliveryRiderName && (
                     <div className="mt-3 flex items-center gap-1.5 border border-[#16A34A]/30 bg-[#EBF5EE] px-3 py-1.5 text-xs text-[#16A34A]">
@@ -1948,33 +2549,60 @@ export function StaffConsole({
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+            )
           )}
 
-          {/* Customer Support Messages Inbox */}
-          <div className="mt-6 border-t border-[#E6E6E2] pt-5">
-            <div className="mb-3 flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-[#C83228]" />
-              <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#111111]">
-                {language === 'en' ? 'Customer Support Inbox' : 'የደንበኞች ድጋፍ መልዕክቶች'} ({supportMessages.length})
-              </h2>
-            </div>
-            {supportMessages.length === 0 ? (
+          {/* Customer Support Messages Inbox (prominently when 'messages' subtab is active, or below orders if messages exist) */}
+          {(ordersSubTab === 'messages' || (ordersSubTab === 'orders' && scopedSupportMessages.length > 0)) && (
+            <div className={`border-t border-[#E6E6E2] ${ordersSubTab === 'messages' ? 'pt-2' : 'mt-6 pt-5'}`}>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="h-4 w-4 text-[#C83228]" />
+                  <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#111111]">
+                    {language === 'en' ? 'Customer Support & Tracking Inquiries' : 'የደንበኞች ድጋፍና ክትትል መልዕክቶች'} ({scopedSupportMessages.length})
+                  </h2>
+                </div>
+                {openSupportMessages.length > 0 && (
+                  <span className="bg-[#C83228] px-2 py-0.5 text-[10px] font-bold text-white">
+                    {openSupportMessages.length} {language === 'en' ? 'Unresolved' : 'ያልተመለሱ'}
+                  </span>
+                )}
+              </div>
+            {scopedSupportMessages.length === 0 ? (
               <div className="border border-[#E6E6E2] bg-white p-6 text-center text-xs text-[#767676]">
                 {language === 'en' ? 'No customer support inquiries yet.' : 'ገና የደንበኛ መልዕክት የለም።'}
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
-                {supportMessages.map((msg) => (
+                {scopedSupportMessages.map((msg) => (
                   <div key={msg.id} className="space-y-2 border border-[#E6E6E2] bg-white p-4">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold text-[#111111]">
                           {msg.customerName} · <span className="text-[#C83228]">{msg.contact}</span>
                         </p>
-                        <p className="text-[11px] text-[#767676]">
-                          {msg.topic}{msg.orderId ? ` · Order ${msg.orderId}` : ''} · {new Date(msg.createdAt).toLocaleString()}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#767676]">
+                          <span>{msg.topic}</span>
+                          {msg.orderId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOrdersSubTab('orders');
+                                setFocusedOrderId(msg.orderId!);
+                                window.setTimeout(() => {
+                                  document
+                                    .getElementById(`staff-order-${msg.orderId}`)
+                                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }, 80);
+                              }}
+                              className="bg-[#F7F5F0] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0B0B0A] underline hover:bg-[#C5A059]/25"
+                            >
+                              Order #{msg.orderId}
+                            </button>
+                          )}
+                          <span>· {new Date(msg.createdAt).toLocaleString()}</span>
+                        </div>
                       </div>
                       <span
                         className={`px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -2021,6 +2649,7 @@ export function StaffConsole({
               </div>
             )}
           </div>
+          )}
         </section>
       )}
 
@@ -2050,7 +2679,7 @@ export function StaffConsole({
               </p>
             </div>
             <div className="flex gap-1 border border-[#DCDCD7] bg-[#F7F7F5] p-0.5">
-              {(['Women', 'Men', 'Kids'] as const).map((dep) => (
+              {(isBranchScoped && scopedBranch ? [scopedBranch] : (['Women', 'Men', 'Kids'] as const)).map((dep) => (
                 <button
                   key={`cat-branch-${dep}`}
                   type="button"
@@ -2100,23 +2729,29 @@ export function StaffConsole({
                     {t.department}
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {(['Women', 'Men', 'Kids'] as const).map((choice) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        onClick={() => {
-                          setCatDepartment(choice);
-                          setCatViewDept(choice);
-                        }}
-                        className={`min-h-[36px] border px-2 py-1.5 text-xs font-semibold ${
-                          catDepartment === choice
-                            ? 'border-[#111111] bg-[#111111] text-white'
-                            : 'border-[#DCDCD7] bg-white text-[#111111]'
-                        }`}
-                      >
-                        {departmentLabel(choice)}
-                      </button>
-                    ))}
+                    {(['Women', 'Men', 'Kids'] as const).map((choice) => {
+                      const lockedOut = Boolean(isBranchScoped && scopedBranch && choice !== scopedBranch);
+                      return (
+                        <button
+                          key={choice}
+                          type="button"
+                          disabled={lockedOut}
+                          onClick={() => {
+                            setCatDepartment(choice);
+                            setCatViewDept(choice);
+                          }}
+                          className={`min-h-[36px] border px-2 py-1.5 text-xs font-semibold ${
+                            catDepartment === choice
+                              ? 'border-[#111111] bg-[#111111] text-white'
+                              : lockedOut
+                                ? 'cursor-not-allowed border-[#E6E6E2] bg-[#F7F7F5] text-[#A0A09C]'
+                                : 'border-[#DCDCD7] bg-white text-[#111111]'
+                          }`}
+                        >
+                          {departmentLabel(choice)}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <input
@@ -2191,25 +2826,14 @@ export function StaffConsole({
                     {cat.isCustom && (
                       <button
                         type="button"
-                        onClick={async () => {
+                        onClick={() => {
                           if (onDeleteCategory) {
-                            const res = await onDeleteCategory(cat.id);
-                            if (!res.ok) {
-                              setFeedback({
-                                type: 'error',
-                                text: res.error || 'Could not remove category.',
-                              });
-                              return;
-                            }
+                            onDeleteCategory(cat.id);
                           } else {
                             setCategories((prev) => prev.filter((item) => item.id !== cat.id));
                           }
-                          setFeedback({
-                            type: 'info',
-                            text: language === 'en' ? `Removed "${cat.name}".` : `"${cat.nameAm}" ተሰርዟል።`,
-                          });
                         }}
-                        className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-[#9E3B2B] hover:underline"
+                        className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-[#C83228] hover:underline"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>{t.remove}</span>
@@ -2222,6 +2846,344 @@ export function StaffConsole({
           </div>
         </section>
       )}
+
+      {/* WALK-IN STORE SALES POS & REPORT TAB */}
+      {staffTab === 'sales' && (() => {
+        const saleCandidateProducts = scopedProducts.filter((p) =>
+          (p.variants ?? []).some((v) => v.stock > 0),
+        );
+        const activeSaleProduct =
+          saleCandidateProducts.find((p) => p.id === saleProductId) ??
+          saleCandidateProducts[0] ??
+          null;
+        const inStockVariants = (activeSaleProduct?.variants ?? []).filter((v) => v.stock > 0);
+        const activeSaleVariant =
+          inStockVariants.find((v) => v.id === saleVariantId) ?? inStockVariants[0] ?? null;
+        const qtyInt = Math.max(1, Number.parseInt(saleQty || '1', 10) || 1);
+        const previewTotal = (activeSaleProduct?.price ?? 0) * qtyInt;
+
+        const filteredSalesReport = scopedShopSales.filter((s) =>
+          isBranchScoped && scopedBranch
+            ? s.department === scopedBranch
+            : saleDeptReportFilter === 'All' || s.department === saleDeptReportFilter,
+        );
+        const totalWalkInRevenue = filteredSalesReport.reduce((sum, s) => sum + s.totalAmount, 0);
+        const totalWalkInUnits = filteredSalesReport.reduce((sum, s) => sum + s.quantity, 0);
+
+        const deptBreakdown = (['Women', 'Men', 'Kids'] as const).map((dept) => {
+          const rows = scopedShopSales.filter((s) => s.department === dept);
+          return {
+            dept,
+            revenue: rows.reduce((sum, s) => sum + s.totalAmount, 0),
+            units: rows.reduce((sum, s) => sum + s.quantity, 0),
+            count: rows.length,
+          };
+        });
+
+        const handleSubmitWalkInSale = async (e: React.FormEvent) => {
+          e.preventDefault();
+          if (!activeSaleProduct || !activeSaleVariant || !onRecordShopSale) {
+            setFeedback({
+              type: 'error',
+              text: language === 'en' ? 'Select an in-stock item and variant.' : 'በክምችት ያለ እቃ ይምረጡ።',
+            });
+            return;
+          }
+          if (qtyInt > activeSaleVariant.stock) {
+            setFeedback({
+              type: 'error',
+              text: `Only ${activeSaleVariant.stock} left in stock for ${activeSaleVariant.color} / ${activeSaleVariant.size}.`,
+            });
+            return;
+          }
+          setSaleSubmitting(true);
+          try {
+            const res = await onRecordShopSale({
+              productId: activeSaleProduct.id,
+              variantId: activeSaleVariant.id,
+              quantity: qtyInt,
+              paymentMethod: salePaymentMethod,
+              note: saleNote.trim() || undefined,
+            });
+            if (!res.ok) {
+              setFeedback({ type: 'error', text: res.message || 'Could not record sale.' });
+              return;
+            }
+            setSaleQty('1');
+            setSaleNote('');
+            setFeedback({
+              type: 'info',
+              text: res.message || 'Walk-in shop sale recorded and stock updated.',
+            });
+          } finally {
+            setSaleSubmitting(false);
+          }
+        };
+
+        return (
+          <section className="grid gap-6 lg:grid-cols-12">
+            {/* Left: Walk-In Sale POS Recorder */}
+            <form
+              onSubmit={handleSubmitWalkInSale}
+              className="h-fit space-y-3.5 border border-[#E3DFD8] bg-white p-4 sm:p-5 lg:col-span-5"
+            >
+              <div className="flex items-center justify-between border-b border-[#E3DFD8] pb-3">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="h-4 w-4 text-[#9E3B2B]" />
+                  <h2 className="text-sm font-bold uppercase tracking-[0.06em] text-[#0B0B0A]">
+                    {language === 'en' ? 'Record Walk-In Shop Sale' : 'የሱቅ ውስጥ ሽያጭ መዝግብ'}
+                  </h2>
+                </div>
+                {isBranchScoped && scopedBranch && (
+                  <span className="bg-[#0B0B0A] px-2 py-0.5 text-[10px] font-bold uppercase text-[#C5A059]">
+                    {scopedBranch}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-[#666664]">
+                {language === 'en'
+                  ? 'Deducts physical shop stock immediately, logs inventory movement, and notifies Owner if stock hits ≤2.'
+                  : 'የሱቁን ክምችት ወዲያውኑ ይቀንሳል፣ እንቅስቃሴ ይመዘግባል፣ ክምችቱ ሲያንስ ለባለቤት ያሳውቃል።'}
+              </p>
+
+              {saleCandidateProducts.length === 0 ? (
+                <div className="border border-dashed border-[#E3DFD8] bg-[#F7F5F0] p-4 text-xs text-[#666664]">
+                  {language === 'en'
+                    ? 'No in-stock products available for walk-in sale.'
+                    : 'ለሽያጭ የሚሆን በክምችት ያለ ምርት የለም።'}
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
+                      {language === 'en' ? 'Product' : 'ምርት'}
+                    </label>
+                    <select
+                      value={activeSaleProduct?.id ?? ''}
+                      onChange={(e) => {
+                        setSaleProductId(e.target.value);
+                        setSaleVariantId('');
+                      }}
+                      className="min-h-[38px] w-full border border-[#DCDCD7] bg-[#F7F5F0] px-2.5 text-xs font-semibold text-[#0B0B0A] focus:border-[#0B0B0A] focus:bg-white focus:outline-none"
+                    >
+                      {saleCandidateProducts.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          [{p.department}] {p.name} — ETB {p.price.toLocaleString('en-US')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
+                      {language === 'en' ? 'Size & Color Variant' : 'መጠን እና ቀለም'}
+                    </label>
+                    <select
+                      value={activeSaleVariant?.id ?? ''}
+                      onChange={(e) => setSaleVariantId(e.target.value)}
+                      className="min-h-[38px] w-full border border-[#DCDCD7] bg-[#F7F5F0] px-2.5 text-xs font-semibold text-[#0B0B0A] focus:border-[#0B0B0A] focus:bg-white focus:outline-none"
+                    >
+                      {inStockVariants.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.color} · Size {v.size} ({v.stock} in stock)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
+                        {language === 'en' ? 'Quantity Sold' : 'ብዛት'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={activeSaleVariant?.stock ?? 99}
+                        value={saleQty}
+                        onChange={(e) => setSaleQty(e.target.value)}
+                        className="min-h-[38px] w-full border border-[#DCDCD7] bg-[#F7F5F0] px-3 text-xs font-bold text-[#0B0B0A] tabular-nums focus:border-[#0B0B0A] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
+                        {language === 'en' ? 'Payment Method' : 'የክፍያ አይነት'}
+                      </label>
+                      <select
+                        value={salePaymentMethod}
+                        onChange={(e) => setSalePaymentMethod(e.target.value)}
+                        className="min-h-[38px] w-full border border-[#DCDCD7] bg-[#F7F5F0] px-2.5 text-xs font-semibold text-[#0B0B0A] focus:border-[#0B0B0A] focus:bg-white focus:outline-none"
+                      >
+                        <option value="cod">Cash at Counter</option>
+                        <option value="telebirr">Telebirr</option>
+                        <option value="cbe">CBE Transfer</option>
+                        <option value="dashen">Dashen Bank</option>
+                        <option value="awash">Awash Bank</option>
+                        <option value="boa">Bank of Abyssinia</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <input
+                    value={saleNote}
+                    onChange={(e) => setSaleNote(e.target.value)}
+                    placeholder={language === 'en' ? 'Customer name or receipt note (optional)' : 'ማስታወሻ (አማራጭ)'}
+                    className="w-full border border-[#DCDCD7] bg-[#F7F5F0] px-3 py-2 text-xs text-[#0B0B0A] focus:border-[#0B0B0A] focus:bg-white focus:outline-none"
+                  />
+
+                  <div className="flex items-center justify-between border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2.5 text-xs">
+                    <span className="font-semibold text-[#555555]">
+                      {language === 'en' ? 'Counter Total' : 'ጠቅላላ ዋጋ'}
+                    </span>
+                    <span className="font-mono text-sm font-bold text-[#0B0B0A] tabular-nums">
+                      ETB {previewTotal.toLocaleString('en-US')}
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={saleSubmitting || !activeSaleVariant}
+                    className="min-h-[42px] w-full bg-[#0B0B0A] px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-[#2E5A44] disabled:opacity-50"
+                  >
+                    {saleSubmitting
+                      ? 'Recording Sale…'
+                      : language === 'en'
+                        ? 'Complete Walk-In Sale & Deduct Stock'
+                        : 'ሽያጩን መዝግብ እና ክምችት ቀንስ'}
+                  </button>
+                </>
+              )}
+            </form>
+
+            {/* Right: Walk-In Sales Summary & Receipts */}
+            <div className="space-y-4 lg:col-span-7">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="border border-[#E3DFD8] bg-white p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+                    {language === 'en' ? 'Walk-In Revenue' : 'የሱቅ ገቢ'}
+                  </p>
+                  <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums">
+                    ETB {totalWalkInRevenue.toLocaleString('en-US')}
+                  </p>
+                </div>
+                <div className="border border-[#E3DFD8] bg-white p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+                    {language === 'en' ? 'Units Sold' : 'የተሸጡ ዕቃዎች'}
+                  </p>
+                  <p className="mt-1 font-mono text-base font-bold text-[#2E5A44] tabular-nums">
+                    {totalWalkInUnits}
+                  </p>
+                </div>
+                <div className="border border-[#E3DFD8] bg-white p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.07em] text-[#767676]">
+                    {language === 'en' ? 'Receipts' : 'ደረሰኞች'}
+                  </p>
+                  <p className="mt-1 font-mono text-base font-bold text-[#0B0B0A] tabular-nums">
+                    {filteredSalesReport.length}
+                  </p>
+                </div>
+              </div>
+
+              {isOwner && (
+                <div className="border border-[#E3DFD8] bg-white p-4">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0A]">
+                      {language === 'en' ? 'Department Breakdown' : 'በክፍል የተከፋፈለ ሽያጭ'}
+                    </h3>
+                    <div className="flex gap-1">
+                      {(['All', 'Women', 'Men', 'Kids'] as const).map((dep) => (
+                        <button
+                          key={`sale-filter-${dep}`}
+                          type="button"
+                          onClick={() => setSaleDeptReportFilter(dep)}
+                          className={`border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            saleDeptReportFilter === dep
+                              ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
+                              : 'border-[#E3DFD8] bg-[#F7F5F0] text-[#555555]'
+                          }`}
+                        >
+                          {dep}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {deptBreakdown.map((d) => (
+                      <div key={d.dept} className="border border-[#E3DFD8] bg-[#F7F5F0] p-2.5 text-xs">
+                        <p className="font-bold text-[#0B0B0A]">{d.dept}</p>
+                        <p className="mt-0.5 font-mono text-xs font-bold text-[#2E5A44] tabular-nums">
+                          ETB {d.revenue.toLocaleString('en-US')}
+                        </p>
+                        <p className="text-[10px] text-[#666664] tabular-nums">
+                          {d.units} units · {d.count} sales
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="border border-[#E3DFD8] bg-white p-4">
+                <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0A]">
+                  {language === 'en' ? 'Recent Walk-In Sales' : 'የቅርብ ጊዜ የሱቅ ሽያጮች'}
+                </h3>
+                {filteredSalesReport.length === 0 ? (
+                  <div className="border border-dashed border-[#E3DFD8] bg-[#F7F5F0] p-6 text-center text-xs text-[#666664]">
+                    {language === 'en' ? 'No walk-in shop sales recorded yet.' : 'እስካሁን የሱቅ ሽያጭ አልተመዘገበም።'}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E3DFD8]">
+                    {filteredSalesReport.map((sale) => {
+                      const prod = products.find((p) => p.id === sale.productId);
+                      return (
+                        <div key={sale.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {prod?.images?.[0] ? (
+                              <img
+                                src={prod.images[0]}
+                                alt={sale.productName}
+                                className="h-10 w-10 shrink-0 border border-[#E3DFD8] object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[9px] font-bold text-[#666664]">
+                                POS
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-bold text-[#0B0B0A]">{sale.productName}</span>
+                                <span className="bg-[#0B0B0A] px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                                  {sale.department}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-[#666664]">
+                                {sale.color} · Size {sale.size} · ×{sale.quantity} · {formatPaymentMethodLabel(sale.paymentMethod as any, language)}
+                                {sale.staffName ? ` · by ${sale.staffName}` : ''}
+                              </p>
+                              {sale.customerNote && (
+                                <p className="text-[10px] text-[#555555]">Note: {sale.customerNote}</p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right tabular-nums">
+                            <p className="font-mono font-bold text-[#0B0B0A]">
+                              ETB {sale.totalAmount.toLocaleString('en-US')}
+                            </p>
+                            <p className="text-[10px] text-[#767676]">
+                              {new Date(sale.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* PROMOS TAB — Dedicated Promo & Voucher Manager */}
       {staffTab === 'promos' && (
@@ -2345,6 +3307,277 @@ export function StaffConsole({
         </section>
       )}
 
+      {/* REGISTERED CUSTOMERS TAB */}
+      {staffTab === 'customers' && (
+        <section className="space-y-4">
+          {/* Header Bar & Search / Actions */}
+          <div className="border border-[#E3DFD8] bg-white p-4 sm:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-lg font-semibold tracking-tight text-[#0B0B0A] sm:text-xl">
+                  {language === 'en' ? 'Registered Customer Directory' : 'የተመዘገቡ ደንበኞች ማውጫ'}
+                </h2>
+                <p className="mt-1 text-xs text-[#57534E]">
+                  {language === 'en'
+                    ? 'Inspect customer profiles, login credentials contact info, registration dates, order frequency, and total boutique spend.'
+                    : 'የደንበኞች መረጃ፣ የተመዘገቡበት ቀን፣ የስልክና ኢሜይል አድራሻ እንዲሁም ያዘዟቸው ትዕዛዞች ድምር።'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadCustomers()}
+                  disabled={customersLoading}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-1.5 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${customersLoading ? 'animate-spin' : ''}`} />
+                  <span>{language === 'en' ? 'Refresh' : 'አድስ'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Summary Stats Tiles */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+              <div className="border border-[#E3DFD8] bg-[#F7F5F0] p-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+                  {language === 'en' ? 'Total Customers' : 'ጠቅላላ ደንበኞች'}
+                </span>
+                <p className="mt-1 font-mono text-xl font-bold text-[#0B0B0A] tabular-nums">
+                  {registeredCustomers.length}
+                </p>
+              </div>
+              <div className="border border-[#E3DFD8] bg-[#F7F5F0] p-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+                  {language === 'en' ? 'Active Accounts' : 'ንቁ አካውንቶች'}
+                </span>
+                <p className="mt-1 font-mono text-xl font-bold text-[#0B0B0A] tabular-nums">
+                  {registeredCustomers.filter((c) => c.active !== false).length}
+                </p>
+              </div>
+              <div className="border border-[#E3DFD8] bg-[#F7F5F0] p-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+                  {language === 'en' ? 'Repeat Buyers' : 'ተደጋጋሚ ገዢዎች'}
+                </span>
+                <p className="mt-1 font-mono text-xl font-bold text-[#0B0B0A] tabular-nums">
+                  {registeredCustomers.filter((c) => (customerStatsMap.get(c.id)?.orderCount ?? 0) >= 2).length}
+                </p>
+              </div>
+              <div className="border border-[#E3DFD8] bg-[#F7F5F0] p-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+                  {language === 'en' ? 'Customer Gross LTV' : 'ጠቅላላ ሽያጭ'}
+                </span>
+                <p className="mt-1 font-mono text-xl font-bold text-[#9A6B2F] tabular-nums">
+                  ETB{' '}
+                  {Array.from(customerStatsMap.values())
+                    .reduce((sum, s) => sum + s.totalSpent, 0)
+                    .toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            {/* Search Filter Bar */}
+            <div className="mt-4 flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E]" />
+                <input
+                  type="text"
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder={
+                    language === 'en'
+                      ? 'Search customers by name, phone (+2519…), or email address…'
+                      : 'በስም፣ በስልክ ቁጥር ወይም በኢሜይል ይፈልጉ…'
+                  }
+                  className="w-full border border-[#E3DFD8] bg-white py-2.5 pr-8 pl-9 text-xs text-[#0B0B0A] placeholder-[#8E8E89] focus:border-[#0B0B0A] focus:outline-none"
+                />
+                {customerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E8E89] hover:text-[#0B0B0A]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {customerSearch && (
+                <span className="text-xs text-[#57534E] tabular-nums">
+                  {filteredCustomers.length} of {registeredCustomers.length}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Customer Table / List */}
+          {filteredCustomers.length === 0 ? (
+            <div className="border border-[#E3DFD8] bg-white p-10 text-center">
+              <Users className="mx-auto h-8 w-8 text-[#8E8E89]" />
+              <p className="mt-3 font-semibold text-[#0B0B0A]">
+                {customerSearch
+                  ? language === 'en'
+                    ? 'No matching customer accounts found'
+                    : 'ምንም ተዛማጅ ደንበኛ አልተገኘም'
+                  : language === 'en'
+                    ? 'No customer accounts registered yet'
+                    : 'እስካሁን ምንም የተመዘገበ ደንበኛ የለም'}
+              </p>
+              <p className="mt-1 text-xs text-[#57534E]">
+                {customerSearch
+                  ? language === 'en'
+                    ? 'Try adjusting your search query or clear the filter.'
+                    : 'የፍለጋ ቃሉን ይቀይሩ ወይም ያጽዱ።'
+                  : language === 'en'
+                    ? 'Customer accounts will appear here automatically when shoppers sign up online or via the mobile app.'
+                    : 'ደንበኞች በመተግበሪያው ወይም በዌብሳይቱ ሲመዘገቡ እዚህ ይታያሉ።'}
+              </p>
+              {customerSearch && (
+                <button
+                  type="button"
+                  onClick={() => setCustomerSearch('')}
+                  className="mt-4 border border-[#E3DFD8] bg-[#F7F5F0] px-4 py-1.5 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                >
+                  {language === 'en' ? 'Clear Search' : 'ፍለጋውን አጽዳ'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-hidden border border-[#E3DFD8] bg-white">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#E3DFD8] bg-[#F7F5F0] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+                    <tr>
+                      <th className="px-4 py-3 sm:px-5">
+                        {language === 'en' ? 'Customer' : 'ደንበኛ'}
+                      </th>
+                      <th className="px-4 py-3 sm:px-5">
+                        {language === 'en' ? 'Contact' : 'አድራሻ'}
+                      </th>
+                      <th className="px-4 py-3 sm:px-5">
+                        {language === 'en' ? 'Orders & Spend' : 'ትዕዛዞች እና ክፍያ'}
+                      </th>
+                      <th className="px-4 py-3 sm:px-5">
+                        {language === 'en' ? 'Joined' : 'የተመዘገበበት'}
+                      </th>
+                      <th className="px-4 py-3 sm:px-5 text-right">
+                        {language === 'en' ? 'Status' : 'ሁኔታ'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E3DFD8]">
+                    {filteredCustomers.map((cust) => {
+                      const stats = customerStatsMap.get(cust.id) ?? {
+                        orderCount: 0,
+                        totalSpent: 0,
+                        lastOrderDate: null,
+                      };
+                      const initials = (cust.name || 'CU')
+                        .trim()
+                        .split(/\s+/)
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase();
+
+                      return (
+                        <tr key={cust.id} className="transition-colors hover:bg-[#FAF9F5]">
+                          <td className="px-4 py-3.5 sm:px-5">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] font-mono text-xs font-bold text-[#0B0B0A]">
+                                {initials}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[#0B0B0A] truncate">
+                                  {cust.name || (language === 'en' ? 'Customer' : 'ደንበኛ')}
+                                </p>
+                                <p className="font-mono text-[10px] text-[#8E8E89]">
+                                  ID: {cust.id}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 sm:px-5">
+                            <div className="space-y-0.5">
+                              {cust.email && (
+                                <p className="flex items-center gap-1.5 text-[#0B0B0A]">
+                                  <span className="text-[#8E8E89]">✉</span>
+                                  <span className="font-mono text-[11px]">{cust.email}</span>
+                                </p>
+                              )}
+                              {(cust.phone || (!cust.email && cust.identifier)) && (
+                                <p className="flex items-center gap-1.5 text-[#57534E]">
+                                  <Phone className="h-3 w-3 shrink-0 text-[#8E8E89]" />
+                                  <span className="font-mono text-[11px]">
+                                    {cust.phone || cust.identifier}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 sm:px-5">
+                            <div>
+                              <p className="font-mono font-bold text-[#0B0B0A] tabular-nums">
+                                {stats.orderCount}{' '}
+                                <span className="font-sans text-[11px] font-normal text-[#57534E]">
+                                  {stats.orderCount === 1 ? 'order' : 'orders'}
+                                </span>
+                              </p>
+                              <p className="font-mono text-[11px] font-semibold text-[#9A6B2F] tabular-nums">
+                                ETB {stats.totalSpent.toLocaleString()}
+                              </p>
+                              {stats.lastOrderDate && (
+                                <p className="text-[10px] text-[#8E8E89]">
+                                  {language === 'en' ? 'Latest: ' : 'የቅርብ፦ '}
+                                  {new Date(stats.lastOrderDate).toLocaleDateString()}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 sm:px-5 text-[#57534E]">
+                            <p className="tabular-nums">
+                              {cust.createdAt
+                                ? new Date(cust.createdAt).toLocaleDateString(undefined, {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                  })
+                                : '—'}
+                            </p>
+                            {cust.createdAt && (
+                              <p className="font-mono text-[10px] text-[#8E8E89]">
+                                {new Date(cust.createdAt).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 sm:px-5 text-right">
+                            <span
+                              className={`text-[11px] font-semibold tracking-wide ${
+                                cust.active !== false ? 'text-[#1F5E3B]' : 'text-[#8E8E89]'
+                              }`}
+                            >
+                              {cust.active !== false
+                                ? language === 'en'
+                                  ? 'Active'
+                                  : 'ንቁ'
+                                : language === 'en'
+                                  ? 'Deactivated'
+                                  : 'የተዘጋ'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* OWNER ADMIN TAB — Clean 4-Section Store Control Console */}
       {staffTab === 'admin' && isOwner && (
         <section className="space-y-4">
@@ -2392,22 +3625,33 @@ export function StaffConsole({
             </div>
 
               {adminSubTab !== 'team' && (
-              <div className="flex items-center gap-1 rounded-[2px] border border-[#D4CEC3] bg-[#F7F5F0] p-0.5">
+              <div className="flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] p-0.5">
                 {(['Women', 'Men', 'Kids'] as const).map((dep) => (
                   <button
                     key={`br-edit-${dep}`}
                     type="button"
                     onClick={() => setEditingBranchTab(dep)}
-                    className={`min-h-[30px] rounded-[2px] px-3 text-xs font-bold transition-colors ${
+                    className={`min-h-[30px] px-3 text-xs font-bold transition-colors ${
                       editingBranchTab === dep
-                        ? 'bg-[#0B0B0A] text-white'
-                        : 'text-[#57534E] hover:text-[#0B0B0A]'
+                        ? 'bg-[#111111] text-white'
+                        : 'text-[#555555] hover:text-[#111111]'
                     }`}
                   >
                     {departmentLabel(dep)}
                   </button>
                 ))}
               </div>
+            )}
+
+            {onOpenDownloads && (
+              <button
+                type="button"
+                onClick={onOpenDownloads}
+                className="inline-flex min-h-[34px] items-center gap-1.5 bg-[#0B0B0A] px-3 py-1.5 text-xs font-bold text-[#C5A059] transition hover:bg-[#1A1917]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Download Expo / Project ZIP' : 'የExpo እና ፕሮጀክት ZIP አውርድ'}</span>
+              </button>
             )}
           </div>
 
@@ -2919,10 +4163,11 @@ export function StaffConsole({
                       {Math.max(1, Math.round(systemCapacity.sqliteBytes / 1024))} KB used
                     </span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-px border border-[#E6E6E2] bg-[#E6E6E2] text-xs sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="mt-3 grid grid-cols-2 gap-px border border-[#E6E6E2] bg-[#E6E6E2] text-xs sm:grid-cols-4 lg:grid-cols-7">
                     {[
                       { label: 'Accounts', value: systemCapacity.accountsCount },
                       { label: 'Orders', value: systemCapacity.ordersCount },
+                      { label: 'Shop Sales', value: systemCapacity.counts?.shopSales ?? scopedShopSales.length },
                       { label: 'Products', value: systemCapacity.productsCount },
                       { label: 'Notifications', value: systemCapacity.notificationsCount },
                       { label: 'Support', value: systemCapacity.supportCount },
@@ -3251,24 +4496,35 @@ export function StaffConsole({
                 />
 
                 <div>
-                  <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
-                    {t.department}
+                  <span className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.05em] text-[#555555]">
+                    <span>{t.department}</span>
+                    {isBranchScoped && scopedBranch && (
+                      <span className="text-[10px] font-semibold normal-case text-[#9E3B2B]">
+                        Locked to {scopedBranch} staff
+                      </span>
+                    )}
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {(['Men', 'Women', 'Kids'] as const).map((choice) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        onClick={() => setNewDepartment(choice)}
-                        className={`min-h-[36px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          newDepartment === choice
-                            ? 'border-[#111111] bg-[#111111] text-white'
-                            : 'border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]'
-                        }`}
-                      >
-                        {departmentLabel(choice)}
-                      </button>
-                    ))}
+                    {(['Men', 'Women', 'Kids'] as const).map((choice) => {
+                      const lockedOut = Boolean(isBranchScoped && scopedBranch && choice !== scopedBranch);
+                      return (
+                        <button
+                          key={choice}
+                          type="button"
+                          disabled={lockedOut}
+                          onClick={() => setNewDepartment(choice)}
+                          className={`min-h-[36px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            newDepartment === choice
+                              ? 'border-[#111111] bg-[#111111] text-white'
+                              : lockedOut
+                                ? 'cursor-not-allowed border-[#E6E6E2] bg-[#F7F7F5] text-[#A0A09C]'
+                                : 'border-[#DCDCD7] bg-white text-[#111111] hover:border-[#111111]'
+                          }`}
+                        >
+                          {departmentLabel(choice)}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -3557,54 +4813,41 @@ export function StaffConsole({
                     onClick={() => handleSaveProduct(true)}
                     className="min-h-[42px] bg-[#C83228] px-3 py-2 text-xs font-bold uppercase tracking-[0.05em] text-white transition-colors hover:bg-[#A6251D]"
                   >
-                    {t.publishNow}
+                    {isOwner
+                      ? t.publishNow
+                      : language === 'en'
+                        ? 'Submit for Approval'
+                        : 'ለማረጋገጫ ላክ'}
                   </button>
                 </div>
               </div>
             </div>
 
-            <div className="mt-5 rounded-[2px] border border-[#E3DFD8] bg-white p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-[0.07em] text-[#0B0B0A]">
-                  {t.inventoryHistory}
-                </h3>
-                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#57534E] tabular-nums">
-                  {movements.length} {language === 'en' ? 'entries' : 'ምዝገባዎች'}
-                </span>
-              </div>
+            <div className="mt-5 border border-[#E6E6E2] bg-white p-4">
+              <h3 className="text-xs font-bold uppercase tracking-[0.07em] text-[#111111]">
+                {t.inventoryHistory}
+              </h3>
               {movements.length === 0 ? (
-                <p className="mt-2 text-xs text-[#57534E]">{t.noMovements}</p>
+                <p className="mt-2 text-xs text-[#767676]">{t.noMovements}</p>
               ) : (
-                <ul className="mt-2.5 divide-y divide-[#EFECE6] text-xs">
-                  {movements.slice(0, 20).map((movement) => {
+                <ul className="mt-2.5 divide-y divide-[#F1F1EE] text-xs">
+                  {movements.slice(0, 15).map((movement) => {
                     const product = products.find((item) => item.id === movement.productId);
                     const variant = product?.variants?.find((item) => item.id === movement.variantId);
-                    const hasRange =
-                      typeof movement.previousStock === 'number' &&
-                      typeof movement.newStock === 'number';
                     return (
                       <li key={movement.id} className="flex items-center justify-between gap-2 py-2">
-                        <div className="min-w-0">
-                          <p className="truncate">
-                            <span className="font-semibold text-[#0B0B0A]">
-                              {product?.name ?? movement.productId}
-                            </span>
-                            <span className="text-[#57534E]">
-                              {' '}
-                              · {variant?.size ?? ''} {variant?.color ?? ''} ({movement.kind})
-                            </span>
-                          </p>
-                          {(hasRange || movement.reason || movement.staffLabel) && (
-                            <p className="mt-0.5 truncate text-[10px] text-[#8A8378] tabular-nums">
-                              {hasRange ? `${movement.previousStock} → ${movement.newStock}` : ''}
-                              {movement.reason ? `${hasRange ? ' · ' : ''}${movement.reason}` : ''}
-                              {movement.staffLabel ? ` · ${movement.staffLabel}` : ''}
-                            </p>
-                          )}
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold text-[#111111]">
+                            {product?.name ?? movement.productId}
+                          </span>
+                          <span className="text-[#767676]">
+                            {' '}
+                            · {variant?.size ?? ''} {variant?.color ?? ''} ({movement.kind})
+                          </span>
                         </div>
                         <span
-                          className={`shrink-0 font-mono font-bold tabular-nums ${
-                            movement.quantity > 0 ? 'text-[#2E5A44]' : 'text-[#9E3B2B]'
+                          className={`shrink-0 font-bold tabular-nums ${
+                            movement.quantity > 0 ? 'text-[#1F5E3B]' : 'text-[#C83228]'
                           }`}
                         >
                           {movement.quantity > 0 ? '+' : ''}
@@ -3623,14 +4866,21 @@ export function StaffConsole({
               <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#111111]">{t.stock}</h2>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <select
-                  value={stockDeptFilter}
+                  value={isBranchScoped && scopedBranch ? scopedBranch : stockDeptFilter}
+                  disabled={isBranchScoped}
                   onChange={(e) => setStockDeptFilter(e.target.value as Department)}
-                  className="min-h-[36px] border border-[#DCDCD7] bg-white px-2.5 text-xs font-semibold text-[#111111]"
+                  className="min-h-[36px] border border-[#DCDCD7] bg-white px-2.5 text-xs font-semibold text-[#111111] disabled:bg-[#F7F7F5]"
                 >
-                  <option value="All">{t.all}</option>
-                  <option value="Women">{t.women}</option>
-                  <option value="Men">{t.men}</option>
-                  <option value="Kids">{t.kids}</option>
+                  {isBranchScoped && scopedBranch ? (
+                    <option value={scopedBranch}>{scopedBranch}</option>
+                  ) : (
+                    <>
+                      <option value="All">{t.all}</option>
+                      <option value="Women">{t.women}</option>
+                      <option value="Men">{t.men}</option>
+                      <option value="Kids">{t.kids}</option>
+                    </>
+                  )}
                 </select>
                 <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-initial">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#767676]" />
@@ -3641,6 +4891,23 @@ export function StaffConsole({
                     className="min-h-[36px] w-full border border-[#DCDCD7] bg-white pr-3 pl-8 text-xs text-[#111111] focus:border-[#111111] focus:outline-none"
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setApprovalFilter((cur) => (cur === 'pending_approval' ? 'all' : 'pending_approval'))
+                  }
+                  className={`min-h-[36px] border px-3 text-xs font-semibold transition-colors ${
+                    approvalFilter === 'pending_approval'
+                      ? 'border-[#C5A059] bg-[#C5A059] text-[#0B0B0A]'
+                      : pendingApprovalProducts.length > 0
+                        ? 'border-[#C5A059] bg-[#FAF6EC] text-[#8B6418]'
+                        : 'border-[#DCDCD7] bg-white text-[#555555] hover:border-[#111111]'
+                  }`}
+                >
+                  {language === 'en'
+                    ? `Pending Approval (${pendingApprovalProducts.length})`
+                    : `ማረጋገጫ (${pendingApprovalProducts.length})`}
+                </button>
                 <button
                   type="button"
                   onClick={() => setLowStockOnly((v) => !v)}
@@ -3658,6 +4925,7 @@ export function StaffConsole({
             {filteredStockProducts.map((product) => {
               const isExpanded = Boolean(expandedProducts[product.id]);
               const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
+              const approval = product.approvalStatus ?? 'approved';
               return (
                 <div
                   key={product.id}
@@ -3691,6 +4959,21 @@ export function StaffConsole({
                           >
                             Stock: {totalStock}
                           </span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              approval === 'approved'
+                                ? 'bg-[#EBF5EE] text-[#2E5A44]'
+                                : approval === 'rejected'
+                                  ? 'bg-[#FDF2F2] text-[#9E3B2B]'
+                                  : 'bg-[#FAF6EC] text-[#8B6418]'
+                            }`}
+                          >
+                            {approval === 'approved'
+                              ? 'Approved'
+                              : approval === 'rejected'
+                                ? 'Rejected'
+                                : 'Pending Approval'}
+                          </span>
                         </div>
                         <p className="mt-0.5 text-xs text-[#767676]">
                           {product.department} · {product.category} ·{' '}
@@ -3699,11 +4982,52 @@ export function StaffConsole({
                             ETB {product.price.toLocaleString('en-US')}
                           </span>
                         </p>
+                        {approval === 'rejected' && product.approvalNote && (
+                          <p className="mt-0.5 text-[11px] font-medium text-[#9E3B2B]">
+                            Rejection note: {product.approvalNote}
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      {product.status === 'draft' && (
+                    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      {isOwner && approval !== 'approved' && onApproveProduct && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={approvingProductId === product.id}
+                            onClick={async () => {
+                              setApprovingProductId(product.id);
+                              const res = await onApproveProduct(product.id, 'approved');
+                              setApprovingProductId(null);
+                              if (!res.ok && res.message) {
+                                setFeedback({ type: 'error', text: res.message });
+                              } else {
+                                setFeedback({
+                                  type: 'info',
+                                  text: `Approved & published "${product.name}" to customer catalog.`,
+                                });
+                              }
+                            }}
+                            className="inline-flex min-h-[34px] items-center gap-1 bg-[#2E5A44] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>{language === 'en' ? 'Approve & Publish' : 'አጽድቅ'}</span>
+                          </button>
+                          {approval === 'pending_approval' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRejectingProductId((cur) => (cur === product.id ? null : product.id))
+                              }
+                              className="inline-flex min-h-[34px] items-center gap-1 border border-[#9E3B2B]/40 bg-[#FDF2F2] px-2.5 py-1 text-xs font-semibold text-[#9E3B2B] hover:bg-[#FCE8E8]"
+                            >
+                              <span>{language === 'en' ? 'Reject' : 'ውድቅ'}</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {product.status === 'draft' && (isOwner || approval === 'approved') && (
                         <button
                           type="button"
                           onClick={() =>
@@ -3756,6 +5080,45 @@ export function StaffConsole({
                       </button>
                     </div>
                   </div>
+
+                  {isOwner && rejectingProductId === product.id && onApproveProduct && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[#E6E6E2] bg-[#FDF2F2] px-3.5 py-2.5 text-xs">
+                      <input
+                        value={rejectNotes[product.id] ?? ''}
+                        onChange={(e) =>
+                          setRejectNotes((prev) => ({ ...prev, [product.id]: e.target.value }))
+                        }
+                        placeholder="Reason for rejection (e.g. unclear photo, adjust price)"
+                        className="min-w-[200px] flex-1 border border-[#9E3B2B]/40 bg-white px-2.5 py-1.5 text-xs text-[#0B0B0A] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await onApproveProduct(
+                            product.id,
+                            'rejected',
+                            rejectNotes[product.id]?.trim() || 'Needs revision before publishing',
+                          );
+                          if (res.ok) {
+                            setRejectingProductId(null);
+                            setFeedback({ type: 'info', text: `Marked "${product.name}" as rejected.` });
+                          } else if (res.message) {
+                            setFeedback({ type: 'error', text: res.message });
+                          }
+                        }}
+                        className="bg-[#9E3B2B] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90"
+                      >
+                        Confirm Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRejectingProductId(null)}
+                        className="border border-[#DCDCD7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#555555]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
 
                   {isExpanded && (() => {
                     const variants = product.variants ?? [];
@@ -3953,30 +5316,26 @@ export function StaffConsole({
                                               <button
                                                 type="button"
                                                 title="Add 1 to stock"
-                                                onClick={async () => {
-                                                  const res = await Promise.resolve(
-                                                    onAdjustStock(product.id, variant.id, 1, 'restock'),
-                                                  );
+                                                onClick={() => {
+                                                  const res = onAdjustStock(product.id, variant.id, 1, 'restock');
                                                   if (!res.ok && res.message) {
                                                     setFeedback({ type: 'error', text: res.message });
                                                   }
                                                 }}
-                                                className="min-h-[28px] min-w-[32px] rounded-[2px] bg-[#EEF5F0] px-2 py-0.5 text-xs font-bold text-[#2E5A44] hover:bg-[#DCECE2] active:scale-95"
+                                                className="min-h-[28px] min-w-[32px] bg-[#EBF5EE] px-2 py-0.5 text-xs font-bold text-[#1F5E3B] hover:bg-[#DCEEE2] active:scale-95"
                                               >
                                                 +1
                                               </button>
                                               <button
                                                 type="button"
                                                 title="Decrease stock by 1"
-                                                onClick={async () => {
-                                                  const res = await Promise.resolve(
-                                                    onAdjustStock(product.id, variant.id, -1, 'sale'),
-                                                  );
+                                                onClick={() => {
+                                                  const res = onAdjustStock(product.id, variant.id, -1, 'sale');
                                                   if (!res.ok && res.message) {
                                                     setFeedback({ type: 'error', text: res.message });
                                                   }
                                                 }}
-                                                className="min-h-[28px] min-w-[32px] rounded-[2px] bg-[#FBF0EE] px-2 py-0.5 text-xs font-bold text-[#9E3B2B] hover:bg-[#F7E0DC] active:scale-95"
+                                                className="min-h-[28px] min-w-[32px] bg-[#FDF2F2] px-2 py-0.5 text-xs font-bold text-[#C83228] hover:bg-[#FCE8E8] active:scale-95"
                                               >
                                                 −1
                                               </button>
@@ -4249,18 +5608,25 @@ export function StaffConsole({
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#555555]">{t.department}</label>
                   <select
-                    value={editingProduct.department}
+                    disabled={isBranchScoped}
+                    value={scopedBranch ?? editingProduct.department}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
                         department: e.target.value as Exclude<Department, 'All'>,
                       })
                     }
-                    className="w-full border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-2 text-xs text-[#111111] focus:border-[#111111] focus:outline-none"
+                    className="w-full border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-2 text-xs text-[#111111] focus:border-[#111111] focus:outline-none disabled:opacity-70"
                   >
-                    <option value="Women">Women</option>
-                    <option value="Men">Men</option>
-                    <option value="Kids">Kids</option>
+                    {isBranchScoped && scopedBranch ? (
+                      <option value={scopedBranch}>{scopedBranch}</option>
+                    ) : (
+                      <>
+                        <option value="Women">Women</option>
+                        <option value="Men">Men</option>
+                        <option value="Kids">Kids</option>
+                      </>
+                    )}
                   </select>
                 </div>
                 <div>

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -498,5 +499,390 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(reviewRes.status).toBe(201);
     expect(reviewRes.body.review.verifiedPurchase).toBe(false);
     expect(reviewRes.body.reviewCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('enforces department scoping, pending_approval gate, walk-in shop sales deduction, and ref-linked alerts', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0977777777', 'Approval Shopper');
+
+    // Create Men branch merchant & Women branch merchant
+    const createMenStaff = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Dawit Men Staff',
+        identifier: 'menstaff@belika.et',
+        pin: '123456',
+        assignedBranch: 'Men',
+      });
+    expect(createMenStaff.status).toBe(201);
+
+    const createWomenStaff = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Sara Women Staff',
+        identifier: 'womenstaff@belika.et',
+        pin: '123456',
+        assignedBranch: 'Women',
+      });
+    expect(createWomenStaff.status).toBe(201);
+
+    const menLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'menstaff@belika.et', password: '123456' });
+    expect(menLogin.status).toBe(200);
+    const menToken = menLogin.body.token as string;
+
+    const womenLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'womenstaff@belika.et', password: '123456' });
+    expect(womenLogin.status).toBe(200);
+    const womenToken = womenLogin.body.token as string;
+
+    // 1. Department scoping on GET /api/admin/products
+    const menAdminCatalog = await request(ctx.app)
+      .get('/api/admin/products')
+      .set('Authorization', `Bearer ${menToken}`);
+    expect(menAdminCatalog.status).toBe(200);
+    const menProds = menAdminCatalog.body.products as Array<{ id: string; department: string }>;
+    expect(menProds.length).toBeGreaterThan(0);
+    expect(menProds.every((p) => p.department === 'Men')).toBe(true);
+
+    // 2. Branch merchant upload forces assigned department & pending_approval (cannot self-approve)
+    const uploadRes = await request(ctx.app)
+      .put('/api/admin/products')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        products: [
+          ...menProds,
+          {
+            id: 'men-linen-blazer',
+            department: 'Women', // must be clamped to Men
+            category: 'Outerwear',
+            name: 'Tailored Men Linen Blazer',
+            nameAm: 'የወንዶች ሊነን ኮት',
+            price: 6200,
+            sizes: 'M–XL',
+            sizeGuidance: 'Tailored fit',
+            sizeGuidanceAm: 'መደበኛ መጠን',
+            tint: '#ECE7DF',
+            status: 'published',
+            approvalStatus: 'approved', // server must downgrade to pending_approval
+            variants: [{ id: 'blazer-m-navy', size: 'M', color: 'Navy', stock: 5 }],
+          },
+        ],
+      });
+    expect(uploadRes.status).toBe(200);
+    const uploadedBlazer = (uploadRes.body.products as Array<{ id: string; department: string; approvalStatus: string }>).find(
+      (p) => p.id === 'men-linen-blazer',
+    );
+    expect(uploadedBlazer?.department).toBe('Men');
+    expect(uploadedBlazer?.approvalStatus).toBe('pending_approval');
+
+    // Public catalog hides pending item; Women/Kids catalog remains intact
+    const publicCatalog = await request(ctx.app).get('/api/products');
+    expect(publicCatalog.status).toBe(200);
+    const publicItems = publicCatalog.body.products as Array<{ id: string; department: string }>;
+    expect(publicItems.some((p) => p.id === 'men-linen-blazer')).toBe(false);
+    expect(publicItems.some((p) => p.department === 'Women')).toBe(true);
+
+    // Customer cannot order unapproved item
+    const blockedOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Approval Shopper',
+        customerPhone: '0977777777',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'men-linen-blazer', variantId: 'blazer-m-navy', quantity: 1 }],
+      });
+    expect(blockedOrder.status).toBe(400);
+
+    // Branch merchant cannot approve their own item; Owner can
+    const branchApproveAttempt = await request(ctx.app)
+      .post('/api/admin/products/men-linen-blazer/approval')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'approved' });
+    expect(branchApproveAttempt.status).toBe(403);
+
+    const ownerApprove = await request(ctx.app)
+      .post('/api/admin/products/men-linen-blazer/approval')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'approved' });
+    expect(ownerApprove.status).toBe(200);
+    expect(ownerApprove.body.product.approvalStatus).toBe('approved');
+
+    // Now visible publicly
+    const publicAfterApprove = await request(ctx.app).get('/api/products');
+    expect((publicAfterApprove.body.products as Array<{ id: string }>).some((p) => p.id === 'men-linen-blazer')).toBe(true);
+
+    // 3. Walk-In Store Sale deducts stock atomically, scopes by department, and triggers low-stock alert
+    const crossDeptSale = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${womenToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1, paymentMethod: 'cod' });
+    expect(crossDeptSale.status).toBe(403);
+
+    const walkInSale = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        productId: 'cargo',
+        variantId: 'cargo-v0-0',
+        quantity: 2,
+        paymentMethod: 'telebirr',
+        note: 'Walk-in Bole customer',
+      });
+    expect(walkInSale.status).toBe(201);
+    expect(walkInSale.body.sale.totalAmount).toBe(9000);
+    expect(walkInSale.body.sale.customerNote).toBe('Walk-in Bole customer');
+    expect(walkInSale.body.newStock).toBe(2);
+
+    const overStockSale = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 5, paymentMethod: 'cod' });
+    expect(overStockSale.status).toBe(409);
+
+    // Women staff cannot see Men walk-in sales; Owner sees all
+    const womenSales = await request(ctx.app)
+      .get('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${womenToken}`);
+    expect(womenSales.status).toBe(200);
+    expect(womenSales.body.sales).toHaveLength(0);
+
+    const ownerSales = await request(ctx.app)
+      .get('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerSales.status).toBe(200);
+    expect(ownerSales.body.sales.length).toBeGreaterThanOrEqual(1);
+    expect(ownerSales.body.summary.byDepartment.Men.revenue).toBe(9000);
+
+    // 4. Clickable Ref-linked Notifications with itemSummary & role/department scoping
+    const orderRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Approval Shopper',
+        customerPhone: '0977777777',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+    const createdOrderId = orderRes.body.order.id as string;
+
+    const ownerAlerts = await request(ctx.app)
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerAlerts.status).toBe(200);
+    const alertList = ownerAlerts.body.notifications as Array<{
+      kind: string;
+      orderId?: string;
+      productId?: string;
+      department?: string;
+      actionType?: string;
+      itemSummary?: { productName?: string; quantity?: number; color?: string; size?: string };
+    }>;
+
+    const orderAlert = alertList.find((n) => n.orderId === createdOrderId && n.kind === 'order');
+    expect(orderAlert).toBeDefined();
+    expect(orderAlert?.productId).toBe('cargo');
+    expect(orderAlert?.actionType).toBe('order');
+    expect(orderAlert?.itemSummary?.productName).toBe('Utility Ripstop Cargo Trousers');
+    expect(orderAlert?.itemSummary?.quantity).toBe(1);
+
+    const saleAlert = alertList.find((n) => n.kind === 'sale' && n.productId === 'cargo');
+    expect(saleAlert).toBeDefined();
+    expect(saleAlert?.actionType).toBe('sale');
+
+    const lowStockAlert = alertList.find((n) => n.kind === 'stock' && n.productId === 'cargo');
+    expect(lowStockAlert).toBeDefined();
+
+    // Women staff must NOT receive Men-scoped order/sale/approval alerts
+    const womenAlerts = await request(ctx.app)
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${womenToken}`);
+    expect(womenAlerts.status).toBe(200);
+    const womenAlertList = womenAlerts.body.notifications as Array<{ orderId?: string; productId?: string }>;
+    expect(womenAlertList.some((n) => n.orderId === createdOrderId)).toBe(false);
+    expect(womenAlertList.some((n) => n.productId === 'men-linen-blazer')).toBe(false);
+  });
+
+  it('persists normalized SQLite products/variants, enforces RBAC & formula escaping on CSV reports, and verifies signed Chapa webhooks', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0988888888', '=SUM(1+1)');
+
+    // 1. Normalized relational tables counts in system-capacity
+    const capRes = await request(ctx.app)
+      .get('/api/admin/system-capacity')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(capRes.status).toBe(200);
+    expect(capRes.body.counts.products).toBeGreaterThan(0);
+    expect(capRes.body.counts.productVariants).toBeGreaterThan(0);
+
+    // Create a Men staff member for department-scoped CSV export check
+    const menStaffRes = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Abebe Men CSV',
+        identifier: 'mencsv@belika.et',
+        pin: '123456',
+        assignedBranch: 'Men',
+      });
+    expect(menStaffRes.status).toBe(201);
+    const menLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'mencsv@belika.et', password: '123456' });
+    const menToken = menLogin.body.token as string;
+
+    // 2. Signed Chapa webhook test (with mocked fetch and restored env)
+    const origWebhookSecret = process.env.CHAPA_WEBHOOK_SECRET;
+    const origChapaSecret = process.env.CHAPA_SECRET_KEY;
+    const origFetch = globalThis.fetch;
+    try {
+      process.env.CHAPA_SECRET_KEY = 'chapa-test-secret';
+      process.env.CHAPA_WEBHOOK_SECRET = 'chapa-webhook-secret';
+      let verifyShouldSucceed = false;
+
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify(
+            verifyShouldSucceed
+              ? { status: 'success', data: { status: 'success', amount: 4500, tx_ref: 'BL-CHAPA-TEST-99' } }
+              : { status: 'pending', data: { status: 'pending', amount: 0, tx_ref: 'BL-CHAPA-TEST-99' } },
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )) as typeof fetch;
+
+      const chapaOrder = await request(ctx.app)
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${cust.token}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          customerName: '=SUM(1+1)',
+          customerPhone: '0988888888',
+          fulfillment: 'pickup',
+          paymentMethod: 'chapa',
+          paymentReference: 'BL-CHAPA-TEST-99',
+          items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+        });
+      expect(chapaOrder.status).toBe(201);
+      expect(chapaOrder.body.order.paymentStatus).toBe('pending_merchant_review');
+      expect(chapaOrder.body.order.status).toBe('requested');
+
+      const webhookBody = JSON.stringify({ tx_ref: 'BL-CHAPA-TEST-99', status: 'success' });
+      const badSigRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', 'deadbeef')
+        .send(webhookBody);
+      expect(badSigRes.status).toBe(401);
+
+      verifyShouldSucceed = true;
+      const validSig = crypto
+        .createHmac('sha256', process.env.CHAPA_WEBHOOK_SECRET)
+        .update(webhookBody)
+        .digest('hex');
+
+      const goodWebhookRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .send(webhookBody);
+      expect(goodWebhookRes.status).toBe(200);
+      expect(goodWebhookRes.body.verified).toBe(true);
+      expect(goodWebhookRes.body.orderId).toBe(chapaOrder.body.order.id);
+
+      const orderAfterWebhook = await request(ctx.app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${ownerToken}`);
+      const confirmedChapa = (orderAfterWebhook.body.orders as Array<{ id: string; status: string; paymentStatus: string }>).find(
+        (o) => o.id === chapaOrder.body.order.id,
+      );
+      expect(confirmedChapa?.paymentStatus).toBe('gateway_verified');
+      expect(confirmedChapa?.status).toBe('confirmed');
+
+      const catalogAfterWebhook = await request(ctx.app).get('/api/products');
+      const cargoStockAfter = (catalogAfterWebhook.body.products as Array<{ id: string; variants: Array<{ id: string; stock: number }> }>)
+        .find((p) => p.id === 'cargo')
+        ?.variants.find((v) => v.id === 'cargo-v0-0')?.stock;
+      expect(cargoStockAfter).toBe(3);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origWebhookSecret === undefined) delete process.env.CHAPA_WEBHOOK_SECRET;
+      else process.env.CHAPA_WEBHOOK_SECRET = origWebhookSecret;
+      if (origChapaSecret === undefined) delete process.env.CHAPA_SECRET_KEY;
+      else process.env.CHAPA_SECRET_KEY = origChapaSecret;
+    }
+
+    // 3. CSV Exports RBAC, department scoping, and formula-injection neutralization
+    const custCsvDeny = await request(ctx.app)
+      .get('/api/admin/reports/sales.csv')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(custCsvDeny.status).toBe(403);
+
+    const menInventoryCsv = await request(ctx.app)
+      .get('/api/admin/reports/inventory.csv?department=Women')
+      .set('Authorization', `Bearer ${menToken}`);
+    expect(menInventoryCsv.status).toBe(200);
+    expect(menInventoryCsv.headers['content-type']).toContain('text/csv');
+    const menCsvLines = menInventoryCsv.text.trim().split('\n').slice(1);
+    expect(menCsvLines.length).toBeGreaterThan(0);
+    expect(menCsvLines.every((line) => line.includes('"Men"'))).toBe(true);
+
+    const ownerSalesCsv = await request(ctx.app)
+      .get('/api/admin/reports/sales.csv')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerSalesCsv.status).toBe(200);
+    expect(ownerSalesCsv.text).toContain('Channel,RecordID,DateISO,Department');
+    expect(ownerSalesCsv.text).toContain(`"'=SUM(1+1)"`);
+
+    // 4. Registered Customers list RBAC and credential sanitization
+    const anonCust = await request(ctx.app).get('/api/admin/customers');
+    expect(anonCust.status).toBe(403);
+
+    const custCust = await request(ctx.app)
+      .get('/api/admin/customers')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(custCust.status).toBe(403);
+
+    const merchantCust = await request(ctx.app)
+      .get('/api/admin/customers')
+      .set('Authorization', `Bearer ${menToken}`);
+    expect(merchantCust.status).toBe(200);
+    expect(Array.isArray(merchantCust.body.customers)).toBe(true);
+    expect(merchantCust.body.customers.length).toBeGreaterThan(0);
+
+    const ownerCust = await request(ctx.app)
+      .get('/api/admin/customers')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerCust.status).toBe(200);
+    expect(Array.isArray(ownerCust.body.customers)).toBe(true);
+
+    // Verify sensitive security credentials (salt, passwordHash) are never leaked
+    for (const c of ownerCust.body.customers as Array<Record<string, unknown>>) {
+      expect(c.passwordHash).toBeUndefined();
+      expect(c.salt).toBeUndefined();
+      expect(c.role).toBe('customer');
+      expect(c.identifier).toBeTruthy();
+    }
   });
 });

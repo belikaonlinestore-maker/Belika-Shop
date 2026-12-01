@@ -25,7 +25,8 @@ type Department = 'All' | 'Men' | 'Women' | 'Kids';
 type BranchDepartment = Exclude<Department, 'All'>;
 type Language = 'en' | 'am';
 type CustomerTab = 'shop' | 'wishlist' | 'cart';
-type StaffSection = 'orders' | 'waitlist' | 'catalog' | 'categories' | 'promos' | 'stock' | 'admin';
+type StaffSection = 'orders' | 'sales' | 'waitlist' | 'catalog' | 'categories' | 'promos' | 'customers' | 'stock' | 'admin';
+type ApprovalStatus = 'pending_approval' | 'approved' | 'rejected';
 type SortOption = 'featured' | 'bestselling' | 'price-asc' | 'price-desc' | 'rating';
 type PriceBand = 'all' | 'under-2500' | '2500-5000' | 'over-5000';
 type EthiopianBankId =
@@ -174,6 +175,11 @@ function formatPaymentMethodLabel(method: string | undefined, language: Language
   return method.toUpperCase();
 }
 
+function isProductPubliclyApproved(product: { status?: 'draft' | 'published'; approvalStatus?: ApprovalStatus }): boolean {
+  if (product.status === 'draft') return false;
+  return !product.approvalStatus || product.approvalStatus === 'approved';
+}
+
 type AuthUser = {
   id: string;
   name: string;
@@ -199,6 +205,15 @@ type SupportMessage = {
   createdAt: string;
 };
 
+type NotificationItemSummary = {
+  productName: string;
+  thumbnail?: string;
+  color?: string;
+  size?: string;
+  quantity?: number;
+  price?: number;
+};
+
 type AppNotification = {
   id: string;
   userId?: string;
@@ -207,8 +222,14 @@ type AppNotification = {
   titleAm: string;
   body: string;
   bodyAm: string;
-  kind: 'order' | 'support' | 'waitlist' | 'system';
+  kind: 'order' | 'payment' | 'support' | 'waitlist' | 'stock' | 'approval' | 'sale' | 'system';
   orderId?: string;
+  productId?: string;
+  variantId?: string;
+  department?: BranchDepartment | 'All';
+  targetRole?: 'customer' | 'merchant' | 'owner' | 'staff';
+  actionType?: 'order' | 'payment' | 'support' | 'approval' | 'product' | 'sale';
+  itemSummary?: NotificationItemSummary;
   isRead: boolean;
   createdAt: string;
 };
@@ -226,6 +247,7 @@ type HeroPromoSlide = {
   ctaAm: string;
   image: any;
   accentHex: string;
+  featuredProduct?: Product;
 };
 
 type MatrixRow = {
@@ -296,9 +318,33 @@ type Product = {
   imageLabels?: string[];
   variants?: ProductVariant[];
   status?: 'draft' | 'published';
+  approvalStatus?: ApprovalStatus;
+  approvalNote?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  submittedBy?: string;
   sourceUrl?: string;
   sourceChannel?: string;
   sourceDate?: string;
+  createdAt?: string;
+};
+
+type ShopSale = {
+  id: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  department: BranchDepartment;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  customerNote?: string;
+  staffId?: string;
+  staffName: string;
+  createdAt: string;
 };
 
 type CartItem = {
@@ -593,19 +639,30 @@ async function safeFetchJson<T = any>(
       const contentType = res.headers.get('content-type') || '';
 
       if (trimmed.startsWith('<') || contentType.includes('text/html')) {
+        const lowerBody = rawText.toLowerCase();
+        const isGoogleAuthWall =
+          res.url?.includes('__cookie_check') ||
+          res.url?.includes('applet-auth-bridge') ||
+          res.url?.includes('accounts.google.com') ||
+          lowerBody.includes('__cookie_check') ||
+          lowerBody.includes('<title>cookie check</title>') ||
+          lowerBody.includes('applet-auth-bridge') ||
+          lowerBody.includes('_aistudio-iframe.js') ||
+          lowerBody.includes('accounts.google.com');
+
         if (url.includes('ais-dev-')) {
           throw new Error(
-            'The AI Studio Dev URL (ais-dev-...) requires a browser sign-in cookie, so Expo Go cannot call it from your phone. In AI Studio click Share / Publish so your Shared URL (ais-pre-...) goes live, or test AI directly in the web preview.',
+            'The AI Studio Dev URL (ais-dev-...) requires a browser sign-in cookie, so Expo Go cannot call it from your phone. Use a public Cloud Run URL in Belika Server URL, or run AI upload directly in Chrome Web Preview.',
           );
         }
-        if (res.url?.includes('__cookie_check') || res.url?.includes('applet-auth-bridge')) {
+        if (isGoogleAuthWall) {
           throw new Error(
-            'Your Shared App URL (ais-pre-...) requires public access ("Anyone with the link") in AI Studio Share settings so Expo Go can connect.',
+            'AI Studio blocked this preview URL (ais-pre-...) with a Google cookie/login check. To use server AI & Maps in Expo Go: deploy your app to Cloud Run (or Share → Anyone with the link if eligible), then paste that public https://...run.app URL into Belika Server URL below.',
           );
         }
         if (res.status === 404 && url.includes('ais-pre-')) {
           throw new Error(
-            'Your Shared App URL (ais-pre-...) is not published yet (404). Open AI Studio, click Share / Publish App to activate it, then tap Test Server below.',
+            'Your Shared App URL (ais-pre-...) is not published yet (404). Open AI Studio, deploy/publish your app, then tap Test Server below.',
           );
         }
         const htmlErr = new Error(`Server returned an HTML page (HTTP ${res.status}) instead of JSON.`);
@@ -634,6 +691,9 @@ async function safeFetchJson<T = any>(
       const isNonRetryable =
         msg.includes('not published yet') ||
         msg.includes('browser sign-in cookie') ||
+        msg.includes('cookie/login check') ||
+        msg.includes('public access') ||
+        msg.includes('HTML page') ||
         msg.includes('Request failed (HTTP 4');
       if (isNonRetryable || attempt >= retries) {
         throw lastError;
@@ -1383,6 +1443,7 @@ const STORAGE_KEYS = {
   branches: 'belika:v2:branches',
   supportMessages: 'belika:v1:supportMessages',
   waitlist: 'belika:v1:waitlist',
+  shopSales: 'belika:v1:shopSales',
   apiBaseUrl: 'belika:v2:apiBaseUrl',
 };
 
@@ -1580,15 +1641,21 @@ const COPY = {
 };
 
 const COLORS = {
-  ivory: '#FAFAFA',
+  ivory: '#F7F5F0',
   forest: '#0B0B0A',
   forestSoft: '#1A1917',
   ink: '#0B0B0A',
-  terracotta: '#C83228',
-  crimson: '#C83228',
-  crimsonSoft: '#FDF2F2',
-  crimsonBorder: '#F2C6C2',
+  terracotta: '#9A6B2F',
+  crimson: '#9E3B2B',
+  crimsonSoft: '#FDF2F0',
+  crimsonBorder: '#EFC9C1',
+  error: '#9E3B2B',
   gold: '#C5A059',
+  goldDark: '#9A6B2F',
+  goldSoft: '#FAF5EB',
+  goldBorder: '#E3D3B2',
+  amber: '#D97706',
+  emerald: '#2E5A44',
   white: '#FFFFFF',
   muted: '#66635E',
   subtle: '#8A867E',
@@ -1625,8 +1692,8 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
   {
     id: 'promo-women-new',
     department: 'Women',
-    badgeEn: 'NEW ARRIVALS · BELIKA WOMEN',
-    badgeAm: 'አዲስ የገቡ · ቤሊካ ሴቶች',
+    badgeEn: 'BELIKA WOMEN · NEW ARRIVALS',
+    badgeAm: 'ቤሊካ ሴቶች · አዲስ የገቡ',
     titleEn: 'Handwoven Kemis & Linen Edit',
     titleAm: 'አዲስ የጥበብ ቀሚስ እና ሊነን',
     subtitleEn: 'Fresh Ethiopian studio silhouettes tailored for Addis evenings.',
@@ -1634,41 +1701,27 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Explore Collection',
     ctaAm: 'ስብስቡን ይመልከቱ',
     image: require('./assets/hero_editorial.jpg'),
-    accentHex: '#C83228',
+    accentHex: '#C5A059',
   },
   {
     id: 'promo-men-trending',
     department: 'Men',
-    badgeEn: 'TRENDING NOW · BELIKA MAN',
-    badgeAm: 'ተወዳጅ ምርቶች · ቤሊካ ወንዶች',
-    titleEn: 'Diplomat Tailoring & Polos',
+    badgeEn: 'BELIKA MAN · TAILORED EDIT',
+    badgeAm: 'ቤሊካ ወንዶች · ተወዳጅ ምርቶች',
+    titleEn: 'Diplomat Tailoring & Smart Polos',
     titleAm: 'ዘመናዊ ዲፕሎማት ጃኬት እና ፖሎ',
     subtitleEn: 'Sharp charcoal suits, breathable cotton knitwear & utility cargos.',
     subtitleAm: 'ለቢሮ እና ለእረፍት የሚሆኑ ጥራት ያላቸው የወንዶች ልብሶች።',
     ctaEn: 'Shop Belika Man',
     ctaAm: 'የወንዶች ክፍል ይዩ',
     image: require('./assets/mens_suit.jpg'),
-    accentHex: '#C83228',
-  },
-  {
-    id: 'promo-sale-all',
-    department: 'All',
-    badgeEn: 'SEASONAL SALE · በቅናሽ',
-    badgeAm: 'ልዩ የወቅቱ ቅናሽ · በቅናሽ',
-    titleEn: 'Boutique Picks Up to 25% Off',
-    titleAm: 'እስከ 25% ቅናሽ · በBELIKA10',
-    subtitleEn: 'Free Addis delivery on orders ETB 5,000+ via Mela Delivery.',
-    subtitleAm: 'ከ5,000 ብር በላይ ነጻ የአዲስ አበባ ማድረስ።',
-    ctaEn: 'Explore Deals',
-    ctaAm: 'ቅናሾችን ይመልከቱ',
-    image: require('./assets/polo_trio.jpg'),
-    accentHex: '#C83228',
+    accentHex: '#2E5A44',
   },
   {
     id: 'promo-kids-new',
     department: 'Kids',
-    badgeEn: 'NEW DROP · BELIKA KIDS',
-    badgeAm: 'አዲስ · ቤሊካ ልጆች',
+    badgeEn: 'BELIKA KIDS · NEW DROP',
+    badgeAm: 'ቤሊካ ልጆች · አዲስ ስብስብ',
     titleEn: 'Comfort Court Sneakers & Sets',
     titleAm: 'ለልጆች ምቹ ጫማዎች እና አልባሳት',
     subtitleEn: 'Breathable school-to-weekend footwear in EU sizes 28–35.',
@@ -1676,7 +1729,21 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Belika Kids',
     ctaAm: 'የልጆች ክፍል ይዩ',
     image: require('./assets/kids_sneakers.jpg'),
-    accentHex: '#C83228',
+    accentHex: '#2E5A44',
+  },
+  {
+    id: 'promo-sale-all',
+    department: 'All',
+    badgeEn: 'BELIKA EDIT · SEASONAL CURATION',
+    badgeAm: 'ልዩ የወቅቱ ስብስብ · በቅናሽ',
+    titleEn: 'Boutique Picks with BELIKA10 Savings',
+    titleAm: 'በBELIKA10 የ10% ቅናሽ',
+    subtitleEn: 'Complimentary Addis delivery on orders ETB 5,000+ via Mela Delivery.',
+    subtitleAm: 'ከ5,000 ብር በላይ ለሆነ ግዢ ነጻ የአዲስ አበባ ማድረስ።',
+    ctaEn: 'Explore Selection',
+    ctaAm: 'ስብስቡን ይመልከቱ',
+    image: require('./assets/polo_trio.jpg'),
+    accentHex: '#9E3B2B',
   },
 ];
 
@@ -1863,6 +1930,195 @@ function BoutiqueBagIcon({ color }: { color: string }) {
           height: 10.5,
           borderWidth: 1.5,
           borderColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
+function BoutiquePinIcon({ color = COLORS.goldDark }: { color?: string }) {
+  return (
+    <View style={{ width: 13, height: 15, alignItems: 'center', justifyContent: 'flex-start' }}>
+      <View
+        style={{
+          width: 10,
+          height: 10,
+          borderRadius: 5,
+          borderWidth: 1.5,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: color }} />
+      </View>
+      <View
+        style={{
+          width: 0,
+          height: 0,
+          borderLeftWidth: 3.5,
+          borderRightWidth: 3.5,
+          borderTopWidth: 4.5,
+          borderLeftColor: 'transparent',
+          borderRightColor: 'transparent',
+          borderTopColor: color,
+          marginTop: -1,
+        }}
+      />
+    </View>
+  );
+}
+
+function BoutiquePhoneIcon({ color = COLORS.ink }: { color?: string }) {
+  return (
+    <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 10,
+          height: 12,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderRadius: 2,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingVertical: 1.5,
+        }}
+      >
+        <View style={{ width: 4, height: 1.2, backgroundColor: color }} />
+        <View style={{ width: 2.2, height: 2.2, borderRadius: 1.1, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+function BoutiqueExternalLinkIcon({ color = COLORS.white }: { color?: string }) {
+  return (
+    <View style={{ width: 13, height: 13, justifyContent: 'flex-end', alignItems: 'flex-start' }}>
+      <View
+        style={{
+          width: 10,
+          height: 10,
+          borderWidth: 1.4,
+          borderColor: color,
+          borderRadius: 1,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          width: 6,
+          height: 6,
+          borderTopWidth: 1.5,
+          borderRightWidth: 1.5,
+          borderColor: color,
+          backgroundColor: 'transparent',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: 3,
+          right: 1,
+          width: 6.5,
+          height: 1.5,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+function BoutiqueSendIcon({ color = COLORS.gold }: { color?: string }) {
+  return (
+    <View style={{ width: 13, height: 13, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 9,
+          height: 9,
+          borderTopWidth: 1.6,
+          borderRightWidth: 1.6,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }, { translateX: -1 }],
+        }}
+      />
+    </View>
+  );
+}
+
+function BoutiqueMessageIcon({ color = COLORS.gold }: { color?: string }) {
+  return (
+    <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 12,
+          height: 9.5,
+          borderWidth: 1.4,
+          borderColor: color,
+          borderRadius: 4,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 0.5,
+          left: 3,
+          width: 3.5,
+          height: 3.5,
+          borderLeftWidth: 1.4,
+          borderBottomWidth: 1.4,
+          borderColor: color,
+          transform: [{ rotate: '-20deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+function BoutiquePackageIcon({ color = COLORS.gold }: { color?: string }) {
+  return (
+    <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 11.5,
+          height: 10.5,
+          borderWidth: 1.4,
+          borderColor: color,
+          borderRadius: 1.5,
+          alignItems: 'center',
+        }}
+      >
+        <View style={{ width: '100%', height: 1.3, backgroundColor: color, marginTop: 3 }} />
+        <View style={{ width: 1.3, height: 3, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+function BoutiqueUploadIcon({ color = COLORS.ink }: { color?: string }) {
+  return (
+    <View style={{ width: 15, height: 15, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 6,
+          height: 6,
+          borderTopWidth: 1.6,
+          borderLeftWidth: 1.6,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }, { translateY: 1.5 }],
+        }}
+      />
+      <View style={{ width: 1.6, height: 7, backgroundColor: color, marginTop: -3 }} />
+      <View
+        style={{
+          width: 11,
+          height: 4,
+          borderWidth: 1.5,
+          borderTopWidth: 0,
+          borderColor: color,
+          marginTop: 1,
         }}
       />
     </View>
@@ -2178,9 +2434,22 @@ export default function App() {
   const [newExpoSizeColor, setNewExpoSizeColor] = useState('');
   const [newExpoSizeStock, setNewExpoSizeStock] = useState('1');
 
-  // Stock filter, Edit Product & Promo Builder states
+  // Stock filter, Edit Product, Approvals & Walk-In Sales states
   const [stockQuery, setStockQuery] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending_approval' | 'approved' | 'rejected'>('all');
+  const [rejectionDrafts, setRejectionDrafts] = useState<Record<string, string>>({});
+  const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
+  const [shopSales, setShopSales] = useState<ShopSale[]>([]);
+  const [posProductId, setPosProductId] = useState('');
+  const [posVariantId, setPosVariantId] = useState('');
+  const [posQty, setPosQty] = useState('1');
+  const [posPayment, setPosPayment] = useState<PaymentMethod>('cod');
+  const [posNotes, setPosNotes] = useState('');
+  const [posSubmitting, setPosSubmitting] = useState(false);
+  const [posFeedback, setPosFeedback] = useState<string | null>(null);
+  const [exportingCsvType, setExportingCsvType] = useState<'sales' | 'inventory' | null>(null);
+  const [catalogSyncing, setCatalogSyncing] = useState(true);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoType, setNewPromoType] = useState<'percent' | 'fixed'>('percent');
@@ -2196,6 +2465,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [hasOwnerSetup, setHasOwnerSetup] = useState<boolean>(true);
+  const [ownerLoginHint, setOwnerLoginHint] = useState<string | null>(null);
   const [passcodeRequired, setPasscodeRequired] = useState<boolean>(false);
   const [chapaConfigured, setChapaConfigured] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -2229,6 +2499,9 @@ export default function App() {
   const [supportOrderId, setSupportOrderId] = useState('');
   const [supportMessageText, setSupportMessageText] = useState('');
   const [supportFeedback, setSupportFeedback] = useState<string | null>(null);
+  const [registeredCustomers, setRegisteredCustomers] = useState<AuthUser[]>([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customersLoading, setCustomersLoading] = useState(false);
 
   // Waitlist & Track Order Lookup
   const [waitlistEntries, setWaitlistEntries] = useState<WaitlistEntry[]>([]);
@@ -2350,6 +2623,22 @@ export default function App() {
 
   const t = COPY[language];
   const isStaffUser = currentUser?.role === 'merchant' || currentUser?.role === 'owner';
+  const isOwnerUser = currentUser?.role === 'owner';
+  const assignedBranch = currentUser?.assignedBranch;
+  const isBranchScoped =
+    currentUser?.role === 'merchant' &&
+    (assignedBranch === 'Men' || assignedBranch === 'Women' || assignedBranch === 'Kids');
+  const scopedBranch: BranchDepartment | null = isBranchScoped
+    ? (assignedBranch as BranchDepartment)
+    : null;
+
+  useEffect(() => {
+    if (scopedBranch) {
+      setNewDepartment(scopedBranch);
+      setCatDepartment(scopedBranch);
+      setCatViewDept(scopedBranch);
+    }
+  }, [scopedBranch]);
 
   useEffect(() => {
     let active = true;
@@ -2370,6 +2659,7 @@ export default function App() {
         const savedBranches = saved.get(STORAGE_KEYS.branches);
         const savedSupport = saved.get(STORAGE_KEYS.supportMessages);
         const savedWaitlist = saved.get(STORAGE_KEYS.waitlist);
+        const savedShopSales = saved.get(STORAGE_KEYS.shopSales);
         const savedApiBase = saved.get(STORAGE_KEYS.apiBaseUrl);
 
         if (savedProducts) {
@@ -2443,6 +2733,10 @@ export default function App() {
         if (savedWaitlist) {
           const parsed = JSON.parse(savedWaitlist);
           if (Array.isArray(parsed)) setWaitlistEntries(parsed);
+        }
+        if (savedShopSales) {
+          const parsed = JSON.parse(savedShopSales);
+          if (Array.isArray(parsed)) setShopSales(parsed);
         }
         if (savedTelegramCandidates) {
           const parsed = JSON.parse(savedTelegramCandidates);
@@ -2527,6 +2821,7 @@ export default function App() {
         .then((data) => {
           if (active && typeof data?.hasOwner === 'boolean') {
             setHasOwnerSetup(data.hasOwner);
+            if (typeof data.ownerIdentifier === 'string') setOwnerLoginHint(data.ownerIdentifier);
             setPasscodeRequired(Boolean(data.passcodeRequired));
           }
         })
@@ -2549,11 +2844,22 @@ export default function App() {
             );
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (active) setCatalogSyncing(false);
+        });
       proxyFetch(`${base}/api/promos`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (active && Array.isArray(data?.promos)) setPromos(data.promos as PromoCode[]);
+        })
+        .catch(() => {});
+      proxyFetch(`${base}/api/categories`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.categories) && data.categories.length > 0) {
+            setCategories(data.categories as StoreCategory[]);
+          }
         })
         .catch(() => {});
     })();
@@ -2601,6 +2907,46 @@ export default function App() {
       .catch(() => {});
 
     if (currentUser?.role === 'merchant' || currentUser?.role === 'owner') {
+      proxyFetch(`${base}/api/admin/products`, {
+        headers: authHeaders,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.products)) {
+            setProducts(
+              (data.products as Product[]).map((item) => {
+                const defaultMatch = DEFAULT_PRODUCTS.find((d) => d.id === item.id);
+                return {
+                  ...defaultMatch,
+                  ...item,
+                  category: item.category || defaultMatch?.category || 'Dresses & Kemis',
+                  images: item.images?.length ? item.images : defaultMatch?.images,
+                  variants: item.variants?.length ? item.variants : defaultMatch?.variants,
+                };
+              }),
+            );
+          }
+        })
+        .catch(() => {});
+
+      proxyFetch(`${base}/api/admin/shop-sales`, {
+        headers: authHeaders,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.sales)) setShopSales(data.sales as ShopSale[]);
+        })
+        .catch(() => {});
+
+      proxyFetch(`${base}/api/support`, {
+        headers: authHeaders,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.messages)) setSupportMessages(data.messages as SupportMessage[]);
+        })
+        .catch(() => {});
+
       proxyFetch(`${base}/api/waitlist`, {
         headers: authHeaders,
       })
@@ -2614,7 +2960,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authToken, currentUser?.role, apiBaseUrl]);
+  }, [authToken, currentUser?.role, currentUser?.assignedBranch, apiBaseUrl]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -2631,6 +2977,7 @@ export default function App() {
       [STORAGE_KEYS.branches, JSON.stringify(branches)],
       [STORAGE_KEYS.supportMessages, JSON.stringify(supportMessages)],
       [STORAGE_KEYS.waitlist, JSON.stringify(waitlistEntries)],
+      [STORAGE_KEYS.shopSales, JSON.stringify(shopSales)],
       [STORAGE_KEYS.telegramCandidates, JSON.stringify(telegramCandidates)],
       [STORAGE_KEYS.apiBaseUrl, apiBaseUrl],
     ]).catch((error) => console.warn('Could not save Belika local data', error));
@@ -2648,6 +2995,7 @@ export default function App() {
     branches,
     supportMessages,
     waitlistEntries,
+    shopSales,
     telegramCandidates,
     apiBaseUrl,
   ]);
@@ -2696,24 +3044,76 @@ export default function App() {
     [compareIds, products],
   );
 
+  const scopedStaffProducts = useMemo(
+    () => (scopedBranch ? products.filter((p) => p.department === scopedBranch) : products),
+    [products, scopedBranch],
+  );
+
+  const scopedOrders = useMemo(() => {
+    if (!scopedBranch) return orders;
+    return orders.filter((order) =>
+      order.items.some((item) => {
+        const prod = products.find((p) => p.id === item.productId);
+        return prod?.department === scopedBranch;
+      }),
+    );
+  }, [orders, products, scopedBranch]);
+
+  const scopedShopSales = useMemo(
+    () => (scopedBranch ? shopSales.filter((s) => s.department === scopedBranch) : shopSales),
+    [shopSales, scopedBranch],
+  );
+
+  const scopedSupportMessages = useMemo(
+    () =>
+      scopedBranch
+        ? supportMessages.filter(
+            (m) => !m.department || m.department === 'All' || m.department === scopedBranch,
+          )
+        : supportMessages,
+    [supportMessages, scopedBranch],
+  );
+
+  const scopedCategories = useMemo(
+    () =>
+      scopedBranch
+        ? categories.filter((c) => c.department === 'All' || c.department === scopedBranch)
+        : categories,
+    [categories, scopedBranch],
+  );
+
+  const pendingApprovalCount = useMemo(
+    () => scopedStaffProducts.filter((p) => p.approvalStatus === 'pending_approval').length,
+    [scopedStaffProducts],
+  );
+
   const merchantMetrics = useMemo(() => {
-    const activeRevenue = orders
+    const onlineRevenue = scopedOrders
       .filter((o) => o.status !== 'cancelled')
       .reduce((sum, o) => sum + o.total, 0);
-    const openOrders = orders.filter((o) =>
-      o.status === 'requested' || o.status === 'confirmed' || o.status === 'out-for-delivery',
+    const walkInRevenue = scopedShopSales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const activeRevenue = onlineRevenue + walkInRevenue;
+    const openOrders = scopedOrders.filter(
+      (o) => o.status === 'requested' || o.status === 'confirmed' || o.status === 'out-for-delivery',
     ).length;
-    const lowStockVariants = products.reduce(
+    const lowStockVariants = scopedStaffProducts.reduce(
       (sum, p) => sum + (p.variants ?? []).filter((v) => v.stock <= 2).length,
       0,
     );
-    const publishedCount = products.filter((p) => p.status !== 'draft').length;
-    return { activeRevenue, openOrders, lowStockVariants, publishedCount };
-  }, [orders, products]);
+    const publishedCount = scopedStaffProducts.filter((p) => isProductPubliclyApproved(p)).length;
+    return {
+      onlineRevenue,
+      walkInRevenue,
+      activeRevenue,
+      openOrders,
+      lowStockVariants,
+      publishedCount,
+    };
+  }, [scopedOrders, scopedShopSales, scopedStaffProducts]);
 
   const filteredStockProducts = useMemo(() => {
     const q = stockQuery.trim().toLowerCase();
-    return products.filter((p) => {
+    return scopedStaffProducts.filter((p) => {
       const matchesQ =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -2721,14 +3121,138 @@ export default function App() {
         (p.brand ?? '').toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q);
       const hasLow = (p.variants ?? []).some((v) => v.stock <= 2);
-      return matchesQ && (!lowStockOnly || hasLow);
+      const effectiveApproval = p.approvalStatus ?? 'approved';
+      const matchesApproval = approvalFilter === 'all' || effectiveApproval === approvalFilter;
+      return matchesQ && (!lowStockOnly || hasLow) && matchesApproval;
     });
-  }, [products, stockQuery, lowStockOnly]);
+  }, [scopedStaffProducts, stockQuery, lowStockOnly, approvalFilter]);
 
   const publishedProducts = useMemo(
-    () => products.filter((product) => product.status !== 'draft'),
+    () => products.filter((product) => isProductPubliclyApproved(product)),
     [products],
   );
+
+  const dynamicHeroSlides = useMemo<HeroPromoSlide[]>(() => {
+    const uploadedWithPhotos = publishedProducts
+      .filter((p) => p.isSample !== true && Array.isArray(p.images) && p.images.length > 0)
+      .slice()
+      .sort((a, b) => ((b.createdAt || b.sourceDate) ?? '').localeCompare((a.createdAt || a.sourceDate) ?? ''));
+
+    const pickedIds = new Set<string>();
+
+    const findForDept = (dept: 'Women' | 'Men' | 'Kids') => {
+      const found = uploadedWithPhotos.find((p) => p.department === dept && !pickedIds.has(p.id));
+      if (found) {
+        pickedIds.add(found.id);
+        return found;
+      }
+      return null;
+    };
+
+    const womenItem = findForDept('Women');
+    const menItem = findForDept('Men');
+    const kidsItem = findForDept('Kids');
+    const dealOrNewestItem =
+      uploadedWithPhotos.find(
+        (p) =>
+          !pickedIds.has(p.id) &&
+          ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
+      ) ||
+      uploadedWithPhotos.find((p) => !pickedIds.has(p.id)) ||
+      null;
+
+    const buildSlide = (
+      defaultSlide: HeroPromoSlide,
+      product: Product | null,
+    ): HeroPromoSlide => {
+      if (!product || !product.images || product.images.length === 0) {
+        return defaultSlide;
+      }
+      const discountPct =
+        product.compareAtPrice && product.compareAtPrice > product.price
+          ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+          : null;
+
+      const deptLabelEn =
+        product.department === 'Women' ? 'WOMEN' : product.department === 'Men' ? 'MAN' : 'KIDS';
+      const deptLabelAm =
+        product.department === 'Women'
+          ? 'ሴቶች'
+          : product.department === 'Men'
+            ? 'ወንዶች'
+            : 'ልጆች';
+
+      return {
+        ...defaultSlide,
+        id: `${defaultSlide.id}-${product.id}`,
+        department: product.department,
+        badgeEn: `BELIKA ${deptLabelEn} · NEW ARRIVAL`,
+        badgeAm: `ቤሊካ ${deptLabelAm} · አዲስ የገባ`,
+        titleEn: product.name,
+        titleAm: product.nameAm || product.name,
+        subtitleEn: discountPct
+          ? `Fresh studio piece at ETB ${product.price.toLocaleString()} (${discountPct}% special drop savings).`
+          : `Ethiopian studio piece at ETB ${product.price.toLocaleString()} in ${product.department} collection.`,
+        subtitleAm: discountPct
+          ? `አዲስ የገባ ልዩ ልብስ በETB ${product.price.toLocaleString()} (${discountPct}% ቅናሽ)።`
+          : `ለአዲስ አበባ ፋሽን የተዘጋጀ በETB ${product.price.toLocaleString()}።`,
+        ctaEn: `Shop ${product.name}`,
+        ctaAm: `${product.nameAm || product.name} ይግዙ`,
+        image: product.images[0],
+        accentHex: defaultSlide.accentHex,
+        featuredProduct: product,
+      };
+    };
+
+    return [
+      buildSlide(HERO_PROMO_SLIDES[0], womenItem),
+      buildSlide(HERO_PROMO_SLIDES[1], menItem),
+      buildSlide(HERO_PROMO_SLIDES[2], kidsItem),
+      buildSlide(HERO_PROMO_SLIDES[3], dealOrNewestItem),
+    ];
+  }, [publishedProducts]);
+
+  const customerStatsMap = useMemo(() => {
+    const map = new Map<string, { orderCount: number; totalSpent: number; lastOrderDate: string | null }>();
+    const cleanDigits = (s?: string) => (s ?? '').replace(/\D+/g, '');
+    for (const cust of registeredCustomers) {
+      const custPhone = cleanDigits(cust.phone || cust.identifier);
+      const custEmail = (cust.email || (cust.identifier.includes('@') ? cust.identifier : '')).trim().toLowerCase();
+      let orderCount = 0;
+      let totalSpent = 0;
+      let lastOrderDate: string | null = null;
+      for (const ord of orders) {
+        const ordPhone = cleanDigits(ord.customerPhone);
+        const ordEmail = (ord.customerEmail ?? '').trim().toLowerCase();
+        const isMatch =
+          (custPhone.length >= 9 && ordPhone.endsWith(custPhone.slice(-9))) ||
+          (custEmail.length > 3 && ordEmail === custEmail);
+        if (isMatch) {
+          orderCount++;
+          if (ord.status !== 'cancelled') {
+            totalSpent += ord.total;
+          }
+          if (!lastOrderDate || new Date(ord.createdAt) > new Date(lastOrderDate)) {
+            lastOrderDate = ord.createdAt;
+          }
+        }
+      }
+      map.set(cust.id, { orderCount, totalSpent, lastOrderDate });
+    }
+    return map;
+  }, [registeredCustomers, orders]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return registeredCustomers;
+    return registeredCustomers.filter((c) => {
+      const name = (c.name || '').toLowerCase();
+      const ident = (c.identifier || '').toLowerCase();
+      const email = (c.email || '').toLowerCase();
+      const phone = (c.phone || '').toLowerCase();
+      return name.includes(q) || ident.includes(q) || email.includes(q) || phone.includes(q);
+    });
+  }, [registeredCustomers, customerSearch]);
 
   const flashDrops = useMemo(
     () => publishedProducts.filter((p) => (p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
@@ -3121,7 +3645,9 @@ export default function App() {
       setNewName(data.name || '');
       setNewNameAm(data.nameAm || '');
       setNewBrand(data.brand || '');
-      if (data.department === 'Men' || data.department === 'Women' || data.department === 'Kids') {
+      if (scopedBranch) {
+        setNewDepartment(scopedBranch);
+      } else if (data.department === 'Men' || data.department === 'Women' || data.department === 'Kids') {
         setNewDepartment(data.department);
       }
       if (data.category) {
@@ -3215,9 +3741,10 @@ export default function App() {
         created.push({
           id,
           department:
-            data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
+            scopedBranch ??
+            (data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
               ? data.department
-              : 'Women',
+              : 'Women'),
           category: data.category || 'Apparel',
           subcategory: data.subcategory || undefined,
           name: data.name || `Item ${i + 1}`,
@@ -3239,6 +3766,8 @@ export default function App() {
           imageLabels: [data.perImageColors?.[0] || colorNames[0]],
           variants,
           status: 'published',
+          approvalStatus: isOwnerUser ? 'approved' : 'pending_approval',
+          submittedBy: currentUser?.name,
         });
       }
 
@@ -3253,10 +3782,16 @@ export default function App() {
         setPerImageColors([]);
         setDetectedSwatches([]);
         Alert.alert(
-          language === 'en' ? 'Products Added' : 'ምርቶች ታክለዋል',
           language === 'en'
-            ? `Created ${created.length} separate products from your selected photos.`
-            : `${created.length} የተለያዩ ምርቶች ተፈጥረው ታትመዋል።`,
+            ? isOwnerUser
+              ? 'Products Published'
+              : 'Submitted for Approval'
+            : 'ምርቶች ታክለዋል',
+          language === 'en'
+            ? isOwnerUser
+              ? `Created and published ${created.length} separate products.`
+              : `Submitted ${created.length} ${scopedBranch ?? ''} products for Owner approval.`
+            : `${created.length} የተለያዩ ምርቶች ተፈጥረዋል።`,
         );
       }
     } catch (err) {
@@ -3280,12 +3815,16 @@ export default function App() {
       const aiSummary = health.aiConfigured
         ? `Ready (${sourceCount || 1} source${sourceCount === 1 ? '' : 's'})`
         : 'No server AI key';
+      if (health.ok) {
+        setServerReachable('online');
+      }
       setServerTestMsg(
         health.ok
-          ? `Connected ✅ · AI: ${aiSummary} · Maps: ${health.mapsConfigured ? 'Ready' : 'No key'}`
+          ? `Connected · AI: ${aiSummary} · Maps: ${health.mapsConfigured ? 'Ready' : 'No key'}`
           : 'Server responded, but status was not OK.',
       );
     } catch (err) {
+      setServerReachable('offline');
       setServerTestMsg(err instanceof Error ? err.message : 'Connection failed.');
     }
   };
@@ -3426,6 +3965,14 @@ export default function App() {
       // ignore if offline
     }
     try {
+      const cData = await safeFetchJson<{ customers?: AuthUser[] }>(`${base}/api/admin/customers`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (Array.isArray(cData.customers)) setRegisteredCustomers(cData.customers);
+    } catch {
+      // ignore
+    }
+    try {
       const sData = await safeFetchJson<{ messages?: SupportMessage[] }>(`${base}/api/support`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -3440,6 +3987,23 @@ export default function App() {
       if (Array.isArray(wData.waitlist)) setWaitlistEntries(wData.waitlist);
     } catch {
       // ignore
+    }
+  };
+
+  const loadCustomers = async (token?: string | null) => {
+    const t = token ?? authToken;
+    if (!t) return;
+    setCustomersLoading(true);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const cData = await safeFetchJson<{ customers?: AuthUser[] }>(`${base}/api/admin/customers`, {
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      if (Array.isArray(cData.customers)) setRegisteredCustomers(cData.customers);
+    } catch {
+      // ignore
+    } finally {
+      setCustomersLoading(false);
     }
   };
 
@@ -3716,6 +4280,51 @@ export default function App() {
     }
   };
 
+  const handleStaffNotificationPress = (notif: AppNotification) => {
+    if (!notif.isRead) void markNotificationsRead(notif.id);
+    if (notif.actionType === 'approval') {
+      setStaffSection('stock');
+      setApprovalFilter('pending_approval');
+      setLowStockOnly(false);
+    } else if (notif.actionType === 'product' || notif.kind === 'stock') {
+      setStaffSection('stock');
+      setLowStockOnly(notif.kind === 'stock');
+      setApprovalFilter('all');
+    } else if (notif.actionType === 'sale' || notif.kind === 'sale') {
+      setStaffSection('sales');
+    } else if (notif.actionType === 'support' || notif.kind === 'support') {
+      setStaffSection('orders');
+      setFocusedOrderId(notif.orderId ?? null);
+    } else {
+      setStaffSection('orders');
+      setFocusedOrderId(notif.orderId ?? null);
+    }
+  };
+
+  const handleCustomerNotificationPress = (item: AppNotification) => {
+    if (!item.isRead) void markNotificationsRead(item.id);
+    if (item.orderId) {
+      const matched = orders.find((o) => o.id === item.orderId);
+      setShowAuthModal(false);
+      if (matched) {
+        setTrackingOrder(matched);
+      } else {
+        setTrackOrderIdInput(item.orderId);
+        setTrackLookupResult(null);
+        setTrackLookupError(null);
+        setShowTrackLookupModal(true);
+      }
+      return;
+    }
+    if (item.productId) {
+      const matchedProduct = publishedProducts.find((p) => p.id === item.productId);
+      if (matchedProduct) {
+        setShowAuthModal(false);
+        openProductDetails(matchedProduct);
+      }
+    }
+  };
+
   const handleLogout = () => {
     if (authToken) {
       const base = apiBaseUrl.replace(/\/+$/, '');
@@ -3728,7 +4337,51 @@ export default function App() {
     setAuthToken(null);
     setNotifications([]);
     setUnreadNotificationCount(0);
+    setShopSales([]);
     setShowStaff(false);
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    void proxyFetch(`${base}/api/products`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.products)) {
+          setProducts(
+            (data.products as Product[]).map((item) => {
+              const defaultMatch = DEFAULT_PRODUCTS.find((d) => d.id === item.id);
+              return {
+                ...defaultMatch,
+                ...item,
+                category: item.category || defaultMatch?.category || 'Dresses & Kemis',
+                images: item.images?.length ? item.images : defaultMatch?.images,
+                variants: item.variants?.length ? item.variants : defaultMatch?.variants,
+              };
+            }),
+          );
+        }
+      })
+      .catch(() => {});
+  };
+
+  const replySupportMessage = async (msgId: string, replyText: string) => {
+    const text = replyText.trim();
+    if (!text) return;
+    setSupportMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, reply: text, status: 'resolved' } : m)),
+    );
+    if (authToken && isStaffUser) {
+      try {
+        const base = apiBaseUrl.replace(/\/+$/, '');
+        await proxyFetch(`${base}/api/support/${msgId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ reply: text, status: 'resolved' }),
+        });
+      } catch {
+        // saved locally
+      }
+    }
   };
 
   const submitSupportMessage = async () => {
@@ -4141,20 +4794,189 @@ export default function App() {
   const syncProductsToServer = (nextProducts: Product[]) => {
     if (!authToken || !isStaffUser) return;
     const base = apiBaseUrl.replace(/\/+$/, '');
+    const payload = scopedBranch
+      ? nextProducts.filter((p) => p.department === scopedBranch)
+      : nextProducts;
     void proxyFetch(`${base}/api/admin/products`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${authToken}`,
       },
-      body: JSON.stringify({ products: nextProducts }),
+      body: JSON.stringify({ products: payload }),
     }).catch(() => {});
+  };
+
+  const approveProductOnServer = async (
+    productId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ) => {
+    if (!authToken || !isOwnerUser) return;
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ product: Product; products?: Product[] }>(
+        `${base}/api/admin/products/${encodeURIComponent(productId)}/approval`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ decision, note }),
+        },
+      );
+      if (Array.isArray(data.products)) {
+        setProducts(
+          data.products.map((item) => {
+            const defaultMatch = DEFAULT_PRODUCTS.find((d) => d.id === item.id);
+            return {
+              ...defaultMatch,
+              ...item,
+              category: item.category || defaultMatch?.category || 'Dresses & Kemis',
+              images: item.images?.length ? item.images : defaultMatch?.images,
+              variants: item.variants?.length ? item.variants : defaultMatch?.variants,
+            };
+          }),
+        );
+      } else if (data.product) {
+        setProducts((prev) => prev.map((p) => (p.id === productId ? data.product : p)));
+      }
+      setRejectionDrafts((prev) => {
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      });
+      Alert.alert(
+        decision === 'approved' ? 'Approved & Published' : 'Item Rejected',
+        decision === 'approved'
+          ? 'Product is now visible in the customer catalog.'
+          : 'Staff member was notified with your note.',
+      );
+    } catch (err) {
+      Alert.alert('Approval Error', err instanceof Error ? err.message : 'Could not update approval.');
+    }
+  };
+
+  const recordShopSaleOnServer = async () => {
+    const product = scopedStaffProducts.find((p) => p.id === posProductId);
+    const variant = product?.variants?.find((v) => v.id === posVariantId);
+    const qty = Number.parseInt(posQty, 10);
+    if (!product || !variant) {
+      setPosFeedback(language === 'en' ? 'Select a product and size/color first.' : 'መጀመሪያ ምርት እና መጠን ይምረጡ።');
+      return;
+    }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setPosFeedback(language === 'en' ? 'Enter a valid quantity.' : 'ትክክለኛ ብዛት ያስገቡ።');
+      return;
+    }
+    if (variant.stock < qty) {
+      setPosFeedback(
+        language === 'en'
+          ? `Only ${variant.stock} left for ${variant.size} / ${variant.color}.`
+          : `በመጋዘን የቀረው ${variant.stock} ብቻ ነው።`,
+      );
+      return;
+    }
+    if (!authToken || !isStaffUser) {
+      setPosFeedback('Sign in as staff first.');
+      return;
+    }
+    setPosSubmitting(true);
+    setPosFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ sale: ShopSale; products?: Product[] }>(
+        `${base}/api/admin/shop-sales`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            productId: product.id,
+            variantId: variant.id,
+            quantity: qty,
+            paymentMethod: posPayment,
+            customerNote: posNotes.trim() || undefined,
+          }),
+        },
+      );
+      if (Array.isArray(data.products)) {
+        setProducts(
+          data.products.map((item) => {
+            const defaultMatch = DEFAULT_PRODUCTS.find((d) => d.id === item.id);
+            return {
+              ...defaultMatch,
+              ...item,
+              category: item.category || defaultMatch?.category || 'Dresses & Kemis',
+              images: item.images?.length ? item.images : defaultMatch?.images,
+              variants: item.variants?.length ? item.variants : defaultMatch?.variants,
+            };
+          }),
+        );
+      }
+      if (data.sale) {
+        setShopSales((prev) => [data.sale, ...prev]);
+      }
+      setPosQty('1');
+      setPosNotes('');
+      setPosFeedback(
+        language === 'en'
+          ? `Recorded walk-in sale (${qty} × ${product.name}) · Stock deducted.`
+          : `የመደብር ሽያጭ ተመዝግቧል (${qty} × ${product.nameAm})።`,
+      );
+    } catch (err) {
+      setPosFeedback(err instanceof Error ? err.message : 'Failed to record walk-in sale.');
+    } finally {
+      setPosSubmitting(false);
+    }
+  };
+
+  const exportCsvReport = async (reportType: 'sales' | 'inventory') => {
+    if (!authToken || !isStaffUser) {
+      Alert.alert(
+        language === 'en' ? 'Staff Sign In Required' : 'የሰራተኛ መግቢያ ያስፈልጋል',
+        language === 'en' ? 'Please sign in as staff or owner first.' : 'እባክዎ መጀመሪያ ይግቡ።',
+      );
+      return;
+    }
+    setExportingCsvType(reportType);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const deptParam =
+        !scopedBranch && department !== 'All'
+          ? `?department=${encodeURIComponent(department)}`
+          : '';
+      const res = await proxyFetch(`${base}/api/admin/reports/${reportType}.csv${deptParam}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const csvText = await res.text();
+      if (!res.ok) {
+        throw new Error(csvText || `Export failed (${res.status})`);
+      }
+      await Share.share({
+        title: `Belika ${reportType === 'sales' ? 'Sales' : 'Inventory'} CSV`,
+        message: csvText,
+      });
+    } catch (err) {
+      Alert.alert(
+        'CSV Export Error',
+        err instanceof Error ? err.message : 'Could not export CSV report.',
+      );
+    } finally {
+      setExportingCsvType(null);
+    }
   };
 
   const saveEditedProduct = () => {
     if (!editingProduct) return;
+    const safeProduct = scopedBranch
+      ? { ...editingProduct, department: scopedBranch }
+      : editingProduct;
     setProducts((prev) => {
-      const next = prev.map((p) => (p.id === editingProduct.id ? editingProduct : p));
+      const next = prev.map((p) => (p.id === safeProduct.id ? safeProduct : p));
       syncProductsToServer(next);
       return next;
     });
@@ -4535,9 +5357,16 @@ export default function App() {
       return found ?? { name, hex: colorSwatchHex(name) };
     });
 
+    const effectiveDept = scopedBranch ?? newDepartment;
+    const approvalStatus: ApprovalStatus | undefined = !publishImmediately
+      ? undefined
+      : isOwnerUser
+        ? 'approved'
+        : 'pending_approval';
+
     const product: Product = {
       id,
-      department: newDepartment,
+      department: effectiveDept,
       category: newCategory || 'Apparel',
       subcategory: newSubcategory.trim() || undefined,
       name: newName.trim(),
@@ -4562,6 +5391,8 @@ export default function App() {
           : colorList,
       variants,
       status: publishImmediately ? 'published' : 'draft',
+      approvalStatus,
+      submittedBy: currentUser?.name,
       sourceUrl: draftSourceId
         ? telegramCandidates.find((item) => item.id === draftSourceId)?.postUrl
         : undefined,
@@ -4597,19 +5428,35 @@ export default function App() {
     setNewFabric('');
     setNewSizeGuidance('');
     setNewSizeGuidanceAm('');
-    Alert.alert(publishImmediately ? t.published : t.draft, publishImmediately ? product.name : t.verifyPublish);
+    Alert.alert(
+      !publishImmediately
+        ? t.draft
+        : isOwnerUser
+          ? t.published
+          : language === 'en'
+            ? 'Submitted for Approval'
+            : 'ለፍቃድ ተልኳል',
+      !publishImmediately
+        ? t.verifyPublish
+        : isOwnerUser
+          ? product.name
+          : language === 'en'
+            ? `${product.name} sent to Owner for approval before going live.`
+            : `${product.nameAm} ለባለቤት ፍቃድ ተልኳል።`,
+    );
   };
 
-  const addCustomCategory = () => {
+  const addCustomCategory = async () => {
     if (!catName.trim()) {
       Alert.alert('Category name', 'Enter a category name first.');
       return;
     }
+    const effectiveDept: Department = scopedBranch ?? catDepartment;
     const created: StoreCategory = {
       id: `cat-${Date.now()}`,
       name: catName.trim(),
       nameAm: catNameAm.trim() || catName.trim(),
-      department: catDepartment,
+      department: effectiveDept,
       subcategories: catSubcategories
         .split(',')
         .map((s) => s.trim())
@@ -4622,6 +5469,27 @@ export default function App() {
     setCatName('');
     setCatNameAm('');
     setCatSubcategories('');
+    if (authToken && isStaffUser) {
+      try {
+        const base = apiBaseUrl.replace(/\/+$/, '');
+        const data = await safeFetchJson<{ category?: StoreCategory }>(`${base}/api/categories`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(created),
+        });
+        if (data?.category) {
+          setCategories((prev) => [
+            ...prev.filter((c) => c.id !== created.id && c.id !== data.category!.id),
+            data.category!,
+          ]);
+        }
+      } catch {
+        // keep optimistic category if offline
+      }
+    }
     Alert.alert('Category added', created.name);
   };
 
@@ -5078,7 +5946,7 @@ export default function App() {
       ? findVariant(selectedProduct, selectedSize, selectedColor)
       : undefined;
 
-  const activeHeroSlide = HERO_PROMO_SLIDES[heroSlideIndex % HERO_PROMO_SLIDES.length];
+  const activeHeroSlide = dynamicHeroSlides[heroSlideIndex % dynamicHeroSlides.length];
   const activeBranchInfo = department !== 'All' ? branches[department] : null;
 
   if (!storageReady || showSplash) {
@@ -5528,66 +6396,108 @@ export default function App() {
               </View>
             )}
 
-            {/* Full-Bleed Editorial Hero Carousel + 4-Tile Boutique Service Strip */}
+            {/* Asymmetric Editorial Split Hero Card + 4-Tile Boutique Service Strip */}
             {activeTab === 'shop' &&
               !query.trim() &&
               department === 'All' &&
               selectedCategory === 'All' &&
               !dealsOnly && (
                 <View style={styles.heroSection}>
-                  <View style={styles.banner}>
-                    <Image
-                      source={activeHeroSlide.image}
-                      style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
-                      resizeMode="cover"
-                    />
-                    <View style={styles.heroScrimOverlay} />
-                    <View style={styles.heroOverlayContent}>
-                      <View>
-                        <View style={styles.promoSlideBadge}>
-                          <Text style={styles.promoSlideBadgeText}>
-                            {language === 'en' ? activeHeroSlide.badgeEn : activeHeroSlide.badgeAm}
-                          </Text>
-                        </View>
-                        <Text style={styles.bannerTitleCompact}>
-                          {language === 'en' ? activeHeroSlide.titleEn : activeHeroSlide.titleAm}
+                  <View style={styles.heroSplitCard}>
+                    <TouchableOpacity
+                      activeOpacity={activeHeroSlide.featuredProduct ? 0.85 : 1}
+                      onPress={() => {
+                        if (activeHeroSlide.featuredProduct) {
+                          openProductDetails(activeHeroSlide.featuredProduct);
+                        }
+                      }}
+                      style={styles.heroImageFrame}
+                    >
+                      <Image
+                        source={resolveImageSource(activeHeroSlide.image, apiBaseUrl)}
+                        style={styles.heroSplitImage}
+                        resizeMode="cover"
+                      />
+                    </TouchableOpacity>
+
+                    <View style={styles.heroCopyPanel}>
+                      <View style={styles.heroKickerRow}>
+                        <View
+                          style={[
+                            styles.heroKickerRule,
+                            { backgroundColor: activeHeroSlide.accentHex },
+                          ]}
+                        />
+                        <Text style={styles.heroKickerText}>
+                          {String((heroSlideIndex % dynamicHeroSlides.length) + 1).padStart(2, '0')} ·{' '}
+                          {language === 'en' ? activeHeroSlide.badgeEn : activeHeroSlide.badgeAm}
                         </Text>
-                        <Text style={styles.bannerTextCompact} numberOfLines={2}>
-                          {language === 'en' ? activeHeroSlide.subtitleEn : activeHeroSlide.subtitleAm}
-                        </Text>
+                      </View>
+
+                      <Text style={styles.heroSplitTitle}>
+                        {language === 'en' ? activeHeroSlide.titleEn : activeHeroSlide.titleAm}
+                      </Text>
+
+                      <Text style={styles.heroSplitSubtitle} numberOfLines={2}>
+                        {language === 'en' ? activeHeroSlide.subtitleEn : activeHeroSlide.subtitleAm}
+                      </Text>
+
+                      <View style={styles.heroActionsRow}>
                         <TouchableOpacity
-                          style={styles.heroWhiteCtaBtn}
+                          style={styles.heroObsidianCtaBtn}
                           onPress={() => {
-                            setDepartment(activeHeroSlide.department);
-                            setSelectedCategory('All');
-                            setSelectedSubcategory('All');
+                            if (activeHeroSlide.featuredProduct) {
+                              openProductDetails(activeHeroSlide.featuredProduct);
+                            } else {
+                              setDepartment(activeHeroSlide.department);
+                              setSelectedCategory('All');
+                              setSelectedSubcategory('All');
+                            }
                           }}
                         >
-                          <Text style={styles.heroWhiteCtaText}>
+                          <Text style={styles.heroObsidianCtaText}>
                             {(language === 'en' ? activeHeroSlide.ctaEn : activeHeroSlide.ctaAm).toUpperCase()} →
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.heroVisualSearchBtn}
+                          onPress={() => setShowCameraModal(true)}
+                        >
+                          <BoutiqueCameraIcon color={COLORS.ink} />
+                          <Text style={styles.heroVisualSearchText}>
+                            {language === 'en' ? 'Visual Search' : 'በፎቶ ፈልግ'}
                           </Text>
                         </TouchableOpacity>
                       </View>
 
                       <View style={styles.heroBottomNav}>
                         <View style={styles.heroBarsRow}>
-                          {HERO_PROMO_SLIDES.map((sl, idx) => (
-                            <TouchableOpacity
-                              key={sl.id}
-                              onPress={() => setHeroSlideIndex(idx)}
-                              style={[
-                                styles.heroBar,
-                                heroSlideIndex % HERO_PROMO_SLIDES.length === idx && styles.heroBarActive,
-                              ]}
-                            />
-                          ))}
+                          {dynamicHeroSlides.map((sl, idx) => {
+                            const isActive = heroSlideIndex % dynamicHeroSlides.length === idx;
+                            return (
+                              <TouchableOpacity
+                                key={sl.id}
+                                onPress={() => setHeroSlideIndex(idx)}
+                                style={styles.heroBarTouch}
+                              >
+                                <View
+                                  style={[styles.heroBar, isActive && styles.heroBarActive]}
+                                />
+                              </TouchableOpacity>
+                            );
+                          })}
+                          <Text style={styles.heroCounterText}>
+                            {String((heroSlideIndex % dynamicHeroSlides.length) + 1).padStart(2, '0')}/
+                            {String(dynamicHeroSlides.length).padStart(2, '0')}
+                          </Text>
                         </View>
                         <View style={{ flexDirection: 'row', gap: 6 }}>
                           <TouchableOpacity
                             style={styles.heroArrowBtn}
                             onPress={() =>
                               setHeroSlideIndex(
-                                (prev) => (prev - 1 + HERO_PROMO_SLIDES.length) % HERO_PROMO_SLIDES.length,
+                                (prev) => (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
                               )
                             }
                           >
@@ -5596,7 +6506,7 @@ export default function App() {
                           <TouchableOpacity
                             style={styles.heroArrowBtn}
                             onPress={() =>
-                              setHeroSlideIndex((prev) => (prev + 1) % HERO_PROMO_SLIDES.length)
+                              setHeroSlideIndex((prev) => (prev + 1) % dynamicHeroSlides.length)
                             }
                           >
                             <Text style={styles.heroArrowText}>›</Text>
@@ -5615,7 +6525,7 @@ export default function App() {
                       <Text style={styles.serviceSub}>Mela & Bike Courier</Text>
                     </View>
                     <View style={[styles.serviceCell, styles.serviceCellBorderBottom]}>
-                      <Text style={[styles.serviceTitle, { color: COLORS.crimson }]}>
+                      <Text style={[styles.serviceTitle, { color: '#9A6B2F' }]}>
                         {language === 'en' ? 'Free Delivery 5k+' : 'ከ5,000 በላይ ነጻ'}
                       </Text>
                       <Text style={styles.serviceSub}>Code BELIKA10 · 10% Off</Text>
@@ -5640,20 +6550,21 @@ export default function App() {
                 </View>
               )}
 
-            {/* Department-Specific Store Directory Card (when Belika Man / Women / Kids selected) */}
+            {/* Department-Specific Store Directory Card (matches Web Belika Boutique card) */}
             {activeTab === 'shop' && activeBranchInfo && (
               <View style={styles.branchDirCard}>
                 <Text style={styles.wishlistEyebrow}>{departmentLabel(department).toUpperCase()}</Text>
-                <Text style={styles.branchDirEyebrow}>
+                <Text style={[styles.sectionTitleSerif, { fontSize: 21, marginTop: 2 }]}>
                   {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
                 </Text>
-                <Text style={styles.branchDirAddress}>
-                  📍 {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
-                </Text>
-                <Text style={styles.branchDirMeta}>
-                  {language === 'en' ? activeBranchInfo.landmark : activeBranchInfo.landmarkAm} ·{' '}
-                  {language === 'en' ? activeBranchInfo.hours : activeBranchInfo.hoursAm}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  <BoutiquePinIcon color={COLORS.goldDark} />
+                  <Text style={styles.branchDirMetaLine}>
+                    {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
+                    {'  ·  '}
+                    {language === 'en' ? activeBranchInfo.hours : activeBranchInfo.hoursAm}
+                  </Text>
+                </View>
                 <View style={styles.branchActionRow}>
                   <TouchableOpacity
                     style={styles.branchActionBtn}
@@ -5661,44 +6572,15 @@ export default function App() {
                       void openExternalUrl(`tel:${activeBranchInfo.salesPhone.replace(/\s+/g, '')}`, 'Call Sales')
                     }
                   >
-                    <Text style={styles.branchActionText}>📞 {language === 'en' ? 'Call Store' : 'ይደውሉ'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.branchActionBtn}
-                    onPress={() => void openExternalUrl(activeBranchInfo.mapsUrl, 'Store Map')}
-                  >
-                    <Text style={styles.branchActionText}>🗺️ Maps</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.branchActionBtn}
-                    onPress={() => void openExternalUrl(activeBranchInfo.telegramChannel, 'Telegram')}
-                  >
-                    <Text style={styles.branchActionText}>✈️ Telegram</Text>
-                  </TouchableOpacity>
-                  {Boolean(activeBranchInfo.tiktokUrl?.trim()) && (
-                    <TouchableOpacity
-                      style={styles.branchActionBtn}
-                      onPress={() => void openExternalUrl(activeBranchInfo.tiktokUrl, 'TikTok')}
-                    >
-                      <Text style={styles.branchActionText}>🎵 TikTok</Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={styles.branchActionBtn}
-                    onPress={() => void openExternalUrl(INSTAGRAM_URL, 'Instagram')}
-                  >
-                    <Text style={styles.branchActionText}>📸 Instagram</Text>
+                    <BoutiquePhoneIcon color={COLORS.ink} />
+                    <Text style={styles.branchActionText}>{activeBranchInfo.salesPhone}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.branchActionBtn, { backgroundColor: COLORS.ink, borderColor: COLORS.ink }]}
-                    onPress={() => {
-                      setSupportFeedback(null);
-                      setShowSupportModal(true);
-                    }}
+                    onPress={() => void openExternalUrl(activeBranchInfo.mapsUrl, 'Store Map')}
                   >
-                    <Text style={[styles.branchActionText, { color: COLORS.white }]}>
-                      💬 {language === 'en' ? 'Support' : 'ድጋፍ'}
-                    </Text>
+                    <BoutiqueExternalLinkIcon color={COLORS.white} />
+                    <Text style={[styles.branchActionText, { color: COLORS.white }]}>Maps</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -5899,7 +6781,7 @@ export default function App() {
                                 {language === 'en' ? item.name : item.nameAm}
                               </Text>
                               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 3 }}>
-                                <Text style={[styles.featuredPrice, { color: COLORS.crimson }]}>
+                                <Text style={[styles.featuredPrice, { color: COLORS.goldDark }]}>
                                   ETB {item.price.toLocaleString('en-US')}
                                 </Text>
                                 {item.compareAtPrice ? (
@@ -5942,7 +6824,18 @@ export default function App() {
               )}
             </View>
 
-            {results.length === 0 ? (
+            {results.length === 0 && catalogSyncing && activeTab === 'shop' ? (
+              <View style={styles.grid}>
+                {[0, 1, 2, 3].map((idx) => (
+                  <View key={`skel-${idx}`} style={styles.card}>
+                    <View style={[styles.productPhoto, { backgroundColor: COLORS.surfaceAlt }]} />
+                    <View style={[styles.skeletonLine, { width: '48%', marginTop: 10 }]} />
+                    <View style={[styles.skeletonLine, { width: '82%', height: 12, marginTop: 6 }]} />
+                    <View style={[styles.skeletonLine, { width: '40%', height: 12, marginTop: 8 }]} />
+                  </View>
+                ))}
+              </View>
+            ) : results.length === 0 ? (
               <View style={styles.emptyBox}>
                 <View style={styles.emptyBadge}>
                   <Text style={styles.emptyIcon}>{activeTab === 'wishlist' ? '♡' : '✦'}</Text>
@@ -6012,7 +6905,7 @@ export default function App() {
                             </Text>
                           </View>
                         ) : discountPct ? (
-                          <View style={[styles.badgeTag, { backgroundColor: COLORS.crimson }]}>
+                          <View style={[styles.badgeTag, { backgroundColor: COLORS.goldDark }]}>
                             <Text style={styles.badgeTagText}>-{discountPct}%</Text>
                           </View>
                         ) : product.badge ? (
@@ -6077,7 +6970,7 @@ export default function App() {
 
                       <View style={styles.cardBottom}>
                         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, flexWrap: 'wrap' }}>
-                          <Text style={[styles.price, discountPct ? { color: COLORS.crimson } : null]}>
+                          <Text style={[styles.price, discountPct ? { color: COLORS.goldDark } : null]}>
                             ETB {product.price.toLocaleString('en-US')}
                           </Text>
                           {product.compareAtPrice && product.compareAtPrice > product.price ? (
@@ -6263,8 +7156,8 @@ export default function App() {
                         )
                       }
                     >
+                      <BoutiquePinIcon color={COLORS.gold} />
                       <Text style={styles.footerGoldOutlineText}>
-                        📍{' '}
                         {language === 'en'
                           ? 'Megenagna · Genet Commercial Center'
                           : 'መገናኛ · ገነት ኮሜርሻል ሴንተር'}
@@ -6275,9 +7168,11 @@ export default function App() {
                   <Text style={styles.footerSectionLabel}>
                     {department === 'All'
                       ? language === 'en'
-                        ? 'FLAGSHIP BRANCHES'
+                        ? 'OUR SHOPS'
                         : 'ዋና መደብሮች'
-                      : t.departments.toUpperCase()}
+                      : language === 'en'
+                        ? 'OUR SHOPS'
+                        : 'ዋና መደብር'}
                   </Text>
                   {department === 'All' ? (
                     <View style={{ gap: 8 }}>
@@ -6344,7 +7239,7 @@ export default function App() {
                         onPress={() => void openExternalUrl(tg.url, tg.name)}
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }}
                       >
-                        <Text style={{ color: COLORS.gold, fontSize: 13 }}>✈️</Text>
+                        <BoutiqueSendIcon color={COLORS.gold} />
                         <Text style={{ color: '#D4D4D0', fontSize: 12 }}>
                           {tg.name} ({tg.handle})
                         </Text>
@@ -6363,8 +7258,9 @@ export default function App() {
                         setShowSupportModal(true);
                       }}
                     >
+                      <BoutiqueMessageIcon color={COLORS.gold} />
                       <Text style={styles.footerChipText}>
-                        💬 {language === 'en' ? 'Support' : 'ድጋፍ'}
+                        {language === 'en' ? 'Support' : 'ድጋፍ'}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -6375,8 +7271,9 @@ export default function App() {
                         setShowTrackLookupModal(true);
                       }}
                     >
+                      <BoutiquePackageIcon color={COLORS.gold} />
                       <Text style={styles.footerChipText}>
-                        📦 {language === 'en' ? 'Track' : 'ተከታተል'}
+                        {language === 'en' ? 'Track' : 'ተከታተል'}
                       </Text>
                     </TouchableOpacity>
                     {isStaffUser ? (
@@ -6396,6 +7293,7 @@ export default function App() {
                           setShowAuthModal(true);
                         }}
                       >
+                        <BoutiqueUserIcon color={COLORS.gold} />
                         <Text style={styles.footerChipText}>
                           {currentUser ? currentUser.name : language === 'en' ? 'Account' : 'መለያ'}
                         </Text>
@@ -6784,8 +7682,8 @@ export default function App() {
               setShowCameraModal(true);
             }}
           >
-            <BoutiqueCameraIcon color={COLORS.crimson} />
-            <Text style={[styles.bottomTabLabel, { color: COLORS.crimson, fontWeight: '700' }]} numberOfLines={1}>
+            <BoutiqueCameraIcon color={COLORS.goldDark} />
+            <Text style={[styles.bottomTabLabel, { color: COLORS.goldDark, fontWeight: '700' }]} numberOfLines={1}>
               {language === 'en' ? 'Visual' : 'ካሜራ'}
             </Text>
           </TouchableOpacity>
@@ -6802,7 +7700,7 @@ export default function App() {
               <Text
                 style={[
                   styles.bottomHeartGlyph,
-                  activeTab === 'wishlist' && { color: COLORS.crimson },
+                  activeTab === 'wishlist' && { color: COLORS.goldDark },
                 ]}
               >
                 {activeTab === 'wishlist' ? '♥' : '♡'}
@@ -7420,7 +8318,7 @@ export default function App() {
               <View style={styles.cameraSheetHeader}>
                 <View style={styles.cameraSheetHeaderLeft}>
                   <View style={styles.cameraBadgeIcon}>
-                    <Text style={styles.cameraBadgeIconText}>📷</Text>
+                    <BoutiqueCameraIcon color={COLORS.white} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cameraSheetTitle}>
@@ -7451,16 +8349,18 @@ export default function App() {
                     style={styles.cameraPrimaryBtn}
                     onPress={() => void pickImageForVisualSearch('camera')}
                   >
+                    <BoutiqueCameraIcon color={COLORS.white} />
                     <Text style={styles.cameraPrimaryBtnText}>
-                      📷 {language === 'en' ? 'Open Live Camera' : 'ቀጥታ ካሜራ ክፈት'}
+                      {language === 'en' ? 'Open Live Camera' : 'ቀጥታ ካሜራ ክፈት'}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.cameraSecondaryBtn}
                     onPress={() => void pickImageForVisualSearch('gallery')}
                   >
+                    <BoutiqueUploadIcon color={COLORS.ink} />
                     <Text style={styles.cameraSecondaryBtnText}>
-                      📤 {language === 'en' ? 'Upload Clothing Photo' : 'የልብስ ፎቶ ይጫኑ'}
+                      {language === 'en' ? 'Upload Clothing Photo' : 'የልብስ ፎቶ ይጫኑ'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -8726,7 +9626,7 @@ export default function App() {
                   <View style={styles.cameraSheetHeader}>
                     <View style={styles.cameraSheetHeaderLeft}>
                       <View style={styles.cameraBadgeIcon}>
-                        <Text style={styles.cameraBadgeIconText}>📦</Text>
+                        <BoutiquePackageIcon color={COLORS.white} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.cameraSheetTitle}>
@@ -8875,7 +9775,7 @@ export default function App() {
               <View style={styles.cameraSheetHeader}>
                 <View style={styles.cameraSheetHeaderLeft}>
                   <View style={styles.cameraBadgeIcon}>
-                    <Text style={styles.cameraBadgeIconText}>👤</Text>
+                    <BoutiqueUserIcon color={COLORS.white} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cameraSheetTitle}>
@@ -9119,28 +10019,58 @@ export default function App() {
                           : 'የትዕዛዝ ሁኔታ እና የድጋፍ መልሶች እዚህ ይታያሉ።'}
                       </Text>
                     ) : (
-                      notifications.slice(0, 6).map((item) => (
+                      notifications.slice(0, 8).map((item) => (
                         <TouchableOpacity
                           key={item.id}
-                          onPress={() => {
-                            if (!item.isRead) void markNotificationsRead(item.id);
-                          }}
+                          onPress={() => handleCustomerNotificationPress(item)}
                           style={{
                             marginTop: 8,
-                            padding: 8,
+                            padding: 9,
                             backgroundColor: item.isRead ? '#FFFFFF' : '#FFFDFB',
                             borderWidth: 1,
-                            borderColor: item.isRead ? COLORS.line : COLORS.crimson,
+                            borderColor: item.isRead ? COLORS.line : COLORS.gold,
                             borderRadius: 2,
+                            flexDirection: 'row',
+                            gap: 10,
+                            alignItems: 'center',
                           }}
                         >
-                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink }}>
-                            {!item.isRead ? '● ' : ''}
-                            {language === 'en' ? item.title : item.titleAm}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 2 }}>
-                            {language === 'en' ? item.body : item.bodyAm}
-                          </Text>
+                          {item.itemSummary?.thumbnail ? (
+                            <Image
+                              source={resolveImageSource(item.itemSummary.thumbnail, apiBaseUrl)}
+                              style={{ width: 42, height: 42, borderRadius: 2 }}
+                              resizeMode="cover"
+                            />
+                          ) : null}
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink }}>
+                              {!item.isRead ? '● ' : ''}
+                              {language === 'en' ? item.title : item.titleAm}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 2 }}>
+                              {language === 'en' ? item.body : item.bodyAm}
+                            </Text>
+                            {item.itemSummary ? (
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.ink, marginTop: 3 }}>
+                                {item.itemSummary.productName}
+                                {item.itemSummary.color ? ` · ${item.itemSummary.color}` : ''}
+                                {item.itemSummary.size ? ` · ${item.itemSummary.size}` : ''}
+                                {item.itemSummary.quantity ? ` ×${item.itemSummary.quantity}` : ''}
+                                {item.itemSummary.price ? ` · ETB ${item.itemSummary.price.toLocaleString('en-US')}` : ''}
+                              </Text>
+                            ) : null}
+                            {(item.orderId || item.productId) ? (
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.gold, marginTop: 3 }}>
+                                {item.orderId
+                                  ? language === 'en'
+                                    ? `Open Order ${item.orderId} ›`
+                                    : `ትዕዛዝ ${item.orderId} ክፈት ›`
+                                  : language === 'en'
+                                    ? 'View Item ›'
+                                    : 'እቃውን ይመልከቱ ›'}
+                              </Text>
+                            ) : null}
+                          </View>
                         </TouchableOpacity>
                       ))
                     )}
@@ -9314,6 +10244,49 @@ export default function App() {
                     })}
                   </View>
 
+                  {hasOwnerSetup && authMode === 'signin' && (
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#E3DFD8',
+                        backgroundColor: '#F7F5F0',
+                        paddingHorizontal: 11,
+                        paddingVertical: 8,
+                        marginTop: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: '#4A4A48', lineHeight: 16 }}>
+                        {language === 'en'
+                          ? 'Owner Admin is active on this store.'
+                          : 'የባለቤት መለያ ቀድሞውኑ ነቅቷል።'}
+                      </Text>
+                      {ownerLoginHint && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#111111', marginTop: 2 }}>
+                          Owner login: {ownerLoginHint}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
+                  {serverReachable !== 'online' && (
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#E8D5B0',
+                        backgroundColor: '#FFF9EC',
+                        paddingHorizontal: 11,
+                        paddingVertical: 8,
+                        marginTop: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, color: '#7A5414', lineHeight: 16 }}>
+                        {language === 'en'
+                          ? 'Shared server unreachable or private. In AI Studio, click Share / Publish App and set visibility to "Anyone with the link".'
+                          : 'ሰርቨሩ አልተገኘም። በAI Studio ውስጥ "Share / Publish App" የሚለውን "Anyone with the link" ያድርጉት።'}
+                      </Text>
+                    </View>
+                  )}
+
                   {authError ? (
                     <View style={styles.errorBannerBox}>
                       <Text style={styles.errorBannerText}>{authError}</Text>
@@ -9482,6 +10455,42 @@ export default function App() {
                       </Text>
                     </TouchableOpacity>
                   )}
+
+                  <View
+                    style={{
+                      marginTop: 14,
+                      borderTopWidth: 1,
+                      borderTopColor: COLORS.line,
+                      paddingTop: 12,
+                    }}
+                  >
+                    <TouchableOpacity
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        borderWidth: 1,
+                        borderColor: COLORS.lineStrong,
+                        backgroundColor: '#F7F7F5',
+                        paddingVertical: 11,
+                        borderRadius: 2,
+                      }}
+                      onPress={() => {
+                        setShowAuthModal(false);
+                        setTrackLookupResult(null);
+                        setTrackLookupError(null);
+                        setShowTrackLookupModal(true);
+                      }}
+                    >
+                      <BoutiquePackageIcon color={COLORS.crimson} />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.ink }}>
+                        {language === 'en'
+                          ? 'Track an Order (Order ID + Phone)'
+                          : 'ትዕዛዝ ተከታተል'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </>
               )}
             </ScrollView>
@@ -9501,7 +10510,7 @@ export default function App() {
               <View style={styles.cameraSheetHeader}>
                 <View style={styles.cameraSheetHeaderLeft}>
                   <View style={styles.cameraBadgeIcon}>
-                    <Text style={styles.cameraBadgeIconText}>💬</Text>
+                    <BoutiqueMessageIcon color={COLORS.white} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cameraSheetTitle}>
@@ -9646,14 +10655,75 @@ export default function App() {
               contentContainerStyle={styles.staffContent}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Monochrome Editorial Studio Header & Underline Tab Switcher (matches Web Screenshot 3) */}
+              {/* Warm Ivory & Obsidian Workspace Header + CSV Export Toolbar */}
               <View style={styles.staffWebHeaderWrap}>
-                <TouchableOpacity onPress={() => setShowStaff(false)} style={styles.staffBackLink}>
-                  <Text style={styles.staffBackLinkText}>
-                    ← {language === 'en' ? 'Back to shop' : 'ወደ መደብር ተመለስ'}
-                  </Text>
-                </TouchableOpacity>
-                <Text style={styles.staffWebTitle}>{t.staffTitle}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <TouchableOpacity onPress={() => setShowStaff(false)} style={styles.staffBackLink}>
+                    <Text style={styles.staffBackLinkText}>
+                      ← {language === 'en' ? 'Back to shop' : 'ወደ መደብር ተመለስ'}
+                    </Text>
+                  </TouchableOpacity>
+                  <View
+                    style={{
+                      backgroundColor: isOwnerUser ? COLORS.ink : COLORS.sand,
+                      borderWidth: 1,
+                      borderColor: isOwnerUser ? COLORS.gold : COLORS.lineStrong,
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '800',
+                        color: isOwnerUser ? COLORS.gold : COLORS.ink,
+                      }}
+                    >
+                      {isOwnerUser
+                        ? 'OWNER ADMIN · ALL SHOPS'
+                        : `${(scopedBranch ?? 'STAFF').toUpperCase()} STAFF`}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+                  <Text style={[styles.staffWebTitle, { marginBottom: 0 }]}>{t.staffTitle}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity
+                      disabled={exportingCsvType !== null}
+                      onPress={() => void exportCsvReport('sales')}
+                      style={[
+                        styles.secondarySmallButton,
+                        { minHeight: 36, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'sales' ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={styles.secondarySmallButtonText}>
+                        {exportingCsvType === 'sales'
+                          ? 'Exporting…'
+                          : language === 'en'
+                            ? '↓ Sales CSV'
+                            : '↓ የሽያጭ CSV'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={exportingCsvType !== null}
+                      onPress={() => void exportCsvReport('inventory')}
+                      style={[
+                        styles.secondarySmallButton,
+                        { minHeight: 36, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'inventory' ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={styles.secondarySmallButtonText}>
+                        {exportingCsvType === 'inventory'
+                          ? 'Exporting…'
+                          : language === 'en'
+                            ? '↓ Stock CSV'
+                            : '↓ የክምችት CSV'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
 
                 <ScrollView
                   horizontal
@@ -9662,17 +10732,23 @@ export default function App() {
                 >
                   {(
                     [
-                      { id: 'catalog', label: language === 'en' ? 'UPLOAD & STOCK' : 'ዕቃ እና ክምችት', count: products.length },
-                      { id: 'stock', label: language === 'en' ? 'INVENTORY' : 'ክምችት', count: products.length },
-                      { id: 'orders', label: t.orders.toUpperCase(), count: orders.length },
+                      { id: 'catalog', label: language === 'en' ? 'UPLOAD & AI' : 'ዕቃ ይጫኑ', count: scopedStaffProducts.length },
+                      {
+                        id: 'stock',
+                        label: language === 'en' ? 'INVENTORY' : 'ክምችት',
+                        count: pendingApprovalCount > 0 ? pendingApprovalCount : scopedStaffProducts.length,
+                      },
+                      { id: 'orders', label: t.orders.toUpperCase(), count: scopedOrders.length },
+                      { id: 'sales', label: language === 'en' ? 'WALK-IN SALES' : 'የመደብር ሽያጭ', count: scopedShopSales.length },
                       {
                         id: 'waitlist',
                         label: language === 'en' ? 'WAITLIST' : 'ተጠባባቂ',
                         count: waitlistEntries.filter((w) => w.status === 'pending').length,
                       },
-                      { id: 'categories', label: t.categories.toUpperCase(), count: categories.length },
+                      { id: 'categories', label: t.categories.toUpperCase(), count: scopedCategories.length },
                       { id: 'promos', label: language === 'en' ? 'PROMOS' : 'ቅናሾች', count: promos.length },
-                      ...(currentUser?.role === 'owner'
+                      { id: 'customers', label: language === 'en' ? 'CUSTOMERS' : 'ደንበኞች', count: registeredCustomers.length },
+                      ...(isOwnerUser
                         ? [{ id: 'admin' as const, label: language === 'en' ? 'ADMIN' : 'አስተዳዳሪ', count: undefined }]
                         : []),
                     ] as Array<{ id: StaffSection; label: string; count?: number }>
@@ -9681,7 +10757,12 @@ export default function App() {
                     return (
                       <TouchableOpacity
                         key={tab.id}
-                        onPress={() => setStaffSection(tab.id)}
+                        onPress={() => {
+                          setStaffSection(tab.id);
+                          if (tab.id === 'customers') {
+                            void loadCustomers();
+                          }
+                        }}
                         style={[styles.studioUnderlineTab, isActive && styles.studioUnderlineTabActive]}
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -9702,20 +10783,120 @@ export default function App() {
                 </ScrollView>
               </View>
 
-              {/* 2x2 Monochrome Merchant KPI Grid */}
+              {/* Clickable Live Store Alerts Bar (Ref-linked to Order / Product / Sale / Support) */}
+              <View
+                style={{
+                  backgroundColor: COLORS.ink,
+                  borderRadius: 2,
+                  borderWidth: 1,
+                  borderColor: COLORS.gold,
+                  padding: 12,
+                  marginBottom: 12,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.8, color: COLORS.gold }}>
+                    🔔 LIVE STORE ALERTS ({unreadNotificationCount} UNREAD)
+                  </Text>
+                  {unreadNotificationCount > 0 && (
+                    <TouchableOpacity onPress={() => void markNotificationsRead()}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.white, textDecorationLine: 'underline' }}>
+                        {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {notifications.length === 0 ? (
+                  <Text style={{ fontSize: 11, color: '#B5B5B0' }}>
+                    {language === 'en'
+                      ? 'Order, payment, walk-in sale, stock & approval alerts appear here. Tap any alert to jump straight to it.'
+                      : 'የትዕዛዝ፣ የክፍያ እና የክምችት ማሳወቂያዎች እዚህ ይታያሉ።'}
+                  </Text>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {notifications.slice(0, 8).map((notif) => (
+                      <TouchableOpacity
+                        key={`staff-alert-${notif.id}`}
+                        onPress={() => handleStaffNotificationPress(notif)}
+                        style={{
+                          width: 248,
+                          backgroundColor: notif.isRead ? '#1A1A18' : '#242119',
+                          borderWidth: 1,
+                          borderColor: notif.isRead ? 'rgba(255,255,255,0.14)' : COLORS.gold,
+                          borderRadius: 2,
+                          padding: 9,
+                          flexDirection: 'row',
+                          gap: 8,
+                          alignItems: 'center',
+                        }}
+                      >
+                        {notif.itemSummary?.thumbnail ? (
+                          <Image
+                            source={resolveImageSource(notif.itemSummary.thumbnail, apiBaseUrl)}
+                            style={{ width: 42, height: 42, borderRadius: 2 }}
+                            resizeMode="cover"
+                          />
+                        ) : null}
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '800', color: notif.isRead ? COLORS.white : COLORS.gold }}>
+                            {!notif.isRead ? '● ' : ''}
+                            {language === 'en' ? notif.title : notif.titleAm}
+                          </Text>
+                          {notif.itemSummary ? (
+                            <Text numberOfLines={1} style={{ fontSize: 10, color: '#E5E2DC', marginTop: 2 }}>
+                              {notif.itemSummary.productName}
+                              {notif.itemSummary.color ? ` · ${notif.itemSummary.color}` : ''}
+                              {notif.itemSummary.quantity ? ` ×${notif.itemSummary.quantity}` : ''}
+                            </Text>
+                          ) : (
+                            <Text numberOfLines={1} style={{ fontSize: 10, color: '#B5B5B0', marginTop: 2 }}>
+                              {language === 'en' ? notif.body : notif.bodyAm}
+                            </Text>
+                          )}
+                          <Text style={{ fontSize: 9.5, fontWeight: '700', color: COLORS.gold, marginTop: 3 }}>
+                            {notif.department && notif.department !== 'All' ? `${notif.department.toUpperCase()} · ` : ''}
+                            {notif.orderId ? `${notif.orderId} · ` : ''}
+                            Tap to open ›
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+
+              {/* 2x2 Workspace KPI Grid (Semantic States + Tabular Figures) */}
               <View style={styles.kpiGrid}>
                 <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>{language === 'en' ? 'ACTIVE SALES' : 'አጠቃላይ ሽያጭ'}</Text>
+                  <Text style={styles.kpiLabel}>{language === 'en' ? 'TOTAL SALES (ONLINE+SHOP)' : 'አጠቃላይ ሽያጭ'}</Text>
                   <Text style={styles.kpiVal}>ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}</Text>
                 </View>
                 <View style={styles.kpiCard}>
                   <Text style={styles.kpiLabel}>{language === 'en' ? 'OPEN ORDERS' : 'በሂደት ላይ ያሉ'}</Text>
-                  <Text style={[styles.kpiVal, { color: COLORS.crimson }]}>{merchantMetrics.openOrders}</Text>
+                  <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? COLORS.error : COLORS.ink }]}>
+                    {merchantMetrics.openOrders}
+                  </Text>
                 </View>
                 <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>{language === 'en' ? 'LOW STOCK' : 'አነስተኛ ክምችት'}</Text>
-                  <Text style={[styles.kpiVal, { color: COLORS.crimson }]}>
-                    {merchantMetrics.lowStockVariants}
+                  <Text style={styles.kpiLabel}>
+                    {pendingApprovalCount > 0
+                      ? (language === 'en' ? 'PENDING APPROVAL' : 'ፍቃድ የሚጠብቁ')
+                      : (language === 'en' ? 'LOW STOCK' : 'አነስተኛ ክምችት')}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.kpiVal,
+                      {
+                        color:
+                          pendingApprovalCount > 0
+                            ? COLORS.amber
+                            : merchantMetrics.lowStockVariants > 0
+                              ? COLORS.amber
+                              : COLORS.emerald,
+                      },
+                    ]}
+                  >
+                    {pendingApprovalCount > 0 ? pendingApprovalCount : merchantMetrics.lowStockVariants}
                   </Text>
                 </View>
                 <View style={styles.kpiCard}>
@@ -9728,12 +10909,31 @@ export default function App() {
 
               {staffSection === 'orders' && (
                 <>
-                  <Text style={styles.staffSectionTitle}>{t.orders}</Text>
-                  {orders.length === 0 ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={styles.staffSectionTitle}>{t.orders}</Text>
+                    {focusedOrderId && (
+                      <TouchableOpacity
+                        onPress={() => setFocusedOrderId(null)}
+                        style={styles.foldToggleBadge}
+                      >
+                        <Text style={styles.foldToggleText}>Focused: {focusedOrderId} × Show All</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  {scopedOrders.length === 0 ? (
                     <Text style={styles.emptyText}>{t.noOrders}</Text>
                   ) : (
-                    orders.map((order) => (
-                      <View key={order.id} style={styles.staffCard}>
+                    (focusedOrderId
+                      ? scopedOrders.filter((o) => o.id === focusedOrderId)
+                      : scopedOrders
+                    ).map((order) => (
+                      <View
+                        key={order.id}
+                        style={[
+                          styles.staffCard,
+                          focusedOrderId === order.id && { borderColor: COLORS.gold, borderWidth: 2 },
+                        ]}
+                      >
                         <Text style={styles.staffCardTitle}>
                           {order.id} ·{' '}
                           {order.status === 'requested'
@@ -9796,12 +10996,59 @@ export default function App() {
                         )}
                         {order.items.map((line) => {
                           const product = products.find((item) => item.id === line.productId);
+                          const lineImg = product?.images?.[0];
                           return (
-                            <Text key={`${order.id}-${line.id}`} style={styles.staffMeta}>
-                              {product?.name ?? line.productId} · {line.size} / {line.color} ×{' '}
-                              {line.quantity}
-                              {line.customNote ? ` (${line.customNote})` : ''}
-                            </Text>
+                            <View
+                              key={`${order.id}-${line.id}`}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 8,
+                                marginTop: 6,
+                                borderWidth: 1,
+                                borderColor: COLORS.line,
+                                backgroundColor: '#FAFAF8',
+                                padding: 6,
+                                borderRadius: 2,
+                              }}
+                            >
+                              {lineImg ? (
+                                <Image
+                                  source={resolveImageSource(lineImg, apiBaseUrl)}
+                                  style={{ width: 36, height: 36, borderRadius: 2 }}
+                                  resizeMode="cover"
+                                />
+                              ) : (
+                                <View
+                                  style={{
+                                    width: 36,
+                                    height: 36,
+                                    backgroundColor: product?.tint || COLORS.sand,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: 2,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.ink }}>
+                                    {monogramFor(product?.name ?? 'Item')}
+                                  </Text>
+                                </View>
+                              )}
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.ink }}>
+                                  {product ? (language === 'en' ? product.name : product.nameAm) : line.productId}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: COLORS.muted }}>
+                                  Size: {line.size} · Color: {line.color} · Qty: {line.quantity}
+                                  {product ? ` · ETB ${(product.price * line.quantity).toLocaleString('en-US')}` : ''}
+                                </Text>
+                                {line.customNote ? (
+                                  <Text style={{ fontSize: 11, color: COLORS.crimson, marginTop: 2 }}>
+                                    Note: {line.customNote}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            </View>
                           );
                         })}
                         {order.paymentMethod &&
@@ -9882,38 +11129,250 @@ export default function App() {
                     ))
                   )}
 
-                  <Text style={styles.staffSectionTitle}>
-                    {language === 'en' ? 'Customer Support Inbox' : 'የደንበኞች ድጋፍ መልዕክቶች'} ({supportMessages.length})
+                  <Text style={[styles.staffSectionTitle, { marginTop: 20 }]}>
+                    {language === 'en' ? 'Customer Support Inbox' : 'የደንበኞች ድጋፍ መልዕክቶች'} ({scopedSupportMessages.length})
                   </Text>
-                  {supportMessages.length === 0 ? (
+                  {scopedSupportMessages.length === 0 ? (
                     <Text style={styles.emptyText}>No support inquiries yet.</Text>
                   ) : (
-                    supportMessages.map((msg) => (
+                    scopedSupportMessages.map((msg) => (
                       <View key={msg.id} style={styles.staffCard}>
                         <Text style={styles.staffCardTitle}>
                           {msg.topic} · {msg.customerName} ({msg.status.toUpperCase()})
                         </Text>
-                        <Text style={styles.staffMeta}>{msg.contact}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <Text style={styles.staffMeta}>{msg.contact}</Text>
+                          {msg.orderId ? (
+                            <TouchableOpacity onPress={() => setFocusedOrderId(msg.orderId!)}>
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.crimson, textDecorationLine: 'underline' }}>
+                                Order: {msg.orderId} ↗
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
                         <Text style={styles.staffMeta}>{msg.message}</Text>
+                        {msg.reply ? (
+                          <Text style={[styles.staffMeta, { color: COLORS.forest, fontWeight: '700', marginTop: 4 }]}>
+                            Merchant Reply: {msg.reply}
+                          </Text>
+                        ) : null}
                         {msg.status === 'open' && (
-                          <TouchableOpacity
-                            style={[styles.primarySmallButton, { marginTop: 8, alignSelf: 'flex-start' }]}
-                            onPress={() =>
-                              setSupportMessages((prev) =>
-                                prev.map((x) =>
-                                  x.id === msg.id ? { ...x, status: 'resolved', reply: 'Handled by Belika Staff' } : x,
-                                ),
-                              )
-                            }
-                          >
-                            <Text style={styles.primarySmallButtonText}>Mark Resolved</Text>
-                          </TouchableOpacity>
+                          <View style={{ marginTop: 8, gap: 6 }}>
+                            <TextInput
+                              placeholder={language === 'en' ? 'Type reply for customer…' : 'መልስ ይጻፉ…'}
+                              placeholderTextColor={COLORS.subtle}
+                              style={styles.formInput}
+                              onSubmitEditing={(e) => {
+                                const text = e.nativeEvent.text.trim();
+                                if (!text) return;
+                                void replySupportMessage(msg.id, text);
+                              }}
+                            />
+                            <Text style={{ fontSize: 10, color: COLORS.muted }}>
+                              Type reply and press enter to send message.
+                            </Text>
+                          </View>
                         )}
                       </View>
                     ))
                   )}
                 </>
               )}
+
+              {staffSection === 'sales' && (() => {
+                const posSelectedProduct = scopedStaffProducts.find((p) => p.id === posProductId) ?? null;
+                const posVariants = (posSelectedProduct?.variants ?? []).filter((v) => v.stock > 0);
+                return (
+                  <>
+                    <Text style={styles.staffSectionTitle}>
+                      {language === 'en' ? 'Walk-In Store Sales & POS' : 'የመደብር ሽያጭ (Walk-In POS)'}
+                    </Text>
+                    <View style={styles.staffCard}>
+                      <Text style={styles.staffCardTitle}>
+                        {language === 'en' ? 'Record Physical Sale & Deduct Stock' : 'የመደብር ሽያጭ መዝግብ'}
+                      </Text>
+                      <Text style={styles.staffMeta}>
+                        {language === 'en'
+                          ? 'Every walk-in sale atomically deducts live online inventory and logs a receipt.'
+                          : 'ሽያጭ ሲመዘገብ የመጋዘን ክምችት በቀጥታ ይቀነሳል።'}
+                      </Text>
+
+                      <Text style={[styles.filterSubLabel, { marginTop: 10 }]}>1) Select Item</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                        {scopedStaffProducts
+                          .filter((p) => (p.variants ?? []).some((v) => v.stock > 0))
+                          .slice(0, 30)
+                          .map((p) => (
+                            <TouchableOpacity
+                              key={`pos-prod-${p.id}`}
+                              onPress={() => {
+                                setPosProductId(p.id);
+                                const firstAvail = (p.variants ?? []).find((v) => v.stock > 0);
+                                setPosVariantId(firstAvail?.id ?? '');
+                                setPosFeedback(null);
+                              }}
+                              style={[styles.miniChip, posProductId === p.id && styles.miniChipActive]}
+                            >
+                              <Text
+                                style={[
+                                  styles.miniChipText,
+                                  posProductId === p.id && styles.miniChipTextActive,
+                                ]}
+                              >
+                                {p.name} (ETB {p.price})
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                      </ScrollView>
+
+                      {posSelectedProduct && (
+                        <>
+                          <Text style={[styles.filterSubLabel, { marginTop: 8 }]}>
+                            2) Pick Size & Color Variant
+                          </Text>
+                          <View style={styles.sizeRow}>
+                            {posVariants.map((v) => (
+                              <TouchableOpacity
+                                key={`pos-var-${v.id}`}
+                                onPress={() => setPosVariantId(v.id)}
+                                style={[styles.miniChip, posVariantId === v.id && styles.miniChipActive]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.miniChipText,
+                                    posVariantId === v.id && styles.miniChipTextActive,
+                                  ]}
+                                >
+                                  {v.size} / {v.color} ({v.stock})
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </>
+                      )}
+
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                        <TextInput
+                          value={posQty}
+                          onChangeText={setPosQty}
+                          placeholder="Qty"
+                          keyboardType="numeric"
+                          style={[styles.inlineInput, { width: 64, textAlign: 'center' }]}
+                        />
+                        <TextInput
+                          value={posNotes}
+                          onChangeText={setPosNotes}
+                          placeholder={language === 'en' ? 'Customer / receipt note (optional)' : 'ማስታወሻ'}
+                          placeholderTextColor={COLORS.muted}
+                          style={[styles.inlineInput, { flex: 1 }]}
+                        />
+                      </View>
+
+                      <View style={[styles.sizeRow, { marginTop: 8 }]}>
+                        {(
+                          [
+                            { id: 'cod', label: 'Cash (In-Shop)' },
+                            { id: 'telebirr', label: 'Telebirr' },
+                            { id: 'cbe', label: 'CBE Transfer' },
+                            { id: 'boa', label: 'BOA Transfer' },
+                          ] as const
+                        ).map((pm) => (
+                          <TouchableOpacity
+                            key={`pos-pm-${pm.id}`}
+                            onPress={() => setPosPayment(pm.id)}
+                            style={[styles.miniChip, posPayment === pm.id && styles.miniChipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.miniChipText,
+                                posPayment === pm.id && styles.miniChipTextActive,
+                              ]}
+                            >
+                              {pm.label}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      {posFeedback ? (
+                        <Text style={[styles.serverStatusText, { marginTop: 6 }]}>{posFeedback}</Text>
+                      ) : null}
+
+                      <TouchableOpacity
+                        style={[styles.primaryButton, { marginTop: 10 }]}
+                        disabled={posSubmitting}
+                        onPress={() => void recordShopSaleOnServer()}
+                      >
+                        <Text style={styles.primaryButtonText}>
+                          {posSubmitting
+                            ? 'Recording Sale…'
+                            : language === 'en'
+                              ? 'Record Sale & Deduct Stock'
+                              : 'ሽያጭ መዝግብ እና ክምችት ቀንስ'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {isOwnerUser && (
+                      <View style={[styles.staffCard, { marginTop: 8 }]}>
+                        <Text style={styles.staffCardTitle}>Department Walk-In Totals</Text>
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                          {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => {
+                            const depTotal = shopSales
+                              .filter((s) => s.department === dep)
+                              .reduce((sum, s) => sum + s.totalAmount, 0);
+                            return (
+                              <View
+                                key={`dep-sale-${dep}`}
+                                style={{
+                                  flex: 1,
+                                  padding: 8,
+                                  backgroundColor: COLORS.sand,
+                                  borderWidth: 1,
+                                  borderColor: COLORS.line,
+                                  borderRadius: 2,
+                                }}
+                              >
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.muted }}>
+                                  {dep.toUpperCase()}
+                                </Text>
+                                <Text style={{ fontSize: 12, fontWeight: '900', color: COLORS.ink, marginTop: 2 }}>
+                                  ETB {depTotal.toLocaleString('en-US')}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+
+                    <Text style={[styles.staffSectionTitle, { marginTop: 14 }]}>
+                      {language === 'en' ? 'Recent Walk-In Sales' : 'የቅርብ ጊዜ የመደብር ሽያጮች'} ({scopedShopSales.length})
+                    </Text>
+                    {scopedShopSales.length === 0 ? (
+                      <Text style={styles.emptyText}>No walk-in sales recorded yet.</Text>
+                    ) : (
+                      scopedShopSales.slice(0, 25).map((sale) => (
+                        <View key={sale.id} style={styles.staffCard}>
+                          <View style={styles.filterPanelHead}>
+                            <Text style={styles.staffCardTitle}>
+                              {sale.productName} ({sale.size}/{sale.color}) × {sale.quantity}
+                            </Text>
+                            <Text style={{ fontSize: 12, fontWeight: '900', color: COLORS.forest }}>
+                              ETB {sale.totalAmount.toLocaleString('en-US')}
+                            </Text>
+                          </View>
+                          <Text style={styles.staffMeta}>
+                            {sale.department} · {formatPaymentMethodLabel(sale.paymentMethod, language)} · Sold by {sale.staffName} ·{' '}
+                            {new Date(sale.createdAt).toLocaleString()}
+                          </Text>
+                          {sale.customerNote ? <Text style={styles.staffMeta}>Note: {sale.customerNote}</Text> : null}
+                        </View>
+                      ))
+                    )}
+                  </>
+                );
+              })()}
 
               {staffSection === 'waitlist' && (
                 <>
@@ -9991,30 +11450,38 @@ export default function App() {
                   <Text style={styles.staffSectionTitle}>
                     {language === 'en' ? 'Department Categories' : 'የክፍል ምድቦች'}
                   </Text>
-                  <View style={styles.sizeRow}>
-                    {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => (
-                      <TouchableOpacity
-                        key={`cat-view-${dep}`}
-                        onPress={() => {
-                          setCatViewDept(dep);
-                          setCatDepartment(dep);
-                        }}
-                        style={[styles.sizeChip, catViewDept === dep && styles.sizeChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.sizeChipText,
-                            catViewDept === dep && styles.sizeChipTextActive,
-                          ]}
+                  {scopedBranch ? (
+                    <View style={styles.signedInPill}>
+                      <Text style={styles.signedInText}>
+                        Scoped to {scopedBranch} Department
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.sizeRow}>
+                      {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => (
+                        <TouchableOpacity
+                          key={`cat-view-${dep}`}
+                          onPress={() => {
+                            setCatViewDept(dep);
+                            setCatDepartment(dep);
+                          }}
+                          style={[styles.sizeChip, catViewDept === dep && styles.sizeChipActive]}
                         >
-                          {departmentLabel(dep)}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                          <Text
+                            style={[
+                              styles.sizeChipText,
+                              catViewDept === dep && styles.sizeChipTextActive,
+                            ]}
+                          >
+                            {departmentLabel(dep)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
 
-                  {categories
-                    .filter((cat) => catViewDept === 'All' || cat.department === catViewDept)
+                  {scopedCategories
+                    .filter((cat) => catViewDept === 'All' || cat.department === catViewDept || cat.department === 'All')
                     .map((cat) => (
                       <View key={cat.id} style={[styles.staffCard, { marginTop: 8 }]}>
                         <Text style={styles.staffCardTitle}>
@@ -10140,6 +11607,204 @@ export default function App() {
                       <Text style={styles.staffMeta}>{pr.label}</Text>
                     </View>
                   ))}
+                </>
+              )}
+
+              {staffSection === 'customers' && (
+                <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <Text style={styles.staffSectionTitle}>
+                      {language === 'en' ? 'Registered Customer Directory' : 'የተመዘገቡ ደንበኞች ማውጫ'}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => void loadCustomers()}
+                      disabled={customersLoading}
+                      style={[styles.secondarySmallButton, { minHeight: 30, paddingHorizontal: 10 }]}
+                    >
+                      <Text style={styles.secondarySmallButtonText}>
+                        {customersLoading
+                          ? (language === 'en' ? 'Loading…' : 'በመጫን ላይ…')
+                          : (language === 'en' ? '↻ Refresh' : '↻ አድስ')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={[styles.staffMeta, { marginBottom: 10 }]}>
+                    {language === 'en'
+                      ? 'Review customer accounts, login phones/emails, registration dates, and purchase totals.'
+                      : 'የደንበኞች መረጃ፣ የተመዘገቡበት ቀን፣ ስልክና ኢሜይል እንዲሁም ያዘዟቸው ትዕዛዞች ድምር።'}
+                  </Text>
+
+                  {/* 4 Summary Stats Tiles in a 2x2 grid */}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    <View style={{ flex: 1, minWidth: '47%', backgroundColor: COLORS.surface, borderColor: COLORS.line, borderWidth: 1, padding: 8 }}>
+                      <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '600', textTransform: 'uppercase' }}>
+                        {language === 'en' ? 'Total Customers' : 'ጠቅላላ ደንበኞች'}
+                      </Text>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.ink, marginTop: 2 }}>
+                        {registeredCustomers.length}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '47%', backgroundColor: COLORS.surface, borderColor: COLORS.line, borderWidth: 1, padding: 8 }}>
+                      <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '600', textTransform: 'uppercase' }}>
+                        {language === 'en' ? 'Active Accounts' : 'ንቁ አካውንቶች'}
+                      </Text>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.ink, marginTop: 2 }}>
+                        {registeredCustomers.filter((c) => c.active !== false).length}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '47%', backgroundColor: COLORS.surface, borderColor: COLORS.line, borderWidth: 1, padding: 8 }}>
+                      <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '600', textTransform: 'uppercase' }}>
+                        {language === 'en' ? 'Repeat Buyers' : 'ተደጋጋሚ ገዢዎች'}
+                      </Text>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.ink, marginTop: 2 }}>
+                        {registeredCustomers.filter((c) => (customerStatsMap.get(c.id)?.orderCount ?? 0) >= 2).length}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: '47%', backgroundColor: COLORS.surface, borderColor: COLORS.line, borderWidth: 1, padding: 8 }}>
+                      <Text style={{ fontSize: 10, color: COLORS.muted, fontWeight: '600', textTransform: 'uppercase' }}>
+                        {language === 'en' ? 'Customer Gross LTV' : 'ጠቅላላ ሽያጭ'}
+                      </Text>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.gold, marginTop: 2 }}>
+                        ETB {Array.from(customerStatsMap.values()).reduce((sum, s) => sum + s.totalSpent, 0).toLocaleString()}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Search Bar */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', borderColor: COLORS.line, borderWidth: 1, backgroundColor: COLORS.white, paddingHorizontal: 10, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 14, color: COLORS.muted, marginRight: 6 }}>🔍</Text>
+                    <TextInput
+                      value={customerSearch}
+                      onChangeText={setCustomerSearch}
+                      placeholder={language === 'en' ? 'Search customers by name, phone, email…' : 'በስም፣ በስልክ ወይም በኢሜይል ይፈልጉ…'}
+                      placeholderTextColor={COLORS.muted}
+                      style={[styles.formInput, { flex: 1, borderWidth: 0, paddingHorizontal: 0, height: 38, fontSize: 12, marginBottom: 0 }]}
+                    />
+                    {Boolean(customerSearch) && (
+                      <TouchableOpacity onPress={() => setCustomerSearch('')} style={{ padding: 4 }}>
+                        <Text style={{ fontSize: 13, color: COLORS.muted }}>✕</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Customer Cards */}
+                  {filteredCustomers.length === 0 ? (
+                    <View style={[styles.staffCard, { alignItems: 'center', padding: 24 }]}>
+                      <Text style={{ fontSize: 28, marginBottom: 6 }}>👥</Text>
+                      <Text style={[styles.staffCardTitle, { textAlign: 'center' }]}>
+                        {customerSearch
+                          ? (language === 'en' ? 'No matching customer accounts found.' : 'ምንም ተዛማጅ ደንበኛ አልተገኘም።')
+                          : (language === 'en' ? 'No registered customers yet.' : 'እስካሁን ምንም የተመዘገበ ደንበኛ የለም።')}
+                      </Text>
+                      <Text style={[styles.staffMeta, { textAlign: 'center', marginTop: 4 }]}>
+                        {customerSearch
+                          ? (language === 'en' ? 'Try adjusting your search query.' : 'የፍለጋ ቃሉን ይቀይሩ።')
+                          : (language === 'en' ? 'Customer accounts will appear here automatically when shoppers register.' : 'ደንበኞች ሲመዘገቡ እዚህ ይታያሉ።')}
+                      </Text>
+                    </View>
+                  ) : (
+                    filteredCustomers.map((cust) => {
+                      const stats = customerStatsMap.get(cust.id) ?? {
+                        orderCount: 0,
+                        totalSpent: 0,
+                        lastOrderDate: null,
+                      };
+                      const initials = (cust.name || 'CU')
+                        .trim()
+                        .split(/\s+/)
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase();
+
+                      return (
+                        <View key={cust.id} style={[styles.staffCard, { marginTop: 8 }]}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                              <View
+                                style={{
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: 18,
+                                  backgroundColor: COLORS.surface,
+                                  borderColor: COLORS.line,
+                                  borderWidth: 1,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.ink }}>
+                                  {initials}
+                                </Text>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.staffCardTitle} numberOfLines={1}>
+                                  {cust.name || (language === 'en' ? 'Customer' : 'ደንበኛ')}
+                                </Text>
+                                <Text style={{ fontSize: 10, color: COLORS.muted }}>
+                                  ID: {cust.id}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: '700',
+                                color: cust.active !== false ? COLORS.forest : COLORS.muted,
+                              }}
+                            >
+                              {cust.active !== false
+                                ? (language === 'en' ? 'ACTIVE' : 'ንቁ')
+                                : (language === 'en' ? 'INACTIVE' : 'የተዘጋ')}
+                            </Text>
+                          </View>
+
+                          <View style={{ marginTop: 8, paddingTop: 8, borderColor: COLORS.line, borderTopWidth: 1, gap: 3 }}>
+                            {Boolean(cust.email) && (
+                              <Text style={{ fontSize: 11, color: COLORS.ink }}>
+                                ✉ {cust.email}
+                              </Text>
+                            )}
+                            {Boolean(cust.phone || (!cust.email && cust.identifier)) && (
+                              <Text style={{ fontSize: 11, color: COLORS.ink }}>
+                                📞 {cust.phone || cust.identifier}
+                              </Text>
+                            )}
+                          </View>
+
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              marginTop: 8,
+                              backgroundColor: COLORS.surface,
+                              padding: 8,
+                            }}
+                          >
+                            <View>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.ink }}>
+                                {stats.orderCount} {stats.orderCount === 1 ? 'order' : 'orders'} · ETB {stats.totalSpent.toLocaleString()}
+                              </Text>
+                              {Boolean(stats.lastOrderDate) && (
+                                <Text style={{ fontSize: 10, color: COLORS.muted, marginTop: 1 }}>
+                                  {language === 'en' ? 'Latest order: ' : 'የቅርብ ትዕዛዝ፦ '}
+                                  {new Date(stats.lastOrderDate!).toLocaleDateString()}
+                                </Text>
+                              )}
+                            </View>
+                            {Boolean(cust.createdAt) && (
+                              <Text style={{ fontSize: 10, color: COLORS.muted }}>
+                                {language === 'en' ? 'Joined ' : 'የተመዘገበው '}
+                                {new Date(cust.createdAt!).toLocaleDateString()}
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
                 </>
               )}
 
@@ -10569,7 +12234,7 @@ export default function App() {
                         onPress={() => void pickImageForStaffUpload('gallery')}
                       >
                         <Text style={styles.studioOutlineBtnText}>
-                          🖼️ {language === 'en' ? `Select Photos (${uploadedPhotoUris.length}/8)` : `ፎቶ ይምረጡ (${uploadedPhotoUris.length}/8)`}
+                          {language === 'en' ? `Select Photos (${uploadedPhotoUris.length}/8)` : `ፎቶ ይምረጡ (${uploadedPhotoUris.length}/8)`}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -10577,7 +12242,7 @@ export default function App() {
                         onPress={() => void pickImageForStaffUpload('camera')}
                       >
                         <Text style={styles.studioOutlineBtnText}>
-                          📷 {language === 'en' ? 'Take Outfit Photo' : 'በካሜራ አንሳ'}
+                          {language === 'en' ? 'Take Outfit Photo' : 'በካሜራ አንሳ'}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -10591,8 +12256,8 @@ export default function App() {
                               ? 'Analyzing…'
                               : 'በመለየት ላይ…'
                             : language === 'en'
-                              ? '✨ AI Recognize & Detect Colors'
-                              : '✨ በAI ይለዩ'}
+                              ? 'AI Recognize & Detect Colors'
+                              : 'በAI ይለዩ'}
                         </Text>
                       </TouchableOpacity>
                       {uploadedBase64Images.length > 1 && (
@@ -10604,11 +12269,54 @@ export default function App() {
                           <Text style={styles.studioOutlineBtnText}>
                             {batchAiAnalyzing
                               ? 'Creating separate products…'
-                              : `📦 Or Batch AI: Create ${uploadedBase64Images.length} Separate Products`}
+                              : `Batch AI: Create ${uploadedBase64Images.length} Separate Products`}
                           </Text>
                         </TouchableOpacity>
                       )}
                     </View>
+
+                    {serverReachable !== 'online' && (
+                      <View
+                        style={{
+                          marginTop: 10,
+                          borderWidth: 1,
+                          borderColor: '#E8D5B0',
+                          backgroundColor: '#FFF9EC',
+                          padding: 10,
+                          gap: 6,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#7A5414' }}>
+                          {language === 'en'
+                            ? 'AI Server Not Connected to Expo Go'
+                            : 'የAI ሰርቨር ከExpo Go ጋር አልተገናኘም'}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#7A5414', lineHeight: 16 }}>
+                          {language === 'en'
+                            ? 'This AI Studio preview URL is behind Google login/cookie checks. Paste a public Cloud Run URL below (or run AI photo upload in Chrome Web Preview).'
+                            : 'ይህ የAI Studio ሊንክ የGoogle መግቢያ ይጠይቃል። የCloud Run URL ከታች ያስገቡ ወይም በChrome Web Preview ይጠቀሙ።'}
+                        </Text>
+                        <TextInput
+                          value={apiBaseUrl}
+                          onChangeText={setApiBaseUrl}
+                          placeholder="https://..."
+                          placeholderTextColor={COLORS.muted}
+                          autoCapitalize="none"
+                          style={[styles.formInput, { marginTop: 2, backgroundColor: COLORS.white }]}
+                        />
+                        <TouchableOpacity
+                          style={styles.primarySmallButton}
+                          onPress={() => void testServerConnection()}
+                        >
+                          <Text style={styles.primarySmallButtonText}>
+                            {language === 'en' ? 'Test Server URL' : 'ሰርቨር ሞክር'}
+                          </Text>
+                        </TouchableOpacity>
+                        {serverTestMsg ? (
+                          <Text style={styles.serverStatusText}>{serverTestMsg}</Text>
+                        ) : null}
+                      </View>
+                    )}
                   </View>
 
                   {uploadedPhotoUris.length > 0 && (
@@ -10674,25 +12382,36 @@ export default function App() {
                     placeholderTextColor={COLORS.muted}
                     style={styles.formInput}
                   />
-                  <Text style={styles.formLabel}>{t.department}</Text>
-                  <View style={styles.sizeRow}>
-                    {(['Men', 'Women', 'Kids'] as const).map((choice) => (
-                      <TouchableOpacity
-                        key={choice}
-                        onPress={() => setNewDepartment(choice)}
-                        style={[styles.sizeChip, newDepartment === choice && styles.sizeChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.sizeChipText,
-                            newDepartment === choice && styles.sizeChipTextActive,
-                          ]}
+                  <Text style={styles.formLabel}>
+                    {t.department}
+                    {scopedBranch ? ` (Locked to ${scopedBranch})` : ''}
+                  </Text>
+                  {scopedBranch ? (
+                    <View style={styles.signedInPill}>
+                      <Text style={styles.signedInText}>
+                        {scopedBranch} Branch · New items stay Pending Approval until Owner approves
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.sizeRow}>
+                      {(['Men', 'Women', 'Kids'] as const).map((choice) => (
+                        <TouchableOpacity
+                          key={choice}
+                          onPress={() => setNewDepartment(choice)}
+                          style={[styles.sizeChip, newDepartment === choice && styles.sizeChipActive]}
                         >
-                          {departmentLabel(choice)}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                          <Text
+                            style={[
+                              styles.sizeChipText,
+                              newDepartment === choice && styles.sizeChipTextActive,
+                            ]}
+                          >
+                            {departmentLabel(choice)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
 
                   <Text style={styles.formLabel}>{t.categories}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
@@ -10908,7 +12627,13 @@ export default function App() {
                       style={styles.primarySmallButton}
                       onPress={() => saveProductFromStaff(true)}
                     >
-                      <Text style={styles.primarySmallButtonText}>{t.publishNow}</Text>
+                      <Text style={styles.primarySmallButtonText}>
+                        {isOwnerUser
+                          ? t.publishNow
+                          : language === 'en'
+                            ? 'Submit for Approval'
+                            : 'ለፍቃድ ላክ'}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
@@ -10964,10 +12689,31 @@ export default function App() {
                       </Text>
                     </TouchableOpacity>
                   </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }} contentContainerStyle={{ gap: 6 }}>
+                    {(
+                      [
+                        { id: 'all', label: `All (${scopedStaffProducts.length})` },
+                        { id: 'pending_approval', label: `Pending (${pendingApprovalCount})` },
+                        { id: 'approved', label: 'Approved' },
+                        { id: 'rejected', label: 'Rejected' },
+                      ] as const
+                    ).map((af) => (
+                      <TouchableOpacity
+                        key={`appr-${af.id}`}
+                        onPress={() => setApprovalFilter(af.id)}
+                        style={[styles.miniChip, approvalFilter === af.id && styles.miniChipActive]}
+                      >
+                        <Text style={[styles.miniChipText, approvalFilter === af.id && styles.miniChipTextActive]}>
+                          {af.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                   <Text style={styles.demoNote}>{t.sampleWarning}</Text>
                   {filteredStockProducts.map((product) => {
                     const isProductExpanded = Boolean(expandedExpoProducts[product.id]);
                     const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
+                    const apprStatus = product.approvalStatus ?? 'approved';
 
                     return (
                       <View key={product.id} style={styles.staffCard}>
@@ -10989,31 +12735,41 @@ export default function App() {
                               <View style={styles.stockCountPill}>
                                 <Text style={styles.stockCountPillText}>Stock: {totalStock}</Text>
                               </View>
+                              {apprStatus !== 'approved' && (
+                                <View
+                                  style={[
+                                    styles.stockCountPill,
+                                    {
+                                      backgroundColor: apprStatus === 'rejected' ? COLORS.crimsonSoft : '#FFF9EC',
+                                      borderColor: apprStatus === 'rejected' ? COLORS.crimsonBorder : COLORS.gold,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.stockCountPillText,
+                                      { color: apprStatus === 'rejected' ? COLORS.crimson : '#7A5414' },
+                                    ]}
+                                  >
+                                    {apprStatus === 'pending_approval' ? 'PENDING APPROVAL' : 'REJECTED'}
+                                  </Text>
+                                </View>
+                              )}
                             </View>
                             <Text style={styles.staffMeta}>
                               {product.department} · {product.category} ·{' '}
                               {product.status === 'draft' ? t.draft : t.published} · ETB{' '}
                               {product.price.toLocaleString('en-US')}
+                              {product.submittedBy ? ` · By ${product.submittedBy}` : ''}
                             </Text>
+                            {product.approvalNote ? (
+                              <Text style={[styles.staffMeta, { color: COLORS.crimson }]}>
+                                Note: {product.approvalNote}
+                              </Text>
+                            ) : null}
                           </View>
 
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            {product.status === 'draft' && (
-                              <TouchableOpacity
-                                style={styles.primarySmallButton}
-                                onPress={() =>
-                                  setProducts((current) => {
-                                    const next = current.map((item) =>
-                                      item.id === product.id ? { ...item, status: 'published' } : item,
-                                    );
-                                    syncProductsToServer(next);
-                                    return next;
-                                  })
-                                }
-                              >
-                                <Text style={styles.primarySmallButtonText}>{t.verifyPublish}</Text>
-                              </TouchableOpacity>
-                            )}
                             <TouchableOpacity
                               style={styles.foldToggleBadge}
                               onPress={() => setEditingProduct({ ...product })}
@@ -11033,6 +12789,44 @@ export default function App() {
                             </View>
                           </View>
                         </TouchableOpacity>
+
+                        {isOwnerUser && (apprStatus === 'pending_approval' || apprStatus === 'rejected' || product.status === 'draft') && (
+                          <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.line, gap: 6 }}>
+                            <TextInput
+                              value={rejectionDrafts[product.id] ?? ''}
+                              onChangeText={(val) =>
+                                setRejectionDrafts((prev) => ({ ...prev, [product.id]: val }))
+                              }
+                              placeholder="Optional note for staff (e.g. Retake front photo)"
+                              placeholderTextColor={COLORS.muted}
+                              style={styles.inlineInput}
+                            />
+                            <View style={styles.staffActions}>
+                              <TouchableOpacity
+                                style={[styles.primarySmallButton, { backgroundColor: COLORS.forest }]}
+                                onPress={() => void approveProductOnServer(product.id, 'approved')}
+                              >
+                                <Text style={styles.primarySmallButtonText}>Approve & Publish</Text>
+                              </TouchableOpacity>
+                              {apprStatus !== 'rejected' && (
+                                <TouchableOpacity
+                                  style={styles.secondarySmallButton}
+                                  onPress={() =>
+                                    void approveProductOnServer(
+                                      product.id,
+                                      'rejected',
+                                      rejectionDrafts[product.id]?.trim(),
+                                    )
+                                  }
+                                >
+                                  <Text style={[styles.secondarySmallButtonText, { color: COLORS.crimson }]}>
+                                    Reject
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </View>
+                        )}
 
                         {/* Expanded Product: Size Accordions + Add Size */}
                         {isProductExpanded && (() => {
@@ -11569,7 +13363,7 @@ export default function App() {
               <View style={styles.cameraSheetHeader}>
                 <View style={styles.cameraSheetHeaderLeft}>
                   <View style={styles.cameraBadgeIcon}>
-                    <Text style={styles.cameraBadgeIconText}>🔍</Text>
+                    <BoutiquePackageIcon color={COLORS.white} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cameraSheetTitle}>
@@ -11781,7 +13575,7 @@ const styles = StyleSheet.create({
   },
   splashTitleAccent: {
     fontWeight: '700',
-    color: COLORS.crimson,
+    color: COLORS.goldDark,
   },
   splashSub: {
     marginTop: 5,
@@ -11795,7 +13589,7 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: COLORS.gold,
     position: 'absolute',
     bottom: 5,
     right: 5,
@@ -11899,13 +13693,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   promoBadgePill: {
-    backgroundColor: COLORS.crimson,
+    backgroundColor: COLORS.gold,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 2,
   },
   promoBadgePillText: {
-    color: COLORS.white,
+    color: COLORS.ink,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
@@ -12026,16 +13820,16 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: COLORS.crimsonBorder,
-    backgroundColor: COLORS.crimsonSoft,
+    borderColor: COLORS.goldBorder,
+    backgroundColor: COLORS.goldSoft,
     marginRight: 6,
   },
   flashChipBtnActive: {
-    backgroundColor: COLORS.crimson,
-    borderColor: COLORS.crimson,
+    backgroundColor: COLORS.ink,
+    borderColor: COLORS.ink,
   },
   flashChipText: {
-    color: COLORS.crimson,
+    color: COLORS.goldDark,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -12068,7 +13862,7 @@ const styles = StyleSheet.create({
   },
   filterPanelHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   filterPanelTitle: { color: COLORS.ink, fontSize: 12, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' },
-  resetFilterLink: { color: COLORS.crimson, fontSize: 11, fontWeight: '700' },
+  resetFilterLink: { color: COLORS.goldDark, fontSize: 11, fontWeight: '700' },
   filterSubLabel: { color: COLORS.muted, fontSize: 11, fontWeight: '700', marginTop: 8, marginBottom: 5 },
   miniChipRow: { marginBottom: 4 },
   miniChip: {
@@ -12101,7 +13895,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   wishlistEyebrow: {
-    color: COLORS.crimson,
+    color: COLORS.goldDark,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.2,
@@ -12121,9 +13915,95 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  /* Full-Bleed Editorial Hero + 2x2 Service Grid */
+  /* Asymmetric Editorial Split Hero + 2x2 Service Grid */
   heroSection: {
     marginBottom: 16,
+  },
+  heroSplitCard: {
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.white,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  heroImageFrame: {
+    width: '100%',
+    height: 215,
+    backgroundColor: COLORS.sand,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  heroSplitImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroCopyPanel: {
+    padding: 16,
+    backgroundColor: COLORS.white,
+  },
+  heroKickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  heroKickerRule: {
+    width: 18,
+    height: 2,
+  },
+  heroKickerText: {
+    color: COLORS.muted,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+    fontVariant: ['tabular-nums'],
+  },
+  heroSplitTitle: {
+    marginTop: 8,
+    color: COLORS.ink,
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 27,
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+  },
+  heroSplitSubtitle: {
+    marginTop: 6,
+    color: COLORS.muted,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  heroActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 14,
+    marginTop: 14,
+  },
+  heroObsidianCtaBtn: {
+    minHeight: 44,
+    backgroundColor: COLORS.ink,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+    borderRadius: 2,
+  },
+  heroObsidianCtaText: {
+    color: COLORS.white,
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+  },
+  heroVisualSearchBtn: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 4,
+  },
+  heroVisualSearchText: {
+    color: COLORS.ink,
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+    textDecorationColor: COLORS.gold,
   },
   banner: {
     height: 290,
@@ -12160,6 +14040,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
   },
   heroBottomNav: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -12167,27 +14051,42 @@ const styles = StyleSheet.create({
   heroBarsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
+  },
+  heroBarTouch: {
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    justifyContent: 'center',
   },
   heroBar: {
-    width: 16,
+    width: 14,
     height: 2,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: COLORS.line,
   },
   heroBarActive: {
-    width: 32,
-    backgroundColor: COLORS.white,
+    width: 30,
+    backgroundColor: COLORS.ink,
+  },
+  heroCounterText: {
+    marginLeft: 6,
+    color: COLORS.muted,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1,
+    fontVariant: ['tabular-nums'],
   },
   heroArrowBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 36,
+    height: 36,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.sand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroArrowText: {
-    color: COLORS.white,
+    color: COLORS.ink,
     fontSize: 18,
     fontWeight: '700',
     marginTop: -2,
@@ -12198,7 +14097,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderTopWidth: 0,
     borderColor: COLORS.line,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.sand,
   },
   serviceCell: {
     width: '50%',
@@ -12350,7 +14249,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
   },
   circularCatBubbleActivePhoto: {
-    borderColor: COLORS.crimson,
+    borderColor: COLORS.gold,
     borderWidth: 2,
   },
   circularCatPhoto: {
@@ -12361,7 +14260,7 @@ const styles = StyleSheet.create({
   circularAllTextActive: { color: COLORS.white },
   circularCatEmoji: { fontSize: 22 },
   circularCatLabel: { fontSize: 10.5, fontWeight: '600', color: COLORS.muted, textAlign: 'center' },
-  circularCatLabelActive: { color: COLORS.crimson, fontWeight: '800' },
+  circularCatLabelActive: { color: COLORS.ink, fontWeight: '800' },
 
   /* Flash Drops Countdown Band */
   flashSectionBox: {
@@ -12410,7 +14309,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: COLORS.goldDark,
     paddingHorizontal: 6,
     paddingVertical: 2.5,
     borderRadius: 2,
@@ -12441,7 +14340,7 @@ const styles = StyleSheet.create({
   },
   featuredImage: { width: '100%', height: 112, borderRadius: 2, backgroundColor: COLORS.sand },
   featuredName: { color: COLORS.ink, fontSize: 12.5, fontWeight: '700', marginTop: 8 },
-  featuredPrice: { color: COLORS.ink, fontSize: 12, fontWeight: '800', marginTop: 2 },
+  featuredPrice: { color: COLORS.ink, fontSize: 12, fontWeight: '800', marginTop: 2, fontVariant: ['tabular-nums'] },
   sectionTitle: { color: COLORS.ink, fontSize: 16, fontWeight: '800' },
   sectionTitleSerif: {
     color: COLORS.ink,
@@ -12467,7 +14366,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
   },
   clearInlineText: {
-    color: COLORS.crimson,
+    color: COLORS.goldDark,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -13447,8 +15346,8 @@ const styles = StyleSheet.create({
   },
   orderRequestButtonText: { color: COLORS.white, fontSize: 13.5, fontWeight: '800' },
 
-  /* Merchant Studio (Monochrome Editorial) */
-  staffSafe: { flex: 1, backgroundColor: COLORS.white, paddingTop: TOP_INSET },
+  /* Merchant Studio (Warm Ivory & Obsidian Editorial) */
+  staffSafe: { flex: 1, backgroundColor: COLORS.sand, paddingTop: TOP_INSET },
   staffTopHeader: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -13490,19 +15389,23 @@ const styles = StyleSheet.create({
   staffTabBtnTextActive: { color: COLORS.white },
   staffContent: { padding: 14, paddingBottom: 40 },
   staffWebHeaderWrap: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 2,
+    paddingHorizontal: 14,
+    paddingTop: 12,
     marginBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
     paddingBottom: 0,
   },
   staffBackLink: { paddingVertical: 4, alignSelf: 'flex-start' },
   staffBackLinkText: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
   staffWebTitle: {
     color: COLORS.ink,
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: 10,
   },
   staffWebTabsCard: {
@@ -13995,9 +15898,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     backgroundColor: COLORS.ink,
     borderRadius: 2,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   cameraPrimaryBtnText: {
     color: COLORS.white,
@@ -14011,9 +15916,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
     borderRadius: 2,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   cameraSecondaryBtnText: {
     color: COLORS.ink,
@@ -14104,7 +16011,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     marginBottom: 4,
   },
-  kpiVal: { color: COLORS.ink, fontSize: 17, fontWeight: '900' },
+  kpiVal: { color: COLORS.ink, fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  skeletonLine: { height: 10, backgroundColor: COLORS.surfaceAlt, borderRadius: 2 },
 
   /* Dark Editorial Footer (Obsidian & Champagne Gold) */
   footerCard: {
@@ -14134,6 +16042,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(197, 160, 89, 0.45)',
     backgroundColor: 'rgba(197, 160, 89, 0.12)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -14153,6 +16064,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
     backgroundColor: '#161614',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 11,
     paddingVertical: 7,
   },
@@ -14185,26 +16099,30 @@ const styles = StyleSheet.create({
 
   /* Branch Directory & Checkout Proof */
   branchDirCard: {
-    backgroundColor: COLORS.sand,
+    backgroundColor: '#F7F7F5',
     borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.line,
-    padding: 14,
+    padding: 16,
     marginBottom: 14,
   },
   branchDirEyebrow: { color: COLORS.ink, fontSize: 14, fontWeight: '800' },
   branchDirAddress: { color: COLORS.ink, fontSize: 12, fontWeight: '600', marginTop: 4 },
   branchDirMeta: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  branchActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  branchDirMetaLine: { color: COLORS.muted, fontSize: 11.5, lineHeight: 16, flexShrink: 1 },
+  branchActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   branchActionBtn: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
     borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  branchActionText: { color: COLORS.ink, fontSize: 11, fontWeight: '700' },
+  branchActionText: { color: COLORS.ink, fontSize: 12, fontWeight: '700' },
   authPromptBanner: {
     backgroundColor: COLORS.sand,
     borderWidth: 1,

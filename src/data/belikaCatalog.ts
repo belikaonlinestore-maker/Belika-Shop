@@ -70,15 +70,16 @@ export type HeroPromoSlide = {
   image: string;
   accentHex: string;
   targetDepartment?: Department;
+  featuredProduct?: Product;
 };
 
 export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
   {
     id: 'promo-women-new',
     department: 'Women',
-    badge: 'NEW ARRIVALS · BELIKA WOMEN',
-    badgeEn: 'NEW ARRIVALS · BELIKA WOMEN',
-    badgeAm: 'አዲስ የገቡ · ቤሊካ ሴቶች',
+    badge: 'Belika Women · New Arrivals',
+    badgeEn: 'Belika Women · New Arrivals',
+    badgeAm: 'ቤሊካ ሴቶች · አዲስ የገቡ',
     kicker: 'Handwoven Kemis & Linen Edit',
     kickerAm: 'አዲስ የጥበብ ቀሚስ እና ሊነን ስብስብ',
     title: 'Handwoven Kemis & Linen Edit',
@@ -96,9 +97,9 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
   {
     id: 'promo-men-trending',
     department: 'Men',
-    badge: 'TAILORED EDIT · BELIKA MAN',
-    badgeEn: 'TAILORED EDIT · BELIKA MAN',
-    badgeAm: 'ተወዳጅ ምርቶች · ቤሊካ ወንዶች',
+    badge: 'Belika Man · Tailored Edit',
+    badgeEn: 'Belika Man · Tailored Edit',
+    badgeAm: 'ቤሊካ ወንዶች · ተወዳጅ ምርቶች',
     kicker: 'Diplomat Tailoring & Smart Polos',
     kickerAm: 'ዘመናዊ ዲፕሎማት ጃኬት እና ፖሎ',
     title: 'Diplomat Tailoring & Smart Polos',
@@ -114,10 +115,30 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     targetDepartment: 'Men',
   },
   {
+    id: 'promo-kids-new',
+    department: 'Kids',
+    badge: 'Belika Kids · New Drop',
+    badgeEn: 'Belika Kids · New Drop',
+    badgeAm: 'ቤሊካ ልጆች · አዲስ ስብስብ',
+    kicker: 'Comfort Court Sneakers & Sets',
+    kickerAm: 'ለልጆች ምቹ ጫማዎች እና አልባሳት',
+    title: 'Comfort Court Sneakers & Sets',
+    titleEn: 'Comfort Court Sneakers & Sets',
+    titleAm: 'ለልጆች ምቹ ጫማዎች እና አልባሳት',
+    subtitle: 'Breathable school-to-weekend footwear in EU sizes 28–35.',
+    subtitleEn: 'Breathable school-to-weekend footwear in EU sizes 28–35.',
+    subtitleAm: 'ለትምህርት ቤት እና ለእረፍት ቀን የተመረጡ የልጆች ጫማዎች።',
+    ctaEn: 'Shop Belika Kids',
+    ctaAm: 'የልጆች ክፍል ይዩ',
+    image: kidsSneakersImg,
+    accentHex: '#2E5A44',
+    targetDepartment: 'Kids',
+  },
+  {
     id: 'promo-sale-all',
     department: 'All',
-    badge: 'SEASONAL CURATION · በቅናሽ',
-    badgeEn: 'SEASONAL CURATION · በቅናሽ',
+    badge: 'Belika Edit · Seasonal Curation',
+    badgeEn: 'Belika Edit · Seasonal Curation',
     badgeAm: 'ልዩ የወቅቱ ስብስብ · በቅናሽ',
     kicker: 'Boutique Picks with BELIKA10 Savings',
     kickerAm: 'በBELIKA10 የ10% ቅናሽ',
@@ -132,26 +153,6 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     image: poloTrioImg,
     accentHex: '#9E3B2B',
     targetDepartment: 'All',
-  },
-  {
-    id: 'promo-kids-new',
-    department: 'Kids',
-    badge: 'NEW DROP · BELIKA KIDS',
-    badgeEn: 'NEW DROP · BELIKA KIDS',
-    badgeAm: 'አዲስ · ቤሊካ ልጆች',
-    kicker: 'Comfort Court Sneakers & Sets',
-    kickerAm: 'ለልጆች ምቹ ጫማዎች እና አልባሳት',
-    title: 'Comfort Court Sneakers & Sets',
-    titleEn: 'Comfort Court Sneakers & Sets',
-    titleAm: 'ለልጆች ምቹ ጫማዎች እና አልባሳት',
-    subtitle: 'Breathable school-to-weekend footwear in EU sizes 28–35.',
-    subtitleEn: 'Breathable school-to-weekend footwear in EU sizes 28–35.',
-    subtitleAm: 'ለትምህርት ቤት እና ለእረፍት ቀን የተመረጡ የልጆች ጫማዎች።',
-    ctaEn: 'Shop Belika Kids',
-    ctaAm: 'የልጆች ክፍል ይዩ',
-    image: kidsSneakersImg,
-    accentHex: '#2E5A44',
-    targetDepartment: 'Kids',
   },
 ];
 

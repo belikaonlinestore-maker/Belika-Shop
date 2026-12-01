@@ -31,6 +31,12 @@ import {
   createDefaultBankAccounts,
   DEFAULT_BRANCHES,
   ETHIOPIAN_BANKS,
+  isProductPubliclyApproved,
+  type AppNotification,
+  type ApprovalStatus,
+  type BranchDepartment,
+  type Department,
+  type PaymentMethod,
   type ProductReview,
   type StockMovement,
   type StoreCategory,
@@ -330,6 +336,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     return db.getAccountBySessionToken(cookieToken);
   }
 
+  function normalizeApprovalStatus(raw: unknown): ApprovalStatus {
+    if (raw === 'pending_approval' || raw === 'rejected') return raw;
+    return 'approved';
+  }
+
   function getCatalogForServer(): Array<Record<string, unknown>> {
     let saved = db.getProducts();
     if (!Array.isArray(saved)) {
@@ -343,6 +354,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       const baseProd: Record<string, unknown> = seedMatch
         ? { ...seedMatch, ...prod }
         : { ...prod };
+      baseProd.approvalStatus = normalizeApprovalStatus(baseProd.approvalStatus);
       const seedOrExistingReviews = Array.isArray(baseProd.reviews)
         ? (baseProd.reviews as ProductReview[])
         : [];
@@ -368,18 +380,57 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   }
 
-  function merchantCanAccessOrder(acc: StoredAccount, order: StoredOrder): boolean {
-    if (acc.role === 'owner' || acc.assignedBranch === 'All') return true;
-    const catalog = getCatalogForServer();
-    const orderDepartments = new Set<string>();
+  function buildItemSummaryFromProduct(
+    prod: Record<string, unknown> | undefined,
+    opts?: { color?: string; size?: string; quantity?: number; price?: number; productName?: string },
+  ): AppNotification['itemSummary'] {
+    if (!prod && !opts?.productName) return undefined;
+    const images = Array.isArray(prod?.images) ? (prod.images as unknown[]) : [];
+    const thumbnail = typeof images[0] === 'string' ? images[0] : undefined;
+    return {
+      productName: opts?.productName ?? (prod ? String(prod.name ?? '') : undefined),
+      thumbnail,
+      color: opts?.color,
+      size: opts?.size,
+      quantity: opts?.quantity,
+      price: opts?.price ?? (prod ? Number(prod.price ?? 0) : undefined),
+    };
+  }
+
+  function resolveOrderDepartments(order: StoredOrder, catalog = getCatalogForServer()): Set<Department> {
+    const depts = new Set<Department>();
     for (const line of order.items) {
       const prod = catalog.find((p) => p.id === line.productId);
-      if (prod && typeof prod.department === 'string') {
-        orderDepartments.add(prod.department);
+      if (prod && (prod.department === 'Men' || prod.department === 'Women' || prod.department === 'Kids')) {
+        depts.add(prod.department);
       }
     }
+    return depts;
+  }
+
+  function merchantCanAccessOrder(acc: StoredAccount, order: StoredOrder): boolean {
+    if (acc.role === 'owner' || acc.assignedBranch === 'All') return true;
+    const orderDepartments = resolveOrderDepartments(order);
     if (orderDepartments.size === 0) return true;
     return orderDepartments.has(acc.assignedBranch);
+  }
+
+  function merchantCanAccessProduct(acc: StoredAccount, prod: Record<string, unknown> | undefined): boolean {
+    if (acc.role === 'owner' || acc.assignedBranch === 'All') return true;
+    if (!prod) return false;
+    return prod.department === acc.assignedBranch;
+  }
+
+  function merchantCanAccessSupport(acc: StoredAccount, msg: StoredSupport): boolean {
+    if (acc.role === 'owner' || acc.assignedBranch === 'All') return true;
+    if (msg.department === 'Men' || msg.department === 'Women' || msg.department === 'Kids') {
+      return msg.department === acc.assignedBranch;
+    }
+    if (msg.orderId) {
+      const linkedOrder = db.getOrderById(msg.orderId);
+      if (linkedOrder) return merchantCanAccessOrder(acc, linkedOrder);
+    }
+    return true;
   }
 
   const allowedOriginsSet = new Set(
@@ -415,7 +466,21 @@ export async function createApp(options: CreateAppOptions = {}) {
     next();
   });
 
-  app.use(express.json({ limit: '15mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    next();
+  });
+
+  app.use(
+    express.json({
+      limit: '15mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
 
   app.get('/api/health', (_req, res) => {
     const aiSources = getConfiguredAiSources();
@@ -426,6 +491,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       mapsConfigured: Boolean(getUsableMapsApiKey()),
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
+      chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
       database: 'sqlite',
     });
   });
@@ -441,22 +507,38 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/auth/status', (_req, res) => {
     const hasOwner = db.hasActiveOwner();
+    const ownerAcc = hasOwner ? db.getAllAccounts().find((a) => a.role === 'owner' && a.active) : null;
     res.json({
       hasOwner,
+      ownerIdentifier: ownerAcc ? (ownerAcc.email || ownerAcc.identifier) : null,
       passcodeRequired: Boolean(getAdminPasscode()),
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
     });
   });
 
-  app.post('/api/auth/claim-owner', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`claim-owner:${ip}`, 8, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many activation attempts. Please wait a few minutes.' });
+  app.post('/api/auth/reset-owner-admin', async (req, res) => {
+    const adminPasscode = getAdminPasscode();
+    const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
+    if (adminPasscode && !verifyPasscodeMatch(provided, adminPasscode)) {
+      res.status(403).json({ error: 'Valid admin setup passcode is required to reset owner admin.' });
       return;
     }
-    if (db.hasActiveOwner()) {
-      res.status(409).json({ error: 'An Owner Admin account already exists. Please sign in.' });
+    db.runInTransaction(() => {
+      const allAccs = db.getAllAccounts();
+      for (const acc of allAccs) {
+        if (acc.role === 'owner') {
+          db.deleteAccount(acc.id);
+        }
+      }
+    });
+    res.json({ ok: true, message: 'Owner admin accounts cleared. You can now claim owner.' });
+  });
+
+  app.post('/api/auth/claim-owner', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`claim-owner:${ip}`, 12, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many activation attempts. Please wait a few minutes.' });
       return;
     }
     const adminPasscode = getAdminPasscode();
@@ -470,39 +552,55 @@ export async function createApp(options: CreateAppOptions = {}) {
     const name = String(req.body?.name ?? '').trim();
     const identifier = normalizeIdentifier(req.body?.identifier);
     const password = String(req.body?.password ?? '');
-    if (!name || !identifier || password.length < 6) {
-      res.status(400).json({ error: 'Name, phone/email login, and password (6+ chars) are required.' });
+    if (!identifier || password.length < 6) {
+      res.status(400).json({ error: 'Email/phone login and password (6+ chars) are required.' });
       return;
     }
-    if (db.findAccountByIdentifierOrEmail(identifier)) {
-      res.status(409).json({ error: 'An account with this phone or email already exists.' });
-      return;
-    }
-    const { salt, hash } = await hashSecret(password);
-    const account: StoredAccount = {
-      id: `usr-${Date.now()}`,
-      name,
-      identifier,
-      phone: identifier.includes('@') ? undefined : identifier,
-      email: identifier.includes('@') ? identifier : undefined,
-      role: 'owner',
-      assignedBranch: 'All',
-      active: true,
-      salt,
-      passwordHash: hash,
-      createdAt: new Date().toISOString(),
-    };
-    const token = db.runInTransaction(() => {
-      if (db.hasActiveOwner()) return null;
-      db.upsertAccount(account);
-      return db.createSession(account.id);
-    });
-    if (!token) {
+
+    const existingActiveOwner = db.getAllAccounts().find((a) => a.role === 'owner' && a.active);
+    const existing = db.findAccountByIdentifierOrEmail(identifier);
+    if (existingActiveOwner && (!existing || existing.id !== existingActiveOwner.id)) {
       res.status(409).json({ error: 'An Owner Admin account already exists. Please sign in.' });
       return;
     }
+
+    const { salt, hash } = await hashSecret(password);
+    const token = db.runInTransaction(() => {
+      let account = existing;
+      if (account) {
+        account.role = 'owner';
+        account.assignedBranch = 'All';
+        if (name) account.name = name;
+        account.salt = salt;
+        account.passwordHash = hash;
+        account.active = true;
+      } else {
+        account = {
+          id: `usr-${Date.now()}`,
+          name: name || 'Belika Owner',
+          identifier,
+          phone: identifier.includes('@') ? undefined : identifier,
+          email: identifier.includes('@') ? identifier : undefined,
+          role: 'owner',
+          assignedBranch: 'All',
+          active: true,
+          salt,
+          passwordHash: hash,
+          createdAt: new Date().toISOString(),
+        };
+      }
+      db.upsertAccount(account);
+      db.deleteAllSessionsForAccount(account.id);
+      return db.createSession(account.id);
+    });
+
+    if (!token) {
+      res.status(409).json({ error: 'Could not create or update Owner Admin account.' });
+      return;
+    }
+    const ownerAcc = db.getAllAccounts().find((a) => a.identifier === identifier || a.email === identifier);
     setSessionCookie(req, res, token);
-    res.status(201).json({ token, user: toPublicUser(account) });
+    res.status(201).json({ token, user: ownerAcc ? toPublicUser(ownerAcc) : null });
   });
 
   app.post('/api/auth/register', async (req, res) => {
@@ -553,9 +651,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Valid email address is required for OTP verification.' });
       return;
     }
-    if (db.findAccountByIdentifierOrEmail(email)) {
-      res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
-      return;
+    const existing = db.findAccountByIdentifierOrEmail(email);
+    if (existing) {
+      const wantsOwner = Boolean(req.body?.isOwner);
+      if (wantsOwner) {
+        if (existing.role === 'owner') {
+          res.status(409).json({ error: 'An Owner Admin account already exists. Please sign in.' });
+          return;
+        }
+        db.deleteAccount(existing.id);
+      } else {
+        res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+        return;
+      }
     }
     const wantsOwner = Boolean(req.body?.isOwner);
     const adminPasscode = getAdminPasscode();
@@ -858,6 +966,19 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ staff });
   });
 
+  app.get('/api/admin/customers', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const customers = db
+      .getAllAccounts()
+      .filter((a) => a.role === 'customer')
+      .map(toPublicUser);
+    res.json({ customers });
+  });
+
   app.post('/api/admin/staff', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || acc.role !== 'owner') {
@@ -957,8 +1078,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    const stats = db.getStorageStats();
     const productsCount = getCatalogForServer().length;
+    const stats = db.getStorageStats();
     res.json({
       ...stats,
       sqliteBytes: stats.dbSizeBytes,
@@ -1058,11 +1179,21 @@ export async function createApp(options: CreateAppOptions = {}) {
     const message = String(req.body?.message ?? '').trim().slice(0, 800);
     const topic = String(req.body?.topic ?? 'Order Support').trim().slice(0, 80);
     const orderId = String(req.body?.orderId ?? '').trim().slice(0, 40) || undefined;
-    const department = String(req.body?.department ?? '').trim().slice(0, 20) || undefined;
+    let department = String(req.body?.department ?? '').trim().slice(0, 20) || undefined;
     if (!customerName || !contact || !message) {
       res.status(400).json({ error: 'Name, contact phone/email, and support message are required.' });
       return;
     }
+
+    const catalog = getCatalogForServer();
+    const linkedOrder = orderId ? db.getOrderById(orderId) : null;
+    if (!department && linkedOrder) {
+      const orderDepts = Array.from(resolveOrderDepartments(linkedOrder, catalog));
+      if (orderDepts.length === 1) {
+        department = orderDepts[0];
+      }
+    }
+
     const created: StoredSupport = {
       id: `sup-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
       orderId,
@@ -1075,6 +1206,33 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: new Date().toISOString(),
     };
     db.upsertSupport(created);
+
+    const firstLine = linkedOrder?.items?.[0];
+    const firstProd = firstLine ? catalog.find((p) => p.id === firstLine.productId) : undefined;
+    const itemSummary = buildItemSummaryFromProduct(firstProd, {
+      productName: firstLine?.productName,
+      color: firstLine?.color,
+      size: firstLine?.size,
+      quantity: firstLine?.quantity,
+      price: firstLine?.unitPrice,
+    });
+    const alertDept: Department =
+      department === 'Men' || department === 'Women' || department === 'Kids' ? department : 'All';
+
+    db.createNotification({
+      title: orderId ? `Customer Message · ${orderId}` : `Support Request · ${topic}`,
+      titleAm: orderId ? `የደንበኛ መልዕክት · ${orderId}` : `የድጋፍ መልዕክት · ${topic}`,
+      body: `${customerName} (${contact}): ${message}`,
+      bodyAm: `${customerName} (${contact}): ${message}`,
+      kind: 'support',
+      orderId,
+      productId: firstLine?.productId,
+      department: alertDept,
+      targetRole: 'staff',
+      actionType: 'support',
+      itemSummary,
+    });
+
     res.status(201).json({ supportMessage: created });
   });
 
@@ -1085,8 +1243,12 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const allMessages = db.getSupportMessages();
-    if (acc.role === 'merchant' || acc.role === 'owner') {
+    if (acc.role === 'owner' || (acc.role === 'merchant' && acc.assignedBranch === 'All')) {
       res.json({ messages: allMessages });
+      return;
+    }
+    if (acc.role === 'merchant') {
+      res.json({ messages: allMessages.filter((m) => merchantCanAccessSupport(acc, m)) });
       return;
     }
     const accIdentifiers = new Set(
@@ -1116,6 +1278,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(404).json({ error: 'Support message not found.' });
       return;
     }
+    if (!merchantCanAccessSupport(acc, msg)) {
+      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+      return;
+    }
     if (typeof req.body?.reply === 'string') {
       msg.reply = req.body.reply.trim().slice(0, 800);
     }
@@ -1125,6 +1291,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     db.upsertSupport(msg);
 
     if (msg.reply) {
+      const linkedOrder = msg.orderId ? db.getOrderById(msg.orderId) : null;
+      const firstLine = linkedOrder?.items?.[0];
+      const firstProd = firstLine
+        ? getCatalogForServer().find((p) => p.id === firstLine.productId)
+        : undefined;
       db.createNotification({
         contact: msg.contact,
         title: `Support Reply: ${msg.topic}`,
@@ -1133,6 +1304,16 @@ export async function createApp(options: CreateAppOptions = {}) {
         bodyAm: msg.reply,
         kind: 'support',
         orderId: msg.orderId,
+        productId: firstLine?.productId,
+        targetRole: 'customer',
+        actionType: 'support',
+        itemSummary: buildItemSummaryFromProduct(firstProd, {
+          productName: firstLine?.productName,
+          color: firstLine?.color,
+          size: firstLine?.size,
+          quantity: firstLine?.quantity,
+          price: firstLine?.unitPrice,
+        }),
       });
       const targetAcc = db.findAccountByIdentifierOrEmail(msg.contact);
       if (targetAcc?.expoPushToken) {
@@ -1155,7 +1336,18 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required to view waitlist.' });
       return;
     }
-    res.json({ waitlist: db.getWaitlist() });
+    const allWaitlist = db.getWaitlist();
+    if (acc.role === 'owner' || acc.assignedBranch === 'All') {
+      res.json({ waitlist: allWaitlist });
+      return;
+    }
+    const catalog = getCatalogForServer();
+    res.json({
+      waitlist: allWaitlist.filter((entry) => {
+        const prod = catalog.find((p) => p.id === entry.productId);
+        return merchantCanAccessProduct(acc, prod);
+      }),
+    });
   });
 
   app.get('/api/waitlist/mine', (req, res) => {
@@ -1243,10 +1435,13 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.json({ updated: 0 });
       return;
     }
+    const catalog = getCatalogForServer();
     const idSet = new Set(ids);
     const nowIso = new Date().toISOString();
     let updated = 0;
     for (const item of db.getWaitlist()) {
+      const prod = catalog.find((p) => p.id === item.productId);
+      if (!merchantCanAccessProduct(acc, prod)) continue;
       if (idSet.has(item.id) && item.status !== 'notified') {
         updated += 1;
         const nextItem: StoredWaitlist = {
@@ -1265,6 +1460,16 @@ export async function createApp(options: CreateAppOptions = {}) {
             body: `${item.productName} (${item.size} · ${item.color}) is available to order again.`,
             bodyAm: `${item.productName} (${item.size} · ${item.color}) አሁን መግዛት ይችላሉ።`,
             kind: 'waitlist',
+            productId: item.productId,
+            variantId: item.variantId,
+            department: prod?.department ? (String(prod.department) as Department) : undefined,
+            targetRole: 'customer',
+            actionType: 'product',
+            itemSummary: buildItemSummaryFromProduct(prod, {
+              productName: item.productName,
+              color: item.color,
+              size: item.size,
+            }),
           });
         }
       }
@@ -1281,6 +1486,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     const target = db.getWaitlistById(req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Waitlist entry not found.' });
+      return;
+    }
+    const prod = getCatalogForServer().find((p) => p.id === target.productId);
+    if (!merchantCanAccessProduct(acc, prod)) {
+      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
       return;
     }
     if (req.body?.status === 'pending' || req.body?.status === 'notified') {
@@ -1300,11 +1510,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    const target = db.getWaitlistById(req.params.id);
+    if (target) {
+      const prod = getCatalogForServer().find((p) => p.id === target.productId);
+      if (!merchantCanAccessProduct(acc, prod)) {
+        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+        return;
+      }
+    }
     db.deleteWaitlist(req.params.id);
     res.json({ ok: true });
   });
 
-  // Catalog, Categories, Reviews, Promos & Stock Persistence Endpoints
+  // Catalog, Categories, Reviews, Promos, Approvals, Walk-In Sales & Stock Endpoints
   app.get('/api/categories', (_req, res) => {
     res.json({ categories: db.getCategories() });
   });
@@ -1320,15 +1538,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Categories array is required.' });
       return;
     }
-    const sanitized: StoreCategory[] = incoming
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const sanitizedIncoming: StoreCategory[] = incoming
       .filter((c): c is Partial<StoreCategory> => Boolean(c && typeof c === 'object' && c.name))
       .slice(0, 120)
       .map((c, idx) => ({
         id: String(c.id || `cat-${Date.now()}-${idx}`).trim().slice(0, 80),
         name: String(c.name).trim().slice(0, 80),
         nameAm: String(c.nameAm || c.name).trim().slice(0, 80),
-        department:
-          c.department === 'Men' || c.department === 'Women' || c.department === 'Kids'
+        department: isScopedMerchant
+          ? acc.assignedBranch
+          : c.department === 'Men' || c.department === 'Women' || c.department === 'Kids'
             ? c.department
             : 'All',
         subcategories: Array.isArray(c.subcategories)
@@ -1337,7 +1557,15 @@ export async function createApp(options: CreateAppOptions = {}) {
         accentColor: String(c.accentColor || '#0B0B0A').trim().slice(0, 20),
         isCustom: Boolean(c.isCustom),
       }));
-    db.saveCategories(sanitized);
+
+    if (isScopedMerchant) {
+      const preservedOther = db
+        .getCategories()
+        .filter((cat) => cat.department !== acc.assignedBranch);
+      db.saveCategories([...preservedOther, ...sanitizedIncoming]);
+    } else {
+      db.saveCategories(sanitizedIncoming);
+    }
     res.json({ categories: db.getCategories() });
   });
 
@@ -1352,16 +1580,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Category name is required.' });
       return;
     }
+    const forcedDept: Department =
+      acc.role === 'merchant' && acc.assignedBranch !== 'All'
+        ? acc.assignedBranch
+        : req.body?.department === 'Men' ||
+            req.body?.department === 'Women' ||
+            req.body?.department === 'Kids'
+          ? req.body.department
+          : 'All';
     const cat: StoreCategory = {
       id: String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80),
       name,
       nameAm: String(req.body?.nameAm || name).trim().slice(0, 80),
-      department:
-        req.body?.department === 'Men' ||
-        req.body?.department === 'Women' ||
-        req.body?.department === 'Kids'
-          ? req.body.department
-          : 'All',
+      department: forcedDept,
       subcategories: Array.isArray(req.body?.subcategories)
         ? req.body.subcategories.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 40)
         : [],
@@ -1378,12 +1609,39 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      const targetCat = db.getCategories().find((c) => c.id === req.params.id);
+      if (targetCat && targetCat.department !== acc.assignedBranch) {
+        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+        return;
+      }
+    }
     db.deleteCategory(req.params.id);
     res.json({ ok: true, categories: db.getCategories() });
   });
 
   app.get('/api/products', (_req, res) => {
-    res.json({ products: getCatalogForServer() });
+    const publicProducts = getCatalogForServer().filter((p) =>
+      isProductPubliclyApproved({
+        status: p.status === 'draft' ? 'draft' : 'published',
+        approvalStatus: normalizeApprovalStatus(p.approvalStatus),
+      }),
+    );
+    res.json({ products: publicProducts });
+  });
+
+  app.get('/api/admin/products', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const fullCatalog = getCatalogForServer();
+    const scoped =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? fullCatalog
+        : fullCatalog.filter((p) => p.department === acc.assignedBranch);
+    res.json({ products: scoped });
   });
 
   app.put('/api/admin/products', (req, res) => {
@@ -1397,11 +1655,487 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Products array is required.' });
       return;
     }
-    const nextProducts = incoming
+    const existingCatalog = getCatalogForServer();
+    const existingMap = new Map<string, Record<string, unknown>>();
+    for (const p of existingCatalog) {
+      existingMap.set(String(p.id), p);
+    }
+
+    const isOwner = acc.role === 'owner';
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const nowIso = new Date().toISOString();
+    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
+
+    const normalizedIncoming = incoming
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'))
-      .slice(0, 600);
-    db.saveProducts(nextProducts);
-    res.json({ ok: true, count: nextProducts.length });
+      .slice(0, 600)
+      .map((item) => {
+        const pid = String(item.id);
+        const existing = existingMap.get(pid);
+        const rawDept = item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
+          ? item.department
+          : existing?.department === 'Men' || existing?.department === 'Women' || existing?.department === 'Kids'
+            ? existing.department
+            : 'Women';
+        const effectiveDept: BranchDepartment = isScopedMerchant ? (acc.assignedBranch as BranchDepartment) : (rawDept as BranchDepartment);
+
+        let approvalStatus: ApprovalStatus;
+        let approvalNote = typeof item.approvalNote === 'string' ? item.approvalNote : (typeof existing?.approvalNote === 'string' ? existing.approvalNote : undefined);
+        let approvedBy = typeof item.approvedBy === 'string' ? item.approvedBy : (typeof existing?.approvedBy === 'string' ? existing.approvedBy : undefined);
+        let approvedAt = typeof item.approvedAt === 'string' ? item.approvedAt : (typeof existing?.approvedAt === 'string' ? existing.approvedAt : undefined);
+        const submittedBy = typeof item.submittedBy === 'string' ? item.submittedBy : (typeof existing?.submittedBy === 'string' ? existing.submittedBy : acc.name);
+
+        if (isOwner) {
+          approvalStatus = item.approvalStatus === 'pending_approval' || item.approvalStatus === 'rejected' || item.approvalStatus === 'approved'
+            ? item.approvalStatus
+            : existing
+              ? normalizeApprovalStatus(existing.approvalStatus)
+              : 'approved';
+          if (approvalStatus === 'approved' && !approvedBy) {
+            approvedBy = acc.name;
+            approvedAt = approvedAt || nowIso;
+          }
+        } else {
+          // Merchants cannot self-approve new or rejected/pending items
+          const prevStatus = existing ? normalizeApprovalStatus(existing.approvalStatus) : null;
+          if (!existing || prevStatus !== 'approved' || item.approvalStatus === 'pending_approval') {
+            approvalStatus = 'pending_approval';
+            if (!existing || prevStatus !== 'pending_approval') {
+              newlySubmittedForApproval.push({ ...item, department: effectiveDept, approvalStatus, submittedBy });
+            }
+          } else {
+            approvalStatus = 'approved';
+          }
+        }
+
+        return {
+          ...item,
+          department: effectiveDept,
+          approvalStatus,
+          approvalNote,
+          approvedBy,
+          approvedAt,
+          submittedBy,
+        };
+      });
+
+    let mergedCatalog: Array<Record<string, unknown>>;
+    if (isScopedMerchant) {
+      // Preserve other departments completely so a branch merchant cannot overwrite or drop them
+      const otherBranches = existingCatalog.filter((p) => p.department !== acc.assignedBranch);
+      mergedCatalog = [...otherBranches, ...normalizedIncoming];
+    } else {
+      mergedCatalog = normalizedIncoming;
+    }
+
+    db.saveProducts(mergedCatalog);
+
+    for (const pendingItem of newlySubmittedForApproval) {
+      const dept = (pendingItem.department as Department) || acc.assignedBranch;
+      const pid = String(pendingItem.id);
+      const pname = String(pendingItem.name ?? pid);
+      const price = Number(pendingItem.price ?? 0);
+      db.createNotification({
+        title: `Approval Needed: ${pname}`,
+        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+        kind: 'approval',
+        productId: pid,
+        department: dept,
+        targetRole: 'owner',
+        actionType: 'approval',
+        itemSummary: buildItemSummaryFromProduct(pendingItem, {
+          productName: pname,
+          price,
+        }),
+      });
+    }
+
+    const updatedCatalog = getCatalogForServer();
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+    res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
+  });
+
+  app.post('/api/admin/products/:id/approval', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
+      return;
+    }
+    const decisionRaw = req.body?.decision;
+    if (decisionRaw !== 'approved' && decisionRaw !== 'rejected' && decisionRaw !== 'pending_approval') {
+      res.status(400).json({ error: 'Decision must be "approved", "rejected", or "pending_approval".' });
+      return;
+    }
+    const decision: ApprovalStatus = decisionRaw;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
+    const productId = req.params.id;
+    const fullCatalog = getCatalogForServer();
+    const idx = fullCatalog.findIndex((p) => p.id === productId);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const target = fullCatalog[idx];
+    const updatedProduct: Record<string, unknown> = {
+      ...target,
+      approvalStatus: decision,
+      approvalNote: note || (decision === 'approved' ? undefined : target.approvalNote),
+      approvedBy: decision === 'approved' ? acc.name : undefined,
+      approvedAt: decision === 'approved' ? nowIso : undefined,
+      status: decision === 'approved' ? 'published' : target.status,
+    };
+    const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
+    db.saveProducts(nextCatalog);
+
+    const dept = (String(updatedProduct.department || 'Women') as Department);
+    const pname = String(updatedProduct.name ?? productId);
+    db.createNotification({
+      title: decision === 'approved' ? `Item Approved: ${pname}` : `Item Returned: ${pname}`,
+      titleAm: decision === 'approved' ? `ምርት ጸድቋል፦ ${pname}` : `ምርት ተመልሷል፦ ${pname}`,
+      body:
+        decision === 'approved'
+          ? `${acc.name} approved "${pname}" for live storefront publishing (${dept}).`
+          : `${acc.name} marked "${pname}" as ${decision === 'rejected' ? 'rejected' : 'pending'}.${note ? ` Note: ${note}` : ''}`,
+      bodyAm:
+        decision === 'approved'
+          ? `${acc.name} "${pname}" በቀጥታ እንዲታይ አጽድቀዋል።`
+          : `${acc.name} "${pname}" እንዲስተካከል መልሰዋል።${note ? ` ማስታወሻ፦ ${note}` : ''}`,
+      kind: 'approval',
+      productId,
+      department: dept,
+      targetRole: 'staff',
+      actionType: 'product',
+      itemSummary: buildItemSummaryFromProduct(updatedProduct, {
+        productName: pname,
+        price: Number(updatedProduct.price ?? 0),
+      }),
+    });
+
+    res.json({ ok: true, product: updatedProduct, products: getCatalogForServer() });
+  });
+
+  app.get('/api/admin/shop-sales', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const requestedDeptRaw = String(req.query.department ?? '').trim();
+    const requestedDept: Department | undefined =
+      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
+        ? requestedDeptRaw
+        : undefined;
+    const scopeDept: Department | undefined =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? requestedDept
+        : acc.assignedBranch;
+    const sales = db.getShopSales(scopeDept, 400);
+    const totalRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalUnits = sales.reduce((sum, s) => sum + s.quantity, 0);
+    const byDepartment: Record<BranchDepartment, { revenue: number; units: number; count: number }> = {
+      Women: { revenue: 0, units: 0, count: 0 },
+      Men: { revenue: 0, units: 0, count: 0 },
+      Kids: { revenue: 0, units: 0, count: 0 },
+    };
+    for (const s of sales) {
+      byDepartment[s.department].revenue += s.totalAmount;
+      byDepartment[s.department].units += s.quantity;
+      byDepartment[s.department].count += 1;
+    }
+    res.json({
+      sales,
+      summary: {
+        totalRevenue,
+        totalUnits,
+        salesCount: sales.length,
+        byDepartment,
+      },
+    });
+  });
+
+  app.post('/api/admin/shop-sales', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
+    let variantId = String(req.body?.variantId ?? '').trim().slice(0, 80);
+    const quantity = Math.floor(Number(req.body?.quantity ?? 1));
+    const unitPriceRaw = req.body?.unitPrice !== undefined ? Number(req.body.unitPrice) : undefined;
+    const paymentMethodRaw = String(req.body?.paymentMethod ?? 'cod').trim().toLowerCase();
+    const paymentMethod: PaymentMethod = VALID_PAYMENT_METHODS.has(paymentMethodRaw)
+      ? (paymentMethodRaw as PaymentMethod)
+      : 'cod';
+    const rawNote = req.body?.customerNote ?? req.body?.note ?? req.body?.notes;
+    const customerNote = typeof rawNote === 'string' ? rawNote.trim().slice(0, 220) : undefined;
+
+    if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > 99) {
+      res.status(400).json({ error: 'Valid productId and quantity (1–99) are required.' });
+      return;
+    }
+
+    const catalogSnapshot = getCatalogForServer();
+    const targetProduct = catalogSnapshot.find((p) => p.id === productId);
+    if (!targetProduct) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    if (!variantId && Array.isArray(targetProduct.variants) && targetProduct.variants.length > 0) {
+      variantId = String((targetProduct.variants[0] as { id?: string }).id ?? '');
+    }
+
+    const outcome = db.recordShopSale({
+      productId,
+      variantId,
+      quantity,
+      unitPrice: unitPriceRaw,
+      paymentMethod,
+      customerNote,
+      staffId: acc.id,
+      staffName: acc.name,
+      assignedBranch: acc.role === 'owner' ? 'All' : acc.assignedBranch,
+      fallbackCatalog: catalogSnapshot,
+    });
+
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    const itemSummary: AppNotification['itemSummary'] = {
+      productName: outcome.sale.productName,
+      thumbnail: outcome.thumbnail,
+      color: outcome.sale.color,
+      size: outcome.sale.size,
+      quantity: outcome.sale.quantity,
+      price: outcome.sale.unitPrice,
+    };
+
+    db.createNotification({
+      title: `Walk-In Sale ${outcome.sale.id}: ${outcome.sale.productName}`,
+      titleAm: `የሱቅ ሽያጭ ${outcome.sale.id}፦ ${outcome.sale.productName}`,
+      body: `${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} sold for ETB ${outcome.sale.totalAmount.toLocaleString('en-US')} by ${acc.name} (${outcome.newStock} left).`,
+      bodyAm: `${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} በETB ${outcome.sale.totalAmount.toLocaleString('en-US')} ተሸጧል (${outcome.newStock} ቀርቷል)።`,
+      kind: 'sale',
+      productId: outcome.sale.productId,
+      variantId: outcome.sale.variantId,
+      department: outcome.sale.department,
+      targetRole: 'owner',
+      actionType: 'sale',
+      itemSummary,
+    });
+
+    if (outcome.newStock <= 2) {
+      db.createNotification({
+        title: outcome.newStock === 0 ? `Out of Stock: ${outcome.sale.productName}` : `Low Stock (${outcome.newStock} left): ${outcome.sale.productName}`,
+        titleAm: outcome.newStock === 0 ? `አልቋል፦ ${outcome.sale.productName}` : `አነስተኛ ክምችት (${outcome.newStock})፦ ${outcome.sale.productName}`,
+        body: `${outcome.sale.size} · ${outcome.sale.color} dropped to ${outcome.newStock} after walk-in sale ${outcome.sale.id}.`,
+        bodyAm: `${outcome.sale.size} · ${outcome.sale.color} ከሽያጭ በኋላ ${outcome.newStock} ብቻ ቀርቷል።`,
+        kind: 'stock',
+        productId: outcome.sale.productId,
+        variantId: outcome.sale.variantId,
+        department: outcome.sale.department,
+        targetRole: 'staff',
+        actionType: 'product',
+        itemSummary,
+      });
+    }
+
+    const updatedCatalog = getCatalogForServer();
+    const scopedProducts =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? updatedCatalog
+        : updatedCatalog.filter((p) => p.department === acc.assignedBranch);
+
+    res.status(201).json({
+      ok: true,
+      sale: outcome.sale,
+      movement: outcome.movement,
+      previousStock: outcome.previousStock,
+      newStock: outcome.newStock,
+      products: scopedProducts,
+    });
+  });
+
+  const escapeCsvCell = (value: unknown): string => {
+    const raw = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  app.get('/api/admin/reports/sales.csv', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const requestedDeptRaw = String(req.query.department ?? '').trim();
+    const requestedDept: BranchDepartment | undefined =
+      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
+        ? requestedDeptRaw
+        : undefined;
+    const scopeDept: BranchDepartment | undefined =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? requestedDept
+        : (acc.assignedBranch as BranchDepartment);
+
+    const catalogSnapshot = getCatalogForServer();
+    const shopSales = db.getShopSales(scopeDept, 1000);
+    const onlineOrders = db
+      .getOrders(1000)
+      .filter((o) => {
+        if (o.status === 'cancelled') return false;
+        if (!merchantCanAccessOrder(acc, o)) return false;
+        if (scopeDept) {
+          return resolveOrderDepartments(o, catalogSnapshot).has(scopeDept);
+        }
+        return true;
+      });
+
+    const header = [
+      'Channel',
+      'RecordID',
+      'DateISO',
+      'Department',
+      'CustomerOrSummary',
+      'ItemCountOrQty',
+      'PaymentMethod',
+      'PaymentStatus',
+      'OrderStatus',
+      'TotalETB',
+    ].join(',');
+
+    const onlineRows = onlineOrders.map((o) =>
+      [
+        'Online Order',
+        o.id,
+        o.createdAt,
+        Array.from(resolveOrderDepartments(o, catalogSnapshot)).join(' / ') || 'Mixed',
+        o.customerName,
+        o.items.reduce((sum, line) => sum + line.quantity, 0),
+        o.paymentMethod || 'cod',
+        o.paymentStatus || 'cod',
+        o.status,
+        o.total,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+
+    const walkInRows = shopSales.map((s) =>
+      [
+        'Walk-In POS',
+        s.id,
+        s.createdAt,
+        s.department,
+        `${s.productName} (${s.color} · ${s.size})`,
+        s.quantity,
+        s.paymentMethod,
+        'confirmed',
+        'completed',
+        s.totalAmount,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="belika-sales-report.csv"');
+    res.send([header, ...onlineRows, ...walkInRows].join('\n'));
+  });
+
+  app.get('/api/admin/reports/inventory.csv', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const requestedDeptRaw = String(req.query.department ?? '').trim();
+    const requestedDept: BranchDepartment | undefined =
+      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
+        ? requestedDeptRaw
+        : undefined;
+    const scopeDept: BranchDepartment | undefined =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? requestedDept
+        : (acc.assignedBranch as BranchDepartment);
+
+    const catalog = getCatalogForServer().filter((p) =>
+      scopeDept ? p.department === scopeDept : true,
+    );
+
+    const header = [
+      'ProductID',
+      'Department',
+      'Category',
+      'ProductName',
+      'Brand',
+      'ApprovalStatus',
+      'PriceETB',
+      'VariantID',
+      'Size',
+      'Color',
+      'Stock',
+      'SoldCount',
+    ].join(',');
+
+    const rows: string[] = [];
+    for (const p of catalog) {
+      const variants = Array.isArray(p.variants)
+        ? (p.variants as Array<Record<string, unknown>>)
+        : [];
+      if (variants.length === 0) {
+        rows.push(
+          [
+            p.id,
+            p.department,
+            p.category,
+            p.name,
+            p.brand,
+            p.approvalStatus || 'approved',
+            p.price,
+            '',
+            p.sizes || 'Standard',
+            '',
+            0,
+            p.soldCount ?? 0,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+      } else {
+        for (const v of variants) {
+          rows.push(
+            [
+              p.id,
+              p.department,
+              p.category,
+              p.name,
+              p.brand,
+              p.approvalStatus || 'approved',
+              p.price,
+              v.id,
+              v.size,
+              v.color,
+              v.stock ?? 0,
+              p.soldCount ?? 0,
+            ]
+              .map(escapeCsvCell)
+              .join(','),
+          );
+        }
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="belika-inventory-report.csv"');
+    res.send([header, ...rows].join('\n'));
   });
 
   app.get('/api/stock-movements', (req, res) => {
@@ -1410,7 +2144,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    res.json({ movements: db.getStockMovements(200) });
+    const allMovements = db.getStockMovements(200);
+    if (acc.role === 'owner' || acc.assignedBranch === 'All') {
+      res.json({ movements: allMovements });
+      return;
+    }
+    const branchProductIds = new Set(
+      getCatalogForServer()
+        .filter((p) => p.department === acc.assignedBranch)
+        .map((p) => String(p.id)),
+    );
+    res.json({
+      movements: allMovements.filter((m) => branchProductIds.has(m.productId)),
+    });
   });
 
   app.post('/api/admin/stock-adjustments', (req, res) => {
@@ -1489,18 +2235,34 @@ export async function createApp(options: CreateAppOptions = {}) {
               body: `${outcome.productName} (${outcome.size} · ${outcome.color}) is available to order again.`,
               bodyAm: `${outcome.productName} (${outcome.size} · ${outcome.color}) አሁን መግዛት ይችላሉ።`,
               kind: 'waitlist',
+              productId,
+              variantId,
+              department: targetProduct?.department ? (String(targetProduct.department) as Department) : undefined,
+              targetRole: 'customer',
+              actionType: 'product',
+              itemSummary: buildItemSummaryFromProduct(targetProduct, {
+                productName: outcome.productName,
+                color: outcome.color,
+                size: outcome.size,
+              }),
             });
           }
         }
       }
     }
 
+    const updatedCatalog = getCatalogForServer();
+    const scopedProducts =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? updatedCatalog
+        : updatedCatalog.filter((p) => p.department === acc.assignedBranch);
+
     res.json({
       ok: true,
       movement: outcome.movement,
       previousStock: outcome.previousStock,
       newStock: outcome.newStock,
-      products: getCatalogForServer(),
+      products: scopedProducts,
     });
   });
 
@@ -1690,8 +2452,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       if (!line || typeof line !== 'object' || !line.productId) continue;
       const productId = String(line.productId).slice(0, 80);
       const prod = catalog.find((p) => p.id === productId);
-      if (!prod || prod.status === 'draft') {
-        res.status(400).json({ error: `Product "${productId}" is unavailable or not found.` });
+      if (
+        !prod ||
+        !isProductPubliclyApproved({
+          status: prod.status === 'draft' ? 'draft' : 'published',
+          approvalStatus: normalizeApprovalStatus(prod.approvalStatus),
+        })
+      ) {
+        res.status(400).json({ error: `Product "${productId}" is unavailable or awaiting Owner approval.` });
         return;
       }
       const qty = Math.max(1, Math.min(99, Math.floor(Number(line.quantity) || 1)));
@@ -1873,6 +2641,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: nowDate.toISOString(),
     };
 
+    const firstLine = sanitizedItems[0];
+    const firstProd = catalog.find((p) => p.id === firstLine.productId);
+    const primarySummary = buildItemSummaryFromProduct(firstProd, {
+      productName: firstLine.productName,
+      color: firstLine.color,
+      size: firstLine.size,
+      quantity: firstLine.quantity,
+      price: firstLine.unitPrice,
+    });
+    const involvedDepts = Array.from(resolveOrderDepartments(created, catalog));
+
     const txOutcome = db.runInTransaction(() => {
       if (paymentMethod !== 'cod' && paymentReference) {
         const refCheck = db.reserveOrUpdatePaymentVerification({
@@ -1895,11 +2674,48 @@ export async function createApp(options: CreateAppOptions = {}) {
         contact: customerEmail || customerPhone,
         title: `Order ${created.id} Received`,
         titleAm: `ትዕዛዝ ${created.id} ደርሷል`,
-        body: `We received your ETB ${created.total.toLocaleString('en-US')} order and are reviewing confirmation.`,
-        bodyAm: `የETB ${created.total.toLocaleString('en-US')} ትዕዛዝዎ ደርሷል፤ በቅርቡ ይረጋገጣል።`,
+        body: `We received your ETB ${created.total.toLocaleString('en-US')} order (${firstLine.productName}${sanitizedItems.length > 1 ? ` + ${sanitizedItems.length - 1} more` : ''}).`,
+        bodyAm: `የETB ${created.total.toLocaleString('en-US')} ትዕዛዝዎ (${firstLine.productName}) ደርሷል፤ በቅርቡ ይረጋገጣል።`,
         kind: 'order',
         orderId: created.id,
+        productId: firstLine.productId,
+        variantId: firstLine.variantId,
+        targetRole: 'customer',
+        actionType: 'order',
+        itemSummary: primarySummary,
       });
+
+      const alertDepts: Department[] = involvedDepts.length > 0 ? involvedDepts : ['All'];
+      const hasPaymentProof = paymentMethod !== 'cod';
+      for (const dept of alertDepts) {
+        const deptLine =
+          sanitizedItems.find((line) => catalog.find((p) => p.id === line.productId)?.department === dept) || firstLine;
+        const deptProd = catalog.find((p) => p.id === deptLine.productId);
+        db.createNotification({
+          title: hasPaymentProof
+            ? `New Paid Order ${created.id} · ${deptLine.productName}`
+            : `New Order ${created.id} · ${deptLine.productName}`,
+          titleAm: hasPaymentProof
+            ? `አዲስ ትዕዛዝ እና ክፍያ ${created.id} · ${deptLine.productName}`
+            : `አዲስ ትዕዛዝ ${created.id} · ${deptLine.productName}`,
+          body: `${created.customerName} (${created.customerPhone}) · ${deptLine.quantity}× ${deptLine.size} / ${deptLine.color} · ETB ${created.total.toLocaleString('en-US')}`,
+          bodyAm: `${created.customerName} (${created.customerPhone}) · ${deptLine.quantity}× ${deptLine.size} / ${deptLine.color} · ETB ${created.total.toLocaleString('en-US')}`,
+          kind: 'order',
+          orderId: created.id,
+          productId: deptLine.productId,
+          variantId: deptLine.variantId,
+          department: dept,
+          targetRole: 'staff',
+          actionType: hasPaymentProof ? 'payment' : 'order',
+          itemSummary: buildItemSummaryFromProduct(deptProd, {
+            productName: deptLine.productName,
+            color: deptLine.color,
+            size: deptLine.size,
+            quantity: deptLine.quantity,
+            price: deptLine.unitPrice,
+          }),
+        });
+      }
       return { ok: true as const };
     });
 
@@ -2107,6 +2923,167 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  app.post('/api/payments/chapa/webhook', async (req, res) => {
+    const webhookSecret = process.env.CHAPA_WEBHOOK_SECRET?.trim();
+    const chapaKey = process.env.CHAPA_SECRET_KEY?.trim();
+    if (!webhookSecret || !chapaKey) {
+      res.status(503).json({ error: 'Chapa webhook is not configured on this server.' });
+      return;
+    }
+
+    const signature = String(
+      req.headers['chapa-signature'] || req.headers['x-chapa-signature'] || '',
+    ).trim();
+    const rawBuf = (req as express.Request & { rawBody?: Buffer }).rawBody;
+    const payloadToSign = rawBuf && rawBuf.length > 0 ? rawBuf : Buffer.from(JSON.stringify(req.body ?? {}));
+    const expectedSig = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(payloadToSign)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length === 0 || sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      res.status(401).json({ error: 'Invalid Chapa webhook signature.' });
+      return;
+    }
+
+    const txRef = String(req.body?.tx_ref || req.body?.trx_ref || '').trim();
+    if (!txRef) {
+      res.status(400).json({ error: 'Missing tx_ref in Chapa webhook payload.' });
+      return;
+    }
+
+    const verif = db.findPaymentVerification('chapa', txRef);
+    if (!verif) {
+      res.status(200).json({ received: true, matched: false });
+      return;
+    }
+
+    try {
+      const verifyResp = await fetch(
+        `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`,
+        { headers: { Authorization: `Bearer ${chapaKey}` } },
+      );
+      const verifyPayload = (await verifyResp.json().catch(() => ({}))) as {
+        status?: string;
+        data?: { status?: string; amount?: number | string; tx_ref?: string };
+      };
+      const paidAmount = Number(verifyPayload?.data?.amount ?? 0);
+      if (
+        !verifyResp.ok ||
+        verifyPayload?.status !== 'success' ||
+        verifyPayload?.data?.status !== 'success' ||
+        paidAmount < verif.expectedAmount
+      ) {
+        res.status(200).json({ received: true, matched: true, verified: false });
+        return;
+      }
+
+      const order = db.getOrderById(verif.orderId);
+      if (order && order.paymentStatus !== 'gateway_verified') {
+        const catalogSnapshot = getCatalogForServer();
+        const firstLine = order.items[0];
+        const firstProd = firstLine
+          ? catalogSnapshot.find((p) => p.id === firstLine.productId)
+          : undefined;
+        const primarySummary = buildItemSummaryFromProduct(firstProd, {
+          productName: firstLine?.productName,
+          color: firstLine?.color,
+          size: firstLine?.size,
+          quantity: firstLine?.quantity,
+          price: firstLine?.unitPrice,
+        });
+        const involvedDepts = Array.from(resolveOrderDepartments(order, catalogSnapshot));
+
+        db.runInTransaction(() => {
+          order.paymentStatus = 'gateway_verified';
+          order.paymentVerifiedAt = new Date().toISOString();
+          order.paymentVerifiedBy = 'Chapa Webhook';
+          if (order.status === 'requested') {
+            const currentCatalog = db.getProducts() ?? catalogSnapshot;
+            const enoughStock = order.items.every((line) => {
+              const prod = currentCatalog.find((p) => p.id === line.productId);
+              const variants = Array.isArray((prod as { variants?: unknown[] } | undefined)?.variants)
+                ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants)
+                : [];
+              const variant = variants.find((v) => v.id === line.variantId);
+              return Boolean(variant && Number(variant.stock ?? 0) >= line.quantity);
+            });
+            if (enoughStock) {
+              const updatedProducts = currentCatalog.map((prod) => {
+                const variants = Array.isArray((prod as { variants?: unknown[] }).variants)
+                  ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants)
+                  : null;
+                if (!variants) return prod;
+                return {
+                  ...prod,
+                  variants: variants.map((variant) => {
+                    const line = order.items.find(
+                      (item) => item.productId === prod.id && item.variantId === variant.id,
+                    );
+                    if (!line) return variant;
+                    const prevStock = Number(variant.stock ?? 0);
+                    const nextStock = Math.max(0, prevStock - line.quantity);
+                    db.addStockMovement({
+                      productId: String(prod.id),
+                      variantId: String(variant.id),
+                      kind: 'order',
+                      quantity: -line.quantity,
+                      previousStock: prevStock,
+                      newStock: nextStock,
+                      reason: `Order ${order.id} (Chapa confirmed)`,
+                      staffLabel: 'Chapa Webhook',
+                    });
+                    return { ...variant, stock: nextStock };
+                  }),
+                };
+              });
+              db.saveProducts(updatedProducts);
+              order.status = 'confirmed';
+              order.statusUpdatedAt = new Date().toISOString();
+            }
+          }
+          db.upsertOrder(order);
+          db.updatePaymentVerificationByOrder(order.id, 'gateway_verified', 'Chapa Webhook');
+          db.createNotification({
+            userId: order.userId,
+            contact: order.customerEmail || order.customerPhone,
+            title: `Chapa Payment Confirmed: ${order.id}`,
+            titleAm: `የቻፓ ክፍያ ተረጋግጧል፦ ${order.id}`,
+            body: `Your ETB ${paidAmount.toLocaleString('en-US')} Chapa payment for Order ${order.id} is confirmed.`,
+            bodyAm: `ለትዕዛዝ ${order.id} የከፈሉት ETB ${paidAmount.toLocaleString('en-US')} በቻፓ ተረጋግጧል።`,
+            kind: 'order',
+            orderId: order.id,
+            productId: firstLine?.productId,
+            variantId: firstLine?.variantId,
+            targetRole: 'customer',
+            actionType: 'payment',
+            itemSummary: primarySummary,
+          });
+          db.createNotification({
+            title: `Chapa Paid: ${order.id} (ETB ${paidAmount.toLocaleString('en-US')})`,
+            titleAm: `ቻፓ ተከፍሏል፦ ${order.id}`,
+            body: `Chapa webhook verified ${order.customerName}'s payment (${txRef}). Ready for packing.`,
+            bodyAm: `የ${order.customerName} የቻፓ ክፍያ (${txRef}) ተረጋግጧል።`,
+            kind: 'order',
+            orderId: order.id,
+            productId: firstLine?.productId,
+            variantId: firstLine?.variantId,
+            department: involvedDepts.length === 1 ? involvedDepts[0] : 'All',
+            targetRole: 'staff',
+            actionType: 'payment',
+            itemSummary: primarySummary,
+          });
+        });
+      }
+
+      res.status(200).json({ received: true, matched: true, verified: true, orderId: verif.orderId });
+    } catch {
+      res.status(502).json({ error: 'Could not reach Chapa verification API during webhook check.' });
+    }
+  });
+
   app.post('/api/orders/:id/payment-decision', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
@@ -2129,6 +3106,12 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const nextPaymentStatus: PaymentVerificationStatus =
       decision === 'verified' ? 'merchant_verified' : 'rejected';
+
+    const catalogForAlert = getCatalogForServer();
+    const firstLinePay = order.items[0];
+    const firstProdPay = firstLinePay
+      ? catalogForAlert.find((p) => p.id === firstLinePay.productId)
+      : undefined;
 
     db.runInTransaction(() => {
       order.paymentStatus = nextPaymentStatus;
@@ -2157,6 +3140,17 @@ export async function createApp(options: CreateAppOptions = {}) {
             : `ለትዕዛዝ ${order.id} የላኩት የክፍያ ማረጋገጫ አልተዛመደም። እባክዎ ድጋፍን ያግኙ።`,
         kind: 'order',
         orderId: order.id,
+        productId: firstLinePay?.productId,
+        variantId: firstLinePay?.variantId,
+        targetRole: 'customer',
+        actionType: 'payment',
+        itemSummary: buildItemSummaryFromProduct(firstProdPay, {
+          productName: firstLinePay?.productName,
+          color: firstLinePay?.color,
+          size: firstLinePay?.size,
+          quantity: firstLinePay?.quantity,
+          price: firstLinePay?.unitPrice,
+        }),
       });
     });
 
@@ -2333,6 +3327,12 @@ export async function createApp(options: CreateAppOptions = {}) {
               ? `ትዕዛዝ ${order.id} ተሰርዟል።`
               : `ትዕዛዝ ${order.id} በመጠባበቅ ላይ ነው።`;
 
+    const firstLineStatus = order.items[0];
+    const catalogNow = getCatalogForServer();
+    const firstProdStatus = firstLineStatus
+      ? catalogNow.find((p) => p.id === firstLineStatus.productId)
+      : undefined;
+
     db.createNotification({
       userId: order.userId,
       contact: order.customerEmail || order.customerPhone,
@@ -2342,6 +3342,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       bodyAm: notifBodyAm,
       kind: 'order',
       orderId: order.id,
+      productId: firstLineStatus?.productId,
+      variantId: firstLineStatus?.variantId,
+      targetRole: 'customer',
+      actionType: 'order',
+      itemSummary: buildItemSummaryFromProduct(firstProdStatus, {
+        productName: firstLineStatus?.productName,
+        color: firstLineStatus?.color,
+        size: firstLineStatus?.size,
+        quantity: firstLineStatus?.quantity,
+        price: firstLineStatus?.unitPrice,
+      }),
     });
 
     const ownerAcc = order.userId ? db.findAccountById(order.userId) : null;
@@ -2437,6 +3448,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       db.upsertOrder(order);
       db.updatePaymentVerificationByOrder(order.id, 'cancelled');
 
+      const firstLineCancel = order.items[0];
+      const cancelCatalog = getCatalogForServer();
+      const firstProdCancel = firstLineCancel
+        ? cancelCatalog.find((p) => p.id === firstLineCancel.productId)
+        : undefined;
+      const cancelSummary = buildItemSummaryFromProduct(firstProdCancel, {
+        productName: firstLineCancel?.productName,
+        color: firstLineCancel?.color,
+        size: firstLineCancel?.size,
+        quantity: firstLineCancel?.quantity,
+        price: firstLineCancel?.unitPrice,
+      });
+
       db.createNotification({
         userId: order.userId,
         contact: order.customerEmail || order.customerPhone,
@@ -2446,6 +3470,26 @@ export async function createApp(options: CreateAppOptions = {}) {
         bodyAm: `ትዕዛዝ ${order.id} በተሳካ ሁኔታ ተሰርዟል።`,
         kind: 'order',
         orderId: order.id,
+        productId: firstLineCancel?.productId,
+        variantId: firstLineCancel?.variantId,
+        targetRole: 'customer',
+        actionType: 'order',
+        itemSummary: cancelSummary,
+      });
+
+      const cancelDepts = Array.from(resolveOrderDepartments(order, cancelCatalog));
+      db.createNotification({
+        title: `Order ${order.id} Cancelled`,
+        titleAm: `ትዕዛዝ ${order.id} ተሰርዟል`,
+        body: `${order.customerName} · ${reason}`,
+        bodyAm: `${order.customerName} · ${reason}`,
+        kind: 'order',
+        orderId: order.id,
+        productId: firstLineCancel?.productId,
+        department: cancelDepts.length === 1 ? cancelDepts[0] : 'All',
+        targetRole: 'staff',
+        actionType: 'order',
+        itemSummary: cancelSummary,
       });
 
       return { ok: true as const, order, products: currentProducts };
@@ -2648,6 +3692,22 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   });
 
+  // Direct plain text endpoints for Expo App.tsx (used by Termux curl / direct download)
+  const serveExpoAppTsx = (_req: express.Request, res: express.Response) => {
+    const expoAppPath = path.resolve(__dirname, 'expo/App.tsx');
+    if (!fs.existsSync(expoAppPath)) {
+      res.status(404).type('text/plain').send('expo/App.tsx not found.');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="App.tsx.txt"');
+    res.sendFile(expoAppPath);
+  };
+  app.get('/App.tsx.txt', serveExpoAppTsx);
+  app.get('/App.tsx', serveExpoAppTsx);
+  app.get('/api/export-expo/App.tsx', serveExpoAppTsx);
+  app.get('/api/export-expo/App.tsx.txt', serveExpoAppTsx);
+
   app.use('/catalog-images', express.static(path.resolve(__dirname, 'src/assets/images')));
 
   app.get('/api/maps/reverse-geocode', async (req, res) => {
@@ -2822,7 +3882,12 @@ ${note ? `Merchant note: ${note}` : ''}
     }
 
     const catalog = getCatalogForServer()
-      .filter((item) => item.status !== 'draft')
+      .filter((item) =>
+        isProductPubliclyApproved({
+          status: item.status === 'draft' ? 'draft' : 'published',
+          approvalStatus: normalizeApprovalStatus(item.approvalStatus),
+        }),
+      )
       .slice(0, 120)
       .map((item: Record<string, unknown>) => ({
         id: String(item.id ?? ''),

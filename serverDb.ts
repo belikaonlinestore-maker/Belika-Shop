@@ -5,7 +5,12 @@ import path from 'path';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_PROMO_CODES,
+  type AppNotification,
+  type BranchDepartment,
+  type Department,
+  type PaymentMethod,
   type ProductReview,
+  type ShopSale,
   type StockMovement,
   type StoreCategory,
 } from './shared/belikaDomain.ts';
@@ -134,19 +139,7 @@ export type StoredPromo = {
   active: boolean;
 };
 
-export type StoredNotification = {
-  id: string;
-  userId?: string;
-  contact?: string;
-  title: string;
-  titleAm: string;
-  body: string;
-  bodyAm: string;
-  kind: 'order' | 'support' | 'waitlist' | 'system';
-  orderId?: string;
-  isRead: boolean;
-  createdAt: string;
-};
+export type StoredNotification = AppNotification;
 
 export type OtpPurpose = 'register' | 'reset-password';
 
@@ -245,6 +238,7 @@ export class BelikaStoreDatabase {
     if (legacyJsonPath) {
       this.migrateLegacyJsonIfNeeded(legacyJsonPath);
     }
+    this.migrateKvProductsIfNeeded();
     this.purgeExpiredSessionsAndOtps();
     this.cleanupTimer = setInterval(() => {
       try {
@@ -442,6 +436,80 @@ export class BelikaStoreDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews(product_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS shop_sales (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        size TEXT NOT NULL,
+        color TEXT NOT NULL,
+        department TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price REAL NOT NULL,
+        total_amount REAL NOT NULL,
+        payment_method TEXT NOT NULL,
+        customer_note TEXT,
+        staff_id TEXT,
+        staff_name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_shop_sales_dept_created ON shop_sales(department, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY,
+        department TEXT NOT NULL,
+        category TEXT NOT NULL,
+        subcategory TEXT,
+        name TEXT NOT NULL,
+        name_am TEXT NOT NULL,
+        brand TEXT NOT NULL,
+        price REAL NOT NULL DEFAULT 0,
+        compare_at_price REAL,
+        badge TEXT,
+        sizes TEXT,
+        fit_note TEXT,
+        fabric TEXT,
+        pattern TEXT,
+        care_instructions TEXT,
+        size_guidance TEXT,
+        size_guidance_am TEXT,
+        style_tags_json TEXT,
+        status TEXT NOT NULL DEFAULT 'published',
+        rating REAL NOT NULL DEFAULT 5,
+        review_count INTEGER NOT NULL DEFAULT 0,
+        sold_count INTEGER NOT NULL DEFAULT 0,
+        description TEXT,
+        description_am TEXT,
+        images_json TEXT NOT NULL DEFAULT '[]',
+        image_labels_json TEXT,
+        color_swatches_json TEXT,
+        reviews_json TEXT,
+        approval_status TEXT NOT NULL DEFAULT 'approved',
+        approval_note TEXT,
+        approved_by TEXT,
+        approved_at TEXT,
+        created_by_branch TEXT,
+        extra_json TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_products_dept_approval ON products(department, approval_status);
+
+      CREATE TABLE IF NOT EXISTS product_variants (
+        id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        size TEXT NOT NULL,
+        color TEXT NOT NULL,
+        stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (product_id, id),
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants(product_id);
     `);
 
     try {
@@ -451,6 +519,26 @@ export class BelikaStoreDatabase {
     }
     try {
       this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_user_idempotency ON orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;');
+    } catch {
+      // Ignore if index already exists
+    }
+    const notifMigrations = [
+      'ALTER TABLE notifications ADD COLUMN product_id TEXT;',
+      'ALTER TABLE notifications ADD COLUMN variant_id TEXT;',
+      'ALTER TABLE notifications ADD COLUMN department TEXT;',
+      'ALTER TABLE notifications ADD COLUMN target_role TEXT;',
+      'ALTER TABLE notifications ADD COLUMN action_type TEXT;',
+      'ALTER TABLE notifications ADD COLUMN item_summary_json TEXT;',
+    ];
+    for (const stmt of notifMigrations) {
+      try {
+        this.db.exec(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
+    try {
+      this.db.exec('CREATE INDEX IF NOT EXISTS idx_notif_role_dept ON notifications(target_role, department, created_at DESC);');
     } catch {
       // Ignore if index already exists
     }
@@ -770,12 +858,235 @@ export class BelikaStoreDatabase {
     this.setKv('branches', branches);
   }
 
+  private migrateKvProductsIfNeeded() {
+    try {
+      const countRow = this.db.prepare('SELECT COUNT(1) as cnt FROM products').get() as
+        | { cnt?: number }
+        | undefined;
+      if (Number(countRow?.cnt ?? 0) > 0) return;
+      const legacyProducts = this.getKv<Array<Record<string, unknown>> | null>('products', null);
+      if (Array.isArray(legacyProducts) && legacyProducts.length > 0) {
+        this.saveProducts(legacyProducts);
+      }
+    } catch {
+      // Ignore migration check error
+    }
+  }
+
+  private static readonly KNOWN_PRODUCT_KEYS = new Set([
+    'id',
+    'department',
+    'category',
+    'subcategory',
+    'name',
+    'nameAm',
+    'brand',
+    'price',
+    'compareAtPrice',
+    'badge',
+    'sizes',
+    'fitNote',
+    'fabric',
+    'pattern',
+    'careInstructions',
+    'sizeGuidance',
+    'sizeGuidanceAm',
+    'styleTags',
+    'status',
+    'rating',
+    'reviewCount',
+    'soldCount',
+    'description',
+    'descriptionAm',
+    'images',
+    'imageLabels',
+    'colorSwatches',
+    'reviews',
+    'approvalStatus',
+    'approvalNote',
+    'approvedBy',
+    'approvedAt',
+    'createdByBranch',
+    'variants',
+  ]);
+
   getProducts(): Array<Record<string, unknown>> | null {
-    return this.getKv<Array<Record<string, unknown>> | null>('products', null);
+    const productRows = this.db
+      .prepare('SELECT * FROM products ORDER BY sort_order ASC, rowid ASC')
+      .all() as Array<Record<string, unknown>>;
+
+    if (productRows.length === 0) {
+      const kvFallback = this.getKv<Array<Record<string, unknown>> | null>('products', null);
+      return Array.isArray(kvFallback) && kvFallback.length > 0 ? kvFallback : null;
+    }
+
+    const variantRows = this.db
+      .prepare('SELECT * FROM product_variants ORDER BY sort_order ASC, rowid ASC')
+      .all() as Array<Record<string, unknown>>;
+
+    const variantsByProduct = new Map<string, Array<{ id: string; size: string; color: string; stock: number }>>();
+    for (const vr of variantRows) {
+      const pid = String(vr.product_id ?? '');
+      if (!pid) continue;
+      const list = variantsByProduct.get(pid) ?? [];
+      list.push({
+        id: String(vr.id),
+        size: String(vr.size),
+        color: String(vr.color),
+        stock: Math.max(0, Number(vr.stock ?? 0)),
+      });
+      variantsByProduct.set(pid, list);
+    }
+
+    const parseJsonSafe = <T>(raw: unknown, fallback: T): T => {
+      if (typeof raw !== 'string' || !raw) return fallback;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return fallback;
+      }
+    };
+
+    return productRows.map((r) => {
+      const id = String(r.id);
+      const extra = parseJsonSafe<Record<string, unknown>>(r.extra_json, {});
+      const out: Record<string, unknown> = {
+        ...extra,
+        id,
+        department: String(r.department),
+        category: String(r.category),
+        name: String(r.name),
+        nameAm: String(r.name_am),
+        brand: String(r.brand),
+        price: Number(r.price ?? 0),
+        status: String(r.status || 'published'),
+        rating: Number(r.rating ?? 5),
+        reviewCount: Number(r.review_count ?? 0),
+        soldCount: Number(r.sold_count ?? 0),
+        images: parseJsonSafe<string[]>(r.images_json, []),
+        approvalStatus: String(r.approval_status || 'approved'),
+        variants: variantsByProduct.get(id) ?? [],
+      };
+      if (r.subcategory) out.subcategory = String(r.subcategory);
+      if (r.compare_at_price !== null && r.compare_at_price !== undefined) {
+        out.compareAtPrice = Number(r.compare_at_price);
+      }
+      if (r.badge) out.badge = String(r.badge);
+      if (r.sizes) out.sizes = String(r.sizes);
+      if (r.fit_note) out.fitNote = String(r.fit_note);
+      if (r.fabric) out.fabric = String(r.fabric);
+      if (r.pattern) out.pattern = String(r.pattern);
+      if (r.care_instructions) out.careInstructions = String(r.care_instructions);
+      if (r.size_guidance) out.sizeGuidance = String(r.size_guidance);
+      if (r.size_guidance_am) out.sizeGuidanceAm = String(r.size_guidance_am);
+      if (r.style_tags_json) out.styleTags = parseJsonSafe<string[]>(r.style_tags_json, []);
+      if (r.description !== null && r.description !== undefined) out.description = String(r.description);
+      if (r.description_am !== null && r.description_am !== undefined) out.descriptionAm = String(r.description_am);
+      if (r.image_labels_json) out.imageLabels = parseJsonSafe<string[]>(r.image_labels_json, []);
+      if (r.color_swatches_json) {
+        out.colorSwatches = parseJsonSafe<Array<Record<string, unknown>>>(r.color_swatches_json, []);
+      }
+      if (r.reviews_json) out.reviews = parseJsonSafe<Array<Record<string, unknown>>>(r.reviews_json, []);
+      if (r.approval_note) out.approvalNote = String(r.approval_note);
+      if (r.approved_by) out.approvedBy = String(r.approved_by);
+      if (r.approved_at) out.approvedAt = String(r.approved_at);
+      if (r.created_by_branch) out.createdByBranch = String(r.created_by_branch);
+      return out;
+    });
   }
 
   saveProducts(products: Array<Record<string, unknown>>) {
-    this.setKv('products', products);
+    const now = new Date().toISOString();
+    this.runInTransaction(() => {
+      this.db.exec('DELETE FROM product_variants;');
+      this.db.exec('DELETE FROM products;');
+
+      const insertProd = this.db.prepare(
+        `INSERT INTO products (
+           id, department, category, subcategory, name, name_am, brand,
+           price, compare_at_price, badge, sizes, fit_note, fabric, pattern,
+           care_instructions, size_guidance, size_guidance_am, style_tags_json,
+           status, rating, review_count, sold_count, description, description_am,
+           images_json, image_labels_json, color_swatches_json, reviews_json,
+           approval_status, approval_note, approved_by, approved_at, created_by_branch,
+           extra_json, sort_order, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+
+      const insertVar = this.db.prepare(
+        `INSERT INTO product_variants (id, product_id, size, color, stock, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+
+      products.forEach((p, idx) => {
+        const pid = String(p.id ?? `prod-${idx}`).trim();
+        if (!pid) return;
+        const extra: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(p)) {
+          if (!BelikaStoreDatabase.KNOWN_PRODUCT_KEYS.has(k) && v !== undefined) {
+            extra[k] = v;
+          }
+        }
+        insertProd.run(
+          pid,
+          String(p.department ?? 'Women'),
+          String(p.category ?? 'Dresses & Kemis'),
+          p.subcategory ? String(p.subcategory) : null,
+          String(p.name ?? pid),
+          String(p.nameAm ?? p.name ?? pid),
+          String(p.brand ?? 'Belika'),
+          Number(p.price ?? 0),
+          typeof p.compareAtPrice === 'number' ? p.compareAtPrice : null,
+          p.badge ? String(p.badge) : null,
+          p.sizes ? String(p.sizes) : null,
+          p.fitNote ? String(p.fitNote) : null,
+          p.fabric ? String(p.fabric) : null,
+          p.pattern ? String(p.pattern) : null,
+          p.careInstructions ? String(p.careInstructions) : null,
+          p.sizeGuidance ? String(p.sizeGuidance) : null,
+          p.sizeGuidanceAm ? String(p.sizeGuidanceAm) : null,
+          Array.isArray(p.styleTags) ? JSON.stringify(p.styleTags) : null,
+          String(p.status ?? 'published'),
+          Number(p.rating ?? 5),
+          Number(p.reviewCount ?? 0),
+          Number(p.soldCount ?? 0),
+          typeof p.description === 'string' ? p.description : null,
+          typeof p.descriptionAm === 'string' ? p.descriptionAm : null,
+          JSON.stringify(Array.isArray(p.images) ? p.images : []),
+          Array.isArray(p.imageLabels) ? JSON.stringify(p.imageLabels) : null,
+          Array.isArray(p.colorSwatches) ? JSON.stringify(p.colorSwatches) : null,
+          Array.isArray(p.reviews) ? JSON.stringify(p.reviews) : null,
+          String(p.approvalStatus ?? 'approved'),
+          p.approvalNote ? String(p.approvalNote) : null,
+          p.approvedBy ? String(p.approvedBy) : null,
+          p.approvedAt ? String(p.approvedAt) : null,
+          p.createdByBranch ? String(p.createdByBranch) : null,
+          Object.keys(extra).length > 0 ? JSON.stringify(extra) : null,
+          idx,
+          now,
+        );
+
+        const variants = Array.isArray(p.variants)
+          ? (p.variants as Array<Record<string, unknown>>)
+          : [];
+        const seenVariantIds = new Set<string>();
+        variants.forEach((v, vIdx) => {
+          const baseVid = String(v.id ?? `${v.size ?? 'S'}-${v.color ?? 'C'}-${vIdx}`).trim() || `v-${vIdx}`;
+          const vid = seenVariantIds.has(baseVid) ? `${baseVid}-${vIdx}` : baseVid;
+          seenVariantIds.add(vid);
+          insertVar.run(
+            vid,
+            pid,
+            String(v.size ?? 'Standard'),
+            String(v.color ?? 'Classic'),
+            Math.max(0, Math.floor(Number(v.stock ?? 0))),
+            vIdx,
+          );
+        });
+      });
+
+      this.setKv('products', products);
+    });
   }
 
   getPromos(): StoredPromo[] {
@@ -1333,7 +1644,221 @@ export class BelikaStoreDatabase {
       .run(msg.id, msg.contact, msg.status, msg.createdAt, JSON.stringify(msg));
   }
 
+  // Walk-In Store Sales & Stock Deduction
+  getShopSales(department?: Department, limit = 300): ShopSale[] {
+    const rows =
+      department && department !== 'All'
+        ? (this.db
+            .prepare('SELECT * FROM shop_sales WHERE department = ? ORDER BY created_at DESC, rowid DESC LIMIT ?')
+            .all(department, limit) as Array<Record<string, unknown>>)
+        : (this.db
+            .prepare('SELECT * FROM shop_sales ORDER BY created_at DESC, rowid DESC LIMIT ?')
+            .all(limit) as Array<Record<string, unknown>>);
+    return rows.map((r) => ({
+      id: String(r.id),
+      productId: String(r.product_id),
+      productName: String(r.product_name),
+      variantId: String(r.variant_id),
+      size: String(r.size),
+      color: String(r.color),
+      department: String(r.department) as BranchDepartment,
+      quantity: Number(r.quantity),
+      unitPrice: Number(r.unit_price),
+      totalAmount: Number(r.total_amount),
+      paymentMethod: String(r.payment_method) as PaymentMethod,
+      customerNote: r.customer_note ? String(r.customer_note) : undefined,
+      staffId: r.staff_id ? String(r.staff_id) : undefined,
+      staffName: String(r.staff_name),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  recordShopSale(params: {
+    productId: string;
+    variantId: string;
+    quantity: number;
+    unitPrice?: number;
+    paymentMethod: PaymentMethod;
+    customerNote?: string;
+    staffId?: string;
+    staffName: string;
+    assignedBranch?: Department;
+    fallbackCatalog: Array<Record<string, unknown>>;
+  }):
+    | { ok: false; status: number; error: string }
+    | {
+        ok: true;
+        sale: ShopSale;
+        previousStock: number;
+        newStock: number;
+        movement: StockMovement;
+        products: Array<Record<string, unknown>>;
+        thumbnail?: string;
+      } {
+    return this.runInTransaction(() => {
+      const qty = Math.max(1, Math.floor(params.quantity));
+      const currentCatalog = this.getProducts() ?? params.fallbackCatalog;
+      const productIndex = currentCatalog.findIndex((p) => p.id === params.productId);
+      if (productIndex < 0) {
+        return { ok: false as const, status: 404, error: 'Product not found.' };
+      }
+      const targetProd = currentCatalog[productIndex];
+      const dept = String(targetProd.department || 'Women') as BranchDepartment;
+      if (
+        params.assignedBranch &&
+        params.assignedBranch !== 'All' &&
+        dept !== params.assignedBranch
+      ) {
+        return {
+          ok: false as const,
+          status: 403,
+          error: `Branch access denied. Assigned branch: ${params.assignedBranch}.`,
+        };
+      }
+
+      const variants = Array.isArray((targetProd as { variants?: unknown[] }).variants)
+        ? ((targetProd as { variants: Array<Record<string, unknown>> }).variants)
+        : [];
+      const variantIndex = variants.findIndex((v) => v.id === params.variantId);
+      if (variantIndex < 0) {
+        return { ok: false as const, status: 404, error: 'Selected size/color variant not found.' };
+      }
+
+      const targetVariant = variants[variantIndex];
+      const previousStock = Number(targetVariant.stock ?? 0);
+      if (previousStock < qty) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: `Insufficient stock for ${String(targetProd.name ?? params.productId)} (${previousStock} left).`,
+        };
+      }
+
+      const nextStock = previousStock - qty;
+      const updatedVariants = variants.map((v, idx) =>
+        idx === variantIndex ? { ...v, stock: nextStock } : v,
+      );
+      const nextSoldCount = Number(targetProd.soldCount ?? 0) + qty;
+      const updatedProducts = currentCatalog.map((p, idx) =>
+        idx === productIndex
+          ? { ...p, variants: updatedVariants, soldCount: nextSoldCount }
+          : p,
+      );
+      this.saveProducts(updatedProducts);
+
+      const unitPrice =
+        typeof params.unitPrice === 'number' && Number.isFinite(params.unitPrice) && params.unitPrice > 0
+          ? Math.round(params.unitPrice)
+          : Math.max(0, Number(targetProd.price ?? 0));
+      const totalAmount = Math.round(unitPrice * qty);
+      const size = String(targetVariant.size ?? 'Standard');
+      const color = String(targetVariant.color ?? 'Default');
+      const productName = String(targetProd.name ?? params.productId);
+      const nowIso = new Date().toISOString();
+      const sale: ShopSale = {
+        id: `POS-${nowIso.slice(2, 10).replace(/-/g, '')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+        productId: params.productId,
+        productName,
+        variantId: params.variantId,
+        size,
+        color,
+        department: dept,
+        quantity: qty,
+        unitPrice,
+        totalAmount,
+        paymentMethod: params.paymentMethod,
+        customerNote: params.customerNote?.trim().slice(0, 220) || undefined,
+        staffId: params.staffId,
+        staffName: params.staffName,
+        createdAt: nowIso,
+      };
+
+      this.db
+        .prepare(
+          `INSERT INTO shop_sales (
+             id, product_id, product_name, variant_id, size, color, department,
+             quantity, unit_price, total_amount, payment_method, customer_note,
+             staff_id, staff_name, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          sale.id,
+          sale.productId,
+          sale.productName,
+          sale.variantId,
+          sale.size,
+          sale.color,
+          sale.department,
+          sale.quantity,
+          sale.unitPrice,
+          sale.totalAmount,
+          sale.paymentMethod,
+          sale.customerNote ?? null,
+          sale.staffId ?? null,
+          sale.staffName,
+          sale.createdAt,
+        );
+
+      const movement = this.addStockMovement({
+        productId: sale.productId,
+        variantId: sale.variantId,
+        kind: 'sale',
+        quantity: -qty,
+        previousStock,
+        newStock: nextStock,
+        reason: `Walk-in sale ${sale.id} (${size} · ${color})`,
+        staffLabel: params.staffName,
+        createdAt: nowIso,
+      });
+
+      const images = Array.isArray((targetProd as { images?: unknown[] }).images)
+        ? ((targetProd as { images: unknown[] }).images)
+        : [];
+      const thumbnail = typeof images[0] === 'string' ? images[0] : undefined;
+
+      return {
+        ok: true as const,
+        sale,
+        previousStock,
+        newStock: nextStock,
+        movement,
+        products: updatedProducts,
+        thumbnail,
+      };
+    });
+  }
+
   // In-app Notifications
+  private rowToNotification(r: Record<string, unknown>): StoredNotification {
+    let itemSummary: AppNotification['itemSummary'];
+    if (r.item_summary_json) {
+      try {
+        itemSummary = JSON.parse(String(r.item_summary_json)) as AppNotification['itemSummary'];
+      } catch {
+        itemSummary = undefined;
+      }
+    }
+    return {
+      id: String(r.id),
+      userId: r.user_id ? String(r.user_id) : undefined,
+      contact: r.contact ? String(r.contact) : undefined,
+      title: String(r.title),
+      titleAm: String(r.title_am),
+      body: String(r.body),
+      bodyAm: String(r.body_am),
+      kind: String(r.kind) as StoredNotification['kind'],
+      orderId: r.order_id ? String(r.order_id) : undefined,
+      productId: r.product_id ? String(r.product_id) : undefined,
+      variantId: r.variant_id ? String(r.variant_id) : undefined,
+      department: r.department ? (String(r.department) as Department) : undefined,
+      targetRole: r.target_role ? (String(r.target_role) as AppNotification['targetRole']) : undefined,
+      actionType: r.action_type ? (String(r.action_type) as AppNotification['actionType']) : undefined,
+      itemSummary,
+      isRead: Boolean(r.is_read),
+      createdAt: String(r.created_at),
+    };
+  }
+
   createNotification(
     input: Omit<StoredNotification, 'id' | 'isRead' | 'createdAt'>,
   ): StoredNotification {
@@ -1345,8 +1870,11 @@ export class BelikaStoreDatabase {
     };
     this.db
       .prepare(
-        `INSERT INTO notifications (id, user_id, contact, title, title_am, body, body_am, kind, order_id, is_read, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO notifications (
+           id, user_id, contact, title, title_am, body, body_am, kind, order_id,
+           product_id, variant_id, department, target_role, action_type, item_summary_json,
+           is_read, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       )
       .run(
         created.id,
@@ -1358,66 +1886,126 @@ export class BelikaStoreDatabase {
         created.bodyAm,
         created.kind,
         created.orderId ?? null,
+        created.productId ?? null,
+        created.variantId ?? null,
+        created.department ?? null,
+        created.targetRole ?? null,
+        created.actionType ?? null,
+        created.itemSummary ? JSON.stringify(created.itemSummary) : null,
         created.createdAt,
       );
     return created;
   }
 
-  getNotificationsForAccount(acc: StoredAccount, limit = 30): StoredNotification[] {
+  getNotificationsForAccount(acc: StoredAccount, limit = 50): StoredNotification[] {
     const cleanEmail = (acc.email ?? '').trim().toLowerCase();
     const cleanPhone = (acc.phone ?? '').trim().toLowerCase();
     const cleanIdent = acc.identifier.trim().toLowerCase();
+
+    if (acc.role === 'owner') {
+      const rows = this.db
+        .prepare(
+          `SELECT * FROM notifications
+           WHERE user_id = ?
+              OR (contact IS NOT NULL AND contact IN (?, ?, ?))
+              OR target_role IN ('owner', 'staff', 'merchant')
+           ORDER BY created_at DESC, rowid DESC
+           LIMIT ?`,
+        )
+        .all(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent, limit) as Array<
+        Record<string, unknown>
+      >;
+      return rows.map((r) => this.rowToNotification(r));
+    }
+
+    if (acc.role === 'merchant') {
+      const rows =
+        acc.assignedBranch === 'All'
+          ? (this.db
+              .prepare(
+                `SELECT * FROM notifications
+                 WHERE user_id = ?
+                    OR (contact IS NOT NULL AND contact IN (?, ?, ?))
+                    OR target_role IN ('merchant', 'staff')
+                 ORDER BY created_at DESC, rowid DESC
+                 LIMIT ?`,
+              )
+              .all(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent, limit) as Array<
+              Record<string, unknown>
+            >)
+          : (this.db
+              .prepare(
+                `SELECT * FROM notifications
+                 WHERE user_id = ?
+                    OR (contact IS NOT NULL AND contact IN (?, ?, ?))
+                    OR (
+                      target_role IN ('merchant', 'staff')
+                      AND (department IS NULL OR department = 'All' OR department = ?)
+                    )
+                 ORDER BY created_at DESC, rowid DESC
+                 LIMIT ?`,
+              )
+              .all(
+                acc.id,
+                cleanIdent,
+                cleanEmail || cleanIdent,
+                cleanPhone || cleanIdent,
+                acc.assignedBranch,
+                limit,
+              ) as Array<Record<string, unknown>>);
+      return rows.map((r) => this.rowToNotification(r));
+    }
+
     const rows = this.db
       .prepare(
         `SELECT * FROM notifications
-         WHERE user_id = ?
-            OR (contact IS NOT NULL AND contact IN (?, ?, ?))
-         ORDER BY created_at DESC
+         WHERE (
+           user_id = ?
+           OR (contact IS NOT NULL AND contact IN (?, ?, ?))
+         )
+         AND (target_role IS NULL OR target_role = 'customer')
+         ORDER BY created_at DESC, rowid DESC
          LIMIT ?`,
       )
       .all(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent, limit) as Array<
       Record<string, unknown>
     >;
-    return rows.map((r) => ({
-      id: String(r.id),
-      userId: r.user_id ? String(r.user_id) : undefined,
-      contact: r.contact ? String(r.contact) : undefined,
-      title: String(r.title),
-      titleAm: String(r.title_am),
-      body: String(r.body),
-      bodyAm: String(r.body_am),
-      kind: String(r.kind) as StoredNotification['kind'],
-      orderId: r.order_id ? String(r.order_id) : undefined,
-      isRead: Boolean(r.is_read),
-      createdAt: String(r.created_at),
-    }));
+    return rows.map((r) => this.rowToNotification(r));
   }
 
   markNotificationsRead(acc: StoredAccount, notificationId?: string) {
     const cleanEmail = (acc.email ?? '').trim().toLowerCase();
     const cleanPhone = (acc.phone ?? '').trim().toLowerCase();
     const cleanIdent = acc.identifier.trim().toLowerCase();
+
+    const scopeClause =
+      acc.role === 'owner'
+        ? `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR target_role IN ('owner', 'staff', 'merchant'))`
+        : acc.role === 'merchant'
+          ? acc.assignedBranch === 'All'
+            ? `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR target_role IN ('merchant', 'staff'))`
+            : `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR (target_role IN ('merchant', 'staff') AND (department IS NULL OR department = 'All' OR department = ?)))`
+          : `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)))`;
+
+    const baseParams: Array<string> = [
+      acc.id,
+      cleanIdent,
+      cleanEmail || cleanIdent,
+      cleanPhone || cleanIdent,
+    ];
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      baseParams.push(acc.assignedBranch);
+    }
+
     if (notificationId) {
       this.db
-        .prepare(
-          `UPDATE notifications SET is_read = 1
-           WHERE id = ? AND (user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)))`,
-        )
-        .run(
-          notificationId,
-          acc.id,
-          cleanIdent,
-          cleanEmail || cleanIdent,
-          cleanPhone || cleanIdent,
-        );
+        .prepare(`UPDATE notifications SET is_read = 1 WHERE id = ? AND ${scopeClause}`)
+        .run(notificationId, ...baseParams);
       return;
     }
     this.db
-      .prepare(
-        `UPDATE notifications SET is_read = 1
-         WHERE user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?))`,
-      )
-      .run(acc.id, cleanIdent, cleanEmail || cleanIdent, cleanPhone || cleanIdent);
+      .prepare(`UPDATE notifications SET is_read = 1 WHERE ${scopeClause}`)
+      .run(...baseParams);
   }
 
   getStorageStats() {
@@ -1442,7 +2030,10 @@ export class BelikaStoreDatabase {
       counts: {
         accounts: countOf('accounts'),
         sessions: countOf('sessions'),
+        products: countOf('products'),
+        productVariants: countOf('product_variants'),
         orders: countOf('orders'),
+        shopSales: countOf('shop_sales'),
         waitlist: countOf('waitlist'),
         supportMessages: countOf('support_messages'),
         notifications: countOf('notifications'),
