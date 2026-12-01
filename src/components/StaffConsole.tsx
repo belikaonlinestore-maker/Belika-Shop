@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
+  Briefcase,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   ImagePlus,
   KeyRound,
   Layers,
+  LayoutDashboard,
   Loader2,
   LogOut,
   MapPin,
@@ -76,6 +78,12 @@ import {
   generateStudioProductPhoto,
   StudioBackdropPreset,
 } from '../utils/studioPhotoPrep';
+import {
+  AdminDashboardModule,
+  AdminModuleTab,
+} from './admin/AdminDashboardModule';
+import { WorkspaceHubModule } from './admin/WorkspaceHubModule';
+import { StaffDepartmentModule } from './admin/StaffDepartmentModule';
 
 interface StaffConsoleProps {
   language: Language;
@@ -180,7 +188,7 @@ export function StaffConsole({
   const [registeredCustomers, setRegisteredCustomers] = useState<AuthUser[]>([]);
   const [customerSearch, setCustomerSearch] = useState('');
   const [customersLoading, setCustomersLoading] = useState(false);
-  const [staffTab, setStaffTab] = useState<'inventory' | 'sales' | 'orders' | 'waitlist' | 'categories' | 'promos' | 'customers' | 'admin'>('inventory');
+  const [staffTab, setStaffTab] = useState<AdminModuleTab>('dashboard');
   const [feedback, setFeedback] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
   const [expandedSizes, setExpandedSizes] = useState<Record<string, boolean>>({});
@@ -1547,6 +1555,27 @@ export function StaffConsole({
     icon: React.ReactNode;
   }> = [
     {
+      id: 'dashboard',
+      label: language === 'en' ? 'Dashboard' : 'ዳሽቦርድ',
+      count:
+        pendingApprovalProducts.length + pendingOrders.length + openSupportMessages.length > 0
+          ? pendingApprovalProducts.length + pendingOrders.length + openSupportMessages.length
+          : null,
+      icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'workspace',
+      label: language === 'en' ? 'Workspace Hub' : 'የስራ ማዕከል',
+      count: null,
+      icon: <Briefcase className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'staff',
+      label: language === 'en' ? 'Staff & Depts' : 'ሰራተኞች እና ክፍሎች',
+      count: isOwner && staffAccounts.length > 0 ? staffAccounts.length : null,
+      icon: <Users className="h-4 w-4 shrink-0" />,
+    },
+    {
       id: 'inventory',
       label: language === 'en' ? 'Upload & Stock' : `${t.uploadPhotos} እና ${t.stock}`,
       count: scopedProducts.length,
@@ -1654,19 +1683,19 @@ export function StaffConsole({
   const activeNavMeta = navItems.find((n) => n.id === staffTab) ?? navItems[0];
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F7F5F0]">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC]">
       <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
-        {/* Desktop Sidebar Navigation (256px width per SaaS dashboard spec) */}
-        <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E3DFD8] lg:bg-white">
-          <div className="border-b border-[#E3DFD8] px-5 py-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9A6B2F]">
+        {/* Desktop Sidebar Navigation */}
+        <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E2E8F0] lg:bg-[#FFFFFF]">
+          <div className="border-b border-[#E2E8F0] px-5 py-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
               Belika Operations Studio
             </p>
-            <p className="mt-1 truncate text-sm font-bold text-[#0B0B0A]">
+            <p className="mt-1 truncate text-sm font-bold text-[#0F172A]">
               {currentUser.name}
             </p>
-            <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#57534E]">
-              <span className="font-semibold text-[#0B0B0A]">
+            <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#64748B]">
+              <span className="font-semibold text-[#0F172A]">
                 {isOwner ? 'Owner Admin' : 'Branch Staff'}
               </span>
               <span aria-hidden="true">·</span>
@@ -1674,7 +1703,7 @@ export function StaffConsole({
             </div>
           </div>
 
-          <nav aria-label="Studio sections" className="flex-1 space-y-0.5 p-3">
+          <nav aria-label="Studio sections" className="flex-1 space-y-1 p-3">
             {navItems.map((tab) => {
               const active = staffTab === tab.id;
               return (
@@ -1682,10 +1711,10 @@ export function StaffConsole({
                   key={`side-${tab.id}`}
                   type="button"
                   onClick={() => setStaffTab(tab.id)}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#0B0B0A] text-white'
-                      : 'text-[#57534E] hover:bg-[#F7F5F0] hover:text-[#0B0B0A]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
@@ -1694,12 +1723,12 @@ export function StaffConsole({
                   </span>
                   {tab.count !== null && (
                     <span
-                      className={`shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                         active
-                          ? 'bg-[#C5A059] text-[#0B0B0A]'
-                          : (tab.id === 'orders' || tab.id === 'waitlist') && tab.count > 0
-                            ? 'bg-[#F7EBEA] text-[#9E3B2B]'
-                            : 'bg-[#F7F5F0] text-[#57534E]'
+                          ? 'bg-[#4F46E5] text-white'
+                          : (tab.id === 'dashboard' || tab.id === 'orders' || tab.id === 'waitlist') && tab.count > 0
+                            ? 'bg-[#FFE4E6] text-[#9F1239]'
+                            : 'bg-[#F1F5F9] text-[#475569]'
                       }`}
                     >
                       {tab.count}
@@ -1710,11 +1739,11 @@ export function StaffConsole({
             })}
           </nav>
 
-          <div className="space-y-1.5 border-t border-[#E3DFD8] p-3">
+          <div className="space-y-1.5 border-t border-[#E2E8F0] p-3">
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex w-full items-center justify-center gap-1.5 border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] whitespace-nowrap shrink-0"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#0F172A] whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -1722,7 +1751,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex w-full items-center justify-center gap-1.5 border border-[#E3DFD8] bg-white px-3 py-2 text-xs font-semibold text-[#9E3B2B] transition-colors hover:border-[#9E3B2B] hover:bg-[#FDF6F5] whitespace-nowrap shrink-0"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#FFE4E6] bg-[#FFE4E6]/40 px-3 py-2 text-xs font-semibold text-[#9F1239] transition-colors hover:bg-[#FFE4E6] whitespace-nowrap shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -1732,8 +1761,62 @@ export function StaffConsole({
 
         {/* Main Workspace Canvas */}
         <div className="min-w-0 flex-1">
-          {/* Top Utility Bar (Breadcrumb + CSV Export / Primary Actions) */}
-          <div className="border-b border-[#E3DFD8] bg-white px-3.5 py-3.5 sm:px-6">
+          {/* Mobile Horizontal Sub-Navigation Pill Strip (Visible on all views for instant module switching) */}
+          <div className="border-b border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2 lg:hidden">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <button
+                type="button"
+                onClick={onBackToShop}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#0F172A]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{t.backToShop}</span>
+              </button>
+              <span className="truncate text-[11px] font-bold text-[#4F46E5]">
+                {currentUser.name} · {currentUser.assignedBranch}
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#FFE4E6] px-2.5 text-[11px] font-semibold text-[#9F1239]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
+              </button>
+            </div>
+            <div className="scrollbar-none -mx-3.5 flex items-center gap-1.5 overflow-x-auto border-t border-[#E2E8F0] px-3.5 pt-2">
+              {navItems.map((tab) => {
+                const active = staffTab === tab.id;
+                return (
+                  <button
+                    key={`mob-${tab.id}`}
+                    type="button"
+                    onClick={() => setStaffTab(tab.id)}
+                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0F172A] text-white'
+                        : 'bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== null && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          active ? 'bg-[#4F46E5] text-white' : 'bg-[#E2E8F0] text-[#0F172A]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Desktop / Non-Dashboard Top Utility Bar */}
+          {staffTab !== 'dashboard' && staffTab !== 'workspace' && staffTab !== 'staff' && (
+          <div className="border-b border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3.5 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-[#57534E]">
@@ -1795,60 +1878,145 @@ export function StaffConsole({
                     <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
                   </button>
                 )}
-
-                <div className="flex items-center gap-2 lg:hidden">
-                  <button
-                    type="button"
-                    onClick={onBackToShop}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A]"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>{t.backToShop}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap border border-[#E3DFD8] bg-[#FDF6F5] px-2.5 py-1 text-[11px] font-semibold text-[#9E3B2B]"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
-                  </button>
-                </div>
               </div>
             </div>
 
-            {/* Mobile Horizontal Tabs */}
-            <div className="scrollbar-none -mx-3.5 mt-3 flex items-center gap-4 overflow-x-auto border-t border-[#E3DFD8] px-3.5 pt-2 lg:hidden">
-              {navItems.map((tab) => {
-                const active = staffTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStaffTab(tab.id)}
-                    className={`relative inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 pb-1.5 text-xs font-bold uppercase tracking-[0.05em] transition-colors ${
-                      active
-                        ? 'border-[#0B0B0A] text-[#0B0B0A]'
-                        : 'border-transparent text-[#57534E] hover:text-[#0B0B0A]'
+            {/* Desktop/Mobile Legacy Tab Navigation removed above when dashboard active; keep mobile spacer */}
+          </div>
+          )}
+
+          {staffTab === 'dashboard' && (
+            <>
+              {feedback && (
+                <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
+                  <div
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      feedback.type === 'error'
+                        ? 'border-[#FFE4E6] bg-[#FFE4E6]/60 text-[#9F1239]'
+                        : 'border-[#DCFCE7] bg-[#DCFCE7]/70 text-[#166534]'
                     }`}
                   >
-                    <span>{tab.label}</span>
-                    {tab.count !== null && (
-                      <span
-                        className={`px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          active ? 'bg-[#0B0B0A] text-[#C5A059]' : 'bg-[#F7F5F0] text-[#57534E]'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <span className="font-medium">{feedback.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFeedback(null)}
+                      className="shrink-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] underline"
+                    >
+                      {language === 'en' ? 'Dismiss' : 'ዝጋ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <AdminDashboardModule
+                language={language}
+                currentUser={currentUser}
+                products={products}
+                orders={orders}
+                shopSales={shopSales}
+                supportMessages={supportMessages}
+                categories={categories}
+                promos={promos}
+                registeredCustomers={registeredCustomers}
+                notifications={notifications}
+                movements={movements}
+                waitlistPendingCount={waitlistPendingCount}
+                exportingCsvType={exportingCsvType}
+                onNavigateTab={(tab, options) => {
+                  setStaffTab(tab);
+                  if (options?.ordersSubTab) setOrdersSubTab(options.ordersSubTab);
+                  if (options?.approvalFilter) setApprovalFilter(options.approvalFilter);
+                  if (typeof options?.lowStockOnly === 'boolean') setLowStockOnly(options.lowStockOnly);
+                  if (options?.focusedOrderId) setFocusedOrderId(options.focusedOrderId);
+                  if (options?.adminSubTab) setAdminSubTab(options.adminSubTab);
+                  if (options?.focusUpload) {
+                    window.setTimeout(() => {
+                      draftSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }
+                }}
+                onApproveProduct={onApproveProduct}
+                onVerifyOrderPayment={onVerifyOrderPayment}
+                onUpdateOrderStatus={onUpdateOrderStatus}
+                onReplySupport={onReplySupport}
+                onAdjustStock={onAdjustStock}
+                onMarkNotificationsRead={onMarkNotificationsRead}
+                onDownloadCsvReport={handleDownloadCsvReport}
+                onToast={(type, text) => setFeedback({ type, text })}
+              />
+            </>
+          )}
 
-          <div className="p-3.5 sm:p-6">
+          {staffTab === 'workspace' && (
+            <>
+              {feedback && (
+                <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
+                  <div
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      feedback.type === 'error'
+                        ? 'border-[#FFE4E6] bg-[#FFE4E6]/60 text-[#9F1239]'
+                        : 'border-[#DCFCE7] bg-[#DCFCE7]/70 text-[#166534]'
+                    }`}
+                  >
+                    <span className="font-medium">{feedback.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFeedback(null)}
+                      className="shrink-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] underline"
+                    >
+                      {language === 'en' ? 'Dismiss' : 'ዝጋ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <WorkspaceHubModule
+                language={language}
+                currentUser={currentUser}
+                authToken={authToken}
+                movements={movements}
+                onToast={(type, text) => setFeedback({ type, text })}
+              />
+            </>
+          )}
+
+          {staffTab === 'staff' && (
+            <>
+              {feedback && (
+                <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
+                  <div
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      feedback.type === 'error'
+                        ? 'border-[#FFE4E6] bg-[#FFE4E6]/60 text-[#9F1239]'
+                        : 'border-[#DCFCE7] bg-[#DCFCE7]/70 text-[#166534]'
+                    }`}
+                  >
+                    <span className="font-medium">{feedback.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFeedback(null)}
+                      className="shrink-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] underline"
+                    >
+                      {language === 'en' ? 'Dismiss' : 'ዝጋ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <StaffDepartmentModule
+                language={language}
+                currentUser={currentUser}
+                authToken={authToken}
+                onToast={(type, text) => setFeedback({ type, text })}
+                onStaffChanged={() => void loadStaffAccounts()}
+              />
+            </>
+          )}
+
+          <div
+            className={
+              staffTab === 'dashboard' || staffTab === 'workspace' || staffTab === 'staff'
+                ? 'hidden'
+                : 'p-3.5 sm:p-6'
+            }
+          >
             {/* Compact KPI Strip (Single-Elevation, Tabular Numerals) */}
             <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="border border-[#E3DFD8] bg-white px-4 py-3.5">

@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   DEFAULT_CATEGORIES,
+  DEFAULT_DEPARTMENT_PERMISSIONS,
   DEFAULT_PROMO_CODES,
   type AppNotification,
   type BranchDepartment,
@@ -11,8 +12,12 @@ import {
   type PaymentMethod,
   type ProductReview,
   type ShopSale,
+  type StaffDepartment,
+  type StaffPermissionMatrix,
   type StockMovement,
   type StoreCategory,
+  type WorkspaceActivityItem,
+  type WorkspaceTask,
 } from './shared/belikaDomain.ts';
 
 export type StoredRole = 'customer' | 'merchant' | 'owner';
@@ -25,6 +30,10 @@ export type StoredAccount = {
   email?: string;
   role: StoredRole;
   assignedBranch: 'All' | 'Men' | 'Women' | 'Kids';
+  department?: StaffDepartment;
+  jobTitle?: string;
+  permissions?: Partial<StaffPermissionMatrix>;
+  lastSeenAt?: string;
   active: boolean;
   salt: string;
   passwordHash: string;
@@ -510,7 +519,41 @@ export class BelikaStoreDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants(product_id);
+
+      CREATE TABLE IF NOT EXISTS workspace_tasks (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        department TEXT NOT NULL,
+        priority TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workspace_tasks_status ON workspace_tasks(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS workspace_audit (
+        id TEXT PRIMARY KEY,
+        department TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workspace_audit_created ON workspace_audit(created_at DESC);
     `);
+
+    const accountMigrations = [
+      'ALTER TABLE accounts ADD COLUMN department TEXT;',
+      'ALTER TABLE accounts ADD COLUMN job_title TEXT;',
+      'ALTER TABLE accounts ADD COLUMN permissions_json TEXT;',
+      'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
+    ];
+    for (const stmt of accountMigrations) {
+      try {
+        this.db.exec(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
 
     try {
       this.db.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT;');
@@ -623,6 +666,23 @@ export class BelikaStoreDatabase {
 
   private rowToAccount(row: Record<string, unknown> | undefined): StoredAccount | null {
     if (!row) return null;
+    let parsedPermissions: Partial<StaffPermissionMatrix> | undefined;
+    if (typeof row.permissions_json === 'string' && row.permissions_json.trim()) {
+      try {
+        parsedPermissions = JSON.parse(row.permissions_json) as Partial<StaffPermissionMatrix>;
+      } catch {
+        parsedPermissions = undefined;
+      }
+    }
+    const rawDept = row.department ? String(row.department) : '';
+    const department: StaffDepartment | undefined =
+      rawDept === 'Operations' ||
+      rawDept === 'Support' ||
+      rawDept === 'Inventory' ||
+      rawDept === 'Finance' ||
+      rawDept === 'Marketing'
+        ? rawDept
+        : undefined;
     return {
       id: String(row.id),
       name: String(row.name),
@@ -631,6 +691,10 @@ export class BelikaStoreDatabase {
       email: row.email ? String(row.email) : undefined,
       role: String(row.role) as StoredRole,
       assignedBranch: String(row.assigned_branch) as StoredAccount['assignedBranch'],
+      department,
+      jobTitle: row.job_title ? String(row.job_title) : undefined,
+      permissions: parsedPermissions,
+      lastSeenAt: row.last_seen_at ? String(row.last_seen_at) : undefined,
       active: Boolean(row.active),
       salt: String(row.salt),
       passwordHash: String(row.password_hash),
@@ -672,8 +736,8 @@ export class BelikaStoreDatabase {
   upsertAccount(acc: StoredAccount) {
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, permissions_json, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -681,6 +745,10 @@ export class BelikaStoreDatabase {
            email = excluded.email,
            role = excluded.role,
            assigned_branch = excluded.assigned_branch,
+           department = excluded.department,
+           job_title = excluded.job_title,
+           permissions_json = excluded.permissions_json,
+           last_seen_at = COALESCE(excluded.last_seen_at, accounts.last_seen_at),
            active = excluded.active,
            salt = excluded.salt,
            password_hash = excluded.password_hash,
@@ -694,12 +762,22 @@ export class BelikaStoreDatabase {
         acc.email ?? null,
         acc.role,
         acc.assignedBranch,
+        acc.department ?? null,
+        acc.jobTitle ?? null,
+        acc.permissions ? JSON.stringify(acc.permissions) : null,
+        acc.lastSeenAt ?? null,
         acc.active ? 1 : 0,
         acc.salt,
         acc.passwordHash,
         acc.expoPushToken ?? null,
         acc.createdAt,
       );
+  }
+
+  touchAccountLastSeen(accountId: string) {
+    this.db
+      .prepare('UPDATE accounts SET last_seen_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), accountId);
   }
 
   updateAccountPushToken(accountId: string, pushToken: string) {
@@ -2008,6 +2086,115 @@ export class BelikaStoreDatabase {
       .run(...baseParams);
   }
 
+  // Workspace Tasks, Audit Feed & Department Permission Matrix
+  getWorkspaceTasks(limit = 200): WorkspaceTask[] {
+    const rows = this.db
+      .prepare('SELECT data_json FROM workspace_tasks ORDER BY created_at DESC LIMIT ?')
+      .all(limit) as Array<{ data_json: string }>;
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.data_json) as WorkspaceTask;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is WorkspaceTask => item !== null);
+  }
+
+  getWorkspaceTaskById(taskId: string): WorkspaceTask | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM workspace_tasks WHERE id = ?')
+      .get(taskId) as { data_json?: string } | undefined;
+    if (!row?.data_json) return null;
+    try {
+      return JSON.parse(row.data_json) as WorkspaceTask;
+    } catch {
+      return null;
+    }
+  }
+
+  upsertWorkspaceTask(task: WorkspaceTask) {
+    this.db
+      .prepare(
+        `INSERT INTO workspace_tasks (id, status, department, priority, created_at, data_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           department = excluded.department,
+           priority = excluded.priority,
+           data_json = excluded.data_json`,
+      )
+      .run(
+        task.id,
+        task.status,
+        task.department,
+        task.priority,
+        task.createdAt,
+        JSON.stringify(task),
+      );
+  }
+
+  deleteWorkspaceTask(taskId: string) {
+    this.db.prepare('DELETE FROM workspace_tasks WHERE id = ?').run(taskId);
+  }
+
+  getWorkspaceAudit(limit = 80): WorkspaceActivityItem[] {
+    const rows = this.db
+      .prepare('SELECT data_json FROM workspace_audit ORDER BY created_at DESC LIMIT ?')
+      .all(limit) as Array<{ data_json: string }>;
+    return rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.data_json) as WorkspaceActivityItem;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is WorkspaceActivityItem => item !== null);
+  }
+
+  addWorkspaceAudit(
+    entry: Omit<WorkspaceActivityItem, 'id' | 'createdAt'> & { id?: string; createdAt?: string },
+  ): WorkspaceActivityItem {
+    const item: WorkspaceActivityItem = {
+      id: entry.id || `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      actorId: entry.actorId,
+      actorName: entry.actorName,
+      actorRole: entry.actorRole,
+      department: entry.department,
+      action: entry.action,
+      detail: entry.detail,
+      targetId: entry.targetId,
+      createdAt: entry.createdAt || new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO workspace_audit (id, department, created_at, data_json)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(item.id, item.department, item.createdAt, JSON.stringify(item));
+    return item;
+  }
+
+  getDepartmentPermissions(): Record<StaffDepartment, StaffPermissionMatrix> {
+    const saved = this.getKv<Partial<Record<StaffDepartment, Partial<StaffPermissionMatrix>>>>(
+      'department_permissions',
+      {},
+    );
+    return {
+      Operations: { ...DEFAULT_DEPARTMENT_PERMISSIONS.Operations, ...(saved.Operations ?? {}) },
+      Support: { ...DEFAULT_DEPARTMENT_PERMISSIONS.Support, ...(saved.Support ?? {}) },
+      Inventory: { ...DEFAULT_DEPARTMENT_PERMISSIONS.Inventory, ...(saved.Inventory ?? {}) },
+      Finance: { ...DEFAULT_DEPARTMENT_PERMISSIONS.Finance, ...(saved.Finance ?? {}) },
+      Marketing: { ...DEFAULT_DEPARTMENT_PERMISSIONS.Marketing, ...(saved.Marketing ?? {}) },
+    };
+  }
+
+  saveDepartmentPermissions(next: Record<StaffDepartment, StaffPermissionMatrix>) {
+    this.setKv('department_permissions', next);
+  }
+
   getStorageStats() {
     let dbBytes = 0;
     try {
@@ -2040,6 +2227,8 @@ export class BelikaStoreDatabase {
         categories: countOf('categories'),
         stockMovements: countOf('stock_movements'),
         productReviews: countOf('product_reviews'),
+        workspaceTasks: countOf('workspace_tasks'),
+        workspaceAudit: countOf('workspace_audit'),
       },
     };
   }

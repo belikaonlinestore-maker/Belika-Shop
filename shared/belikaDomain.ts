@@ -163,6 +163,107 @@ export function formatPaymentMethodLabel(
   return method.toUpperCase();
 }
 
+export type StaffDepartment = 'Operations' | 'Support' | 'Inventory' | 'Finance' | 'Marketing';
+
+export const STAFF_DEPARTMENTS: StaffDepartment[] = [
+  'Operations',
+  'Support',
+  'Inventory',
+  'Finance',
+  'Marketing',
+];
+
+export type StaffPermissionKey =
+  | 'approve_products'
+  | 'verify_payments'
+  | 'manage_orders'
+  | 'adjust_stock'
+  | 'manage_promos'
+  | 'reply_support'
+  | 'manage_staff';
+
+export type StaffPermissionMatrix = Record<StaffPermissionKey, boolean>;
+
+export const DEFAULT_DEPARTMENT_PERMISSIONS: Record<StaffDepartment, StaffPermissionMatrix> = {
+  Operations: {
+    approve_products: true,
+    verify_payments: false,
+    manage_orders: true,
+    adjust_stock: true,
+    manage_promos: false,
+    reply_support: true,
+    manage_staff: false,
+  },
+  Support: {
+    approve_products: false,
+    verify_payments: false,
+    manage_orders: true,
+    adjust_stock: false,
+    manage_promos: false,
+    reply_support: true,
+    manage_staff: false,
+  },
+  Inventory: {
+    approve_products: true,
+    verify_payments: false,
+    manage_orders: false,
+    adjust_stock: true,
+    manage_promos: false,
+    reply_support: false,
+    manage_staff: false,
+  },
+  Finance: {
+    approve_products: false,
+    verify_payments: true,
+    manage_orders: true,
+    adjust_stock: false,
+    manage_promos: true,
+    reply_support: false,
+    manage_staff: false,
+  },
+  Marketing: {
+    approve_products: false,
+    verify_payments: false,
+    manage_orders: false,
+    adjust_stock: false,
+    manage_promos: true,
+    reply_support: true,
+    manage_staff: false,
+  },
+};
+
+export type WorkspaceTaskStatus = 'todo' | 'in_progress' | 'urgent' | 'completed';
+export type WorkspaceTaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+
+export type WorkspaceTask = {
+  id: string;
+  title: string;
+  description?: string;
+  department: StaffDepartment;
+  priority: WorkspaceTaskPriority;
+  status: WorkspaceTaskStatus;
+  assigneeId?: string;
+  assigneeName?: string;
+  branch?: Department;
+  dueAt?: string;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WorkspaceActivityItem = {
+  id: string;
+  actorId?: string;
+  actorName: string;
+  actorRole?: string;
+  department: StaffDepartment;
+  action: string;
+  detail?: string;
+  targetId?: string;
+  createdAt: string;
+};
+
 export type AuthUser = {
   id: string;
   name: string;
@@ -171,6 +272,10 @@ export type AuthUser = {
   email?: string;
   role: UserRole;
   assignedBranch: Department;
+  department?: StaffDepartment;
+  jobTitle?: string;
+  permissions?: Partial<StaffPermissionMatrix>;
+  lastSeenAt?: string;
   active: boolean;
   createdAt: string;
 };
