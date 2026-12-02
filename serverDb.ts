@@ -32,6 +32,7 @@ export type StoredAccount = {
   assignedBranch: 'All' | 'Men' | 'Women' | 'Kids';
   department?: StaffDepartment;
   jobTitle?: string;
+  avatarUrl?: string;
   permissions?: Partial<StaffPermissionMatrix>;
   lastSeenAt?: string;
   active: boolean;
@@ -544,6 +545,7 @@ export class BelikaStoreDatabase {
     const accountMigrations = [
       'ALTER TABLE accounts ADD COLUMN department TEXT;',
       'ALTER TABLE accounts ADD COLUMN job_title TEXT;',
+      'ALTER TABLE accounts ADD COLUMN avatar_url TEXT;',
       'ALTER TABLE accounts ADD COLUMN permissions_json TEXT;',
       'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
     ];
@@ -693,6 +695,7 @@ export class BelikaStoreDatabase {
       assignedBranch: String(row.assigned_branch) as StoredAccount['assignedBranch'],
       department,
       jobTitle: row.job_title ? String(row.job_title) : undefined,
+      avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
       permissions: parsedPermissions,
       lastSeenAt: row.last_seen_at ? String(row.last_seen_at) : undefined,
       active: Boolean(row.active),
@@ -736,8 +739,8 @@ export class BelikaStoreDatabase {
   upsertAccount(acc: StoredAccount) {
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, permissions_json, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, permissions_json, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -747,6 +750,7 @@ export class BelikaStoreDatabase {
            assigned_branch = excluded.assigned_branch,
            department = excluded.department,
            job_title = excluded.job_title,
+           avatar_url = excluded.avatar_url,
            permissions_json = excluded.permissions_json,
            last_seen_at = COALESCE(excluded.last_seen_at, accounts.last_seen_at),
            active = excluded.active,
@@ -764,6 +768,7 @@ export class BelikaStoreDatabase {
         acc.assignedBranch,
         acc.department ?? null,
         acc.jobTitle ?? null,
+        acc.avatarUrl ?? null,
         acc.permissions ? JSON.stringify(acc.permissions) : null,
         acc.lastSeenAt ?? null,
         acc.active ? 1 : 0,

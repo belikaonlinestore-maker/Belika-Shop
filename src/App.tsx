@@ -93,6 +93,8 @@ import {
 } from './components/AccountAndSupportModals';
 import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
 
@@ -1669,6 +1671,39 @@ export default function App() {
     return { ok: true };
   };
 
+  const handleUpdateProfile = async (
+    updated: Partial<AuthUser> & { currentPassword?: string; newPassword?: string },
+  ) => {
+    if (!currentUser) return { ok: false, message: 'Not signed in' };
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify(updated),
+      });
+      const raw = await res.text();
+      let parsed: { ok?: boolean; user?: AuthUser; error?: string } = {};
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        // ignore parse error
+      }
+      if (!res.ok) {
+        return { ok: false, message: parsed.error || `Failed to update profile (${res.status}).` };
+      }
+      const nextUser = parsed.user ?? { ...currentUser, ...updated };
+      setCurrentUser(nextUser);
+      return { ok: true, message: 'Profile saved to database.' };
+    } catch {
+      return { ok: false, message: 'Network error updating profile.' };
+    }
+  };
+
   const applyAuthenticatedUser = (user: AuthUser, token: string) => {
     setCurrentUser(user);
     setAuthToken(token);
@@ -2672,6 +2707,7 @@ export default function App() {
 
           {/* Zone 3: Language, Account, Primary Bag Action */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
@@ -2719,6 +2755,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <OfflineIndicator />
 
       {/* Google Maps Quota Fallback Notice */}
       {mapsQuotaExceeded && (
@@ -3937,6 +3975,7 @@ export default function App() {
           onVerifyOrderPayment={handlePaymentDecision}
           onAdjustStock={handleAdjustStock}
           onBackToShop={() => setView('shop')}
+          onUpdateProfile={handleUpdateProfile}
           onOpenDownloads={() => {
             setDownloadTab('expo');
             setShowExpoModal(true);

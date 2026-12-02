@@ -274,6 +274,7 @@ export type AuthUser = {
   assignedBranch: Department;
   department?: StaffDepartment;
   jobTitle?: string;
+  avatarUrl?: string;
   permissions?: Partial<StaffPermissionMatrix>;
   lastSeenAt?: string;
   active: boolean;

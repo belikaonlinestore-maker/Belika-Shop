@@ -47,15 +47,11 @@ import {
 export type AdminModuleTab =
   | 'dashboard'
   | 'workspace'
-  | 'staff'
-  | 'inventory'
-  | 'sales'
   | 'orders'
-  | 'waitlist'
-  | 'categories'
-  | 'promos'
-  | 'customers'
-  | 'admin';
+  | 'inventory'
+  | 'staff'
+  | 'store'
+  | 'profile';
 
 export interface AdminDashboardModuleProps {
   language: Language;
@@ -74,11 +70,12 @@ export interface AdminDashboardModuleProps {
   onNavigateTab: (
     tab: AdminModuleTab,
     options?: {
-      ordersSubTab?: 'orders' | 'messages';
+      ordersSubTab?: 'orders' | 'messages' | 'customers' | 'waitlist';
+      inventorySubTab?: 'catalog' | 'pos' | 'categories';
+      storeSubTab?: 'location' | 'payments' | 'social' | 'promos' | 'system';
       approvalFilter?: 'all' | 'pending_approval' | 'rejected';
       lowStockOnly?: boolean;
       focusedOrderId?: string;
-      adminSubTab?: 'location' | 'payments' | 'social' | 'team';
       focusUpload?: boolean;
     },
   ) => void;
@@ -418,11 +415,16 @@ export function AdminDashboardModule({
     if (alert.kind === 'support') {
       onNavigateTab('orders', { ordersSubTab: 'messages', focusedOrderId: alert.orderId });
     } else if (alert.kind === 'approval') {
-      onNavigateTab('inventory', { approvalFilter: 'pending_approval' });
+      onNavigateTab('inventory', {
+        inventorySubTab: 'catalog',
+        approvalFilter: 'pending_approval',
+      });
     } else if (alert.kind === 'sale') {
-      onNavigateTab('sales');
+      onNavigateTab('inventory', { inventorySubTab: 'pos' });
     } else if (alert.kind === 'stock') {
-      onNavigateTab('inventory', { lowStockOnly: true });
+      onNavigateTab('inventory', { inventorySubTab: 'catalog', lowStockOnly: true });
+    } else if (alert.kind === 'waitlist') {
+      onNavigateTab('orders', { ordersSubTab: 'waitlist' });
     } else {
       onNavigateTab('orders', { ordersSubTab: 'orders', focusedOrderId: alert.orderId });
     }
@@ -466,6 +468,35 @@ export function AdminDashboardModule({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {/* Profile Avatar Pill */}
+            <button
+              type="button"
+              onClick={() => onNavigateTab('profile')}
+              aria-label={language === 'en' ? 'Open my profile' : 'የግል መገለጫ'}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-2 transition-colors hover:border-[#4F46E5]"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#EEF2FF] text-[11px] font-extrabold text-[#4F46E5]">
+                {currentUser.avatarUrl ? (
+                  <img
+                    src={currentUser.avatarUrl}
+                    alt={currentUser.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  (currentUser.name || 'BL')
+                    .trim()
+                    .split(/\s+/)
+                    .map((p) => p[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()
+                )}
+              </div>
+              <span className="hidden max-w-[90px] truncate pr-1 text-xs font-semibold text-[#0F172A] md:inline">
+                {currentUser.name.split(' ')[0]}
+              </span>
+            </button>
+
             {/* Notifications Drawer Trigger */}
             <button
               type="button"
@@ -503,7 +534,7 @@ export function AdminDashboardModule({
             {/* KPI 1: Revenue */}
             <button
               type="button"
-              onClick={() => onNavigateTab('sales')}
+              onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
               className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
@@ -597,7 +628,7 @@ export function AdminDashboardModule({
             {/* KPI 4: Conversion & Fulfillment */}
             <button
               type="button"
-              onClick={() => onNavigateTab('customers')}
+              onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
               className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1328,7 +1359,7 @@ export function AdminDashboardModule({
             {/* Tile 3: Walk-In POS */}
             <button
               type="button"
-              onClick={() => onNavigateTab('sales')}
+              onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
               className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1352,7 +1383,7 @@ export function AdminDashboardModule({
             {/* Tile 4: Waitlist & Restock */}
             <button
               type="button"
-              onClick={() => onNavigateTab('waitlist')}
+              onClick={() => onNavigateTab('orders', { ordersSubTab: 'waitlist' })}
               className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1379,10 +1410,10 @@ export function AdminDashboardModule({
               </div>
             </button>
 
-            {/* Tile 5: Promos & Categories */}
+            {/* Tile 5: Promos & Store Control */}
             <button
               type="button"
-              onClick={() => onNavigateTab('promos')}
+              onClick={() => onNavigateTab('store', { storeSubTab: 'promos' })}
               className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1395,10 +1426,10 @@ export function AdminDashboardModule({
               </div>
               <div className="mt-3">
                 <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Promos & Campaigns
+                  Store, Banks & Promos
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-                  {categories.length} store categories
+                  {categories.length} categories · Banks & map
                 </p>
               </div>
             </button>
@@ -1549,7 +1580,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('inventory', { focusUpload: true });
+                  onNavigateTab('inventory', { inventorySubTab: 'catalog', focusUpload: true });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
               >
@@ -1569,7 +1600,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('sales');
+                  onNavigateTab('inventory', { inventorySubTab: 'pos' });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
               >
@@ -1589,7 +1620,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('promos');
+                  onNavigateTab('store', { storeSubTab: 'promos' });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
               >
@@ -1609,7 +1640,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('categories');
+                  onNavigateTab('inventory', { inventorySubTab: 'categories' });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
               >

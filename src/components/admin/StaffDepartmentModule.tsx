@@ -100,6 +100,8 @@ export function StaffDepartmentModule({
   const [editMode, setEditMode] = useState<'role' | 'reassign'>('role');
   const [editSaving, setEditSaving] = useState(false);
   const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
   const [editJobTitle, setEditJobTitle] = useState('');
   const [editDept, setEditDept] = useState<StaffDepartment>('Operations');
   const [editBranch, setEditBranch] = useState<Department>('All');
@@ -206,6 +208,8 @@ export function StaffDepartmentModule({
     setEditingMember(member);
     setEditMode(mode);
     setEditName(member.name);
+    setEditEmail(member.email ?? '');
+    setEditPhone(member.phone ?? '');
     setEditJobTitle(member.jobTitle || (member.role === 'owner' ? 'Store Owner' : 'Branch Merchant'));
     setEditDept(member.department ?? 'Operations');
     setEditBranch(member.assignedBranch);
@@ -219,6 +223,8 @@ export function StaffDepartmentModule({
     try {
       const payload: Record<string, unknown> = {
         name: editName.trim() || editingMember.name,
+        email: editEmail.trim() || undefined,
+        phone: editPhone.trim() || undefined,
         jobTitle: editJobTitle.trim() || 'Branch Merchant',
         department: editDept,
         assignedBranch: editBranch,
@@ -567,7 +573,15 @@ export function StaffDepartmentModule({
                       <div className="flex min-w-0 items-start gap-3">
                         {/* Avatar + Online Status Dot */}
                         <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] text-xs font-bold text-white">
-                          {getInitials(member.name)}
+                          {member.avatarUrl ? (
+                            <img
+                              src={member.avatarUrl}
+                              alt={member.name}
+                              className="h-full w-full rounded-xl object-cover"
+                            />
+                          ) : (
+                            getInitials(member.name)
+                          )}
                           <span
                             title={
                               !member.active
@@ -959,21 +973,42 @@ export function StaffDepartmentModule({
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
               {editMode === 'role' && (
                 <>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-[#0F172A]">Full Name</label>
-                    <input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-[#0F172A]">Job Title</label>
-                    <input
-                      value={editJobTitle}
-                      onChange={(e) => setEditJobTitle(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
-                    />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A]">Full Name</label>
+                      <input
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A]">Job Title</label>
+                      <input
+                        value={editJobTitle}
+                        onChange={(e) => setEditJobTitle(e.target.value)}
+                        className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A]">Email</label>
+                      <input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        placeholder="staff@belika.et"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A]">Phone</label>
+                      <input
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        placeholder="+251 9..."
+                        className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </>
               )}

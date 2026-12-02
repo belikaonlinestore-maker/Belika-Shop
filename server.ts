@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import JSZip from 'jszip';
@@ -141,6 +142,7 @@ function normalizeColors(colors: unknown): Array<{ name: string; nameAm: string;
 export type CreateAppOptions = {
   dbPath?: string;
   attachVite?: boolean;
+  httpServer?: http.Server;
 };
 
 export async function createApp(options: CreateAppOptions = {}) {
@@ -273,11 +275,30 @@ export async function createApp(options: CreateAppOptions = {}) {
           : acc.role === 'merchant'
             ? 'Branch Merchant'
             : 'Customer'),
+      avatarUrl: acc.avatarUrl,
       permissions: acc.permissions,
       lastSeenAt: acc.lastSeenAt,
       active: acc.active,
       createdAt: acc.createdAt,
     };
+  }
+
+  function sanitizeAvatarUrl(raw: unknown): string | undefined {
+    if (raw === undefined) return undefined;
+    const val = String(raw ?? '').trim();
+    if (!val) return '';
+    if (val.startsWith('data:image/') && val.length <= 450_000) {
+      return val;
+    }
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // ignore invalid
+    }
+    return undefined;
   }
 
   function sanitizeHttpUrl(raw: unknown, fallback: string): string {
@@ -963,6 +984,74 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  const handleSelfProfileUpdate = async (req: express.Request, res: express.Response) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (typeof req.body?.name === 'string' && req.body.name.trim()) {
+      acc.name = req.body.name.trim().slice(0, 80);
+    }
+    if (typeof req.body?.email === 'string') {
+      const nextEmail = req.body.email.trim().toLowerCase();
+      if (nextEmail && !nextEmail.includes('@')) {
+        res.status(400).json({ error: 'Please provide a valid email address.' });
+        return;
+      }
+      if (nextEmail) {
+        const collision = db.findAccountByIdentifierOrEmail(nextEmail);
+        if (collision && collision.id !== acc.id) {
+          res.status(409).json({ error: 'Another account already uses that email.' });
+          return;
+        }
+        acc.email = nextEmail;
+      }
+    }
+    if (typeof req.body?.phone === 'string') {
+      acc.phone = req.body.phone.trim().slice(0, 32) || undefined;
+    }
+    if (typeof req.body?.jobTitle === 'string' && req.body.jobTitle.trim() && (acc.role === 'owner' || acc.role === 'merchant')) {
+      acc.jobTitle = req.body.jobTitle.trim().slice(0, 80);
+    }
+    if (req.body?.avatarUrl !== undefined) {
+      const safeAvatar = sanitizeAvatarUrl(req.body.avatarUrl);
+      if (safeAvatar !== undefined) {
+        acc.avatarUrl = safeAvatar || undefined;
+      }
+    }
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (newPassword) {
+      if (newPassword.length < 4) {
+        res.status(400).json({ error: 'New password or PIN must be at least 4 characters.' });
+        return;
+      }
+      const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      if (!currentPassword || !(await verifySecret(currentPassword, acc.salt, acc.passwordHash))) {
+        res.status(403).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+      const { salt, hash } = await hashSecret(newPassword);
+      acc.salt = salt;
+      acc.passwordHash = hash;
+    }
+    db.upsertAccount(acc);
+    if (acc.role === 'owner' || acc.role === 'merchant') {
+      db.addWorkspaceAudit({
+        actorId: acc.id,
+        actorName: acc.name,
+        actorRole: acc.role,
+        department: acc.department ?? 'Operations',
+        action: `Updated profile settings (${acc.name})`,
+        targetId: acc.id,
+      });
+    }
+    res.json({ ok: true, user: toPublicUser(acc) });
+  };
+
+  app.post('/api/profile', handleSelfProfileUpdate);
+  app.patch('/api/profile', handleSelfProfileUpdate);
+
   app.post('/api/auth/push-token', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc) {
@@ -1133,6 +1222,17 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     if (typeof req.body?.name === 'string' && req.body.name.trim()) {
       target.name = req.body.name.trim().slice(0, 80);
+    }
+    if (typeof req.body?.email === 'string') {
+      const nextEmail = req.body.email.trim().toLowerCase();
+      if (nextEmail) target.email = nextEmail;
+    }
+    if (typeof req.body?.phone === 'string') {
+      target.phone = req.body.phone.trim().slice(0, 32) || undefined;
+    }
+    if (req.body?.avatarUrl !== undefined) {
+      const safeAvatar = sanitizeAvatarUrl(req.body.avatarUrl);
+      if (safeAvatar !== undefined) target.avatarUrl = safeAvatar || undefined;
     }
     if (typeof req.body?.active === 'boolean' && target.id !== acc.id) {
       target.active = req.body.active;
@@ -4318,8 +4418,20 @@ ${JSON.stringify(catalog)}`;
       });
     } else {
       const { createServer: createViteServer } = await import('vite');
+      const hmrDisabled = process.env.DISABLE_HMR === 'true';
       const vite = await createViteServer({
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          allowedHosts: ['.run.app', 'localhost', '127.0.0.1'],
+          ...(options.httpServer
+            ? {
+                ws: { server: options.httpServer },
+                hmr: hmrDisabled ? false : { server: options.httpServer },
+              }
+            : hmrDisabled
+              ? { hmr: false }
+              : {}),
+        },
         appType: 'spa',
       });
       app.use(vite.middlewares);
@@ -4330,12 +4442,14 @@ ${JSON.stringify(catalog)}`;
 }
 
 export async function startServer() {
-  const { app, db } = await createApp({ attachVite: true });
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer();
+  const { app, db } = await createApp({ attachVite: true, httpServer });
+  httpServer.on('request', app);
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Belika Shop server running on http://0.0.0.0:${PORT}`);
   });
   const shutdown = () => {
-    server.close(() => {
+    httpServer.close(() => {
       db.close();
       process.exit(0);
     });
