@@ -83,7 +83,7 @@ export interface AdminDashboardModuleProps {
     options?: {
       ordersSubTab?: 'orders' | 'messages' | 'customers' | 'waitlist';
       inventorySubTab?: 'catalog' | 'pos' | 'categories';
-      storeSubTab?: 'location' | 'payments' | 'social' | 'promos' | 'system';
+      storeSubTab?: 'location' | 'payments' | 'social' | 'hero' | 'promos' | 'system';
       approvalFilter?: 'all' | 'pending_approval' | 'rejected';
       lowStockOnly?: boolean;
       focusedOrderId?: string;
@@ -1580,7 +1580,7 @@ export function AdminDashboardModule({
                 {/* Tile 5: Promos & Store Control */}
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('store', { storeSubTab: 'payments' })}
+                  onClick={() => onNavigateTab('store', { storeSubTab: 'hero' })}
                   className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1593,10 +1593,10 @@ export function AdminDashboardModule({
                   </div>
                   <div className="mt-3">
                     <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
-                      Banks & Store Control
+                      Hero, Banks & Store Control
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      {categories.length} categories · Banks & map
+                      Pairings, channels, banks & map
                     </p>
                   </div>
                 </button>
@@ -1846,25 +1846,47 @@ export function AdminDashboardModule({
               </button>
 
               {isOwner && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowQuickActionSheet(false);
-                    onNavigateTab('staff');
-                  }}
-                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
-                >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
-                    <Users className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-[#111111]">Manage Staff & Departments</p>
-                    <p className="text-[11px] text-[#71717A]">
-                      Invite merchants, reassign branches & edit permissions
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#71717A]" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickActionSheet(false);
+                      onNavigateTab('store', { storeSubTab: 'hero' });
+                    }}
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                  >
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#C2410C]">
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#111111]">Customize Hero & Outfit Pairings</p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Set department hero, trending picks & “Pair This With”
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-[#71717A]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickActionSheet(false);
+                      onNavigateTab('staff');
+                    }}
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                  >
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
+                      <Users className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#111111]">Manage Staff & Departments</p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Invite merchants, reassign branches & edit permissions
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-[#71717A]" />
+                  </button>
+                </>
               )}
             </div>
           </div>

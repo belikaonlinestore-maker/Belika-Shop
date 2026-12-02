@@ -686,8 +686,8 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     price: 2950,
     compareAtPrice: 3500,
     badge: 'New',
-    sizes: 'M–XXL',
-    sizeGuidance: 'Soft fleece-lined cotton set for ages 4–12. Pick M (4-5Y), L (6-7Y), XL (8-9Y), XXL (10-12Y).',
+    sizes: '4Y–12Y',
+    sizeGuidance: 'Soft fleece-lined cotton set tailored for ages 4–12. Pick 4Y (3–4 yrs), 6Y (5–6 yrs), 8Y (7–8 yrs), 10Y (9–10 yrs), or 12Y (11–12 yrs).',
     sizeGuidanceAm: 'ለልጆች ምቹ የጥጥ ሁዲ እና ሱሪ ስብስብ (ከ4–12 ዓመት)።',
     fabric: '100% Brushed Cotton Fleece',
     pattern: 'Colorblock Trim',
@@ -699,7 +699,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
       { name: 'White', nameAm: 'ነጭ', hex: '#F5F2EB' },
     ],
     customizable: false,
-    measurements: 'M (4–5Y) · L (6–7Y) · XL (8–9Y) · XXL (10–12Y)',
+    measurements: '4Y (Chest 60cm) · 6Y (64cm) · 8Y (68cm) · 10Y (73cm) · 12Y (78cm)',
     rating: 4.9,
     reviewCount: 1,
     reviews: [
@@ -723,6 +723,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
 ];
 
 const getInitialSizes = (sizes: string) => {
+  if (sizes === '4Y–12Y') return ['4Y', '6Y', '8Y', '10Y', '12Y'];
   if (sizes === 'M–XXL') return ['M', 'L', 'XL', 'XXL'];
   if (sizes === 'M–3XL') return ['M', 'L', 'XL', 'XXL', '3XL'];
   if (sizes === 'L–XXL') return ['L', 'XL', 'XXL'];

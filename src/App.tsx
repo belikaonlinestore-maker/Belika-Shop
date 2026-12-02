@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   ExternalLink,
   Flame,
@@ -12,8 +15,8 @@ import {
   LayoutGrid,
   MapPin,
   MessageCircle,
-  PackageSearch,
   Phone,
+  Plus,
   RefreshCw,
   Scale,
   Search,
@@ -36,6 +39,7 @@ import {
   BELIKA_SHOP_COORDS,
   BranchDepartment,
   BranchInfo,
+  branchServesDepartment,
   CartItem,
   CATEGORY_THUMBNAILS,
   colorSwatchHex,
@@ -51,6 +55,7 @@ import {
   DeliveryProvider,
   Department,
   estimateAddisDeliveryFee,
+  formatFooterBranchLines,
   FREE_DELIVERY_THRESHOLD,
   getActivePaymentMethods,
   getContextualSizes,
@@ -60,12 +65,15 @@ import {
   Language,
   matchesCategoryFilter,
   normalizeCategoryKey,
+  normalizeStoreLocations,
   OrderStatus,
   PaymentMethod,
   PriceBand,
   Product,
   ProductReview,
   PromoCode,
+  resolveFooterStoreBranches,
+  sanitizeRealBranchField,
   ShopSale,
   SortOption,
   StockMovement,
@@ -96,13 +104,12 @@ import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from './components/BrandIcons';
-import { PaymentLogoBadge } from './components/PaymentLogoBadge';
+import { TelegramIcon, TikTokIcon } from './components/BrandIcons';
 
-type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
+type CustomerView = 'shop' | 'wishlist' | 'cart';
 
 const CATALOG_SEED_FLAG = 'belika:v6:catalog-seeded';
-const BRANCHES_MIGRATION_FLAG = 'belika:v6:branches-tiktok-megenagna';
+const BRANCHES_MIGRATION_FLAG = 'belika:v7:branches-step1-sync';
 const CACHE_KEYS = {
   branches: 'belika:v5:branches',
   products: 'belika:v6:products',
@@ -142,13 +149,49 @@ function normalizeBranchMap(
     if (inc?.cbeAccount !== undefined && inc?.bankAccounts?.cbe === undefined) {
       mergedBanks.cbe = inc.cbeAccount;
     }
-    const rawTiktok = typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : '';
+    const hasExplicitTiktok = typeof inc?.tiktokUrl === 'string';
+    const rawTiktok = hasExplicitTiktok ? inc!.tiktokUrl!.trim() : def.tiktokUrl;
+    const heroFeaturedProductId =
+      typeof inc?.heroFeaturedProductId === 'string'
+        ? inc.heroFeaturedProductId.trim()
+        : def.heroFeaturedProductId ?? '';
+    const heroTrendingIds = Array.isArray(inc?.heroTrendingIds)
+      ? Array.from(
+          new Set(
+            inc.heroTrendingIds.filter(
+              (id): id is string => typeof id === 'string' && id.trim().length > 0,
+            ),
+          ),
+        )
+      : [...(def.heroTrendingIds ?? [])];
+    const heroPairingIds = Array.isArray(inc?.heroPairingIds)
+      ? Array.from(
+          new Set(
+            inc.heroPairingIds.filter(
+              (id): id is string => typeof id === 'string' && id.trim().length > 0,
+            ),
+          ),
+        )
+      : [...(def.heroPairingIds ?? [])];
+
+    const storeLocations =
+      inc?.storeLocations !== undefined
+        ? normalizeStoreLocations(inc.storeLocations)
+        : def.storeLocations
+          ? normalizeStoreLocations(def.storeLocations)
+          : normalizeStoreLocations(undefined, { ...def, ...(inc ?? {}) });
+
     out[dep] = {
       ...def,
       ...(inc ?? {}),
       department: dep,
       coords: inc?.coords?.lat && inc?.coords?.lng ? inc.coords : def.coords,
-      tiktokUrl: rawTiktok || def.tiktokUrl,
+      tiktokUrl: rawTiktok,
+      supportPhone: '',
+      heroFeaturedProductId,
+      heroTrendingIds,
+      heroPairingIds,
+      storeLocations,
       bankAccounts: mergedBanks,
       cbeAccount: typeof mergedBanks.cbe === 'string' ? mergedBanks.cbe : def.cbeAccount,
       paymentLogos:
@@ -161,21 +204,21 @@ function normalizeBranchMap(
 }
 
 function loadInitialBranches(): Record<BranchDepartment, BranchInfo> {
-  try {
-    const migrated = window.localStorage.getItem(BRANCHES_MIGRATION_FLAG);
-    if (!migrated) {
-      window.localStorage.setItem(BRANCHES_MIGRATION_FLAG, '1');
-      window.localStorage.setItem(CACHE_KEYS.branches, JSON.stringify(DEFAULT_BRANCHES));
-      return DEFAULT_BRANCHES;
-    }
-  } catch {
-    // Ignore storage access errors
-  }
   const stored = safeLoad<Record<BranchDepartment, BranchInfo>>(
     CACHE_KEYS.branches,
     DEFAULT_BRANCHES,
   );
-  return normalizeBranchMap(stored);
+  const normalized = normalizeBranchMap(stored);
+  try {
+    const migrated = window.localStorage.getItem(BRANCHES_MIGRATION_FLAG);
+    if (!migrated) {
+      window.localStorage.setItem(BRANCHES_MIGRATION_FLAG, '1');
+      window.localStorage.setItem(CACHE_KEYS.branches, JSON.stringify(normalized));
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return normalized;
 }
 
 function safeLoad<T>(key: string, fallback: T): T {
@@ -332,6 +375,14 @@ export default function App() {
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroImageErrorId, setHeroImageErrorId] = useState<string | null>(null);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [expandedFooterChannel, setExpandedFooterChannel] = useState<'telegram' | 'tiktok' | null>(null);
+  const [showFooterDeptMenu, setShowFooterDeptMenu] = useState(false);
+  const [selectedFooterBranchId, setSelectedFooterBranchId] = useState<string>('megenagna');
+  const [showFooterBranchMenu, setShowFooterBranchMenu] = useState(false);
+  const [showBranchDrawer, setShowBranchDrawer] = useState(false);
+  const [branchDrawerFilter, setBranchDrawerFilter] = useState<'All' | BranchDepartment>('All');
+  const [expandedDrawerBranchId, setExpandedDrawerBranchId] = useState<string | null>(null);
   const [showBagDrawer, setShowBagDrawer] = useState(false);
   const [showCategoryDrawer, setShowCategoryDrawer] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -401,7 +452,7 @@ export default function App() {
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [supportOrderId, setSupportOrderId] = useState<string | undefined>(undefined);
   const [supportDepartment, setSupportDepartment] = useState<Department>('Women');
-  const [supportTopic, setSupportTopic] = useState('Order / Payment Verification');
+  const [supportTopic, setSupportTopic] = useState('Check Payment');
   const [supportBody, setSupportBody] = useState('');
   const [supportContact, setSupportContact] = useState(() => customerProfile.phone || '');
   const [supportSending, setSupportSending] = useState(false);
@@ -423,7 +474,46 @@ export default function App() {
 
   const catalogRef = useRef<HTMLDivElement>(null);
   const flashRailRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const footerDeptMenuRef = useRef<HTMLDivElement>(null);
+  const footerBranchMenuRef = useRef<HTMLDivElement>(null);
   const t = COPY[language];
+
+  useEffect(() => {
+    if (!showFooterDeptMenu && !showFooterBranchMenu && !showBranchDrawer) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (
+        showFooterDeptMenu &&
+        footerDeptMenuRef.current &&
+        !footerDeptMenuRef.current.contains(target)
+      ) {
+        setShowFooterDeptMenu(false);
+      }
+      if (
+        showFooterBranchMenu &&
+        footerBranchMenuRef.current &&
+        !footerBranchMenuRef.current.contains(target)
+      ) {
+        setShowFooterBranchMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowFooterDeptMenu(false);
+        setShowFooterBranchMenu(false);
+        setShowBranchDrawer(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showFooterDeptMenu, showFooterBranchMenu, showBranchDrawer]);
   const isStaffUser = currentUser?.role === 'merchant' || currentUser?.role === 'owner';
 
   const buildAuthHeaders = (includeJson = false): Record<string, string> => {
@@ -437,6 +527,10 @@ export default function App() {
 
   const scrollToCatalog = () => {
     catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const scrollToFooter = () => {
+    footerRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleRefreshToHome = () => {
@@ -453,6 +547,9 @@ export default function App() {
     setDealsOnly(false);
     setInStockOnly(false);
     setActiveHeroIdx(0);
+    setExpandedFooterChannel(null);
+    setShowFooterDeptMenu(false);
+    setShowFooterBranchMenu(false);
     setShowAnnouncement(true);
     setShowBagDrawer(false);
     setShowCategoryDrawer(false);
@@ -464,6 +561,7 @@ export default function App() {
     setTrackingOrder(null);
     setShowSupportModal(false);
     setShowExpoModal(false);
+    setShowAdminModal(false);
     setQuickAddProductId(null);
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -767,19 +865,33 @@ export default function App() {
   );
 
   const dynamicHeroSlides = useMemo<HeroPromoSlide[]>(() => {
-    // Non-sample approved products that have photos, sorted newest-first
-    const uploadedWithPhotos = publishedProducts
-      .filter((p) => p.isSample !== true && Array.isArray(p.images) && p.images.length > 0)
+    const withPhotos = publishedProducts
+      .filter((p) => Array.isArray(p.images) && p.images.length > 0)
       .slice()
       .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 
     const pickedIds = new Set<string>();
 
     const findForDept = (dept: 'Women' | 'Men' | 'Kids') => {
-      const found = uploadedWithPhotos.find((p) => p.department === dept && !pickedIds.has(p.id));
-      if (found) {
-        pickedIds.add(found.id);
-        return found;
+      const configuredId = branches[dept]?.heroFeaturedProductId?.trim();
+      if (configuredId) {
+        const configured = withPhotos.find((p) => p.department === dept && p.id === configuredId);
+        if (configured) {
+          pickedIds.add(configured.id);
+          return configured;
+        }
+      }
+      const uploaded = withPhotos.find(
+        (p) => p.department === dept && p.isSample !== true && !pickedIds.has(p.id),
+      );
+      if (uploaded) {
+        pickedIds.add(uploaded.id);
+        return uploaded;
+      }
+      const fallbackDept = withPhotos.find((p) => p.department === dept && !pickedIds.has(p.id));
+      if (fallbackDept) {
+        pickedIds.add(fallbackDept.id);
+        return fallbackDept;
       }
       return null;
     };
@@ -788,12 +900,13 @@ export default function App() {
     const menItem = findForDept('Men');
     const kidsItem = findForDept('Kids');
     const dealOrNewestItem =
-      uploadedWithPhotos.find(
+      withPhotos.find(
         (p) =>
           !pickedIds.has(p.id) &&
           ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
       ) ||
-      uploadedWithPhotos.find((p) => !pickedIds.has(p.id)) ||
+      withPhotos.find((p) => !pickedIds.has(p.id)) ||
+      womenItem ||
       null;
 
     const buildSlide = (
@@ -821,13 +934,13 @@ export default function App() {
         ...defaultSlide,
         id: `${defaultSlide.id}-${product.id}`,
         department: product.department,
-        badgeEn: `BELIKA ${deptLabelEn} · NEW ARRIVAL`,
-        badgeAm: `ቤሊካ ${deptLabelAm} · አዲስ የገባ`,
+        badgeEn: `BELIKA ${deptLabelEn} · FEATURED LOOK`,
+        badgeAm: `ቤሊካ ${deptLabelAm} · ተመራጭ ስብስብ`,
         titleEn: product.name,
         titleAm: product.nameAm || product.name,
         subtitleEn: discountPct
           ? `Fresh studio piece at ETB ${product.price.toLocaleString()} (${discountPct}% special drop savings).`
-          : `Ethiopian studio piece at ETB ${product.price.toLocaleString()} in ${product.department} collection.`,
+          : `Curated Ethiopian boutique piece at ETB ${product.price.toLocaleString()} in ${product.department}.`,
         subtitleAm: discountPct
           ? `አዲስ የገባ ልዩ ልብስ በETB ${product.price.toLocaleString()} (${discountPct}% ቅናሽ)።`
           : `ለአዲስ አበባ ፋሽን የተዘጋጀ በETB ${product.price.toLocaleString()}።`,
@@ -845,15 +958,24 @@ export default function App() {
       buildSlide(HERO_PROMO_SLIDES[2], kidsItem),
       buildSlide(HERO_PROMO_SLIDES[3], dealOrNewestItem),
     ];
-  }, [publishedProducts]);
+  }, [publishedProducts, branches]);
 
   useEffect(() => {
-    if (heroPaused || view !== 'shop' || query.trim()) return;
+    if (heroPaused || view !== 'shop' || department !== 'All' || query.trim() || showAdminModal) return;
     const interval = window.setInterval(() => {
       setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length);
     }, 5200);
     return () => window.clearInterval(interval);
-  }, [heroPaused, view, query, dynamicHeroSlides.length]);
+  }, [heroPaused, view, department, query, showAdminModal, dynamicHeroSlides.length]);
+
+  useEffect(() => {
+    if (!showAdminModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAdminModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAdminModal]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1784,7 +1906,7 @@ export default function App() {
     ]);
 
     if (user.role === 'merchant' || user.role === 'owner') {
-      setView('staff');
+      setShowAdminModal(true);
       setToast(
         language === 'en'
           ? `Signed in as ${user.name} (${user.role === 'owner' ? 'Owner Admin' : 'Merchant'})`
@@ -2091,7 +2213,7 @@ export default function App() {
         }
       })
       .catch(() => {});
-    if (view === 'staff') setView('shop');
+    setShowAdminModal(false);
     setToast(language === 'en' ? 'Signed out' : 'ወጥተዋል');
   };
 
@@ -2609,7 +2731,52 @@ export default function App() {
   };
 
   const activeBranchInfo = department === 'All' ? branches.Women : branches[department];
-  const currentHeroSlide = dynamicHeroSlides[activeHeroIdx % dynamicHeroSlides.length];
+  const currentHeroSlide =
+    department === 'All'
+      ? dynamicHeroSlides[activeHeroIdx % dynamicHeroSlides.length]
+      : dynamicHeroSlides.find((s) => s.department === department) ?? dynamicHeroSlides[0];
+  const heroFocusDept: BranchDepartment =
+    department !== 'All'
+      ? department
+      : currentHeroSlide.department === 'All'
+        ? 'Women'
+        : currentHeroSlide.department;
+
+  const { heroTrendingItems, heroPairingItems } = useMemo(() => {
+    const deptPool = publishedProducts.filter((p) => p.department === heroFocusDept);
+    const branchCfg = branches[heroFocusDept];
+    const featuredId = currentHeroSlide.featuredProduct?.id;
+
+    const pickFromIds = (ids: string[] | undefined) =>
+      (ids ?? [])
+        .map((id) => deptPool.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p));
+
+    const trendingConfigured = pickFromIds(branchCfg?.heroTrendingIds);
+    const trendingSeen = new Set(trendingConfigured.map((p) => p.id));
+    const trendingFallback = [...deptPool]
+      .sort((a, b) => (b.soldCount ?? 0) - (a.soldCount ?? 0))
+      .filter((p) => !trendingSeen.has(p.id) && (deptPool.length <= 3 || p.id !== featuredId));
+    const heroTrendingItems = [...trendingConfigured, ...trendingFallback].slice(0, 3);
+
+    const pairingConfigured = pickFromIds(branchCfg?.heroPairingIds).filter(
+      (p) => p.id !== featuredId,
+    );
+    const pairingSeen = new Set(pairingConfigured.map((p) => p.id));
+    const trendingIdSet = new Set(heroTrendingItems.map((p) => p.id));
+    const pairingFallback = [...deptPool]
+      .filter((p) => p.id !== featuredId && !pairingSeen.has(p.id))
+      .sort((a, b) => {
+        const aInTrend = trendingIdSet.has(a.id) ? 1 : 0;
+        const bInTrend = trendingIdSet.has(b.id) ? 1 : 0;
+        if (aInTrend !== bInTrend) return aInTrend - bInTrend;
+        return (b.soldCount ?? 0) - (a.soldCount ?? 0);
+      });
+    const heroPairingItems = [...pairingConfigured, ...pairingFallback].slice(0, 3);
+
+    return { heroTrendingItems, heroPairingItems };
+  }, [publishedProducts, branches, heroFocusDept, currentHeroSlide.featuredProduct?.id]);
+
   const trendingTerms = language === 'en' ? TRENDING_TERMS_EN : TRENDING_TERMS_AM;
 
   const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -2623,7 +2790,7 @@ export default function App() {
       authToken={authToken}
       onNotifyToast={setToast}
     >
-      <div className="min-h-screen bg-[#FAFAFA] pb-16 text-[#111111] md:pb-0">
+      <div className="min-h-screen bg-[#FAFAFA] text-[#111111]">
       {/* Slim Dismissible Announcement Bar */}
       {showAnnouncement && (
         <div className="flex h-8 items-center justify-between bg-[#111111] px-4 text-[11px] font-medium text-white">
@@ -2733,13 +2900,13 @@ export default function App() {
             {isStaffUser && (
               <button
                 type="button"
-                onClick={() => setView('staff')}
+                onClick={() => setShowAdminModal(true)}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  view === 'staff' ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
+                  showAdminModal ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
                 }`}
               >
                 {t.staff}
-                {view === 'staff' && (
+                {showAdminModal && (
                   <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
                 )}
               </button>
@@ -2821,21 +2988,15 @@ export default function App() {
       )}
 
       {/* Live Back-in-Stock Restock Alert Banner */}
-      {view !== 'staff' && (
-        <WaitlistManager
-          mode="banner"
-          language={language}
-          onOpenProduct={openProductDetails}
-        />
-      )}
+      <WaitlistManager
+        mode="banner"
+        language={language}
+        onOpenProduct={openProductDetails}
+      />
 
       {/* Storefront Views: Shop & Wishlist */}
       {(view === 'shop' || view === 'wishlist') && (
-        <main
-          className={`mx-auto max-w-[1440px] px-4 pt-3 sm:px-6 sm:pt-4 lg:px-8 ${
-            cartCount > 0 && cartSubtotal > 0 ? 'pb-32 md:pb-16' : 'pb-20 md:pb-16'
-          }`}
-        >
+        <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-6 lg:px-8">
           {/* Compact Mobile Department Tabs */}
           <div className="-mx-4 mb-3 flex border-b border-[#E5E7EB] bg-[#FFFFFF] px-4 md:hidden">
             {(
@@ -3084,10 +3245,10 @@ export default function App() {
             </section>
           )}
 
-          {/* Asymmetric Editorial Split Hero Showcase */}
-          {view === 'shop' && !query.trim() && department === 'All' && selectedCategory === 'All' && !dealsOnly && (
+          {/* Clean Department Hero Banner, Trending & Interactive "Pair This With" */}
+          {view === 'shop' && !query.trim() && selectedCategory === 'All' && !dealsOnly && (
             <section
-              className="mb-7 sm:mb-8"
+              className="mb-5 sm:mb-6"
               onMouseEnter={() => setHeroPaused(true)}
               onMouseLeave={() => setHeroPaused(false)}
             >
@@ -3102,7 +3263,9 @@ export default function App() {
                         aria-hidden="true"
                       />
                       <span className="tabular-nums text-[#111111]">
-                        {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')}
+                        {department === 'All'
+                          ? String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')
+                          : department.toUpperCase()}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>
@@ -3154,62 +3317,80 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Editorial Slide Index & Arrow Controls */}
+                  {/* Editorial Slide Index & Controls (Carousel on Shop All; Catalog jump on specific department) */}
                   <div className="mt-6 flex items-center justify-between gap-4 border-t border-[#E5E7EB] pt-4 sm:mt-8">
-                    <div className="flex items-center gap-1.5">
-                      {dynamicHeroSlides.map((sl, idx) => {
-                        const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
-                        return (
-                          <button
-                            key={sl.id}
-                            type="button"
-                            onClick={() => setActiveHeroIdx(idx)}
-                            aria-label={`Hero slide ${idx + 1}: ${
-                              language === 'en' ? sl.titleEn : sl.titleAm
-                            }`}
-                            className="flex min-h-[36px] items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
-                          >
-                            <span
-                              className={`block h-[2px] transition-all duration-200 ${
-                                isActive
-                                  ? 'w-9 bg-[#F97316]'
-                                  : 'w-4 bg-[#E5E7EB] hover:bg-[#111111]'
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                      <span className="ml-2 text-[11px] font-semibold tracking-[0.14em] text-[#52525B] tabular-nums">
-                        {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')} /{' '}
-                        {String(dynamicHeroSlides.length).padStart(2, '0')}
-                      </span>
-                    </div>
+                    {department === 'All' ? (
+                      <>
+                        <div className="flex items-center gap-1.5">
+                          {dynamicHeroSlides.map((sl, idx) => {
+                            const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
+                            return (
+                              <button
+                                key={sl.id}
+                                type="button"
+                                onClick={() => setActiveHeroIdx(idx)}
+                                aria-label={`Hero slide ${idx + 1}: ${
+                                  language === 'en' ? sl.titleEn : sl.titleAm
+                                }`}
+                                className="flex min-h-[36px] items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+                              >
+                                <span
+                                  className={`block h-[2px] transition-all duration-200 ${
+                                    isActive
+                                      ? 'w-9 bg-[#F97316]'
+                                      : 'w-4 bg-[#E5E7EB] hover:bg-[#111111]'
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+                          <span className="ml-2 text-[11px] font-semibold tracking-[0.14em] text-[#52525B] tabular-nums">
+                            {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')} /{' '}
+                            {String(dynamicHeroSlides.length).padStart(2, '0')}
+                          </span>
+                        </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveHeroIdx(
-                            (prev) =>
-                              (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
-                          )
-                        }
-                        aria-label="Previous slide"
-                        className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
-                        }
-                        aria-label="Next slide"
-                        className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveHeroIdx(
+                                (prev) =>
+                                  (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
+                              )
+                            }
+                            aria-label="Previous slide"
+                            className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
+                            }
+                            aria-label="Next slide"
+                            className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+                          {language === 'en' ? `Belika ${department} Edit` : activeBranchInfo.titleAm}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={scrollToCatalog}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111] hover:text-[#C2410C]"
+                        >
+                          <span>{language === 'en' ? `Browse All ${department}` : 'ሁሉንም ይመልከቱ'}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3252,6 +3433,141 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              {/* Department Trending Items & Interactive "Pair This With" Outfit Suggestions */}
+              {(heroTrendingItems.length > 0 || heroPairingItems.length > 0) && (
+                <div className="grid grid-cols-1 border-x border-b border-[#E5E7EB] bg-[#FFFFFF] lg:grid-cols-12">
+                  {/* Trending Items Shelf */}
+                  <div className="border-b border-[#E5E7EB] p-4 sm:p-5 lg:col-span-6 lg:border-r lg:border-b-0">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Flame className="h-4 w-4 text-[#F97316]" />
+                        <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#111111]">
+                          {language === 'en'
+                            ? `Trending in ${heroFocusDept}`
+                            : `በ${heroFocusDept === 'Women' ? 'ሴቶች' : heroFocusDept === 'Men' ? 'ወንዶች' : 'ልጆች'} ተፈላጊ`}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDepartment(heroFocusDept);
+                          setSortBy('bestselling');
+                          scrollToCatalog();
+                        }}
+                        className="text-[11px] font-semibold text-[#C2410C] hover:underline"
+                      >
+                        {language === 'en' ? 'View trending' : 'ሁሉንም እይ'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {heroTrendingItems.map((item) => (
+                        <div
+                          key={`hero-trend-${item.id}`}
+                          className="group flex items-center gap-2.5 border border-[#E5E7EB] bg-[#FAFAFA] p-2 transition-colors hover:border-[#111111] hover:bg-white sm:flex-col sm:items-stretch sm:gap-2"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openProductDetails(item)}
+                            className="h-16 w-14 shrink-0 overflow-hidden bg-[#F4F4F5] sm:aspect-[4/5] sm:h-auto sm:w-full"
+                          >
+                            {item.images?.[0] && (
+                              <img
+                                src={item.images[0]}
+                                alt={language === 'en' ? item.name : item.nameAm}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            )}
+                          </button>
+                          <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:items-end">
+                            <button
+                              type="button"
+                              onClick={() => openProductDetails(item)}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <p className="line-clamp-1 text-xs font-semibold text-[#111111] group-hover:text-[#C2410C]">
+                                {language === 'en' ? item.name : item.nameAm}
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-bold text-[#111111] tabular-nums">
+                                ETB {item.price.toLocaleString('en-US')}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleQuickAddRecommendation(item)}
+                              aria-label={`Add ${item.name} to bag`}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Interactive "Pair This With" Outfit Suggestions */}
+                  <div className="p-4 sm:p-5 lg:col-span-6">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-[#F97316]" />
+                        <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#111111]">
+                          {language === 'en' ? 'Pair This With' : 'ከዚህ ጋር የሚሄድ'}
+                        </h2>
+                      </div>
+                      <span className="text-[11px] text-[#52525B]">
+                        {language === 'en' ? 'Tap + to style your look' : 'ለመጨመር + ይንኩ'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {heroPairingItems.map((pairItem) => (
+                        <div
+                          key={`hero-pair-${pairItem.id}`}
+                          className="group flex items-center gap-2.5 border border-[#E5E7EB] bg-[#FAFAFA] p-2 transition-colors hover:border-[#F97316] hover:bg-white sm:flex-col sm:items-stretch sm:gap-2"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openProductDetails(pairItem)}
+                            className="h-16 w-14 shrink-0 overflow-hidden bg-[#F4F4F5] sm:aspect-[4/5] sm:h-auto sm:w-full"
+                          >
+                            {pairItem.images?.[0] && (
+                              <img
+                                src={pairItem.images[0]}
+                                alt={language === 'en' ? pairItem.name : pairItem.nameAm}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            )}
+                          </button>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openProductDetails(pairItem)}
+                              className="block w-full text-left"
+                            >
+                              <p className="line-clamp-1 text-xs font-semibold text-[#111111] group-hover:text-[#C2410C]">
+                                {language === 'en' ? pairItem.name : pairItem.nameAm}
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-bold text-[#111111] tabular-nums">
+                                ETB {pairItem.price.toLocaleString('en-US')}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleQuickAddRecommendation(pairItem)}
+                              className="inline-flex min-h-[32px] w-full items-center justify-center gap-1 border border-[#111111] bg-white px-2 text-[11px] font-semibold text-[#111111] transition-colors hover:bg-[#111111] hover:text-white"
+                            >
+                              <ShoppingBag className="h-3 w-3" />
+                              <span>{language === 'en' ? 'Add Pair' : 'ጨምር'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* 4-Column Ethiopian Boutique Service Strip */}
               <div className="grid grid-cols-2 border-x border-b border-[#E5E7EB] bg-[#FAFAFA] lg:grid-cols-4">
@@ -3299,8 +3615,7 @@ export default function App() {
                       </span>
                     </p>
                     <p className="text-[10px] leading-tight text-[#52525B] sm:text-[11px]">
-                      <span className="sm:hidden">Megenagna · Genet Ctr.</span>
-                      <span className="hidden sm:inline">Megenagna · Genet Center 2F</span>
+                      {language === 'en' ? activeBranchInfo.landmark : activeBranchInfo.landmarkAm}
                     </p>
                   </div>
                 </div>
@@ -3308,7 +3623,7 @@ export default function App() {
                   <ShieldCheck className="h-4 w-4 shrink-0 text-[#111111]" />
                   <div className="min-w-0">
                     <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
-                      {getActivePaymentMethods(activeBranchInfo, language)
+                      {getActivePaymentMethods(activeBranchInfo, language, Boolean(authStatus.chapaConfigured))
                         .filter((m) => m.id !== 'cod')
                         .map((m) => m.shortLabel)
                         .concat(['COD'])
@@ -3323,68 +3638,31 @@ export default function App() {
             </section>
           )}
 
-          {/* Compact Single-Row Department Channel Bar when Specific Department Selected */}
-          {view === 'shop' && department !== 'All' && (
-            <section
-              aria-label={`Belika ${department} contact and channels`}
-              className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border border-[#E5E7EB] bg-[#FFFFFF] px-3.5 py-2 text-xs text-[#111111]"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-[#F97316]" aria-hidden="true" />
-                <span className="font-bold text-[#111111] whitespace-nowrap">
-                  {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
+          {/* Clean Scroll-Down Cue to Footer (Zero Duplicate Contacts or Channel Lists at Top) */}
+          {view === 'shop' && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5 text-xs">
+              <span className="font-medium text-[#52525B]">
+                {department === 'All'
+                  ? language === 'en'
+                    ? 'Shop All · Women, Men & Kids Collections'
+                    : 'ሁሉም · የሴቶች፣ የወንዶች እና የልጆች ስብስብ'
+                  : language === 'en'
+                    ? `${activeBranchInfo.title} · Curated Collection`
+                    : `${activeBranchInfo.titleAm}`}
+              </span>
+              <button
+                type="button"
+                onClick={scrollToFooter}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 font-semibold text-[#111111] transition-colors hover:text-[#C2410C]"
+              >
+                <span>
+                  {language === 'en'
+                    ? 'Scroll to Channels, Branches & Customer Support'
+                    : 'ቻናሎች፣ ቅርንጫፎች እና የደንበኛ ድጋፍ'}
                 </span>
-                <span className="hidden text-[11px] text-[#71717A] sm:inline">
-                  · {language === 'en' ? 'Megenagna 2nd Fl' : 'መገናኛ 2ኛ ፎቅ'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={activeBranchInfo.telegramChannel}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#0088cc]/10 px-2.5 text-xs font-semibold text-[#0088cc] transition-colors hover:bg-[#0088cc]/20"
-                  title={`${activeBranchInfo.title} Telegram`}
-                >
-                  <TelegramIcon className="h-3.5 w-3.5" />
-                  <span>{activeBranchInfo.telegramChannel.replace('https://t.me/', '@')}</span>
-                </a>
-
-                {activeBranchInfo.tiktokUrl && (
-                  <a
-                    href={activeBranchInfo.tiktokUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#111111]/5 px-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#111111]/10"
-                    title={`${activeBranchInfo.title} TikTok`}
-                  >
-                    <TikTokIcon className="h-3.5 w-3.5" />
-                    <span>TikTok</span>
-                  </a>
-                )}
-
-                <a
-                  href={`tel:${activeBranchInfo.salesPhone}`}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
-                  title="Direct Phone"
-                >
-                  <Phone className="h-3.5 w-3.5 text-[#F97316]" />
-                  <span className="font-mono">{activeBranchInfo.salesPhone}</span>
-                </a>
-
-                <a
-                  href={activeBranchInfo.mapsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#111111] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#F97316]"
-                  title="Megenagna Google Maps Location"
-                >
-                  <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" />
-                  <span>Map</span>
-                </a>
-              </div>
-            </section>
+                <ArrowDown className="h-3.5 w-3.5 text-[#F97316]" />
+              </button>
+            </div>
           )}
 
           {/* Visual Category Story Strip (Real Studio Garment Thumbnails) */}
@@ -3894,7 +4172,7 @@ export default function App() {
 
           {/* Recently Viewed Strip */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
-            <section className="mt-14 border-t border-[#E5E7EB] pt-8">
+            <section className="mt-8 border-t border-[#E5E7EB] pt-6">
               <h2 className="mb-4 font-display text-2xl font-semibold text-[#111111]">
                 {t.recentlyViewed}
               </h2>
@@ -4017,336 +4295,792 @@ export default function App() {
         />
       )}
 
-      {/* Staff Merchant Studio */}
-      {view === 'staff' && isStaffUser && currentUser && (
-        <StaffConsole
-          language={language}
-          currentUser={currentUser}
-          authToken={authToken}
-          onSignOut={handleSignOut}
-          products={products}
-          setProducts={handleStaffSetProducts}
-          categories={categories}
-          setCategories={setCategories}
-          onCreateCategory={handleCreateCategory}
-          onDeleteCategory={handleDeleteCategory}
-          promos={promos}
-          setPromos={handleStaffSetPromos}
-          branches={branches}
-          onSaveBranches={handleSaveBranches}
-          orders={orders}
-          supportMessages={supportMessages}
-          onReplySupport={handleReplySupport}
-          movements={movements}
-          shopSales={shopSales}
-          notifications={notifications}
-          onMarkNotificationsRead={handleMarkNotificationsRead}
-          onApproveProduct={handleApproveProduct}
-          onRecordShopSale={handleRecordShopSale}
-          onUpdateOrderStatus={handleUpdateOrderStatus}
-          onVerifyOrderPayment={handlePaymentDecision}
-          onAdjustStock={handleAdjustStock}
-          onBackToShop={() => setView('shop')}
-          onUpdateProfile={handleUpdateProfile}
-          onOpenDownloads={() => {
-            setDownloadTab('expo');
-            setShowExpoModal(true);
-          }}
-        />
-      )}
-
-      {/* Compact Editorial Storefront Footer */}
-      {view !== 'staff' && (
-        <footer
-          className={`border-t border-[#27272A] bg-[#111111] text-white md:pb-6 ${
-            cartCount > 0 && cartSubtotal > 0 ? 'pb-36' : 'pb-24'
-          }`}
+      {/* Admin Dashboard Modal (Live Sync to Storefront Mounted Underneath) */}
+      {showAdminModal && isStaffUser && currentUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'en' ? 'Admin Dashboard' : 'የአስተዳዳሪ ዳሽቦርድ'}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 backdrop-blur-xs sm:p-4"
+          onClick={() => setShowAdminModal(false)}
         >
-          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8 space-y-5">
-            {/* 1. Top Row: Belika Logo + Brand Name + Department Switch Links + Customer Utilities */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
-              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                <button
-                  type="button"
-                  onClick={handleRefreshToHome}
-                  aria-label="Belika Home"
-                  className="inline-flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#F97316]"
-                >
-                  <img
-                    src={belikaLogoTransparent}
-                    alt="Belika"
-                    className="h-6 w-auto brightness-0 invert object-contain"
-                  />
-                  <span className="font-display text-lg font-bold tracking-tight text-white">Belika</span>
-                </button>
-                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                <nav aria-label="Footer departments" className="flex items-center gap-2.5 text-xs font-semibold text-[#A1A1AA]">
-                  <button
-                    type="button"
-                    onClick={() => { setView('shop'); setDepartment('Women'); setSelectedCategory('All'); scrollToCatalog(); }}
-                    className={`transition-colors hover:text-white ${department === 'Women' ? 'text-[#F97316]' : ''}`}
-                  >
-                    Women
-                  </button>
-                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => { setView('shop'); setDepartment('Men'); setSelectedCategory('All'); scrollToCatalog(); }}
-                    className={`transition-colors hover:text-white ${department === 'Men' ? 'text-[#F97316]' : ''}`}
-                  >
-                    Men
-                  </button>
-                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => { setView('shop'); setDepartment('Kids'); setSelectedCategory('All'); scrollToCatalog(); }}
-                    className={`transition-colors hover:text-white ${department === 'Kids' ? 'text-[#F97316]' : ''}`}
-                  >
-                    Kids
-                  </button>
-                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => { setView('shop'); setDepartment('All'); setSelectedCategory('All'); scrollToCatalog(); }}
-                    className={`transition-colors hover:text-white ${department === 'All' ? 'text-[#F97316]' : ''}`}
-                  >
-                    Shop All
-                  </button>
-                </nav>
-              </div>
-
-              {/* Customer Utilities */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setSupportOrderId(undefined); setShowSupportModal(true); }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
-                >
-                  <MessageCircle className="h-3 w-3 text-[#F97316]" />
-                  <span>{language === 'en' ? 'Support' : 'ድጋፍ'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setTrackLookupOrderId(undefined); setShowTrackLookupModal(true); }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
-                >
-                  <PackageSearch className="h-3 w-3 text-[#F97316]" />
-                  <span>{language === 'en' ? 'Track Order' : 'ተከታተል'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setAuthMode('signin'); setShowAuthModal(true); }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
-                >
-                  <User className="h-3 w-3 text-[#F97316]" />
-                  <span>{currentUser ? currentUser.name : (language === 'en' ? 'Account' : 'መለያ')}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 2. Channels Row: Adaptable between Shop All (all 3 branches) and specific department */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
-              {department === 'All' ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#FED7AA]">
-                      {language === 'en' ? 'Branch Channels:' : 'የቅርንጫፍ ቻናሎች:'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {/* Women */}
-                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
-                      <span className="text-[11px] font-bold text-white">Women</span>
-                      <a
-                        href={branches.Women.telegramChannel || 'https://t.me/belikawomen'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
-                        title="Belika Women Telegram"
-                      >
-                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
-                        <span>@belikawomen</span>
-                      </a>
-                      <a
-                        href={branches.Women.tiktokUrl || 'https://www.tiktok.com/@belikawomen'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
-                        title="Belika Women TikTok"
-                      >
-                        <TikTokIcon className="h-3 w-3 text-white" />
-                        <span>TikTok</span>
-                      </a>
-                    </div>
-
-                    {/* Men */}
-                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
-                      <span className="text-[11px] font-bold text-white">Men</span>
-                      <a
-                        href={branches.Men.telegramChannel || 'https://t.me/belikaman'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
-                        title="Belika Men Telegram"
-                      >
-                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
-                        <span>@belikaman</span>
-                      </a>
-                      <a
-                        href={branches.Men.tiktokUrl || 'https://www.tiktok.com/@belikaman'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
-                        title="Belika Men TikTok"
-                      >
-                        <TikTokIcon className="h-3 w-3 text-white" />
-                        <span>TikTok</span>
-                      </a>
-                    </div>
-
-                    {/* Kids */}
-                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
-                      <span className="text-[11px] font-bold text-white">Kids</span>
-                      <a
-                        href={branches.Kids.telegramChannel || 'https://t.me/belikakids'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
-                        title="Belika Kids Telegram"
-                      >
-                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
-                        <span>@belikakids</span>
-                      </a>
-                      <a
-                        href={branches.Kids.tiktokUrl || 'https://www.tiktok.com/@belikakids'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
-                        title="Belika Kids TikTok"
-                      >
-                        <TikTokIcon className="h-3 w-3 text-white" />
-                        <span>TikTok</span>
-                      </a>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#FED7AA]">
-                      Belika {department} Channels:
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={branches[department].telegramChannel}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0088cc]/20 px-3 py-1.5 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
-                    >
-                      <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
-                      <span>Telegram ({branches[department].telegramChannel.replace('https://t.me/', '@')})</span>
-                    </a>
-                    {branches[department].tiktokUrl && (
-                      <a
-                        href={branches[department].tiktokUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-                      >
-                        <TikTokIcon className="h-3.5 w-3.5 text-white" />
-                        <span>TikTok ({branches[department].tiktokUrl.replace('https://www.tiktok.com/', '')})</span>
-                      </a>
-                    )}
-                    <a
-                      href={`tel:${branches[department].salesPhone}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#F97316]/50 bg-[#F97316]/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#F97316]/20"
-                    >
-                      <Phone className="h-3.5 w-3.5 text-[#F97316]" />
-                      <span>Call: {branches[department].salesPhone}</span>
-                    </a>
-                    <a
-                      href={branches[department].mapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#EA4335] hover:text-[#EA4335]"
-                    >
-                      <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" />
-                      <span>Megenagna Map Pin</span>
-                    </a>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* 3. Contact & Location Row: Clean single horizontal row */}
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-[#A1A1AA]">
-              {/* Location & Clickable Google Maps Pin */}
-              <div className="flex items-center gap-2">
-                <a
-                  href={department === 'All' ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022' : branches[department].mapsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-white transition hover:text-[#F97316]"
-                >
-                  <GoogleMapsIcon className="h-4 w-4 text-[#EA4335] shrink-0" />
-                  <span className="font-medium text-white hover:underline">
-                    Megenagna · Genet Commercial Center, 2nd Floor
-                  </span>
-                </a>
-              </div>
-
-              {/* Tap-to-call Sales / Support Links */}
-              <div className="flex flex-wrap items-center gap-3">
-                <a
-                  href={`tel:${department === 'All' ? branches.Women.salesPhone : branches[department].salesPhone}`}
-                  className="inline-flex items-center gap-1 transition hover:text-white"
-                >
-                  <Phone className="h-3 w-3 text-[#F97316]" />
-                  <span>
-                    Sales: <span className="font-mono font-medium text-white">{department === 'All' ? branches.Women.salesPhone : branches[department].salesPhone}</span>
-                  </span>
-                </a>
-                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                <a
-                  href={`tel:${department === 'All' ? branches.Women.supportPhone : branches[department].supportPhone}`}
-                  className="inline-flex items-center gap-1 transition hover:text-white"
-                >
-                  <span>
-                    Support: <span className="font-mono font-medium text-white">{department === 'All' ? branches.Women.supportPhone : branches[department].supportPhone}</span>
-                  </span>
-                </a>
-              </div>
-
-              {/* Compact Payment Info (Telebirr & BOA) */}
-              <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-1.5">
-                  <PaymentLogoBadge method="telebirr" size="xs" />
-                  <span className="font-mono text-[11px] text-white">0917229698</span>
-                </div>
-                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                <div className="flex items-center gap-1.5">
-                  <PaymentLogoBadge method="boa" size="xs" />
-                  <span className="font-mono text-[11px] text-white">150114877</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Copyright and Hours */}
-            <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#71717A]">
-              <p>© {new Date().getFullYear()} Belika Online Store · All rights reserved.</p>
-              <p className="flex items-center gap-2">
-                <span>Mon–Sat 9:00 AM – 8:30 PM</span>
-                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
-                <span>Same-Day Addis Ababa Delivery</span>
-              </p>
-            </div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="h-full w-full max-w-[1440px] overflow-hidden border border-[#E5E7EB] bg-[#FAFAFA] shadow-2xl sm:h-[94vh] sm:rounded-2xl"
+          >
+            <StaffConsole
+              isModal
+              language={language}
+              currentUser={currentUser}
+              authToken={authToken}
+              onSignOut={handleSignOut}
+              products={products}
+              setProducts={handleStaffSetProducts}
+              categories={categories}
+              setCategories={setCategories}
+              onCreateCategory={handleCreateCategory}
+              onDeleteCategory={handleDeleteCategory}
+              promos={promos}
+              setPromos={handleStaffSetPromos}
+              branches={branches}
+              onSaveBranches={handleSaveBranches}
+              orders={orders}
+              supportMessages={supportMessages}
+              onReplySupport={handleReplySupport}
+              movements={movements}
+              shopSales={shopSales}
+              notifications={notifications}
+              onMarkNotificationsRead={handleMarkNotificationsRead}
+              onApproveProduct={handleApproveProduct}
+              onRecordShopSale={handleRecordShopSale}
+              onUpdateOrderStatus={handleUpdateOrderStatus}
+              onVerifyOrderPayment={handlePaymentDecision}
+              onAdjustStock={handleAdjustStock}
+              onBackToShop={() => setShowAdminModal(false)}
+              onUpdateProfile={handleUpdateProfile}
+              onOpenDownloads={() => {
+                setDownloadTab('expo');
+                setShowExpoModal(true);
+              }}
+            />
           </div>
-        </footer>
+        </div>
       )}
+
+      {/* Clean Dark Editorial Storefront Footer (Live-Synced with Admin Dashboard) */}
+      <footer
+        ref={footerRef}
+        className={`border-t border-[#27272A] bg-[#111111] text-white md:pb-5 ${
+          cartCount > 0 && cartSubtotal > 0 ? 'pb-32' : 'pb-20'
+        }`}
+      >
+        {(() => {
+          const branchDepts: BranchDepartment[] = ['Women', 'Men', 'Kids'];
+
+          const defaultHoursMatch =
+            !activeBranchInfo.hours ||
+            activeBranchInfo.hours.startsWith('Mon–Sat 9:') ||
+            activeBranchInfo.hours === 'Mon–Sun · 9 AM–9 PM';
+          const footerHoursLabel =
+            language === 'en'
+              ? defaultHoursMatch
+                ? 'Mon–Sun · 9 AM–9 PM'
+                : activeBranchInfo.hours
+              : defaultHoursMatch
+                ? 'ሰኞ–እሁድ · 3:00–3:00'
+                : activeBranchInfo.hoursAm;
+
+          const allFooterBranches = resolveFooterStoreBranches(branches, activeBranchInfo);
+          const deptFilteredBranches =
+            department === 'All'
+              ? allFooterBranches
+              : allFooterBranches.filter((loc) => branchServesDepartment(loc, department));
+          const footerBranches =
+            deptFilteredBranches.length > 0 ? deptFilteredBranches : allFooterBranches;
+          const showAllShopsDrawerMode = department === 'All' && allFooterBranches.length > 1;
+
+          const activeStoreBranch =
+            footerBranches.find((loc) => loc.id === selectedFooterBranchId) ??
+            footerBranches[0] ??
+            null;
+          const activeBranchDisplay = activeStoreBranch
+            ? formatFooterBranchLines(activeStoreBranch, language)
+            : null;
+          const footerCallPhone =
+            activeBranchDisplay?.phone || sanitizeRealBranchField(activeBranchInfo.salesPhone);
+
+          const rawPayments = getActivePaymentMethods(
+            activeBranchInfo,
+            language,
+            Boolean(authStatus.chapaConfigured),
+          );
+          const paymentOrder = (id: string) => {
+            if (id === 'telebirr') return 0;
+            if (id === 'chapa') return 1;
+            if (id === 'cod') return 99;
+            return 2;
+          };
+          const footerPayments = [...rawPayments].sort(
+            (a, b) => paymentOrder(a.id) - paymentOrder(b.id),
+          );
+
+          const tiktokBranches = branchDepts.filter((d) => Boolean(branches[d].tiktokUrl?.trim()));
+          const telegramBranches = branchDepts.filter((d) =>
+            Boolean(branches[d].telegramChannel?.trim()),
+          );
+
+          const footerDeptNavItems = [
+            { id: 'All', labelEn: 'All Shops', labelAm: 'ሁሉም ሱቆች' },
+            { id: 'Women', labelEn: 'Women', labelAm: 'የሴቶች' },
+            { id: 'Men', labelEn: 'Men', labelAm: 'የወንዶች' },
+            { id: 'Kids', labelEn: 'Kids', labelAm: 'የልጆች' },
+          ] as const;
+
+          const activeFooterDeptLabel =
+            department === 'All'
+              ? language === 'en'
+                ? 'All Shops'
+                : 'ሁሉም ሱቆች'
+              : department;
+
+          const drawerBranches = allFooterBranches.filter((loc) =>
+            branchServesDepartment(loc, branchDrawerFilter),
+          );
+
+          return (
+            <>
+              <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
+                {/* 1. Top Brand & Department Switcher Row (Left) + Two-Line Hours (Right) */}
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                  <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
+                    <button
+                      type="button"
+                      onClick={handleRefreshToHome}
+                      aria-label="Belika Home"
+                      className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-[#F97316]"
+                    >
+                      <img
+                        src={belikaLogoTransparent}
+                        alt="Belika"
+                        className="h-5 w-auto object-contain brightness-0 invert sm:h-6"
+                      />
+                    </button>
+
+                    <div ref={footerDeptMenuRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        aria-haspopup="menu"
+                        aria-expanded={showFooterDeptMenu}
+                        onClick={() => setShowFooterDeptMenu((prev) => !prev)}
+                        className={
+                          department === 'All'
+                            ? 'inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white transition hover:border-[#F97316]/60 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#F97316] sm:px-3 sm:text-xs'
+                            : 'inline-flex items-center gap-1 rounded-lg px-1 py-0.5 font-display text-lg font-bold tracking-tight whitespace-nowrap text-[#F97316] transition hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#F97316] sm:gap-1.5 sm:px-1.5 sm:text-2xl'
+                        }
+                      >
+                        <span>{activeFooterDeptLabel}</span>
+                        <ChevronDown
+                          className={`shrink-0 transition-transform ${
+                            department === 'All'
+                              ? 'h-3 w-3 text-[#F97316]'
+                              : 'h-4 w-4 text-[#F97316] sm:h-5 sm:w-5'
+                          } ${showFooterDeptMenu ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+
+                      {showFooterDeptMenu && (
+                        <div
+                          role="menu"
+                          aria-label="Switch department"
+                          className="absolute top-full left-0 z-30 mt-2 min-w-[172px] rounded-xl border border-white/15 bg-[#18181B] p-1.5 shadow-2xl"
+                        >
+                          {footerDeptNavItems.map((item) => {
+                            const isCurrent = department === item.id;
+                            return (
+                              <button
+                                key={`footer-menu-${item.id}`}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setView('shop');
+                                  setDepartment(item.id);
+                                  setSelectedCategory('All');
+                                  setSelectedSubcategory('All');
+                                  setExpandedFooterChannel(null);
+                                  setShowFooterDeptMenu(false);
+                                  scrollToCatalog();
+                                }}
+                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
+                                  isCurrent
+                                    ? 'bg-[#F97316]/15 text-[#F97316]'
+                                    : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
+                                }`}
+                              >
+                                <span>{language === 'en' ? item.labelEn : item.labelAm}</span>
+                                {isCurrent && (
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#F97316]" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 text-right leading-tight">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#F97316]">
+                      {language === 'en' ? "We're Open" : 'ክፍት ሰዓት'}
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-white sm:text-xs">
+                      {footerHoursLabel}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2 & 3 & 4. Department-Aware Channels, Admin-Synced Branch Location Card, Call Store & Customer Support */}
+                <div className="grid grid-cols-1 gap-4 border-b border-white/10 py-4 lg:grid-cols-12 lg:items-start lg:gap-6">
+                  {/* 2. Department-Aware Channels Section */}
+                  <div className="space-y-2.5 lg:col-span-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-white">
+                        {department === 'All'
+                          ? language === 'en'
+                            ? 'Our Channels'
+                            : 'የእኛ ቻናሎች'
+                          : language === 'en'
+                            ? `Our ${department} Channels`
+                            : `የ${department} ቻናሎች`}
+                      </h3>
+                      <p className="text-xs text-[#A1A1AA]">
+                        {department === 'All'
+                          ? language === 'en'
+                            ? 'Tap to unfold Women, Men & Kids'
+                            : 'የሴቶች፣ የወንዶች እና የልጆች ለመክፈት ይንኩ'
+                          : language === 'en'
+                            ? `Direct ${department} links`
+                            : `የ${department} ቀጥታ ሊንኮች`}
+                      </p>
+                    </div>
+
+                    {department === 'All' ? (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            aria-expanded={expandedFooterChannel === 'tiktok'}
+                            onClick={() =>
+                              setExpandedFooterChannel((prev) =>
+                                prev === 'tiktok' ? null : 'tiktok',
+                              )
+                            }
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              expandedFooterChannel === 'tiktok'
+                                ? 'border-[#F97316] bg-white/15 text-white'
+                                : 'border-white/15 bg-white/5 text-white hover:border-white/40 hover:bg-white/10'
+                            }`}
+                          >
+                            <TikTokIcon className="h-3.5 w-3.5 text-white" />
+                            <span>TikTok</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={expandedFooterChannel === 'telegram'}
+                            onClick={() =>
+                              setExpandedFooterChannel((prev) =>
+                                prev === 'telegram' ? null : 'telegram',
+                              )
+                            }
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              expandedFooterChannel === 'telegram'
+                                ? 'border-[#38bdf8] bg-[#0088cc]/25 text-white'
+                                : 'border-white/15 bg-white/5 text-white hover:border-[#38bdf8] hover:bg-[#0088cc]/15'
+                            }`}
+                          >
+                            <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+                            <span>Telegram</span>
+                          </button>
+                        </div>
+
+                        {expandedFooterChannel && (
+                          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {expandedFooterChannel === 'tiktok' ? (
+                                  tiktokBranches.length === 0 ? (
+                                    <span className="text-xs text-[#A1A1AA]">
+                                      {language === 'en'
+                                        ? 'TikTok channels are being updated.'
+                                        : 'የቲክቶክ ቻናሎች በቅርቡ ይዘመናሉ።'}
+                                    </span>
+                                  ) : (
+                                    tiktokBranches.map((dep) => (
+                                      <a
+                                        key={`unfold-tt-${dep}`}
+                                        href={branches[dep].tiktokUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white transition hover:border-[#F97316] hover:bg-white/20"
+                                      >
+                                        <TikTokIcon className="h-3 w-3" />
+                                        <span>{dep}</span>
+                                      </a>
+                                    ))
+                                  )
+                                ) : telegramBranches.length === 0 ? (
+                                  <span className="text-xs text-[#A1A1AA]">
+                                    {language === 'en'
+                                      ? 'Telegram channels are being updated.'
+                                      : 'የቴሌግራም ቻናሎች በቅርቡ ይዘመናሉ።'}
+                                  </span>
+                                ) : (
+                                  telegramBranches.map((dep) => (
+                                    <a
+                                      key={`unfold-tg-${dep}`}
+                                      href={branches[dep].telegramChannel}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#38bdf8]/30 bg-[#0088cc]/20 px-2.5 py-1 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/35"
+                                    >
+                                      <TelegramIcon className="h-3 w-3" />
+                                      <span>{dep}</span>
+                                    </a>
+                                  ))
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setExpandedFooterChannel(null)}
+                                aria-label={language === 'en' ? 'Close channels' : 'ዝጋ'}
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-[#D4D4D8] transition hover:border-white/40 hover:text-white"
+                              >
+                                <X className="h-3 w-3" />
+                                <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {branches[department].tiktokUrl ? (
+                          <a
+                            href={branches[department].tiktokUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:border-white/40 hover:bg-white/15"
+                          >
+                            <TikTokIcon className="h-3.5 w-3.5 text-white" />
+                            <span>TikTok</span>
+                          </a>
+                        ) : null}
+                        {branches[department].telegramChannel ? (
+                          <a
+                            href={branches[department].telegramChannel}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/30 bg-[#0088cc]/20 px-3 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
+                          >
+                            <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+                            <span>Telegram</span>
+                          </a>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3 & 4. Admin-Synced Branch Location Card + Call Store & Customer Support Row */}
+                  <div className="space-y-2.5 lg:col-span-6">
+                    {/* 3. Dynamic Branch Location Card */}
+                    {showAllShopsDrawerMode ? (
+                      /* All Shops with 2+ Branches: Single Compact Summary Card Opening Slide-Up Drawer */
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBranchDrawerFilter('All');
+                          setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? null);
+                          setShowBranchDrawer(true);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left transition hover:border-[#F97316]/60 hover:bg-white/[0.07]"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold tracking-wide text-white">
+                              {activeBranchDisplay?.branchName ||
+                                (language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች')}
+                            </span>
+                            <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                              {language === 'en'
+                                ? `${allFooterBranches.length} Branches`
+                                : `${allFooterBranches.length} ቅርንጫፎች`}
+                            </span>
+                          </div>
+                          {(activeBranchDisplay?.buildingLine || activeBranchDisplay?.secondaryLine) && (
+                            <p className="truncate text-xs text-[#A1A1AA]">
+                              {[activeBranchDisplay.buildingLine, activeBranchDisplay.secondaryLine]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F97316] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{language === 'en' ? 'Branches' : 'ቅርንጫፎች'}</span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                        </span>
+                      </button>
+                    ) : (
+                      activeBranchDisplay && (
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
+                          {(activeBranchDisplay.branchName || footerBranches.length > 1) && (
+                            <div className="flex items-center justify-between gap-2">
+                              {footerBranches.length > 1 ? (
+                                <div ref={footerBranchMenuRef} className="relative">
+                                  <button
+                                    type="button"
+                                    aria-haspopup="menu"
+                                    aria-expanded={showFooterBranchMenu}
+                                    onClick={() => setShowFooterBranchMenu((prev) => !prev)}
+                                    className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-bold tracking-wide text-white transition hover:bg-white/10 hover:text-[#F97316] focus-visible:outline-2 focus-visible:outline-[#F97316]"
+                                  >
+                                    <span>
+                                      {activeBranchDisplay.branchName ||
+                                        (language === 'en' ? 'Select Branch' : 'ቅርንጫፍ ይምረጡ')}
+                                    </span>
+                                    <ChevronDown
+                                      className={`h-3.5 w-3.5 shrink-0 text-[#F97316] transition-transform ${
+                                        showFooterBranchMenu ? 'rotate-180' : ''
+                                      }`}
+                                    />
+                                  </button>
+
+                                  {showFooterBranchMenu && (
+                                    <div
+                                      role="menu"
+                                      aria-label="Switch store branch"
+                                      className="absolute top-full left-0 z-30 mt-1.5 min-w-[196px] rounded-xl border border-white/15 bg-[#18181B] p-1.5 shadow-2xl"
+                                    >
+                                      {footerBranches.map((branchItem) => {
+                                        const itemDisplay = formatFooterBranchLines(branchItem, language);
+                                        const isSelected = branchItem.id === activeStoreBranch?.id;
+                                        const label =
+                                          itemDisplay.branchName ||
+                                          itemDisplay.buildingLine ||
+                                          itemDisplay.secondaryLine;
+                                        if (!label) return null;
+                                        return (
+                                          <button
+                                            key={`footer-branch-${branchItem.id}`}
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              setSelectedFooterBranchId(branchItem.id);
+                                              setShowFooterBranchMenu(false);
+                                            }}
+                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
+                                              isSelected
+                                                ? 'bg-[#F97316]/15 text-[#F97316]'
+                                                : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
+                                            }`}
+                                          >
+                                            <span className="truncate">{label}</span>
+                                            {isSelected && (
+                                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" />
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <h3 className="text-xs font-bold tracking-wide text-white">
+                                  {activeBranchDisplay.branchName}
+                                </h3>
+                              )}
+
+                              {footerBranches.length > 1 && (
+                                <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                                  {language === 'en'
+                                    ? `${footerBranches.length} Branches`
+                                    : `${footerBranches.length} ቅርንጫፎች`}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {(activeBranchDisplay.buildingLine ||
+                            activeBranchDisplay.secondaryLine ||
+                            activeBranchDisplay.mapsUrl) && (
+                            <div
+                              className={`flex items-center justify-between gap-3 ${
+                                activeBranchDisplay.branchName || footerBranches.length > 1
+                                  ? 'mt-1.5'
+                                  : ''
+                              }`}
+                            >
+                              {(activeBranchDisplay.buildingLine || activeBranchDisplay.secondaryLine) && (
+                                <div className="min-w-0 space-y-0.5 text-xs">
+                                  {activeBranchDisplay.buildingLine && (
+                                    <p className="truncate font-semibold text-white">
+                                      {activeBranchDisplay.buildingLine}
+                                    </p>
+                                  )}
+                                  {activeBranchDisplay.secondaryLine && (
+                                    <p className="text-[#A1A1AA]">{activeBranchDisplay.secondaryLine}</p>
+                                  )}
+                                </div>
+                              )}
+
+                              {activeBranchDisplay.mapsUrl && (
+                                <a
+                                  href={activeBranchDisplay.mapsUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#EA580C]"
+                                >
+                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-white" />
+                                  <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    )}
+
+                    {/* 4. Call Store & Customer Support Buttons (Single-Line Side-by-Side) */}
+                    <div className={footerCallPhone ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>
+                      {footerCallPhone && (
+                        <a
+                          href={`tel:${footerCallPhone}`}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white px-2.5 py-2 text-xs font-bold whitespace-nowrap text-[#111111] transition hover:bg-[#F4F4F5] sm:gap-2 sm:px-3.5"
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0 text-[#111111]" />
+                          <span className="whitespace-nowrap">
+                            {language === 'en' ? 'Call Store' : 'ወደ ሱቅ ይደውሉ'}
+                          </span>
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSupportOrderId(undefined);
+                          setShowSupportModal(true);
+                        }}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#18181B] px-2.5 py-2 text-xs font-bold whitespace-nowrap text-white transition hover:border-[#F97316] hover:bg-white/10 sm:gap-2 sm:px-3.5"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#F97316]" />
+                        <span className="whitespace-nowrap">
+                          {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5. Single-Line "WE ACCEPT" Row & Bottom Line */}
+                <div className="flex flex-col items-center gap-2.5 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex max-w-full flex-nowrap items-center justify-center gap-1.5 sm:justify-start">
+                    <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-wider text-[#A1A1AA]">
+                      {language === 'en' ? 'We Accept' : 'ክፍያ'}
+                    </span>
+                    <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5">
+                      {footerPayments.map((pm) => {
+                        const customLogo = activeBranchInfo.paymentLogos?.[pm.id]?.trim();
+                        return (
+                          <div
+                            key={`foot-pay-${pm.id}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 sm:px-2.5 sm:py-1"
+                          >
+                            {customLogo ? (
+                              <img
+                                src={customLogo}
+                                alt={`${pm.shortLabel} logo`}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                                className="h-3 w-3 shrink-0 rounded-xs bg-white object-contain p-[1px] sm:h-3.5 sm:w-3.5"
+                              />
+                            ) : null}
+                            <span className="whitespace-nowrap text-[10px] font-semibold tracking-tight text-white sm:text-[11px]">
+                              {pm.shortLabel}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <p className="text-center text-[11px] text-[#71717A] sm:text-right">
+                    © {new Date().getFullYear()} Belika Online Store · Same-Day Addis Ababa Delivery
+                  </p>
+                </div>
+              </div>
+
+              {/* All Shops Slide-Up Branch Selector Drawer (when 2+ branches exist) */}
+              {showBranchDrawer && allFooterBranches.length > 1 && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች'}
+                  onClick={() => setShowBranchDrawer(false)}
+                  className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[1px] sm:items-center sm:p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-lg rounded-t-2xl border border-white/15 bg-[#111111] p-4 pb-6 text-white shadow-2xl sm:rounded-2xl sm:p-5"
+                  >
+                    <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
+
+                    <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-white">
+                          {language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች'}
+                        </h3>
+                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                          {allFooterBranches.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowBranchDrawer(false)}
+                        aria-label={language === 'en' ? 'Close branches drawer' : 'ዝጋ'}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-[#D4D4D8] hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Department Filter Pills */}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      {(['All', 'Women', 'Men', 'Kids'] as const).map((depFilter) => {
+                        const isActive = branchDrawerFilter === depFilter;
+                        return (
+                          <button
+                            key={`drawer-filter-${depFilter}`}
+                            type="button"
+                            onClick={() => {
+                              setBranchDrawerFilter(depFilter);
+                              const matching = allFooterBranches.filter((loc) =>
+                                branchServesDepartment(loc, depFilter),
+                              );
+                              if (matching.length > 0 && !matching.some((m) => m.id === expandedDrawerBranchId)) {
+                                setExpandedDrawerBranchId(matching[0].id);
+                              }
+                            }}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                              isActive
+                                ? 'bg-[#F97316] text-white'
+                                : 'border border-white/15 bg-white/5 text-[#D4D4D8] hover:bg-white/10 hover:text-white'
+                            }`}
+                          >
+                            {depFilter}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Branch Rows (Tap to Expand Details) */}
+                    <div className="mt-3 max-h-[55vh] space-y-2 overflow-y-auto pr-0.5">
+                      {drawerBranches.length === 0 ? (
+                        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-4 text-center text-xs text-[#A1A1AA]">
+                          {language === 'en'
+                            ? `No branches assigned specifically to ${branchDrawerFilter}.`
+                            : `ለ${branchDrawerFilter} የተመደበ ቅርንጫፍ የለም።`}
+                        </p>
+                      ) : (
+                        drawerBranches.map((branchItem) => {
+                          const display = formatFooterBranchLines(branchItem, language);
+                          const rowTitle =
+                            display.branchName || display.buildingLine || display.secondaryLine;
+                          if (!rowTitle) return null;
+                          const isExpanded = expandedDrawerBranchId === branchItem.id;
+                          const isActiveBranch = activeStoreBranch?.id === branchItem.id;
+
+                          return (
+                            <div
+                              key={`drawer-branch-${branchItem.id}`}
+                              className={`overflow-hidden rounded-xl border transition ${
+                                isExpanded
+                                  ? 'border-[#F97316]/60 bg-white/[0.06]'
+                                  : 'border-white/10 bg-white/[0.03]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() => {
+                                  setSelectedFooterBranchId(branchItem.id);
+                                  setExpandedDrawerBranchId(isExpanded ? null : branchItem.id);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${
+                                      isActiveBranch ? 'bg-[#F97316]' : 'bg-white/25'
+                                    }`}
+                                  />
+                                  <span className="truncate text-xs font-bold text-white sm:text-sm">
+                                    {rowTitle}
+                                  </span>
+                                  {branchItem.departments &&
+                                    branchItem.departments.length > 0 &&
+                                    branchItem.departments.length < 3 && (
+                                      <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-[#D4D4D8]">
+                                        {branchItem.departments.join(' · ')}
+                                      </span>
+                                    )}
+                                </div>
+                                {isExpanded ? (
+                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#F97316]" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
+                                )}
+                              </button>
+
+                              {isExpanded && (
+                                <div className="space-y-2.5 border-t border-white/10 px-3.5 py-3 text-xs">
+                                  {(display.buildingLine || display.secondaryLine) && (
+                                    <div className="space-y-0.5">
+                                      {display.buildingLine && (
+                                        <p className="font-semibold text-white">
+                                          {display.buildingLine}
+                                        </p>
+                                      )}
+                                      {display.secondaryLine && (
+                                        <p className="text-[#A1A1AA]">{display.secondaryLine}</p>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {(display.phone || display.mapsUrl) && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {display.phone && (
+                                        <a
+                                          href={`tel:${display.phone}`}
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#F4F4F5]"
+                                        >
+                                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                                          <span>
+                                            {language === 'en' ? 'Call Store' : 'ይደውሉ'}
+                                          </span>
+                                        </a>
+                                      )}
+                                      {display.mapsUrl && (
+                                        <a
+                                          href={display.mapsUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F97316] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#EA580C]"
+                                        >
+                                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                          <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
+      </footer>
 
       {/* Floating Compare Bar */}
-      {compareIds.length > 0 && view !== 'staff' && (
+      {compareIds.length > 0 && (
         <div
           className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
             cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
@@ -4383,7 +5117,6 @@ export default function App() {
       {cartCount > 0 &&
         cartSubtotal > 0 &&
         view !== 'cart' &&
-        view !== 'staff' &&
         !selectedProduct &&
         !showBagDrawer &&
         !showCategoryDrawer && (
@@ -4422,8 +5155,7 @@ export default function App() {
           </div>
         )}
 
-      {/* Customer Mobile Bottom Navigation Bar (hidden inside Admin/Staff workspace) */}
-      {view !== 'staff' && (
+      {/* Customer Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile quick navigation"
         className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E5E7EB] bg-white md:hidden"
@@ -4502,7 +5234,6 @@ export default function App() {
           </span>
         </button>
       </nav>
-      )}
 
       {/* Modular Drawers & Modals */}
       {selectedProduct && (
@@ -4739,7 +5470,7 @@ export default function App() {
         onSignOut={handleSignOut}
         onGoToStaff={() => {
           setShowAuthModal(false);
-          setView('staff');
+          setShowAdminModal(true);
         }}
         onGoToOrders={() => {
           setShowAuthModal(false);

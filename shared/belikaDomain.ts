@@ -3,49 +3,167 @@ export type BranchDepartment = Exclude<Department, 'All'>;
 export type Language = 'en' | 'am';
 export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest' | 'bestselling';
 export type PriceBand = 'all' | 'under-2500' | '2500-5000' | 'over-5000';
-export type EthiopianBankId =
-  | 'boa'
-  | 'cbe'
-  | 'awash'
-  | 'dashen'
-  | 'wegagen'
-  | 'hibret'
-  | 'zemen'
-  | 'nib'
-  | 'coop'
-  | 'bunna'
-  | 'enat'
-  | 'berhan'
-  | 'oromia'
-  | 'abay'
-  | 'amhara';
+export type EthiopianBankId = 'cbe' | 'boa' | 'apollo' | 'awash' | 'dashen';
 
-export type PaymentMethod = 'cod' | 'telebirr' | 'chapa' | EthiopianBankId;
+export type PaymentMethod = 'telebirr' | EthiopianBankId | 'chapa' | 'cod';
 export type DeliveryProvider = 'mela' | 'addis-courier' | 'regional-parcel' | 'pickup';
 export type UserRole = 'customer' | 'merchant' | 'owner';
+
+export type PaymentCatalogEntry = {
+  id: PaymentMethod;
+  kind: 'wallet' | 'bank' | 'gateway' | 'cash';
+  shortName: string;
+  name: string;
+  nameAm: string;
+  badgeBg: string;
+  badgeBorder: string;
+  badgeAccent: string;
+  badgeText: string;
+  badgeLabel: string;
+  badgeSublabel: string;
+};
+
+// Single source of truth for Belika accepted payment methods (8 methods only)
+export const PAYMENT_CATALOG: readonly PaymentCatalogEntry[] = [
+  {
+    id: 'telebirr',
+    kind: 'wallet',
+    shortName: 'Telebirr',
+    name: 'Telebirr',
+    nameAm: 'ቴሌብር (Telebirr)',
+    badgeBg: '#0072CE',
+    badgeBorder: '#005BB5',
+    badgeAccent: '#10B981',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'telebirr',
+    badgeSublabel: 'PAY',
+  },
+  {
+    id: 'cbe',
+    kind: 'bank',
+    shortName: 'CBE',
+    name: 'Commercial Bank of Ethiopia (CBE)',
+    nameAm: 'የኢትዮጵያ ንግድ ባንክ (CBE)',
+    badgeBg: '#5B21B6',
+    badgeBorder: '#4C1D95',
+    badgeAccent: '#F59E0B',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'CBE',
+    badgeSublabel: 'BANK',
+  },
+  {
+    id: 'boa',
+    kind: 'bank',
+    shortName: 'BOA',
+    name: 'Bank of Abyssinia (BOA)',
+    nameAm: 'አቢሲኒያ ባንክ (BOA)',
+    badgeBg: '#881337',
+    badgeBorder: '#700D2B',
+    badgeAccent: '#FBBF24',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'BOA',
+    badgeSublabel: 'BANK',
+  },
+  {
+    id: 'apollo',
+    kind: 'bank',
+    shortName: 'Apollo',
+    name: 'Apollo',
+    nameAm: 'አፖሎ (Apollo)',
+    badgeBg: '#0F172A',
+    badgeBorder: '#1E293B',
+    badgeAccent: '#F97316',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'APOLLO',
+    badgeSublabel: 'BANK',
+  },
+  {
+    id: 'awash',
+    kind: 'bank',
+    shortName: 'Awash',
+    name: 'Awash Bank',
+    nameAm: 'አዋሽ ባንክ',
+    badgeBg: '#1D4ED8',
+    badgeBorder: '#1E40AF',
+    badgeAccent: '#F59E0B',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'AWASH',
+    badgeSublabel: 'BANK',
+  },
+  {
+    id: 'dashen',
+    kind: 'bank',
+    shortName: 'Dashen',
+    name: 'Dashen Bank',
+    nameAm: 'ዳሽን ባንክ',
+    badgeBg: '#0F172A',
+    badgeBorder: '#020617',
+    badgeAccent: '#38BDF8',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'DASHEN',
+    badgeSublabel: 'BANK',
+  },
+  {
+    id: 'chapa',
+    kind: 'gateway',
+    shortName: 'Chapa',
+    name: 'Chapa',
+    nameAm: 'ቻፓ (Chapa)',
+    badgeBg: '#0D9488',
+    badgeBorder: '#0F766E',
+    badgeAccent: '#A7F3D0',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'CHAPA',
+    badgeSublabel: 'PAY',
+  },
+  {
+    id: 'cod',
+    kind: 'cash',
+    shortName: 'COD',
+    name: 'Cash on Delivery (COD)',
+    nameAm: 'በጥሬ ገንዘብ (COD)',
+    badgeBg: '#166534',
+    badgeBorder: '#14532D',
+    badgeAccent: '#BBF7D0',
+    badgeText: '#FFFFFF',
+    badgeLabel: 'COD',
+    badgeSublabel: 'ETB',
+  },
+] as const;
+
+export const VALID_PAYMENT_METHODS: readonly PaymentMethod[] = PAYMENT_CATALOG.map((p) => p.id);
 
 export const ETHIOPIAN_BANKS: Array<{
   id: EthiopianBankId;
   shortName: string;
   name: string;
   nameAm: string;
-}> = [
-  { id: 'boa', shortName: 'BOA', name: 'Bank of Abyssinia (BOA)', nameAm: 'አቢሲኒያ ባንክ (BOA)' },
-  { id: 'cbe', shortName: 'CBE', name: 'Commercial Bank of Ethiopia (CBE)', nameAm: 'የኢትዮጵያ ንግድ ባንክ (CBE)' },
-  { id: 'awash', shortName: 'Awash', name: 'Awash Bank', nameAm: 'አዋሽ ባንክ' },
-  { id: 'dashen', shortName: 'Dashen', name: 'Dashen Bank', nameAm: 'ዳሽን ባንክ' },
-  { id: 'wegagen', shortName: 'Wegagen', name: 'Wegagen Bank', nameAm: 'ወጋገን ባንክ' },
-  { id: 'hibret', shortName: 'Hibret', name: 'Hibret Bank', nameAm: 'ህብረት ባንክ' },
-  { id: 'zemen', shortName: 'Zemen', name: 'Zemen Bank', nameAm: 'ዘመን ባንክ' },
-  { id: 'nib', shortName: 'Nib', name: 'Nib International Bank', nameAm: 'ንብ ባንክ' },
-  { id: 'coop', shortName: 'Coop', name: 'Cooperative Bank of Oromia', nameAm: 'የኦሮሚያ ህብረት ስራ ባንክ' },
-  { id: 'bunna', shortName: 'Bunna', name: 'Bunna Bank', nameAm: 'ቡና ባንክ' },
-  { id: 'enat', shortName: 'Enat', name: 'Enat Bank', nameAm: 'እናት ባንክ' },
-  { id: 'berhan', shortName: 'Berhan', name: 'Berhan Bank', nameAm: 'ብርሃን ባንክ' },
-  { id: 'oromia', shortName: 'Oromia', name: 'Oromia Bank', nameAm: 'ኦሮሚያ ባንክ' },
-  { id: 'abay', shortName: 'Abay', name: 'Abay Bank', nameAm: 'አባይ ባንክ' },
-  { id: 'amhara', shortName: 'Amhara', name: 'Amhara Bank', nameAm: 'አማራ ባንክ' },
-];
+}> = PAYMENT_CATALOG.filter((p) => p.kind === 'bank').map((p) => ({
+  id: p.id as EthiopianBankId,
+  shortName: p.shortName,
+  name: p.name,
+  nameAm: p.nameAm,
+}));
+
+export function isValidPaymentMethod(method: unknown): method is PaymentMethod {
+  return (
+    typeof method === 'string' &&
+    (VALID_PAYMENT_METHODS as readonly string[]).includes(method.trim().toLowerCase())
+  );
+}
+
+export function isValidEthiopianBankId(bankId: unknown): bankId is EthiopianBankId {
+  return (
+    typeof bankId === 'string' &&
+    ETHIOPIAN_BANKS.some((b) => b.id === bankId.trim().toLowerCase())
+  );
+}
+
+export function getPaymentMethodEntry(method: unknown): PaymentCatalogEntry | undefined {
+  if (typeof method !== 'string') return undefined;
+  const key = method.trim().toLowerCase();
+  return PAYMENT_CATALOG.find((p) => p.id === key);
+}
 
 export type ColorSwatch = {
   name: string;
@@ -56,6 +174,19 @@ export type ColorSwatch = {
 export type DeliveryCoordinates = {
   lat: number;
   lng: number;
+};
+
+export type StoreBranchLocation = {
+  id: string;
+  name: string;
+  nameAm?: string;
+  buildingFloor: string;
+  shopNumber: string;
+  cityArea: string;
+  mapsUrl: string;
+  phone: string;
+  coords?: DeliveryCoordinates;
+  departments?: BranchDepartment[];
 };
 
 export type BranchInfo = {
@@ -79,73 +210,294 @@ export type BranchInfo = {
   cbeAccount: string;
   bankAccounts?: Partial<Record<EthiopianBankId, string>>;
   paymentLogos?: Partial<Record<PaymentMethod, string>>;
+  paymentActive?: Partial<Record<PaymentMethod, boolean>>;
+  paymentAccounts?: Partial<Record<PaymentMethod, string>>;
+  paymentAccountNames?: Partial<Record<PaymentMethod, string>>;
+  heroFeaturedProductId?: string;
+  heroTrendingIds?: string[];
+  heroPairingIds?: string[];
+  storeLocations?: StoreBranchLocation[];
 };
 
-export function createDefaultBankAccounts(): Record<EthiopianBankId, string> {
+const PLACEHOLDER_BRANCH_RE =
+  /^\s*(?:\[.*?\]|<.*?>|n\/a|na|none|null|undefined|tbd|insert\s+your.*|shop\s*no\.?\s*#|shop\s*#)\s*$/i;
+
+export function sanitizeRealBranchField(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  if (PLACEHOLDER_BRANCH_RE.test(raw)) return '';
+  const withoutBrackets = raw.replace(/\[[^\]]*\]/g, '').replace(/<[^>]*>/g, '').trim();
+  const cleaned = withoutBrackets
+    .replace(/\bShop\s*No\.?\s*(?=($|[·,|/\-]))/gi, '')
+    .replace(/^[·,|\-/\s]+|[·,|\-/\s]+$/g, '')
+    .replace(/\s*[·]\s*[·]+\s*/g, ' · ')
+    .trim();
+  if (!cleaned || PLACEHOLDER_BRANCH_RE.test(cleaned)) return '';
+  return cleaned;
+}
+
+export function formatShopNumberLabel(rawShopNumber: unknown): string {
+  const clean = sanitizeRealBranchField(rawShopNumber);
+  if (!clean) return '';
+  if (/^(?:shop|suite|unit|room|#)/i.test(clean)) return clean;
+  return `Shop No. ${clean}`;
+}
+
+export function deriveLegacyBranchLocation(branch: BranchInfo, fallbackId = 'megenagna'): StoreBranchLocation {
+  const rawAddress = sanitizeRealBranchField(branch.address);
+  const rawLandmark = sanitizeRealBranchField(branch.landmark);
+  const isDefaultMegenagna =
+    !rawAddress ||
+    rawAddress === 'Megenagna · Genet Commercial Center, 2nd Floor' ||
+    rawAddress === 'Megenagna · Genet Commercial Ctr, 2F' ||
+    rawAddress === 'Genet Commercial Ctr, 2F';
+
+  const buildingFloor = isDefaultMegenagna ? 'Genet Commercial Ctr, 2F' : rawAddress;
+  const isDefaultArea =
+    !rawLandmark ||
+    rawLandmark.startsWith('Megenagna Square') ||
+    rawLandmark === 'Megenagna · Addis Ababa, Ethiopia';
+  const cityArea = isDefaultArea ? 'Addis Ababa' : rawLandmark;
+
+  const inferredName = isDefaultMegenagna
+    ? 'Megenagna Branch'
+    : sanitizeRealBranchField(branch.title) || 'Main Branch';
+
   return {
-    boa: '150114877',
-    cbe: '',
-    awash: '',
-    dashen: '',
-    wegagen: '',
-    hibret: '',
-    zemen: '',
-    nib: '',
-    coop: '',
-    bunna: '',
-    enat: '',
-    berhan: '',
-    oromia: '',
-    abay: '',
-    amhara: '',
+    id: fallbackId,
+    name: inferredName,
+    nameAm: isDefaultMegenagna ? 'መገናኛ ቅርንጫፍ' : sanitizeRealBranchField(branch.titleAm) || undefined,
+    buildingFloor,
+    shopNumber: '',
+    cityArea,
+    mapsUrl: sanitizeRealBranchField(branch.mapsUrl),
+    phone: sanitizeRealBranchField(branch.salesPhone),
+    coords: branch.coords,
   };
 }
 
-export function getBankAccountNumber(branch: BranchInfo, bankId: EthiopianBankId): string {
-  const fromMap = (branch.bankAccounts?.[bankId] ?? '').trim();
-  if (fromMap) return fromMap;
-  if (bankId === 'cbe') return (branch.cbeAccount ?? '').trim();
+export function normalizeStoreLocations(
+  rawList: unknown,
+  fallbackBranch?: BranchInfo,
+): StoreBranchLocation[] {
+  if (Array.isArray(rawList)) {
+    const seenIds = new Set<string>();
+    return rawList
+      .slice(0, 12)
+      .map((item, idx) => {
+        const src = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const baseId =
+          sanitizeRealBranchField(src.id)
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '') || `branch-${idx + 1}`;
+        let uniqueId = baseId;
+        let suffix = 2;
+        while (seenIds.has(uniqueId)) {
+          uniqueId = `${baseId}-${suffix++}`;
+        }
+        seenIds.add(uniqueId);
+
+        const rawCoords = src.coords as Record<string, unknown> | undefined;
+        const coords =
+          rawCoords &&
+          Number.isFinite(Number(rawCoords.lat)) &&
+          Number.isFinite(Number(rawCoords.lng))
+            ? { lat: Number(rawCoords.lat), lng: Number(rawCoords.lng) }
+            : undefined;
+
+        const nameAm = sanitizeRealBranchField(src.nameAm);
+        const rawDepartments = Array.isArray(src.departments)
+          ? Array.from(
+              new Set(
+                src.departments.filter(
+                  (d): d is BranchDepartment => d === 'Women' || d === 'Men' || d === 'Kids',
+                ),
+              ),
+            )
+          : undefined;
+        const departments =
+          rawDepartments && rawDepartments.length > 0 && rawDepartments.length < 3
+            ? rawDepartments
+            : undefined;
+        return {
+          id: uniqueId,
+          name: sanitizeRealBranchField(src.name),
+          ...(nameAm ? { nameAm } : {}),
+          buildingFloor: sanitizeRealBranchField(src.buildingFloor),
+          shopNumber: sanitizeRealBranchField(src.shopNumber),
+          cityArea: sanitizeRealBranchField(src.cityArea),
+          mapsUrl: sanitizeRealBranchField(src.mapsUrl),
+          phone: sanitizeRealBranchField(src.phone),
+          ...(coords ? { coords } : {}),
+          ...(departments ? { departments } : {}),
+        };
+      })
+      .filter((loc) =>
+        Boolean(loc.name || loc.buildingFloor || loc.shopNumber || loc.cityArea || loc.mapsUrl || loc.phone),
+      );
+  }
+
+  return fallbackBranch ? [deriveLegacyBranchLocation(fallbackBranch)] : [];
+}
+
+export function resolveFooterStoreBranches(
+  branches: Record<BranchDepartment, BranchInfo>,
+  activeBranchInfo: BranchInfo,
+): StoreBranchLocation[] {
+  if (Array.isArray(activeBranchInfo.storeLocations)) {
+    return normalizeStoreLocations(activeBranchInfo.storeLocations, activeBranchInfo);
+  }
+  if (Array.isArray(branches.Women?.storeLocations)) {
+    return normalizeStoreLocations(branches.Women.storeLocations, activeBranchInfo);
+  }
+  const seen = new Set<string>();
+  const collected: StoreBranchLocation[] = [];
+  for (const dep of ['Women', 'Men', 'Kids'] as const) {
+    const derived = deriveLegacyBranchLocation(branches[dep], dep.toLowerCase());
+    const key = `${derived.name}|${derived.buildingFloor}|${derived.cityArea}|${derived.mapsUrl}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      collected.push(derived);
+    }
+  }
+  return collected;
+}
+
+export function branchServesDepartment(
+  loc: StoreBranchLocation,
+  department: 'All' | BranchDepartment,
+): boolean {
+  if (department === 'All') return true;
+  if (!loc.departments || loc.departments.length === 0) return true;
+  return loc.departments.includes(department);
+}
+
+export function formatFooterBranchLines(loc: StoreBranchLocation, language: Language) {
+  const nameEn = sanitizeRealBranchField(loc.name);
+  const nameAm = sanitizeRealBranchField(loc.nameAm);
+  const branchName = language === 'am' ? nameAm || nameEn : nameEn;
+  const buildingLine = sanitizeRealBranchField(loc.buildingFloor);
+  const shopLabel = formatShopNumberLabel(loc.shopNumber);
+  const cityArea = sanitizeRealBranchField(loc.cityArea);
+  const secondaryLine = [shopLabel, cityArea].filter(Boolean).join(' · ');
+  const rawMaps = sanitizeRealBranchField(loc.mapsUrl);
+  const mapsUrl = /^https?:\/\//i.test(rawMaps) ? rawMaps : '';
+  const phone = sanitizeRealBranchField(loc.phone);
+  return {
+    branchName,
+    buildingLine,
+    secondaryLine,
+    mapsUrl,
+    phone,
+  };
+}
+
+export function createDefaultBankAccounts(): Record<EthiopianBankId, string> {
+  return {
+    cbe: '',
+    boa: '150114877',
+    apollo: '',
+    awash: '',
+    dashen: '',
+  };
+}
+
+export function sanitizeBankAccountsMap(
+  raw: unknown,
+  legacyCbeAccount?: string,
+): Record<EthiopianBankId, string> {
+  const clean = createDefaultBankAccounts();
+  if (raw && typeof raw === 'object') {
+    const src = raw as Record<string, unknown>;
+    for (const bank of ETHIOPIAN_BANKS) {
+      const v = src[bank.id];
+      if (typeof v === 'string') {
+        clean[bank.id] = v;
+      }
+    }
+  }
+  if (!clean.cbe && typeof legacyCbeAccount === 'string' && legacyCbeAccount.trim()) {
+    clean.cbe = legacyCbeAccount.trim();
+  }
+  return clean;
+}
+
+export function sanitizePaymentLogosMap(raw: unknown): Partial<Record<PaymentMethod, string>> {
+  const clean: Partial<Record<PaymentMethod, string>> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  const src = raw as Record<string, unknown>;
+  for (const entry of PAYMENT_CATALOG) {
+    const v = src[entry.id];
+    if (typeof v === 'string' && v.trim()) {
+      clean[entry.id] = v.trim();
+    }
+  }
+  return clean;
+}
+
+export function getPaymentAccountNumber(branch: BranchInfo, method: PaymentMethod): string {
+  const custom = branch.paymentAccounts?.[method];
+  if (custom !== undefined) return custom.trim();
+  if (method === 'telebirr') return (branch.telebirrAccount ?? '').trim();
+  if (method === 'cbe') return ((branch.bankAccounts?.cbe ?? '') || (branch.cbeAccount ?? '')).trim();
+  if (branch.bankAccounts?.[method as EthiopianBankId]) return (branch.bankAccounts[method as EthiopianBankId] ?? '').trim();
   return '';
+}
+
+export function getPaymentAccountName(branch: BranchInfo, method: PaymentMethod): string {
+  return (branch.paymentAccountNames?.[method] ?? '').trim() || 'Belika Online Store PLC';
+}
+
+export function isPaymentMethodActive(branch: BranchInfo, method: PaymentMethod): boolean {
+  const activeMap = branch.paymentActive;
+  if (activeMap && activeMap[method] !== undefined) {
+    return Boolean(activeMap[method]);
+  }
+  return true;
 }
 
 export function getActivePaymentMethods(
   branch: BranchInfo,
   language: Language,
-  chapaConfigured = false,
-): Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> {
-  const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> = [
-    {
-      id: 'cod',
-      shortLabel: 'COD',
-      label: COPY[language].payCod,
-      account: '',
-    },
-  ];
-  if (chapaConfigured) {
-    methods.push({
-      id: 'chapa',
-      shortLabel: 'Chapa',
-      label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
-      account: '',
-    });
-  }
-  const telebirr = (branch.telebirrAccount ?? '').trim();
-  if (telebirr) {
-    methods.push({
-      id: 'telebirr',
-      shortLabel: 'Telebirr',
-      label: COPY[language].payTelebirr,
-      account: telebirr,
-    });
-  }
-  for (const bank of ETHIOPIAN_BANKS) {
-    const account = getBankAccountNumber(branch, bank.id);
-    if (account) {
+  chapaConfigured = true,
+): Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string; accountName: string }> {
+  const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string; accountName: string }> = [];
+  for (const entry of PAYMENT_CATALOG) {
+    const id = entry.id;
+    const active = isPaymentMethodActive(branch, id);
+    const account = getPaymentAccountNumber(branch, id);
+    const accountName = getPaymentAccountName(branch, id);
+
+    if (!active) continue;
+    if (id !== 'cod' && id !== 'chapa' && !account) {
+      continue;
+    }
+
+    if (id === 'cod') {
       methods.push({
-        id: bank.id,
-        shortLabel: bank.shortName,
-        label: language === 'en' ? bank.name : bank.nameAm,
+        id: 'cod',
+        shortLabel: entry.shortName,
+        label: COPY[language].payCod,
+        account: '',
+        accountName: '',
+      });
+    } else if (id === 'chapa') {
+      methods.push({
+        id: 'chapa',
+        shortLabel: entry.shortName,
+        label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
+        account: '',
+        accountName,
+      });
+    } else {
+      methods.push({
+        id,
+        shortLabel: entry.shortName,
+        label: language === 'en' ? entry.name : entry.nameAm,
         account,
+        accountName,
       });
     }
   }
@@ -159,8 +511,8 @@ export function formatPaymentMethodLabel(
   if (!method || method === 'cod') return COPY[language].payCod;
   if (method === 'chapa') return language === 'en' ? 'Chapa Online Checkout' : 'ቻፓ ኦንላይን ክፍያ';
   if (method === 'telebirr') return COPY[language].payTelebirr;
-  const bank = ETHIOPIAN_BANKS.find((b) => b.id === method);
-  if (bank) return language === 'en' ? bank.name : bank.nameAm;
+  const entry = getPaymentMethodEntry(method);
+  if (entry) return language === 'en' ? entry.name : entry.nameAm;
   return method.toUpperCase();
 }
 
@@ -290,6 +642,13 @@ export type SupportMessage = {
   department?: Department;
   topic: string;
   message: string;
+  requestType?: 'general' | 'manual_verification';
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  orderAmount?: number;
+  verificationStatus?: 'pending' | 'verified' | 'rejected';
+  resolvedBy?: string;
+  resolvedAt?: string;
   reply?: string;
   status: 'open' | 'resolved';
   createdAt: string;
@@ -644,18 +1003,48 @@ export const ETHIOPIA_REGIONAL_CITIES: Array<{
   { id: 'other-city', label: 'Other Ethiopian City', labelAm: 'ሌላ ከተማ', en: 'Other Ethiopian City', am: 'ሌላ ከተማ', feeEtb: 450 },
 ];
 
-export function calculateDeliveryFee(params: {
+export function calculateDeliveryFeeDetail(params: {
   fulfillment: 'pickup' | 'delivery';
   deliveryCity?: string;
   deliverySubcity?: string;
+  deliveryAddress?: string;
   deliveryDistanceKm?: number;
   discountedSubtotal: number;
-}): number {
-  if (params.fulfillment === 'pickup') return 0;
+  branch?: BranchInfo;
+}): { fee: number; isExact: boolean } {
+  if (params.fulfillment === 'pickup') return { fee: 0, isExact: true };
   const city = (params.deliveryCity || 'Addis Ababa').trim();
   const isAddis = !city || city.toLowerCase() === 'addis ababa';
+
+  const pricing = params.branch?.deliveryPricing;
+  const freeThreshold = pricing?.freeThreshold ?? FREE_DELIVERY_THRESHOLD;
+  if (params.discountedSubtotal >= freeThreshold) {
+    return { fee: 0, isExact: true };
+  }
+
   if (isAddis) {
-    if (params.discountedSubtotal >= FREE_DELIVERY_THRESHOLD) return 0;
+    const query = `${params.deliveryAddress || ''} ${params.deliverySubcity || ''}`.trim().toLowerCase();
+    const areaRates = pricing?.areaRates ?? {
+      'jemo': 150,
+      'moon star': 150,
+      'bole': 120,
+      'cmc': 180,
+      'ayat': 180,
+      'kazanchis': 100,
+      'sarbet': 120,
+      'piassa': 100,
+    };
+
+    for (const [area, rate] of Object.entries(areaRates)) {
+      if (query && query.includes(area.toLowerCase())) {
+        return { fee: rate, isExact: true };
+      }
+    }
+
+    if (pricing?.flatRate !== undefined && pricing.flatRate >= 0) {
+      return { fee: pricing.flatRate, isExact: true };
+    }
+
     const rawSub = (params.deliverySubcity || '').trim().toLowerCase();
     if (rawSub) {
       const matchedSub = ADDIS_SUBCITIES.find(
@@ -667,17 +1056,20 @@ export function calculateDeliveryFee(params: {
           rawSub.includes(s.id.toLowerCase()) ||
           s.en.toLowerCase().includes(rawSub),
       );
-      if (matchedSub) return matchedSub.feeEtb;
+      if (matchedSub) return { fee: matchedSub.feeEtb, isExact: true };
     }
+
     if (
       typeof params.deliveryDistanceKm === 'number' &&
       Number.isFinite(params.deliveryDistanceKm) &&
       params.deliveryDistanceKm > 0
     ) {
-      return estimateAddisDeliveryFee(params.deliveryDistanceKm);
+      return { fee: estimateAddisDeliveryFee(params.deliveryDistanceKm), isExact: false };
     }
-    return DEFAULT_ADDIS_DELIVERY_FEE;
+
+    return { fee: pricing?.flatRate ?? DEFAULT_ADDIS_DELIVERY_FEE, isExact: true };
   }
+
   const cityLower = city.toLowerCase();
   const matchedRegional = ETHIOPIA_REGIONAL_CITIES.find(
     (rc) =>
@@ -686,7 +1078,21 @@ export function calculateDeliveryFee(params: {
       rc.en.toLowerCase() === cityLower ||
       rc.am.toLowerCase() === cityLower,
   );
-  return matchedRegional ? matchedRegional.feeEtb : DEFAULT_REGIONAL_DELIVERY_FEE;
+  if (matchedRegional) return { fee: matchedRegional.feeEtb, isExact: true };
+
+  return { fee: DEFAULT_REGIONAL_DELIVERY_FEE, isExact: false };
+}
+
+export function calculateDeliveryFee(params: {
+  fulfillment: 'pickup' | 'delivery';
+  deliveryCity?: string;
+  deliverySubcity?: string;
+  deliveryAddress?: string;
+  deliveryDistanceKm?: number;
+  discountedSubtotal: number;
+  branch?: BranchInfo;
+}): number {
+  return calculateDeliveryFeeDetail(params).fee;
 }
 
 export const DELIVERY_PROVIDERS: Array<{
@@ -706,6 +1112,18 @@ export const DELIVERY_PROVIDERS: Array<{
   { id: 'pickup', label: 'In-Store Pickup', labelAm: 'ከሱቅ መውሰድ', en: 'In-Store Pickup', am: 'ከሱቅ መውሰድ', note: 'Ready in 30 mins', noteAm: 'በ30 ደቂቃ ዝግጁ', eta: 'Ready in 30 mins', etaAm: 'በ30 ደቂቃ ዝግጁ' },
 ];
 
+export const DEFAULT_MEGENAGNA_STORE_LOCATION: StoreBranchLocation = {
+  id: 'megenagna',
+  name: 'Megenagna Branch',
+  nameAm: 'መገናኛ ቅርንጫፍ',
+  buildingFloor: 'Genet Commercial Ctr, 2F',
+  shopNumber: '',
+  cityArea: 'Addis Ababa',
+  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+  phone: '0917229698',
+  coords: { lat: 9.0205, lng: 38.8022 },
+};
+
 export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
   Women: {
     department: 'Women',
@@ -716,7 +1134,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmark: 'Megenagna Square · Genet Commercial Center',
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
-    supportPhone: '0916084404',
+    supportPhone: '',
     telegramChannel: 'https://t.me/belikawomen',
     telegramSupport: 'https://t.me/belikawomen',
     tiktokUrl: 'https://www.tiktok.com/@belikawomen',
@@ -727,6 +1145,10 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
+    heroFeaturedProductId: 'kemis',
+    heroTrendingIds: ['womens-ribbed-coord', 'womens-pleated-skirt', 'womens-linen-jumpsuit'],
+    heroPairingIds: ['comfort-flats', 'womens-pleated-skirt', 'womens-ribbed-coord'],
+    storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
   },
   Men: {
     department: 'Men',
@@ -737,7 +1159,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmark: 'Megenagna Square · Genet Commercial Center',
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
-    supportPhone: '0916084404',
+    supportPhone: '',
     telegramChannel: 'https://t.me/belikaman',
     telegramSupport: 'https://t.me/belikaman',
     tiktokUrl: 'https://www.tiktok.com/@belikaman',
@@ -748,6 +1170,10 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
+    heroFeaturedProductId: 'mens-tailored-suit',
+    heroTrendingIds: ['polo', 'cargo', 'diplomat-jacket'],
+    heroPairingIds: ['polo', 'cargo', 'cotton-tee'],
+    storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
   },
   Kids: {
     department: 'Kids',
@@ -758,7 +1184,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmark: 'Megenagna Square · Genet Commercial Center',
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
-    supportPhone: '0916084404',
+    supportPhone: '',
     telegramChannel: 'https://t.me/belikakids',
     telegramSupport: 'https://t.me/belikakids',
     tiktokUrl: 'https://www.tiktok.com/@belikakids',
@@ -769,6 +1195,10 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
+    heroFeaturedProductId: 'kids-tracksuit-set',
+    heroTrendingIds: ['kids-sneakers-sample', 'kids-tracksuit-set'],
+    heroPairingIds: ['kids-sneakers-sample'],
+    storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
   },
 };
 

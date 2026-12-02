@@ -39,6 +39,7 @@ interface DeliveryAddressMapProps {
     address: string;
     coords: DeliveryCoordinates;
     mapsUrl: string;
+    zone?: string;
   }) => void;
 }
 
@@ -82,6 +83,7 @@ function AddisZoneFallback({
     address: string;
     coords: DeliveryCoordinates;
     mapsUrl: string;
+    zone?: string;
   }) => void;
 }) {
   return (
@@ -115,6 +117,7 @@ function AddisZoneFallback({
                     address: hubAddress,
                     coords: hub.coords,
                     mapsUrl: `https://www.google.com/maps/search/?api=1&query=${hub.coords.lat.toFixed(6)},${hub.coords.lng.toFixed(6)}`,
+                    zone: language === 'en' ? hub.label : hub.labelAm,
                   });
                 }
               }}
@@ -585,6 +588,7 @@ function InteractiveDeliveryMapInner({
                   address: resolved,
                   coords: pinCoords,
                   mapsUrl: buildGoogleMapsUrl(pinCoords),
+                  zone: zoneName,
                 });
                 setBranchActivated(true);
               }}
@@ -596,11 +600,11 @@ function InteractiveDeliveryMapInner({
             >
               {branchActivated
                 ? language === 'en'
-                  ? 'Activated on Branch Draft'
-                  : 'አድራሻው ተተግብሯል'
+                  ? 'Location Activated'
+                  : 'ቦታው ተግብሯል'
                 : language === 'en'
-                  ? 'Activate Exact Map Address'
-                  : 'ትክክለኛውን አድራሻ አግብር'}
+                  ? 'Activate this location'
+                  : 'ይህን ቦታ አግብር'}
             </button>
           )}
         </div>

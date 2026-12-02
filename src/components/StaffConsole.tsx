@@ -9,6 +9,7 @@ import {
   Store,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AppNotification,
@@ -109,6 +110,7 @@ interface StaffConsoleProps {
   ) => { ok: boolean; message?: string };
   onBackToShop: () => void;
   onOpenDownloads?: () => void;
+  isModal?: boolean;
 }
 
 export function StaffConsole({
@@ -141,6 +143,7 @@ export function StaffConsole({
   onAdjustStock,
   onBackToShop,
   onOpenDownloads,
+  isModal = false,
 }: StaffConsoleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
@@ -354,10 +357,14 @@ export function StaffConsole({
     .toUpperCase();
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#FAFAFA]">
-      <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
+    <div className={isModal ? 'flex h-full flex-col bg-[#FAFAFA]' : 'min-h-[calc(100vh-4rem)] bg-[#FAFAFA]'}>
+      <div className={`mx-auto flex w-full max-w-[1440px] flex-col lg:flex-row ${isModal ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>
         {/* Desktop Sidebar with Clean Avatar Profile Card */}
-        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5E7EB] lg:bg-[#FFFFFF]">
+        <aside
+          className={`hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5E7EB] lg:bg-[#FFFFFF] ${
+            isModal ? 'lg:h-full' : 'lg:sticky lg:top-0 lg:h-screen'
+          }`}
+        >
           {/* Profile Card */}
           <button
             type="button"
@@ -455,15 +462,19 @@ export function StaffConsole({
         </aside>
 
         {/* Main Workspace Canvas */}
-        <div className="min-w-0 flex-1 pb-24 lg:pb-8">
+        <div
+          className={`min-w-0 flex-1 ${
+            isModal ? 'h-full overflow-y-auto pb-20 lg:pb-8' : 'pb-24 lg:pb-8'
+          }`}
+        >
           {/* Compact Mobile Admin Top Bar (Return to Shop + Profile + Sign Out) */}
-          <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 py-2.5 lg:hidden">
+          <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 py-2.5 lg:hidden">
             <button
               type="button"
               onClick={onBackToShop}
               className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
             >
-              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              {isModal ? <X className="h-3.5 w-3.5 shrink-0" /> : <ArrowLeft className="h-3.5 w-3.5 shrink-0" />}
               <span>{language === 'en' ? 'Shop' : 'መደብር'}</span>
             </button>
 
@@ -501,6 +512,25 @@ export function StaffConsole({
               <span>{language === 'en' ? 'Exit' : 'ውጣ'}</span>
             </button>
           </div>
+
+          {isModal && (
+            <div className="hidden items-center justify-between border-b border-[#E5E7EB] bg-[#FFFFFF] px-6 py-2.5 lg:flex">
+              <span className="text-xs font-semibold text-[#52525B]">
+                {language === 'en'
+                  ? 'Live Sync Mode — Updates to branches, channels, banks & hero pairings reflect immediately on the storefront'
+                  : 'ቀጥታ ማመሳሰያ — ለውጦች ወዲያውኑ በመደብሩ ላይ ይታያሉ'}
+              </span>
+              <button
+                type="button"
+                onClick={onBackToShop}
+                aria-label="Close Admin Dashboard"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
+              </button>
+            </div>
+          )}
 
           {/* Dismissible Inline Toast Feedback Banner */}
           {feedback && (
@@ -662,6 +692,7 @@ export function StaffConsole({
               currentUser={currentUser}
               authToken={authToken}
               branches={branches}
+              products={products}
               onSaveBranches={onSaveBranches}
               promos={promos}
               setPromos={setPromos}
@@ -688,7 +719,9 @@ export function StaffConsole({
       {/* Dedicated Mobile Admin Bottom Navigation Bar */}
       <nav
         aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
-        className="fixed right-0 bottom-0 left-0 z-40 grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(17,17,17,0.06)] backdrop-blur-md lg:hidden"
+        className={`${
+          isModal ? 'sticky bottom-0 z-40 shrink-0' : 'fixed right-0 bottom-0 left-0 z-40'
+        } grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(17,17,17,0.06)] backdrop-blur-md lg:hidden`}
       >
         {(
           [

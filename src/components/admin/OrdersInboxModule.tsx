@@ -813,7 +813,7 @@ export function OrdersInboxModule({
                         <Truck className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           Rider: <strong>{order.deliveryRiderName}</strong> (
-                          {order.deliveryRiderPhone || '0916084404'})
+                          {order.deliveryRiderPhone || '0917229698'})
                         </span>
                       </div>
                     )}
@@ -838,7 +838,7 @@ export function OrdersInboxModule({
                                   phone:
                                     prev[order.id]?.phone ??
                                     order.deliveryRiderPhone ??
-                                    '0916084404',
+                                    '0917229698',
                                 },
                               }));
                             }}
@@ -855,7 +855,7 @@ export function OrdersInboxModule({
                             value={
                               dispatchRiders[order.id]?.phone ??
                               order.deliveryRiderPhone ??
-                              '0916084404'
+                              '0917229698'
                             }
                             onChange={(e) => {
                               const val = e.target.value;
@@ -913,11 +913,11 @@ export function OrdersInboxModule({
                           onClick={() => {
                             const rider = dispatchRiders[order.id] || {
                               name: order.deliveryRiderName || 'Store Delivery Rider',
-                              phone: order.deliveryRiderPhone || '0916084404',
+                              phone: order.deliveryRiderPhone || '0917229698',
                             };
                             void handleStatusTransition(order.id, 'out-for-delivery', {
                               riderName: rider.name.trim() || 'Store Delivery Rider',
-                              riderPhone: rider.phone.trim() || '0916084404',
+                              riderPhone: rider.phone.trim() || '0917229698',
                             });
                           }}
                           className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#F97316] px-3.5 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-50"
@@ -1479,7 +1479,7 @@ export function OrdersInboxModule({
                   <Truck className="h-4 w-4 shrink-0" />
                   <span>
                     Assigned Rider: <strong>{activeDetailOrder.deliveryRiderName}</strong> (
-                    {activeDetailOrder.deliveryRiderPhone || '0916084404'})
+                    {activeDetailOrder.deliveryRiderPhone || '0917229698'})
                   </span>
                 </div>
               )}

@@ -5,6 +5,12 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server.ts';
+import {
+  branchServesDepartment,
+  DEFAULT_BRANCHES,
+  formatFooterBranchLines,
+  sanitizeRealBranchField,
+} from '../shared/belikaDomain.ts';
 
 type AppContext = Awaited<ReturnType<typeof createApp>>;
 
@@ -884,5 +890,88 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       expect(c.role).toBe('customer');
       expect(c.identifier).toBeTruthy();
     }
+  });
+
+  it('sanitizes branch placeholders, omits dangling separators, and persists multi-branch footer locations', async () => {
+    expect(sanitizeRealBranchField('[Insert Your Shop #]')).toBe('');
+    expect(sanitizeRealBranchField('N/A')).toBe('');
+    expect(sanitizeRealBranchField('[]')).toBe('');
+
+    const noShopLines = formatFooterBranchLines(
+      {
+        id: 'megenagna',
+        name: 'Megenagna Branch',
+        buildingFloor: 'Genet Commercial Ctr, 2F',
+        shopNumber: '[Insert Your Shop #]',
+        cityArea: 'Addis Ababa',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+        phone: '0917229698',
+      },
+      'en',
+    );
+    expect(noShopLines.buildingLine).toBe('Genet Commercial Ctr, 2F');
+    expect(noShopLines.secondaryLine).toBe('Addis Ababa');
+
+    const withShopLines = formatFooterBranchLines(
+      {
+        id: 'jemo',
+        name: 'Jemo Branch',
+        buildingFloor: 'Jemo Square Plaza, 1F',
+        shopNumber: '204',
+        cityArea: 'Jemo, Addis Ababa',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=8.95,38.71',
+        phone: '0911001122',
+      },
+      'en',
+    );
+    expect(withShopLines.secondaryLine).toBe('Shop No. 204 · Jemo, Addis Ababa');
+
+    const ownerToken = await claimOwner();
+    const updatedBranches = {
+      ...DEFAULT_BRANCHES,
+      Women: {
+        ...DEFAULT_BRANCHES.Women,
+        storeLocations: [
+          {
+            id: 'megenagna',
+            name: 'Megenagna Branch',
+            buildingFloor: 'Genet Commercial Ctr, 2F',
+            shopNumber: '',
+            cityArea: 'Addis Ababa',
+            mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+            phone: '0917229698',
+          },
+          {
+            id: 'jemo',
+            name: 'Jemo Branch',
+            buildingFloor: 'Jemo Mall, 1F',
+            shopNumber: 'Shop 12',
+            cityArea: 'Jemo, Addis Ababa',
+            mapsUrl: 'https://www.google.com/maps/search/?api=1&query=8.95,38.71',
+            phone: '0911001122',
+            departments: ['Women', 'Kids'],
+          },
+        ],
+      },
+    };
+
+    const saveRes = await request(ctx.app)
+      .put('/api/admin/branches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ branches: updatedBranches });
+    expect(saveRes.status).toBe(200);
+    expect(saveRes.body.branches.Women.storeLocations).toHaveLength(2);
+    expect(saveRes.body.branches.Women.storeLocations[1].name).toBe('Jemo Branch');
+    expect(saveRes.body.branches.Women.storeLocations[1].departments).toEqual(['Women', 'Kids']);
+
+    const bootRes = await request(ctx.app).get('/api/store/branches');
+    expect(bootRes.status).toBe(200);
+    expect(bootRes.body.branches.Women.storeLocations).toHaveLength(2);
+    expect(bootRes.body.branches.Women.storeLocations[0].shopNumber).toBe('');
+    expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[0], 'Men')).toBe(true);
+    expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[1], 'Men')).toBe(false);
+    expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[1], 'Kids')).toBe(true);
+    expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[1], 'All')).toBe(true);
   });
 });

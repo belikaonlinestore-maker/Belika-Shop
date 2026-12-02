@@ -29,49 +29,40 @@ type StaffSection = 'orders' | 'sales' | 'waitlist' | 'catalog' | 'categories' |
 type ApprovalStatus = 'pending_approval' | 'approved' | 'rejected';
 type SortOption = 'featured' | 'bestselling' | 'price-asc' | 'price-desc' | 'rating';
 type PriceBand = 'all' | 'under-2500' | '2500-5000' | 'over-5000';
-type EthiopianBankId =
-  | 'boa'
-  | 'cbe'
-  | 'awash'
-  | 'dashen'
-  | 'wegagen'
-  | 'hibret'
-  | 'zemen'
-  | 'nib'
-  | 'coop'
-  | 'bunna'
-  | 'enat'
-  | 'berhan'
-  | 'oromia'
-  | 'abay'
-  | 'amhara';
+type EthiopianBankId = 'cbe' | 'boa' | 'apollo' | 'awash' | 'dashen';
 
-type PaymentMethod = 'cod' | 'telebirr' | 'chapa' | EthiopianBankId;
+type PaymentMethod = 'telebirr' | EthiopianBankId | 'chapa' | 'cod';
 type DeliveryProvider = 'mela' | 'addis-courier' | 'regional-parcel' | 'pickup';
 type UserRole = 'customer' | 'merchant' | 'owner';
+
+const PAYMENT_CATALOG: Array<{
+  id: PaymentMethod;
+  kind: 'wallet' | 'bank' | 'gateway' | 'cash';
+  shortName: string;
+  name: string;
+  nameAm: string;
+}> = [
+  { id: 'telebirr', kind: 'wallet', shortName: 'Telebirr', name: 'Telebirr', nameAm: 'ቴሌብር' },
+  { id: 'cbe', kind: 'bank', shortName: 'CBE', name: 'Commercial Bank of Ethiopia (CBE)', nameAm: 'የኢትዮጵያ ንግድ ባንክ (CBE)' },
+  { id: 'boa', kind: 'bank', shortName: 'BOA', name: 'Bank of Abyssinia (BOA)', nameAm: 'አቢሲኒያ ባንክ (BOA)' },
+  { id: 'apollo', kind: 'bank', shortName: 'Apollo', name: 'Apollo', nameAm: 'አፖሎ (Apollo)' },
+  { id: 'awash', kind: 'bank', shortName: 'Awash', name: 'Awash Bank', nameAm: 'አዋሽ ባንክ' },
+  { id: 'dashen', kind: 'bank', shortName: 'Dashen', name: 'Dashen Bank', nameAm: 'ዳሽን ባንክ' },
+  { id: 'chapa', kind: 'gateway', shortName: 'Chapa', name: 'Chapa', nameAm: 'ቻፓ' },
+  { id: 'cod', kind: 'cash', shortName: 'COD', name: 'Cash on Delivery (COD)', nameAm: 'በጥሬ ገንዘብ' },
+];
 
 const ETHIOPIAN_BANKS: Array<{
   id: EthiopianBankId;
   shortName: string;
   name: string;
   nameAm: string;
-}> = [
-  { id: 'boa', shortName: 'BOA', name: 'Bank of Abyssinia (BOA)', nameAm: 'አቢሲኒያ ባንክ (BOA)' },
-  { id: 'cbe', shortName: 'CBE', name: 'Commercial Bank of Ethiopia (CBE)', nameAm: 'የኢትዮጵያ ንግድ ባንክ (CBE)' },
-  { id: 'awash', shortName: 'Awash', name: 'Awash Bank', nameAm: 'አዋሽ ባንክ' },
-  { id: 'dashen', shortName: 'Dashen', name: 'Dashen Bank', nameAm: 'ዳሽን ባንክ' },
-  { id: 'wegagen', shortName: 'Wegagen', name: 'Wegagen Bank', nameAm: 'ወጋገን ባንክ' },
-  { id: 'hibret', shortName: 'Hibret', name: 'Hibret Bank', nameAm: 'ህብረት ባንክ' },
-  { id: 'zemen', shortName: 'Zemen', name: 'Zemen Bank', nameAm: 'ዘመን ባንክ' },
-  { id: 'nib', shortName: 'Nib', name: 'Nib International Bank', nameAm: 'ንብ ባንክ' },
-  { id: 'coop', shortName: 'Coop', name: 'Cooperative Bank of Oromia', nameAm: 'የኦሮሚያ ህብረት ስራ ባንክ' },
-  { id: 'bunna', shortName: 'Bunna', name: 'Bunna Bank', nameAm: 'ቡና ባንክ' },
-  { id: 'enat', shortName: 'Enat', name: 'Enat Bank', nameAm: 'እናት ባንክ' },
-  { id: 'berhan', shortName: 'Berhan', name: 'Berhan Bank', nameAm: 'ብርሃን ባንክ' },
-  { id: 'oromia', shortName: 'Oromia', name: 'Oromia Bank', nameAm: 'ኦሮሚያ ባንክ' },
-  { id: 'abay', shortName: 'Abay', name: 'Abay Bank', nameAm: 'አባይ ባንክ' },
-  { id: 'amhara', shortName: 'Amhara', name: 'Amhara Bank', nameAm: 'አማራ ባንክ' },
-];
+}> = PAYMENT_CATALOG.filter((p) => p.kind === 'bank').map((p) => ({
+  id: p.id as EthiopianBankId,
+  shortName: p.shortName,
+  name: p.name,
+  nameAm: p.nameAm,
+}));
 
 type BranchInfo = {
   department: BranchDepartment;
@@ -97,21 +88,11 @@ type BranchInfo = {
 
 function createDefaultBankAccounts(): Record<EthiopianBankId, string> {
   return {
-    boa: '150114877',
     cbe: '',
+    boa: '150114877',
+    apollo: '',
     awash: '',
     dashen: '',
-    wegagen: '',
-    hibret: '',
-    zemen: '',
-    nib: '',
-    coop: '',
-    bunna: '',
-    enat: '',
-    berhan: '',
-    oromia: '',
-    abay: '',
-    amhara: '',
   };
 }
 
@@ -127,40 +108,44 @@ function getActivePaymentMethods(
   language: Language,
   chapaConfigured = false,
 ): Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> {
-  const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> = [
-    {
-      id: 'cod',
-      shortLabel: 'COD',
-      label: language === 'en' ? 'Cash on Delivery' : 'በጥሬ ገንዘብ',
-      account: '',
-    },
-  ];
-  if (chapaConfigured) {
-    methods.push({
-      id: 'chapa',
-      shortLabel: 'Chapa',
-      label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
-      account: '',
-    });
-  }
-  const telebirr = (branch.telebirrAccount ?? '').trim();
-  if (telebirr) {
-    methods.push({
-      id: 'telebirr',
-      shortLabel: 'Telebirr',
-      label: 'Telebirr',
-      account: telebirr,
-    });
-  }
-  for (const bank of ETHIOPIAN_BANKS) {
-    const account = getBankAccountNumber(branch, bank.id);
-    if (account) {
+  const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string }> = [];
+  for (const entry of PAYMENT_CATALOG) {
+    if (entry.id === 'cod') {
       methods.push({
-        id: bank.id,
-        shortLabel: bank.shortName,
-        label: language === 'en' ? bank.name : bank.nameAm,
-        account,
+        id: 'cod',
+        shortLabel: entry.shortName,
+        label: language === 'en' ? 'Cash on Delivery' : 'በጥሬ ገንዘብ',
+        account: '',
       });
+    } else if (entry.id === 'chapa') {
+      if (chapaConfigured) {
+        methods.push({
+          id: 'chapa',
+          shortLabel: entry.shortName,
+          label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
+          account: '',
+        });
+      }
+    } else if (entry.id === 'telebirr') {
+      const telebirr = (branch.telebirrAccount ?? '').trim();
+      if (telebirr) {
+        methods.push({
+          id: 'telebirr',
+          shortLabel: entry.shortName,
+          label: entry.name,
+          account: telebirr,
+        });
+      }
+    } else if (entry.kind === 'bank') {
+      const account = getBankAccountNumber(branch, entry.id);
+      if (account) {
+        methods.push({
+          id: entry.id,
+          shortLabel: entry.shortName,
+          label: language === 'en' ? entry.name : entry.nameAm,
+          account,
+        });
+      }
     }
   }
   return methods;
@@ -169,9 +154,8 @@ function getActivePaymentMethods(
 function formatPaymentMethodLabel(method: string | undefined, language: Language = 'en'): string {
   if (!method || method === 'cod') return language === 'en' ? 'Cash on Delivery' : 'በጥሬ ገንዘብ';
   if (method === 'chapa') return language === 'en' ? 'Chapa Online Checkout' : 'ቻፓ ኦንላይን ክፍያ';
-  if (method === 'telebirr') return 'Telebirr';
-  const bank = ETHIOPIAN_BANKS.find((b) => b.id === method);
-  if (bank) return language === 'en' ? bank.name : bank.nameAm;
+  const found = PAYMENT_CATALOG.find((p) => p.id === method);
+  if (found) return language === 'en' ? found.name : found.nameAm;
   return method.toUpperCase();
 }
 
@@ -11269,14 +11253,7 @@ export default function App() {
                       </View>
 
                       <View style={[styles.sizeRow, { marginTop: 8 }]}>
-                        {(
-                          [
-                            { id: 'cod', label: 'Cash (In-Shop)' },
-                            { id: 'telebirr', label: 'Telebirr' },
-                            { id: 'cbe', label: 'CBE Transfer' },
-                            { id: 'boa', label: 'BOA Transfer' },
-                          ] as const
-                        ).map((pm) => (
+                        {PAYMENT_CATALOG.map((pm) => (
                           <TouchableOpacity
                             key={`pos-pm-${pm.id}`}
                             onPress={() => setPosPayment(pm.id)}
@@ -11288,7 +11265,7 @@ export default function App() {
                                 posPayment === pm.id && styles.miniChipTextActive,
                               ]}
                             >
-                              {pm.label}
+                              {pm.id === 'cod' ? 'Cash (In-Shop)' : pm.shortName}
                             </Text>
                           </TouchableOpacity>
                         ))}

@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Search,
   ShoppingBag,
   ShieldCheck,
   Store,
@@ -23,6 +24,7 @@ import {
   BELIKA_SHOP_COORDS,
   BranchInfo,
   calculateDeliveryFee,
+  calculateDeliveryFeeDetail,
   CartItem,
   computeDistanceKm,
   COPY,
@@ -194,6 +196,16 @@ export function CheckoutView({
 }: CheckoutViewProps) {
   const t = COPY[language];
   const [checkoutStep, setCheckoutStep] = useState<1 | 2>(1);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [showInternational, setShowInternational] = useState(false);
+  const ADDIS_PRESETS = [
+    { label: 'Jemo (ጀሞ)', subcity: 'Nifas Silk-Lafto', address: 'Jemo Condominium, Addis Ababa' },
+    { label: 'Moon Star (ሙን ስታር)', subcity: 'Bole', address: 'Moon Star Area, Bole, Addis Ababa' },
+    { label: 'Bole (ቦሌ)', subcity: 'Bole', address: 'Bole Medhanealem, Addis Ababa' },
+    { label: 'CMC (ሲ ኤም ሲ)', subcity: 'Yeka', address: 'CMC Residential Area, Addis Ababa' },
+    { label: 'Ayat (አያት)', subcity: 'Yeka', address: 'Ayat Condominium, Addis Ababa' },
+    { label: 'Kazanchis (ካዛንቺስ)', subcity: 'Kirkos', address: 'Kazanchis, Addis Ababa' },
+  ];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [initializingChapa, setInitializingChapa] = useState(false);
   const [chapaCheckoutUrl, setChapaCheckoutUrl] = useState<string | null>(null);
@@ -340,7 +352,7 @@ export function CheckoutView({
   });
 
   return (
-    <main className="mx-auto max-w-[1280px] px-4 py-6 pb-28 sm:px-6 md:pb-16 lg:px-8">
+    <main className="mx-auto max-w-[1280px] px-4 py-6 pb-8 sm:px-6 md:pb-10 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
         <div>
           <button
@@ -511,43 +523,57 @@ export function CheckoutView({
             </div>
 
             {!currentUser ? (
-              <div className="mt-4 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 text-xs">
+              <div className="mt-4 rounded-[2px] border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-xs">
                 <div className="flex items-start gap-2.5">
                   <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#F97316]" />
                   <div className="flex-1">
                     <p className="font-bold text-[#111111]">
                       {language === 'en'
-                        ? 'Account required to place an order'
-                        : 'ትዕዛዝ ለማስገባት መለያ ያስፈልጋል'}
+                        ? 'Please Sign In or Sign Up to Continue Checkout'
+                        : 'ትዕዛዝ ለማስገባት እባክዎ ይግቡ ወይም መለያ ይፍጠሩ'}
                     </p>
                     <p className="mt-0.5 text-[#52525B]">
                       {language === 'en'
-                        ? 'Browsing is open to all. Sign up or sign in to confirm delivery and track your order.'
-                        : 'እንደ እንግዳ ማየት ይችላሉ፤ ለማዘዝ ግን በስልክ ወይም ኢሜይል ይግቡ።'}
+                        ? 'Sign in to link your order, receive delivery updates, and view your tracking hub.'
+                        : 'ትዕዛዝዎን ለመከታተል እና ማሻሻያዎችን ለማግኘት ይግቡ።'}
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => onOpenAuth('signup')}
-                        className="rounded-[2px] bg-[#111111] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] hover:text-white"
+                        onClick={() => onOpenAuth('signin')}
+                        className="rounded-[2px] bg-[#111111] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#EA580C]"
                       >
-                        {language === 'en' ? 'Create Account' : 'መለያ ፍጠር'}
+                        {language === 'en' ? 'Sign In' : 'ግባ'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => onOpenAuth('signin')}
-                        className="rounded-[2px] border border-[#111111] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111111] hover:bg-[#FAFAFA]"
+                        onClick={() => onOpenAuth('signup')}
+                        className="rounded-[2px] border border-[#111111] bg-white px-4 py-1.5 text-xs font-semibold text-[#111111] hover:bg-[#FAFAFA]"
                       >
-                        {language === 'en' ? 'Sign In' : 'ግባ'}
+                        {language === 'en' ? 'Create Account' : 'መለያ ፍጠር'}
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <p className="mt-3 rounded-[2px] border border-[#166534]/25 bg-[#DCFCE7] px-3 py-2 text-xs font-semibold text-[#166534]">
-                ✓ {language === 'en' ? 'Ordering as' : 'በስም'} {currentUser.name} ({currentUser.identifier})
-              </p>
+              <div className="mt-3 flex items-center justify-between rounded-[2px] border border-[#166534]/25 bg-[#DCFCE7] px-3.5 py-2.5 text-xs">
+                <div>
+                  <p className="font-semibold text-[#166534]">
+                    ✓ {language === 'en' ? 'Signed in as' : 'በመለያ ገብተዋል'} {currentUser.name} ({currentUser.identifier})
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    {customerName || currentUser.name} · {customerPhone || currentUser.phone}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingProfile((prev) => !prev)}
+                  className="text-xs font-bold text-[#166534] underline hover:text-[#111111]"
+                >
+                  {isEditingProfile ? 'Done' : (language === 'en' ? 'Edit Contact' : 'ቀይር')}
+                </button>
+              </div>
             )}
 
             {/* 2-Step Editorial Navigation Tabs */}
@@ -578,60 +604,35 @@ export function CheckoutView({
 
             {checkoutStep === 1 ? (
               <div className="mt-4 space-y-3.5">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                      {t.customerName}
-                    </label>
-                    <input
-                      value={customerName}
-                      onChange={(e) => onSetCustomerName(e.target.value)}
-                      placeholder={t.customerName}
-                      className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-                    />
+                {(isEditingProfile || !currentUser) && (
+                  <div className="grid gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#111111]">
+                        {t.customerName}
+                      </label>
+                      <input
+                        value={customerName}
+                        onChange={(e) => onSetCustomerName(e.target.value)}
+                        placeholder={t.customerName}
+                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#111111]">
+                        {t.customerPhone}
+                      </label>
+                      <input
+                        value={customerPhone}
+                        onChange={(e) => onSetCustomerPhone(e.target.value)}
+                        placeholder="09..."
+                        type="tel"
+                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] tabular-nums"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                      {t.customerPhone}
-                    </label>
-                    <input
-                      value={customerPhone}
-                      onChange={(e) => onSetCustomerPhone(e.target.value)}
-                      placeholder="09..."
-                      type="tel"
-                      className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm text-[#111111] tabular-nums focus:border-[#111111] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
+                )}
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                    {language === 'en' ? 'Email (optional)' : 'ኢሜይል (አማራጭ)'}
-                  </label>
-                  <input
-                    value={customerEmail}
-                    onChange={(e) => onSetCustomerEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    type="email"
-                    className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <label className="flex items-center gap-2 text-xs text-[#52525B]">
-                  <input
-                    type="checkbox"
-                    checked={saveProfileInfo}
-                    onChange={(e) => onSetSaveProfileInfo(e.target.checked)}
-                    className="h-4 w-4 accent-[#111111]"
-                  />
-                  <span>
-                    {language === 'en'
-                      ? 'Save my contact & city address for faster checkout'
-                      : 'ለቀጣይ ግዢ ስሜን እና አድራሻዬን አስቀምጥ'}
-                  </span>
-                </label>
-
-                {/* Fulfillment Toggle */}
+                {/* Fulfillment Toggle: ONLY Delivery and Store Pickup */}
                 <div>
                   <span className="mb-1.5 block text-xs font-semibold text-[#111111]">
                     {t.fulfillment}
@@ -648,162 +649,66 @@ export function CheckoutView({
                             : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
                         }`}
                       >
-                        {choice === 'pickup' ? t.pickup : t.delivery}
+                        {choice === 'pickup' ? (language === 'en' ? 'Store Pickup' : 'በሱቅ መውሰጃ') : (language === 'en' ? 'Delivery' : 'ማድረሻ')}
                       </button>
                     ))}
                   </div>
                 </div>
 
+                {fulfillment === 'pickup' && (
+                  <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 text-xs">
+                    <p className="font-bold text-[#111111]">
+                      {language === 'en' ? 'Selected Branch for Pickup' : 'ለመውሰድ የተመረጠው ቅርንጫፍ'}
+                    </p>
+                    <div className="rounded-[2px] border border-[#111111] bg-white p-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-[#111111]">{activeBranchInfo.title}</p>
+                          <p className="text-[11px] text-[#52525B]">{activeBranchInfo.address || activeBranchInfo.landmark}</p>
+                        </div>
+                        <span className="rounded-[2px] bg-[#166534] px-2 py-0.5 text-[10px] font-bold text-white">Active</span>
+                      </div>
+                      <div className="mt-2.5 border-t border-[#E5E7EB] pt-2 flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[#52525B]">Branch Contact / Order Phone:</span>
+                        <span className="font-mono font-bold text-[#111111]">{activeBranchInfo.salesPhone || activeBranchInfo.supportPhone || '+251 911 234 567'}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {fulfillment === 'delivery' && (
                   <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
                     <div>
                       <span className="mb-1.5 block text-xs font-semibold text-[#111111]">
-                        {language === 'en' ? 'Delivery Partner' : 'የማድረሻ አገልግሎት'}
+                        {language === 'en' ? 'Quick Area & Condominium Presets' : 'ቀልጣፋ አካባቢዎች እና ኮንዶሚኒየሞች'}
                       </span>
-                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                        {DELIVERY_PROVIDERS.map((prov) => (
+                      <div className="flex flex-wrap gap-1.5">
+                        {ADDIS_PRESETS.map((preset) => (
                           <button
-                            key={prov.id}
+                            key={preset.label}
                             type="button"
-                            onClick={() => onSetDeliveryProvider(prov.id)}
-                            className={`rounded-[2px] border p-2 text-left text-[11px] transition-colors ${
-                              deliveryProvider === prov.id
-                                ? 'border-[#111111] bg-[#111111] text-white'
-                                : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
-                            }`}
+                            onClick={() => {
+                              onSetDeliverySubcity(preset.subcity);
+                              onSetDeliveryAddress(preset.address);
+                              onSetDeliveryCity('Addis Ababa');
+                            }}
+                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
                           >
-                            <p className="font-bold leading-snug">
-                              {language === 'en' ? prov.label : prov.labelAm}
-                            </p>
-                            <p
-                              className={`mt-0.5 text-[10px] leading-snug ${
-                                deliveryProvider === prov.id ? 'text-[#FED7AA]' : 'text-[#52525B]'
-                              }`}
-                            >
-                              {language === 'en' ? prov.note : prov.noteAm}
-                            </p>
+                            + {preset.label}
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                          {language === 'en' ? 'City / Region' : 'ከተማ / ክልል'}
-                        </label>
-                        <select
-                          value={deliveryCity}
-                          onChange={(e) => {
-                            const nextCity = e.target.value;
-                            onSetDeliveryCity(nextCity);
-                            const nextFee = calculateDeliveryFee({
-                              fulfillment,
-                              deliveryCity: nextCity,
-                              deliverySubcity,
-                              deliveryDistanceKm,
-                              discountedSubtotal,
-                            });
-                            onSetEstimatedDeliveryFee(nextFee);
-                            if (nextCity !== 'Addis Ababa') {
-                              onSetDeliveryZone(nextCity === 'Other' ? 'Regional Ethiopia' : nextCity);
-                              if (deliveryProvider !== 'regional-parcel') {
-                                onSetDeliveryProvider('regional-parcel');
-                              }
-                            }
-                          }}
-                          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111]"
-                        >
-                          <option value="Addis Ababa">Addis Ababa (አዲስ አበባ)</option>
-                          {ETHIOPIA_REGIONAL_CITIES.map((city) => (
-                            <option key={city.id} value={city.label}>
-                              {language === 'en' ? city.label : `${city.labelAm} (${city.label})`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {deliveryCity === 'Addis Ababa' ? (
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                            {language === 'en' ? 'Addis Subcity' : 'ክፍለ ከተማ'}
-                          </label>
-                          <select
-                            value={deliverySubcity}
-                            onChange={(e) => {
-                              const nextSub = e.target.value;
-                              const sub = ADDIS_SUBCITIES.find((s) => s.label === nextSub);
-                              onSetDeliverySubcity(nextSub);
-                              if (sub) {
-                                const dist = computeDistanceKm(BELIKA_SHOP_COORDS, sub.coords);
-                                onSetDeliveryCoords(sub.coords);
-                                onSetDeliveryDistanceKm(dist);
-                                onSetEstimatedDeliveryFee(
-                                  calculateDeliveryFee({
-                                    fulfillment,
-                                    deliveryCity: 'Addis Ababa',
-                                    deliverySubcity: nextSub,
-                                    deliveryDistanceKm: dist,
-                                    discountedSubtotal,
-                                  }),
-                                );
-                                onSetDeliveryZone(sub.label);
-                                if (!deliveryAddress.trim()) {
-                                  onSetDeliveryAddress(`${sub.label} Subcity, Addis Ababa`);
-                                }
-                              }
-                            }}
-                            className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111]"
-                          >
-                            {ADDIS_SUBCITIES.map((s) => (
-                              <option key={s.id} value={s.label}>
-                                {language === 'en' ? s.label : s.labelAm}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ) : deliveryCity === 'Other' ? (
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-[#111111]">
-                            {language === 'en' ? 'Specify City / Town' : 'ከተማውን ይጻፉ'}
-                          </label>
-                          <input
-                            value={customCityInput}
-                            onChange={(e) => onSetCustomCityInput(e.target.value)}
-                            placeholder="e.g. Debre Birhan, Kombolcha…"
-                            className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111]"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex items-end">
-                          <p className="w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2.5 text-[11px] font-medium text-[#111111] tabular-nums">
-                            {language === 'en'
-                              ? `Regional dispatch via bus/courier · Est. ETB ${regionalPreviewFee.toLocaleString('en-US')}`
-                              : `ክልላዊ መላኪያ · ግምት ${regionalPreviewFee.toLocaleString('en-US')} ብር`}
-                          </p>
-                        </div>
-                      )}
+                    {/* Hidden Google Map Widget */}
+                    <div className="hidden">
+                      <DeliveryAddressMap
+                        language={language}
+                        address={deliveryAddress}
+                        focusCoords={null}
+                        onLocationChange={onMapLocation}
+                      />
                     </div>
-
-                    <div className="flex items-center gap-1.5 pt-1 text-xs font-semibold text-[#111111]">
-                      <MapPin className="h-3.5 w-3.5 text-[#F97316]" />
-                      <span>
-                        {language === 'en'
-                          ? 'Pin Delivery Location on Google Maps'
-                          : 'በGoogle Maps የማድረሻ ቦታዎን ይምረጡ'}
-                      </span>
-                    </div>
-
-                    <DeliveryAddressMap
-                      language={language}
-                      address={deliveryAddress}
-                      focusCoords={
-                        deliveryCity === 'Addis Ababa'
-                          ? ADDIS_SUBCITIES.find((s) => s.label === deliverySubcity)?.coords ?? null
-                          : null
-                      }
-                      onLocationChange={onMapLocation}
-                    />
 
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#111111]">
@@ -812,7 +717,7 @@ export function CheckoutView({
                       <input
                         value={deliveryAddress}
                         onChange={(e) => onSetDeliveryAddress(e.target.value)}
-                        placeholder={t.deliveryAddress}
+                        placeholder={language === 'en' ? 'Street address, building, apartment #...' : 'የጎዳና አድራሻ፣ ህንፃ፣ አፓርታማ ቁጥር...'}
                         className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#111111] focus:border-[#111111] focus:outline-none"
                       />
                     </div>
@@ -823,18 +728,56 @@ export function CheckoutView({
                       <input
                         value={deliveryLandmark}
                         onChange={(e) => onSetDeliveryLandmark(e.target.value)}
-                        placeholder={t.deliveryLandmark}
+                        placeholder={language === 'en' ? 'Landmark / Building name (e.g. Near Edna Mall)' : 'የመለያ ምልክት (ለምሳሌ ከእድና ሞል አጠገብ)'}
                         className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#111111] focus:border-[#111111] focus:outline-none"
                       />
                     </div>
-                    <p className="text-[11px] text-[#52525B]">{t.deliveryFeeNote}</p>
+
+                    {/* Folded / Collapsible "Other Country" Section */}
+                    <div className="border-t border-[#E5E7EB] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowInternational((prev) => !prev)}
+                        className="flex items-center gap-1.5 text-xs font-semibold text-[#C2410C] hover:underline"
+                      >
+                        <span>{showInternational ? '▾' : '▸'}</span>
+                        <span>{language === 'en' ? 'Deliver Outside Ethiopia / Other Country' : 'ከኢትዮጵያ ውጭ / ሌላ ሀገር ማድረስ'}</span>
+                      </button>
+
+                      {showInternational && (
+                        <div className="mt-2.5 space-y-2.5 rounded-[2px] border border-[#FED7AA] bg-[#FFF7ED] p-3 text-xs">
+                          <div>
+                            <label className="mb-1 block font-semibold text-[#111111]">
+                              {language === 'en' ? 'Destination Country' : 'ሀገር'}
+                            </label>
+                            <select className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111]">
+                              <option value="US">United States (አሜሪካ)</option>
+                              <option value="CA">Canada (ካናዳ)</option>
+                              <option value="GB">United Kingdom (እንግሊዝ)</option>
+                              <option value="AE">United Arab Emirates (ዱባይ / UAE)</option>
+                              <option value="OTHER">Other International Destination (ሌላ ሀገር)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block font-semibold text-[#111111]">
+                              {language === 'en' ? 'International Address & Postal Code' : 'የውጭ ሀገር አድራሻ እና ፖስታ ቁጥር'}
+                            </label>
+                            <input
+                              placeholder="City, State, Zip Code, Country"
+                              className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111]"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
                 <button
                   type="button"
+                  disabled={!currentUser}
                   onClick={() => setCheckoutStep(2)}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EA580C] hover:text-white"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EA580C] hover:text-white disabled:opacity-50"
                 >
                   <span>
                     {language === 'en' ? 'Continue to Payment' : 'ወደ ክፍያ ቀጥል'}
@@ -907,20 +850,23 @@ export function CheckoutView({
                               customLogoUrl={activeBranchInfo.paymentLogos?.[selectedPaymentOption.id]}
                               size="sm"
                             />
-                            <p className="font-semibold text-[#111111]">
-                              {selectedPaymentOption.id === 'chapa'
-                                ? language === 'en'
-                                  ? 'Chapa Live Reference Verification'
-                                  : 'ቻፓ ቀጥታ የክፍያ ማረጋገጫ'
-                                : selectedPaymentOption.id === 'telebirr'
-                                  ? 'Telebirr Merchant: '
-                                  : `${selectedPaymentOption.label}: `}
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#111111]">
+                                {selectedPaymentOption.id === 'chapa'
+                                  ? (language === 'en' ? 'Chapa Live Reference Verification' : 'ቻፓ ቀጥታ የክፍያ ማረጋገጫ')
+                                  : selectedPaymentOption.label}
+                              </p>
                               {selectedPaymentOption.account ? (
-                                <span className="font-mono tabular-nums">
-                                  {selectedPaymentOption.account}
-                                </span>
+                                <p className="mt-0.5 font-mono text-[11px] text-[#52525B]">
+                                  Account / Merchant #: <strong className="text-[#111111]">{selectedPaymentOption.account}</strong>
+                                </p>
                               ) : null}
-                            </p>
+                              {selectedPaymentOption.accountName ? (
+                                <p className="font-sans text-[11px] text-[#52525B]">
+                                  Account Name: <strong className="text-[#111111]">{selectedPaymentOption.accountName}</strong>
+                                </p>
+                              ) : null}
+                            </div>
                           </div>
                           {selectedPaymentOption.account ? (
                             <button

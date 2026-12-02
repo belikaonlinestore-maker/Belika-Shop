@@ -3,9 +3,12 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
+  DEFAULT_BRANCHES,
   DEFAULT_CATEGORIES,
   DEFAULT_DEPARTMENT_PERMISSIONS,
   DEFAULT_PROMO_CODES,
+  sanitizeBankAccountsMap,
+  sanitizePaymentLogosMap,
   type AppNotification,
   type BranchDepartment,
   type Department,
@@ -50,6 +53,13 @@ export type StoredSupport = {
   department?: string;
   topic: string;
   message: string;
+  requestType?: 'general' | 'manual_verification';
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  orderAmount?: number;
+  verificationStatus?: 'pending' | 'verified' | 'rejected';
+  resolvedBy?: string;
+  resolvedAt?: string;
   reply?: string;
   status: 'open' | 'resolved';
   createdAt: string;
@@ -934,7 +944,25 @@ export class BelikaStoreDatabase {
 
   // Branches, Products, Promos
   getBranches(): Record<string, Record<string, unknown>> {
-    return this.getKv('branches', this.defaultBranches);
+    const raw = this.getKv('branches', this.defaultBranches);
+    const sanitized: Record<string, Record<string, unknown>> = {};
+    for (const dep of ['Women', 'Men', 'Kids'] as const) {
+      const src = (raw[dep] && typeof raw[dep] === 'object' ? raw[dep] : DEFAULT_BRANCHES[dep]) as Record<string, unknown>;
+      const bankAccounts = sanitizeBankAccountsMap(
+        src.bankAccounts,
+        typeof src.cbeAccount === 'string' ? src.cbeAccount : undefined,
+      );
+      const paymentLogos = sanitizePaymentLogosMap(src.paymentLogos);
+      sanitized[dep] = {
+        ...DEFAULT_BRANCHES[dep],
+        ...src,
+        department: dep,
+        bankAccounts,
+        cbeAccount: bankAccounts.cbe || '',
+        paymentLogos,
+      };
+    }
+    return sanitized;
   }
 
   saveBranches(branches: Record<string, Record<string, unknown>>) {
@@ -1727,6 +1755,35 @@ export class BelikaStoreDatabase {
       .run(msg.id, msg.contact, msg.status, msg.createdAt, JSON.stringify(msg));
   }
 
+  resolveManualVerificationTicketsByOrder(
+    orderId: string,
+    verificationStatus: 'verified' | 'rejected',
+    resolvedBy: string,
+    replyText?: string,
+  ): StoredSupport[] {
+    const nowIso = new Date().toISOString();
+    const updated: StoredSupport[] = [];
+    for (const msg of this.getSupportMessages()) {
+      if (
+        msg.orderId === orderId &&
+        msg.requestType === 'manual_verification' &&
+        (msg.status === 'open' || msg.verificationStatus === 'pending')
+      ) {
+        const nextMsg: StoredSupport = {
+          ...msg,
+          verificationStatus,
+          status: 'resolved',
+          resolvedBy,
+          resolvedAt: nowIso,
+          ...(replyText ? { reply: replyText } : {}),
+        };
+        this.upsertSupport(nextMsg);
+        updated.push(nextMsg);
+      }
+    }
+    return updated;
+  }
+
   // Walk-In Store Sales & Stock Deduction
   getShopSales(department?: Department, limit = 300): ShopSale[] {
     const rows =
@@ -2023,7 +2080,7 @@ export class BelikaStoreDatabase {
                     OR (contact IS NOT NULL AND contact IN (?, ?, ?))
                     OR (
                       target_role IN ('merchant', 'staff')
-                      AND (department IS NULL OR department = 'All' OR department = ?)
+                      AND department = ?
                     )
                  ORDER BY created_at DESC, rowid DESC
                  LIMIT ?`,
@@ -2067,7 +2124,7 @@ export class BelikaStoreDatabase {
         : acc.role === 'merchant'
           ? acc.assignedBranch === 'All'
             ? `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR target_role IN ('merchant', 'staff'))`
-            : `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR (target_role IN ('merchant', 'staff') AND (department IS NULL OR department = 'All' OR department = ?)))`
+            : `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)) OR (target_role IN ('merchant', 'staff') AND department = ?))`
           : `(user_id = ? OR (contact IS NOT NULL AND contact IN (?, ?, ?)))`;
 
     const baseParams: Array<string> = [

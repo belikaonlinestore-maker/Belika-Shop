@@ -31,6 +31,7 @@ import {
   Department,
   formatPaymentMethodLabel,
   Language,
+  PAYMENT_CATALOG,
   Product,
   ProductVariant,
   ShopSale,
@@ -2478,12 +2479,11 @@ export function InventoryUploadModule({
                           onChange={(e) => setSalePaymentMethod(e.target.value)}
                           className="min-h-[42px] flex-1 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
                         >
-                          <option value="cod">Cash at Counter</option>
-                          <option value="telebirr">Telebirr</option>
-                          <option value="cbe">CBE Transfer</option>
-                          <option value="dashen">Dashen Bank</option>
-                          <option value="awash">Awash Bank</option>
-                          <option value="boa">Bank of Abyssinia</option>
+                          {PAYMENT_CATALOG.map((entry) => (
+                            <option key={`pos-opt-${entry.id}`} value={entry.id}>
+                              {entry.id === 'cod' ? 'Cash at Counter (COD)' : entry.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </div>

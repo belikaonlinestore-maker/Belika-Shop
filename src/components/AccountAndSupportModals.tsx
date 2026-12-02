@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  CreditCard,
   Download,
   Eye,
   EyeOff,
@@ -1631,7 +1632,52 @@ export function SupportModal({
   onSetBody,
   onSubmit,
 }: SupportModalProps) {
+  const messageInputRef = useRef<HTMLTextAreaElement>(null);
+
   if (!open) return null;
+
+  const quickActions = [
+    {
+      id: 'payment',
+      topicEn: 'Check Payment',
+      topicAm: 'ክፍያ አረጋግጥ',
+      promptEn: 'Please verify my Telebirr / bank transfer payment for Order #: ',
+      promptAm: 'የትዕዛዝ ቁጥር # የባንክ/ቴሌብር ክፍያዬን ያረጋግጡልኝ፡ ',
+      icon: <CreditCard className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'order',
+      topicEn: 'Check Order',
+      topicAm: 'ትዕዛዝ ፈትሽ',
+      promptEn: 'I would like a delivery / pickup status update on Order #: ',
+      promptAm: 'ስለ ትዕዛዝ ቁጥር # ሁኔታ ማወቅ እፈልጋለሁ፡ ',
+      icon: <PackageSearch className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
+      id: 'resize',
+      topicEn: 'Return or Resize',
+      topicAm: 'መመለስ ወይም መጠን መቀየር',
+      promptEn: 'I would like to exchange size or return an item from Order #: ',
+      promptAm: 'ከትዕዛዝ ቁጥር # መጠን መቀየር ወይም መመለስ እፈልጋለሁ፡ ',
+      icon: <RotateCcw className="h-3.5 w-3.5 shrink-0" />,
+    },
+  ] as const;
+
+  const templatePrompts = new Set<string>(
+    quickActions.flatMap((q) => [q.promptEn, q.promptAm]),
+  );
+
+  const handleSelectQuickTopic = (action: (typeof quickActions)[number]) => {
+    const label = language === 'en' ? action.topicEn : action.topicAm;
+    const starter = language === 'en' ? action.promptEn : action.promptAm;
+    onSetTopic(label);
+    if (!supportBody.trim() || templatePrompts.has(supportBody)) {
+      onSetBody(starter);
+    }
+    window.setTimeout(() => {
+      messageInputRef.current?.focus();
+    }, 10);
+  };
 
   return (
     <div
@@ -1649,8 +1695,8 @@ export function SupportModal({
             </h3>
             <p className="text-xs text-[#52525B]">
               {language === 'en'
-                ? 'Payment verification, delivery updates, or sizing help'
-                : 'ስለ ክፍያ፣ ማድረስ ወይም መጠን እርዳታ'}
+                ? 'In-app online help for payments, orders & size exchanges'
+                : 'ስለ ክፍያ፣ ትዕዛዝ ወይም መጠን መቀየር ቀጥታ እርዳታ'}
             </p>
           </div>
           <button
@@ -1663,23 +1709,31 @@ export function SupportModal({
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <a
-            href={`tel:${activeBranchInfo.supportPhone}`}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 bg-[#111111] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C]"
-          >
-            <Phone className="h-3.5 w-3.5" />
-            <span>{activeBranchInfo.supportPhone}</span>
-          </a>
-          <a
-            href={activeBranchInfo.telegramSupport}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex flex-1 items-center justify-center gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] py-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111]"
-          >
-            <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
-            <span>Telegram Support</span>
-          </a>
+        <div className="mt-4">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
+            {language === 'en' ? 'Quick Help Options' : 'ፈጣን የድጋፍ አማራጮች'}
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {quickActions.map((action) => {
+              const label = language === 'en' ? action.topicEn : action.topicAm;
+              const isSelected = supportTopic === action.topicEn || supportTopic === action.topicAm;
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => handleSelectQuickTopic(action)}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'border-[#111111] bg-[#111111] text-white'
+                      : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#F97316] hover:bg-[#FFF7ED]'
+                  }`}
+                >
+                  {action.icon}
+                  <span className="whitespace-nowrap">{label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <form onSubmit={onSubmit} className="mt-4 space-y-2.5">
@@ -1696,39 +1750,62 @@ export function SupportModal({
             <input
               value={supportContact}
               onChange={(e) => onSetContact(e.target.value)}
-              placeholder="Your phone / Telegram @"
+              placeholder={language === 'en' ? 'Your phone / Telegram @' : 'ስልክ ወይም ቴሌግራም @'}
               className="min-h-[38px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111]"
             />
           </div>
           <input
             value={supportTopic}
             onChange={(e) => onSetTopic(e.target.value)}
-            placeholder="Topic"
+            placeholder={language === 'en' ? 'Topic' : 'ርዕስ'}
             className="min-h-[38px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111]"
           />
-          <textarea
-            rows={3}
-            value={supportBody}
-            onChange={(e) => onSetBody(e.target.value)}
-            placeholder={
-              language === 'en'
-                ? 'Write your message or describe your payment confirmation issue…'
-                : 'መልእክትዎን ወይም የክፍያ ጥያቄዎን ይጻፉ…'
-            }
-            className="w-full border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#111111]"
-          />
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+              {language === 'en' ? 'Message or Other Inquiries' : 'መልእክት ወይም ሌሎች ጥያቄዎች'}
+            </label>
+            <textarea
+              ref={messageInputRef}
+              rows={3}
+              value={supportBody}
+              onChange={(e) => onSetBody(e.target.value)}
+              placeholder={
+                language === 'en'
+                  ? 'Write your message, Order ID, payment reference, or any other inquiry…'
+                  : 'መልእክትዎን፣ የትዕዛዝ ቁጥር፣ የክፍያ ማረጋገጫ ወይም ሌላ ጥያቄ ይጻፉ…'
+              }
+              className="w-full border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+            />
+          </div>
           <button
             type="submit"
             disabled={supportSending}
-            className="min-h-[42px] w-full bg-[#F97316] text-xs font-semibold text-white transition-colors hover:bg-[#EA580C]"
+            className="min-h-[42px] w-full bg-[#F97316] text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
           >
             {supportSending
-              ? 'Sending…'
+              ? language === 'en'
+                ? 'Sending…'
+                : 'በመላክ ላይ…'
               : language === 'en'
                 ? 'Send Message to Belika'
                 : 'መልእክት ላክ'}
           </button>
         </form>
+
+        {(activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel) && (
+          <div className="mt-3 flex items-center justify-between border-t border-[#E5E7EB] pt-3 text-[11px] text-[#52525B]">
+            <span>{language === 'en' ? 'Prefer Telegram?' : 'በቴሌግራም ይፈልጋሉ?'}</span>
+            <a
+              href={activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#0088cc] hover:underline"
+            >
+              <TelegramIcon className="h-3.5 w-3.5" />
+              <span>{language === 'en' ? 'Open Branch Telegram' : 'የቅርንጫፍ ቴሌግራም'}</span>
+            </a>
+          </div>
+        )}
 
         {supportMessages.length > 0 && (
           <div className="mt-5 border-t border-[#E5E7EB] pt-4">

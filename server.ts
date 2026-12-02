@@ -33,7 +33,10 @@ import {
   DEFAULT_BRANCHES,
   ETHIOPIAN_BANKS,
   isProductPubliclyApproved,
+  isValidPaymentMethod,
+  normalizeStoreLocations,
   STAFF_DEPARTMENTS,
+  VALID_PAYMENT_METHODS as DOMAIN_VALID_PAYMENT_METHODS,
   type AppNotification,
   type ApprovalStatus,
   type BranchDepartment,
@@ -152,12 +155,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   const DEFAULT_BANK_ACCOUNTS: Record<string, string> = createDefaultBankAccounts();
 
-  const VALID_PAYMENT_METHODS = new Set([
-    'cod',
-    'telebirr',
-    'chapa',
-    ...ETHIOPIAN_BANKS.map((b) => b.id),
-  ]);
+  const VALID_PAYMENT_METHODS = new Set<string>(DOMAIN_VALID_PAYMENT_METHODS);
 
   const DEFAULT_SERVER_BRANCHES: Record<string, Record<string, unknown>> = {
     Women: DEFAULT_BRANCHES.Women as unknown as Record<string, unknown>,
@@ -436,6 +434,16 @@ export async function createApp(options: CreateAppOptions = {}) {
       const baseProd: Record<string, unknown> = seedMatch
         ? { ...seedMatch, ...prod }
         : { ...prod };
+      if (
+        pid === 'kids-tracksuit-set' &&
+        seedMatch &&
+        String(baseProd.sizes ?? '').trim() === 'M–XXL'
+      ) {
+        baseProd.sizes = seedMatch.sizes;
+        baseProd.sizeGuidance = seedMatch.sizeGuidance;
+        baseProd.measurements = seedMatch.measurements;
+        baseProd.variants = seedMatch.variants;
+      }
       baseProd.approvalStatus = normalizeApprovalStatus(baseProd.approvalStatus);
       const seedOrExistingReviews = Array.isArray(baseProd.reviews)
         ? (baseProd.reviews as ProductReview[])
@@ -490,10 +498,21 @@ export async function createApp(options: CreateAppOptions = {}) {
     return depts;
   }
 
+  function accountOwnsOrManagesOrder(acc: StoredAccount, order: StoredOrder): boolean {
+    if (acc.role === 'owner' || acc.role === 'merchant') {
+      return merchantCanAccessOrder(acc, order);
+    }
+    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
+    return (
+      order.userId === acc.id ||
+      (accPhone.length >= 9 && normalizePhoneDigits(order.customerPhone) === accPhone)
+    );
+  }
+
   function merchantCanAccessOrder(acc: StoredAccount, order: StoredOrder): boolean {
     if (acc.role === 'owner' || acc.assignedBranch === 'All') return true;
     const orderDepartments = resolveOrderDepartments(order);
-    if (orderDepartments.size === 0) return true;
+    if (orderDepartments.size === 0) return false;
     return orderDepartments.has(acc.assignedBranch);
   }
 
@@ -508,11 +527,110 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (msg.department === 'Men' || msg.department === 'Women' || msg.department === 'Kids') {
       return msg.department === acc.assignedBranch;
     }
-    if (msg.orderId) {
+    if (!msg.department && msg.orderId) {
       const linkedOrder = db.getOrderById(msg.orderId);
       if (linkedOrder) return merchantCanAccessOrder(acc, linkedOrder);
     }
-    return true;
+    return false;
+  }
+
+  const VERIFY_ET_ENDPOINTS: Partial<Record<PaymentMethod, string>> = {
+    telebirr: 'https://verifyapi.leulzenebe.pro/verify-telebirr',
+    cbe: 'https://verifyapi.leulzenebe.pro/verify-cbe',
+    boa: 'https://verifyapi.leulzenebe.pro/verify-abyssinia',
+    apollo: 'https://verifyapi.leulzenebe.pro/verify-apollo',
+    awash: 'https://verifyapi.leulzenebe.pro/verify-awash',
+    dashen: 'https://verifyapi.leulzenebe.pro/verify-dashen',
+  };
+
+  async function verifyWithVerifyEt(
+    paymentMethod: PaymentMethod,
+    reference: string,
+    expectedAmount: number,
+  ): Promise<
+    | { ok: true; verified: true; paidAmount: number; txId: string }
+    | { ok: true; verified: false; reason: string; mismatch?: boolean }
+    | { ok: false; reason: string }
+  > {
+    const apiKey = process.env.VERIFY_ET_API_KEY?.trim();
+    const endpoint = VERIFY_ET_ENDPOINTS[paymentMethod];
+    if (!apiKey || !endpoint) {
+      return { ok: true, verified: false, reason: 'not_configured' };
+    }
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+        },
+        body: JSON.stringify({ reference }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const payload = (await resp.json().catch(() => ({}))) as {
+        success?: boolean;
+        verified?: boolean;
+        status?: string;
+        message?: string;
+        amount?: number | string;
+        totalAmount?: number | string;
+        reference?: string;
+        transactionId?: string;
+        data?: {
+          status?: string;
+          amount?: number | string;
+          totalAmount?: number | string;
+          settledAmount?: number | string;
+          reference?: string;
+          transactionId?: string;
+        };
+      };
+      const statusStr = String(payload?.data?.status ?? payload?.status ?? '').toLowerCase();
+      const confirmed =
+        resp.ok &&
+        (payload?.success === true ||
+          payload?.verified === true ||
+          statusStr === 'success' ||
+          statusStr === 'completed' ||
+          statusStr === 'verified');
+      if (!confirmed) {
+        return {
+          ok: true,
+          verified: false,
+          reason: payload?.message || 'Transaction not confirmed yet by bank/wallet reference service.',
+        };
+      }
+      const rawPaid =
+        payload?.data?.amount ??
+        payload?.data?.totalAmount ??
+        payload?.data?.settledAmount ??
+        payload?.amount ??
+        payload?.totalAmount;
+      const numericPaid = rawPaid !== undefined ? Number(rawPaid) : expectedAmount;
+      if (Number.isFinite(numericPaid) && numericPaid > 0 && numericPaid < expectedAmount) {
+        return {
+          ok: true,
+          verified: false,
+          mismatch: true,
+          reason: `Verified transfer amount (ETB ${numericPaid}) is less than order total (ETB ${expectedAmount}).`,
+        };
+      }
+      return {
+        ok: true,
+        verified: true,
+        paidAmount: Number.isFinite(numericPaid) && numericPaid > 0 ? numericPaid : expectedAmount,
+        txId:
+          String(
+            payload?.data?.transactionId ||
+              payload?.data?.reference ||
+              payload?.transactionId ||
+              payload?.reference ||
+              reference,
+          ).trim() || reference,
+      };
+    } catch {
+      return { ok: false, reason: 'Could not reach reference verification service right now.' };
+    }
   }
 
   const allowedOriginsSet = new Set(
@@ -574,6 +692,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
+      verifyEtConfigured: Boolean(process.env.VERIFY_ET_API_KEY?.trim()),
       database: 'sqlite',
     });
   });
@@ -596,6 +715,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       passcodeRequired: Boolean(getAdminPasscode()),
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
+      verifyEtConfigured: Boolean(process.env.VERIFY_ET_API_KEY?.trim()),
     });
   });
 
@@ -1589,16 +1709,15 @@ export async function createApp(options: CreateAppOptions = {}) {
         src.paymentLogos && typeof src.paymentLogos === 'object'
           ? (src.paymentLogos as Record<string, unknown>)
           : null;
-      const nextPaymentLogos: Record<string, string> = { ...basePaymentLogos };
+      const nextPaymentLogos: Record<string, string> = {};
+      for (const [k, v] of Object.entries(basePaymentLogos)) {
+        if (VALID_PAYMENT_METHODS.has(k) && typeof v === 'string' && v.trim()) {
+          nextPaymentLogos[k] = v;
+        }
+      }
       if (incomingPaymentLogos) {
-        const allowedPaymentKeys = new Set<string>([
-          'cod',
-          'telebirr',
-          'chapa',
-          ...Object.keys(DEFAULT_BANK_ACCOUNTS),
-        ]);
         for (const [k, rawLogo] of Object.entries(incomingPaymentLogos)) {
-          if (!allowedPaymentKeys.has(k)) continue;
+          if (!VALID_PAYMENT_METHODS.has(k)) continue;
           const strVal = typeof rawLogo === 'string' ? rawLogo.trim() : '';
           if (!strVal) {
             delete nextPaymentLogos[k];
@@ -1616,6 +1735,34 @@ export async function createApp(options: CreateAppOptions = {}) {
         }
       }
 
+      const sanitizeProductIdList = (rawList: unknown, fallbackList: unknown, max = 6): string[] => {
+        if (!Array.isArray(rawList)) {
+          return Array.isArray(fallbackList)
+            ? fallbackList.map((item) => String(item ?? '').trim().slice(0, 80)).filter(Boolean).slice(0, max)
+            : [];
+        }
+        return Array.from(
+          new Set(rawList.map((item) => String(item ?? '').trim().slice(0, 80)).filter(Boolean)),
+        ).slice(0, max);
+      };
+
+      const rawStoreLocations =
+        src.storeLocations !== undefined
+          ? src.storeLocations
+          : base.storeLocations !== undefined
+            ? base.storeLocations
+            : DEFAULT_SERVER_BRANCHES[key].storeLocations;
+      const sanitizedStoreLocations = normalizeStoreLocations(rawStoreLocations).map((loc) => ({
+        ...loc,
+        name: loc.name.slice(0, 80),
+        ...(loc.nameAm ? { nameAm: loc.nameAm.slice(0, 80) } : {}),
+        buildingFloor: loc.buildingFloor.slice(0, 140),
+        shopNumber: loc.shopNumber.slice(0, 60),
+        cityArea: loc.cityArea.slice(0, 120),
+        mapsUrl: loc.mapsUrl ? sanitizeOptionalHttpUrl(loc.mapsUrl, '') : '',
+        phone: loc.phone.slice(0, 40),
+      }));
+
       nextBranches[key] = {
         ...base,
         title: String(src.title ?? base.title).trim().slice(0, 100),
@@ -1625,7 +1772,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         landmark: String(src.landmark ?? base.landmark).trim().slice(0, 180),
         landmarkAm: String(src.landmarkAm ?? base.landmarkAm).trim().slice(0, 180),
         salesPhone: String(src.salesPhone ?? base.salesPhone).trim().slice(0, 40),
-        supportPhone: String(src.supportPhone ?? base.supportPhone).trim().slice(0, 40),
+        supportPhone: '',
         telegramChannel: sanitizeOptionalHttpUrl(src.telegramChannel, String(base.telegramChannel)),
         telegramSupport: sanitizeOptionalHttpUrl(src.telegramSupport, String(base.telegramSupport)),
         tiktokUrl: sanitizeOptionalHttpUrl(src.tiktokUrl, String(base.tiktokUrl ?? '')),
@@ -1636,6 +1783,13 @@ export async function createApp(options: CreateAppOptions = {}) {
         cbeAccount: nextCbe,
         bankAccounts: nextBankAccounts,
         paymentLogos: nextPaymentLogos,
+        heroFeaturedProductId:
+          src.heroFeaturedProductId !== undefined
+            ? String(src.heroFeaturedProductId ?? '').trim().slice(0, 80)
+            : String(base.heroFeaturedProductId ?? '').trim().slice(0, 80),
+        heroTrendingIds: sanitizeProductIdList(src.heroTrendingIds, base.heroTrendingIds, 6),
+        heroPairingIds: sanitizeProductIdList(src.heroPairingIds, base.heroPairingIds, 6),
+        storeLocations: sanitizedStoreLocations,
         coords:
           src.coords && Number.isFinite(Number(src.coords.lat)) && Number.isFinite(Number(src.coords.lng))
             ? { lat: Number(src.coords.lat), lng: Number(src.coords.lng) }
@@ -1760,39 +1914,120 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
       return;
     }
-    if (typeof req.body?.reply === 'string') {
-      msg.reply = req.body.reply.trim().slice(0, 800);
+
+    const decision = req.body?.decision;
+    if (decision !== undefined && decision !== 'verified' && decision !== 'rejected') {
+      res.status(400).json({ error: 'Decision must be "verified" or "rejected".' });
+      return;
     }
-    if (req.body?.status === 'open' || req.body?.status === 'resolved') {
-      msg.status = req.body.status;
+
+    const linkedOrder = msg.orderId ? db.getOrderById(msg.orderId) : null;
+    if (decision && linkedOrder && !merchantCanAccessOrder(acc, linkedOrder)) {
+      res.status(403).json({ error: `Order belongs to another branch (your branch: ${acc.assignedBranch}).` });
+      return;
     }
-    db.upsertSupport(msg);
+
+    let updatedOrder: StoredOrder | null = null;
+    db.runInTransaction(() => {
+      if (typeof req.body?.reply === 'string') {
+        msg.reply = req.body.reply.trim().slice(0, 800);
+      }
+      if (req.body?.status === 'open' || req.body?.status === 'resolved') {
+        msg.status = req.body.status;
+      }
+      if (decision) {
+        msg.verificationStatus = decision;
+        msg.status = 'resolved';
+        msg.resolvedBy = acc.name;
+        msg.resolvedAt = new Date().toISOString();
+        if (!msg.reply) {
+          msg.reply =
+            decision === 'verified'
+              ? `Payment verified by ${acc.name}.`
+              : `Payment reference could not be matched by ${acc.name}. Please double-check your receipt reference.`;
+        }
+      } else if (msg.status === 'resolved' && !msg.resolvedAt) {
+        msg.resolvedBy = acc.name;
+        msg.resolvedAt = new Date().toISOString();
+      }
+      db.upsertSupport(msg);
+
+      if (decision && linkedOrder) {
+        const nextPayStatus: PaymentVerificationStatus =
+          decision === 'verified' ? 'merchant_verified' : 'rejected';
+        linkedOrder.paymentStatus = nextPayStatus;
+        linkedOrder.paymentVerifiedAt = new Date().toISOString();
+        linkedOrder.paymentVerifiedBy = acc.name;
+        db.upsertOrder(linkedOrder);
+        db.updatePaymentVerificationByOrder(linkedOrder.id, nextPayStatus, acc.name);
+        db.resolveManualVerificationTicketsByOrder(linkedOrder.id, decision, acc.name, msg.reply);
+        updatedOrder = linkedOrder;
+
+        const firstLinePay = linkedOrder.items[0];
+        const firstProdPay = firstLinePay
+          ? getCatalogForServer().find((p) => p.id === firstLinePay.productId)
+          : undefined;
+        db.createNotification({
+          userId: linkedOrder.userId,
+          contact: linkedOrder.customerEmail || linkedOrder.customerPhone,
+          title:
+            decision === 'verified'
+              ? `Payment Confirmed: ${linkedOrder.id}`
+              : `Payment Issue: ${linkedOrder.id}`,
+          titleAm:
+            decision === 'verified'
+              ? `ክፍያ ተረጋግጧል፦ ${linkedOrder.id}`
+              : `የክፍያ ማረጋገጫ ችግር፦ ${linkedOrder.id}`,
+          body:
+            decision === 'verified'
+              ? `Belika staff confirmed your ETB ${linkedOrder.total.toLocaleString('en-US')} transfer for Order ${linkedOrder.id}.`
+              : `We could not match your payment reference for Order ${linkedOrder.id}. Please contact Belika Support.`,
+          bodyAm:
+            decision === 'verified'
+              ? `ለትዕዛዝ ${linkedOrder.id} የከፈሉት ETB ${linkedOrder.total.toLocaleString('en-US')} በሱቃችን ተረጋግጧል።`
+              : `ለትዕዛዝ ${linkedOrder.id} የላኩት የክፍያ ማረጋገጫ አልተዛመደም። እባክዎ ድጋፍን ያግኙ።`,
+          kind: 'order',
+          orderId: linkedOrder.id,
+          productId: firstLinePay?.productId,
+          variantId: firstLinePay?.variantId,
+          targetRole: 'customer',
+          actionType: 'payment',
+          itemSummary: buildItemSummaryFromProduct(firstProdPay, {
+            productName: firstLinePay?.productName,
+            color: firstLinePay?.color,
+            size: firstLinePay?.size,
+            quantity: firstLinePay?.quantity,
+            price: firstLinePay?.unitPrice,
+          }),
+        });
+      } else if (msg.reply) {
+        const firstLine = linkedOrder?.items?.[0];
+        const firstProd = firstLine
+          ? getCatalogForServer().find((p) => p.id === firstLine.productId)
+          : undefined;
+        db.createNotification({
+          contact: msg.contact,
+          title: `Support Reply: ${msg.topic}`,
+          titleAm: `የድጋፍ መልስ፦ ${msg.topic}`,
+          body: msg.reply,
+          bodyAm: msg.reply,
+          kind: 'support',
+          orderId: msg.orderId,
+          productId: firstLine?.productId,
+          targetRole: 'customer',
+          actionType: 'support',
+          itemSummary: buildItemSummaryFromProduct(firstProd, {
+            productName: firstLine?.productName,
+            color: firstLine?.color,
+            size: firstLine?.size,
+            quantity: firstLine?.quantity,
+            price: firstLine?.unitPrice,
+          }),
+        });
+      }
+    });
 
     if (msg.reply) {
-      const linkedOrder = msg.orderId ? db.getOrderById(msg.orderId) : null;
-      const firstLine = linkedOrder?.items?.[0];
-      const firstProd = firstLine
-        ? getCatalogForServer().find((p) => p.id === firstLine.productId)
-        : undefined;
-      db.createNotification({
-        contact: msg.contact,
-        title: `Support Reply: ${msg.topic}`,
-        titleAm: `የድጋፍ መልስ፦ ${msg.topic}`,
-        body: msg.reply,
-        bodyAm: msg.reply,
-        kind: 'support',
-        orderId: msg.orderId,
-        productId: firstLine?.productId,
-        targetRole: 'customer',
-        actionType: 'support',
-        itemSummary: buildItemSummaryFromProduct(firstProd, {
-          productName: firstLine?.productName,
-          color: firstLine?.color,
-          size: firstLine?.size,
-          quantity: firstLine?.quantity,
-          price: firstLine?.unitPrice,
-        }),
-      });
       const targetAcc = db.findAccountByIdentifierOrEmail(msg.contact);
       if (targetAcc?.expoPushToken) {
         void sendFreeExpoPushNotification({
@@ -1804,7 +2039,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
 
-    res.json({ supportMessage: msg });
+    res.json({ supportMessage: msg, ...(updatedOrder ? { order: updatedOrder } : {}) });
   });
 
   // Restock Waitlist Persistence Endpoints (PII & management routes restricted to staff)
@@ -3305,15 +3540,35 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const ip = getClientIp(req);
-    if (!checkRateLimit(`pay-verify:${ip}:${acc.id}`, 20, 15 * 60 * 1000)) {
+    if (!checkRateLimit(`pay-verify:${ip}:${acc.id}`, 35, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many payment verification checks. Please wait a few minutes.' });
       return;
     }
 
     const body = req.body || {};
     const paymentMethod = String(body.paymentMethod ?? 'telebirr').trim().toLowerCase();
-    const reference = String(body.paymentReference || '').trim();
-    const expectedAmount = Number(body.expectedAmount || 0);
+    if (!isValidPaymentMethod(paymentMethod) || paymentMethod === 'cod') {
+      res.status(400).json({
+        verified: false,
+        status: 'Invalid',
+        error: 'Select a valid online or bank payment method to verify.',
+      });
+      return;
+    }
+
+    const requestedOrderId = typeof body.orderId === 'string' ? body.orderId.trim().slice(0, 60) : '';
+    const linkedOrder = requestedOrderId ? db.getOrderById(requestedOrderId) : null;
+    if (requestedOrderId && !linkedOrder) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    if (linkedOrder && !accountOwnsOrManagesOrder(acc, linkedOrder)) {
+      res.status(403).json({ error: 'You do not have permission to verify payment for this order.' });
+      return;
+    }
+
+    const reference = String(body.paymentReference || linkedOrder?.paymentReference || '').trim();
+    const expectedAmount = Number(body.expectedAmount || linkedOrder?.total || 0);
 
     if (!reference || reference.length < 6 || !/^[A-Za-z0-9\-_/.]+$/.test(reference)) {
       res.status(400).json({
@@ -3333,7 +3588,12 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const existingRef = db.findPaymentVerification(paymentMethod, reference);
-    if (existingRef && existingRef.status !== 'cancelled' && existingRef.status !== 'rejected') {
+    if (
+      existingRef &&
+      existingRef.orderId !== requestedOrderId &&
+      existingRef.status !== 'cancelled' &&
+      existingRef.status !== 'rejected'
+    ) {
       res.status(409).json({
         verified: false,
         status: 'Duplicate',
@@ -3342,13 +3602,86 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const finalizeVerifiedOrder = (providerName: string, txId: string, paidAmount: number): StoredOrder | null => {
+      if (!linkedOrder) return null;
+      const catalogSnapshot = getCatalogForServer();
+      const involvedDepts = Array.from(resolveOrderDepartments(linkedOrder, catalogSnapshot));
+      const firstLine = linkedOrder.items[0];
+      const firstProd = firstLine ? catalogSnapshot.find((p) => p.id === firstLine.productId) : undefined;
+      const summary = buildItemSummaryFromProduct(firstProd, {
+        productName: firstLine?.productName,
+        color: firstLine?.color,
+        size: firstLine?.size,
+        quantity: firstLine?.quantity,
+        price: firstLine?.unitPrice,
+      });
+
+      db.runInTransaction(() => {
+        linkedOrder.paymentMethod = paymentMethod;
+        linkedOrder.paymentReference = reference;
+        linkedOrder.paymentStatus = 'gateway_verified';
+        linkedOrder.paymentVerifiedAt = new Date().toISOString();
+        linkedOrder.paymentVerifiedBy = providerName;
+        db.upsertOrder(linkedOrder);
+        db.reserveOrUpdatePaymentVerification({
+          paymentMethod,
+          referenceNormalized: reference,
+          orderId: linkedOrder.id,
+          userId: linkedOrder.userId || acc.id,
+          expectedAmount: linkedOrder.total,
+          status: 'gateway_verified',
+          gatewayTxId: txId,
+          verifiedBy: providerName,
+        });
+        db.resolveManualVerificationTicketsByOrder(
+          linkedOrder.id,
+          'verified',
+          providerName,
+          `Automatically verified via ${providerName} (${txId}).`,
+        );
+        db.createNotification({
+          userId: linkedOrder.userId,
+          contact: linkedOrder.customerEmail || linkedOrder.customerPhone,
+          title: `Payment Verified: ${linkedOrder.id}`,
+          titleAm: `ክፍያ ተረጋግጧል፦ ${linkedOrder.id}`,
+          body: `Your ETB ${paidAmount.toLocaleString('en-US')} payment via ${paymentMethod.toUpperCase()} was verified automatically.`,
+          bodyAm: `ለትዕዛዝ ${linkedOrder.id} የከፈሉት ETB ${paidAmount.toLocaleString('en-US')} በራስ-ሰር ተረጋግጧል።`,
+          kind: 'order',
+          orderId: linkedOrder.id,
+          productId: firstLine?.productId,
+          variantId: firstLine?.variantId,
+          targetRole: 'customer',
+          actionType: 'payment',
+          itemSummary: summary,
+        });
+        for (const dept of involvedDepts) {
+          db.createNotification({
+            title: `Payment Auto-Verified: ${linkedOrder.id}`,
+            titleAm: `ክፍያ ተረጋግጧል፦ ${linkedOrder.id}`,
+            body: `${providerName} verified ${linkedOrder.customerName}'s ETB ${paidAmount.toLocaleString('en-US')} transfer (${reference}).`,
+            bodyAm: `${providerName} የ${linkedOrder.customerName}ን ክፍያ (${reference}) አረጋግጧል።`,
+            kind: 'order',
+            orderId: linkedOrder.id,
+            productId: firstLine?.productId,
+            variantId: firstLine?.variantId,
+            department: dept,
+            targetRole: 'staff',
+            actionType: 'payment',
+            itemSummary: summary,
+          });
+        }
+      });
+      return linkedOrder;
+    };
+
     const chapaKey = process.env.CHAPA_SECRET_KEY?.trim();
-    if (chapaKey && paymentMethod === 'chapa') {
+    if (paymentMethod === 'chapa' && chapaKey) {
       try {
         const resp = await fetch(
           `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(reference)}`,
           {
             headers: { Authorization: `Bearer ${chapaKey}` },
+            signal: AbortSignal.timeout(8000),
           },
         );
         const payload = (await resp.json().catch(() => ({}))) as {
@@ -3358,46 +3691,279 @@ export async function createApp(options: CreateAppOptions = {}) {
         };
         const paidAmount = Number(payload?.data?.amount ?? 0);
         if (resp.ok && payload?.status === 'success' && payload?.data?.status === 'success' && paidAmount >= expectedAmount) {
+          const txId = payload.data.tx_ref || reference;
+          const updatedOrder = finalizeVerifiedOrder('Chapa Merchant API', txId, paidAmount);
           res.json({
             verified: true,
             queuedForMerchantReview: false,
             status: 'Verified',
-            gatewayTransactionId: payload.data.tx_ref || reference,
+            provider: 'Chapa',
+            gatewayTransactionId: txId,
             extractedAmount: paidAmount,
             verifiedAmount: paidAmount,
             timestamp: new Date().toISOString(),
             accountName: 'Belika Store Official Merchant',
             message: 'Verified live via Chapa Merchant API.',
+            ...(updatedOrder ? { order: updatedOrder } : {}),
           });
           return;
         }
-        res.status(400).json({
+        res.status(200).json({
           verified: false,
-          status: 'Mismatch',
-          error: payload?.message || 'Chapa gateway did not confirm this transaction reference and amount.',
+          queuedForMerchantReview: true,
+          referenceChecked: true,
+          canManualVerify: true,
+          provider: 'Chapa',
+          status: 'PendingReview',
+          verifiedAmount: expectedAmount,
+          timestamp: new Date().toISOString(),
+          message:
+            payload?.message ||
+            'Chapa has not confirmed this payment yet. Keep waiting or tap Manual Verify to escalate to department support.',
         });
         return;
       } catch {
-        res.status(502).json({
+        res.status(200).json({
           verified: false,
-          status: 'GatewayError',
-          error: 'Could not reach Chapa verification API right now.',
+          queuedForMerchantReview: true,
+          referenceChecked: true,
+          canManualVerify: true,
+          provider: 'Chapa',
+          status: 'PendingReview',
+          verifiedAmount: expectedAmount,
+          timestamp: new Date().toISOString(),
+          message:
+            'Chapa check timed out. Tap Manual Verify to route your receipt to Belika department support.',
         });
         return;
       }
     }
 
-    // Honest manual transfer workflow for Telebirr / Ethiopian banks without open verification APIs
+    const verifyEtResult = await verifyWithVerifyEt(paymentMethod, reference, expectedAmount);
+    if (verifyEtResult.ok && verifyEtResult.verified) {
+      const updatedOrder = finalizeVerifiedOrder('Verify.ET', verifyEtResult.txId, verifyEtResult.paidAmount);
+      res.json({
+        verified: true,
+        queuedForMerchantReview: false,
+        status: 'Verified',
+        provider: 'Verify.ET',
+        gatewayTransactionId: verifyEtResult.txId,
+        extractedAmount: verifyEtResult.paidAmount,
+        verifiedAmount: verifyEtResult.paidAmount,
+        timestamp: new Date().toISOString(),
+        accountName: 'Belika Store Official Merchant',
+        message: 'Verified live via Verify.ET reference service.',
+        ...(updatedOrder ? { order: updatedOrder } : {}),
+      });
+      return;
+    }
+
+    if (verifyEtResult.ok && verifyEtResult.mismatch) {
+      res.status(400).json({
+        verified: false,
+        canManualVerify: true,
+        provider: 'Verify.ET',
+        status: 'Mismatch',
+        error: verifyEtResult.reason,
+      });
+      return;
+    }
+
     res.json({
       verified: false,
       queuedForMerchantReview: true,
       referenceChecked: true,
+      canManualVerify: true,
+      provider: process.env.VERIFY_ET_API_KEY?.trim() ? 'Verify.ET' : 'Manual',
       status: 'PendingReview',
       verifiedAmount: expectedAmount,
       timestamp: new Date().toISOString(),
       accountName: 'Belika Store Official Merchant',
       message:
-        'Reference format is valid and unused. Submit your order — Belika staff will confirm receipt in the store account before packing.',
+        'Reference is valid and waiting confirmation. If not confirmed automatically, tap Manual Verify to escalate directly to your order department.',
+    });
+  });
+
+  app.post('/api/payments/manual-verify', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Please sign in before escalating manual verification.' });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`manual-verify:${ip}:${acc.id}`, 12, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many manual verification requests. Please wait a few minutes.' });
+      return;
+    }
+
+    const body = req.body || {};
+    const requestedOrderId = typeof body.orderId === 'string' ? body.orderId.trim().slice(0, 60) : '';
+    const linkedOrder = requestedOrderId ? db.getOrderById(requestedOrderId) : null;
+    if (requestedOrderId && !linkedOrder) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    if (linkedOrder && !accountOwnsOrManagesOrder(acc, linkedOrder)) {
+      res.status(403).json({ error: 'You do not have permission to verify this order.' });
+      return;
+    }
+
+    const paymentMethodRaw = String(body.paymentMethod ?? linkedOrder?.paymentMethod ?? '').trim().toLowerCase();
+    if (!isValidPaymentMethod(paymentMethodRaw) || paymentMethodRaw === 'cod') {
+      res.status(400).json({ error: 'Select a valid bank, Telebirr, or Chapa method for manual verification.' });
+      return;
+    }
+    const paymentMethod: PaymentMethod = paymentMethodRaw;
+
+    const paymentReference = String(body.paymentReference || linkedOrder?.paymentReference || '').trim().slice(0, 80);
+    if (!paymentReference || paymentReference.length < 6 || !/^[A-Za-z0-9\-_/.]+$/.test(paymentReference)) {
+      res.status(400).json({ error: 'Enter a valid transfer reference number (6+ characters).' });
+      return;
+    }
+
+    const orderAmount = Number(linkedOrder?.total ?? body.expectedAmount ?? body.orderAmount ?? 0);
+    if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
+      res.status(400).json({ error: 'Valid order amount (ETB) is required for manual verification.' });
+      return;
+    }
+
+    const existingRef = db.findPaymentVerification(paymentMethod, paymentReference);
+    if (
+      existingRef &&
+      existingRef.orderId !== (linkedOrder?.id || '') &&
+      existingRef.status !== 'cancelled' &&
+      existingRef.status !== 'rejected'
+    ) {
+      res.status(409).json({
+        error: `This ${paymentMethod.toUpperCase()} reference (${paymentReference}) was already submitted on order ${existingRef.orderId}.`,
+      });
+      return;
+    }
+
+    const catalog = getCatalogForServer();
+    const deptSet = new Set<BranchDepartment>();
+    if (linkedOrder) {
+      for (const d of resolveOrderDepartments(linkedOrder, catalog)) {
+        if (d === 'Men' || d === 'Women' || d === 'Kids') {
+          deptSet.add(d);
+        }
+      }
+    } else if (Array.isArray(body.items)) {
+      for (const line of body.items.slice(0, 50)) {
+        const pid = String((line as { productId?: unknown })?.productId ?? '').trim();
+        const prod = catalog.find((p) => p.id === pid);
+        const dept = prod?.department;
+        if (dept === 'Men' || dept === 'Women' || dept === 'Kids') {
+          deptSet.add(dept);
+        }
+      }
+    }
+    if (deptSet.size === 0 && (body.department === 'Men' || body.department === 'Women' || body.department === 'Kids')) {
+      deptSet.add(body.department);
+    }
+
+    if (deptSet.size === 0) {
+      res.status(400).json({
+        error: 'Unable to determine store department (Women, Men, or Kids) for manual payment verification.',
+      });
+      return;
+    }
+
+    const targetDepts = Array.from(deptSet);
+    const proofImage =
+      typeof body.paymentProofImage === 'string' && body.paymentProofImage.startsWith('data:image/')
+        ? body.paymentProofImage.slice(0, 350_000)
+        : undefined;
+    const customerName = String(linkedOrder?.customerName || body.customerName || acc.name || 'Customer').trim().slice(0, 80);
+    const contact = String(
+      linkedOrder?.customerEmail || linkedOrder?.customerPhone || body.contact || acc.email || acc.phone || acc.identifier,
+    )
+      .trim()
+      .slice(0, 80);
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 280) : '';
+
+    const createdTickets: StoredSupport[] = [];
+    db.runInTransaction(() => {
+      if (linkedOrder) {
+        linkedOrder.paymentMethod = paymentMethod;
+        linkedOrder.paymentReference = paymentReference;
+        if (proofImage) linkedOrder.paymentProofImage = proofImage;
+        linkedOrder.paymentStatus = 'pending_merchant_review';
+        db.upsertOrder(linkedOrder);
+        db.reserveOrUpdatePaymentVerification({
+          paymentMethod,
+          referenceNormalized: paymentReference,
+          orderId: linkedOrder.id,
+          userId: linkedOrder.userId || acc.id,
+          expectedAmount: linkedOrder.total,
+          status: 'pending_merchant_review',
+        });
+      }
+
+      const summaryProdLine = linkedOrder?.items?.[0] ?? (Array.isArray(body.items) ? body.items[0] : undefined);
+      const summaryProd = summaryProdLine
+        ? catalog.find((p) => p.id === String((summaryProdLine as { productId?: unknown }).productId ?? ''))
+        : undefined;
+      const itemSummary = buildItemSummaryFromProduct(summaryProd, {
+        productName: (summaryProdLine as { productName?: string } | undefined)?.productName,
+        color: (summaryProdLine as { color?: string } | undefined)?.color,
+        size: (summaryProdLine as { size?: string } | undefined)?.size,
+        quantity: (summaryProdLine as { quantity?: number } | undefined)?.quantity,
+        price: (summaryProdLine as { unitPrice?: number } | undefined)?.unitPrice,
+      });
+
+      const methodUpper = paymentMethod.toUpperCase();
+      for (const dept of targetDepts) {
+        const ticket: StoredSupport = {
+          id: `sup-mv-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+          orderId: linkedOrder?.id,
+          customerName,
+          contact,
+          department: dept,
+          topic: 'Manual Payment Verification',
+          message: [
+            `Manual verify requested (${dept})`,
+            linkedOrder ? `Order #${linkedOrder.id}` : 'Pre-checkout transfer',
+            `Method: ${methodUpper}`,
+            `Amount: ETB ${Math.round(orderAmount).toLocaleString('en-US')}`,
+            `Ref: ${paymentReference}`,
+            proofImage || linkedOrder?.paymentProofImage ? 'Receipt image attached' : '',
+            note ? `Note: ${note}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          requestType: 'manual_verification',
+          paymentMethod,
+          paymentReference,
+          orderAmount: Math.round(orderAmount),
+          verificationStatus: 'pending',
+          status: 'open',
+          createdAt: new Date().toISOString(),
+        };
+        db.upsertSupport(ticket);
+        createdTickets.push(ticket);
+
+        db.createNotification({
+          title: `Manual Verify (${dept}): ${linkedOrder ? linkedOrder.id : paymentReference}`,
+          titleAm: `የክፍያ ማረጋገጫ (${dept})፦ ${linkedOrder ? linkedOrder.id : paymentReference}`,
+          body: `${customerName} requested manual check · ${methodUpper} · ETB ${Math.round(orderAmount).toLocaleString('en-US')} · Ref ${paymentReference}`,
+          bodyAm: `${customerName} በእጅ ማረጋገጫ ጠይቋል · ${methodUpper} · ETB ${Math.round(orderAmount).toLocaleString('en-US')} · Ref ${paymentReference}`,
+          kind: 'support',
+          orderId: linkedOrder?.id,
+          productId: summaryProd ? String(summaryProd.id) : undefined,
+          department: dept,
+          targetRole: 'staff',
+          actionType: 'payment',
+          itemSummary,
+        });
+      }
+    });
+
+    res.status(201).json({
+      ok: true,
+      escalatedDepartments: targetDepts,
+      supportTickets: createdTickets,
+      ...(linkedOrder ? { order: linkedOrder } : {}),
     });
   });
 
@@ -3539,20 +4105,22 @@ export async function createApp(options: CreateAppOptions = {}) {
             actionType: 'payment',
             itemSummary: primarySummary,
           });
-          db.createNotification({
-            title: `Chapa Paid: ${order.id} (ETB ${paidAmount.toLocaleString('en-US')})`,
-            titleAm: `ቻፓ ተከፍሏል፦ ${order.id}`,
-            body: `Chapa webhook verified ${order.customerName}'s payment (${txRef}). Ready for packing.`,
-            bodyAm: `የ${order.customerName} የቻፓ ክፍያ (${txRef}) ተረጋግጧል።`,
-            kind: 'order',
-            orderId: order.id,
-            productId: firstLine?.productId,
-            variantId: firstLine?.variantId,
-            department: involvedDepts.length === 1 ? involvedDepts[0] : 'All',
-            targetRole: 'staff',
-            actionType: 'payment',
-            itemSummary: primarySummary,
-          });
+          for (const dept of involvedDepts) {
+            db.createNotification({
+              title: `Chapa Paid: ${order.id} (ETB ${paidAmount.toLocaleString('en-US')})`,
+              titleAm: `ቻፓ ተከፍሏል፦ ${order.id}`,
+              body: `Chapa webhook verified ${order.customerName}'s payment (${txRef}). Ready for packing.`,
+              bodyAm: `የ${order.customerName} የቻፓ ክፍያ (${txRef}) ተረጋግጧል።`,
+              kind: 'order',
+              orderId: order.id,
+              productId: firstLine?.productId,
+              variantId: firstLine?.variantId,
+              department: dept,
+              targetRole: 'staff',
+              actionType: 'payment',
+              itemSummary: primarySummary,
+            });
+          }
         });
       }
 
@@ -3597,6 +4165,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       order.paymentVerifiedBy = acc.name;
       db.upsertOrder(order);
       db.updatePaymentVerificationByOrder(order.id, nextPaymentStatus, acc.name);
+      db.resolveManualVerificationTicketsByOrder(
+        order.id,
+        decision,
+        acc.name,
+        decision === 'verified'
+          ? `Payment verified by ${acc.name}.`
+          : `Payment verification rejected by ${acc.name}.`,
+      );
       db.createNotification({
         userId: order.userId,
         contact: order.customerEmail || order.customerPhone,
@@ -3956,19 +4532,21 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
 
       const cancelDepts = Array.from(resolveOrderDepartments(order, cancelCatalog));
-      db.createNotification({
-        title: `Order ${order.id} Cancelled`,
-        titleAm: `ትዕዛዝ ${order.id} ተሰርዟል`,
-        body: `${order.customerName} · ${reason}`,
-        bodyAm: `${order.customerName} · ${reason}`,
-        kind: 'order',
-        orderId: order.id,
-        productId: firstLineCancel?.productId,
-        department: cancelDepts.length === 1 ? cancelDepts[0] : 'All',
-        targetRole: 'staff',
-        actionType: 'order',
-        itemSummary: cancelSummary,
-      });
+      for (const dept of cancelDepts) {
+        db.createNotification({
+          title: `Order ${order.id} Cancelled`,
+          titleAm: `ትዕዛዝ ${order.id} ተሰርዟል`,
+          body: `${order.customerName} · ${reason}`,
+          bodyAm: `${order.customerName} · ${reason}`,
+          kind: 'order',
+          orderId: order.id,
+          productId: firstLineCancel?.productId,
+          department: dept,
+          targetRole: 'staff',
+          actionType: 'order',
+          itemSummary: cancelSummary,
+        });
+      }
 
       return { ok: true as const, order, products: currentProducts };
     });
