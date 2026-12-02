@@ -3,30 +3,30 @@
 @theme {
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --color-obsidian: #0B0B0A;
-  --color-gold: #C5A059;
-  --color-gold-hover: #D4AF37;
-  --color-sand: #F7F5F0;
+  --color-obsidian: #111111;
+  --color-gold: #F97316;
+  --color-gold-hover: #EA580C;
+  --color-sand: #FAFAFA;
   --color-paper: #FFFFFF;
-  --color-charcoal: #57534E;
-  --color-stone-border: #E3DFD8;
-  --color-olive: #2E5A44;
-  --color-rust: #9E3B2B;
-  --color-amber-warm: #9A6B2F;
+  --color-charcoal: #52525B;
+  --color-stone-border: #E5E7EB;
+  --color-olive: #166534;
+  --color-rust: #DC2626;
+  --color-amber-warm: #C2410C;
 }
 
 @layer base {
   html {
-    background-color: #F7F5F0;
-    color: #0B0B0A;
+    background-color: #FAFAFA;
+    color: #111111;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #F7F5F0;
-    color: #0B0B0A;
+    background-color: #FAFAFA;
+    color: #111111;
   }
 
   .tabular-nums {

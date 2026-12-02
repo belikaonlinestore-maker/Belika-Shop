@@ -78,6 +78,7 @@ export type BranchInfo = {
   telebirrAccount: string;
   cbeAccount: string;
   bankAccounts?: Partial<Record<EthiopianBankId, string>>;
+  paymentLogos?: Partial<Record<PaymentMethod, string>>;
 };
 
 export function createDefaultBankAccounts(): Record<EthiopianBankId, string> {
@@ -778,6 +779,19 @@ export const SIZE_PRESETS = {
   free: ['Free size'],
 };
 
+export function normalizeCategoryKey(category: string): string {
+  const clean = category.trim().toLowerCase();
+  if (clean === 'outerwear & jackets' || clean === 'jackets & outerwear') {
+    return 'outerwear & jackets';
+  }
+  return clean;
+}
+
+export function matchesCategoryFilter(productCategory: string, selectedCategory: string): boolean {
+  if (!selectedCategory || selectedCategory === 'All') return true;
+  return normalizeCategoryKey(productCategory) === normalizeCategoryKey(selectedCategory);
+}
+
 export function getContextualSizes(
   products: Product[],
   department: Department,
@@ -793,9 +807,7 @@ export function getContextualSizes(
   const contextMatches = products.filter((product) => {
     if (product.status === 'draft') return false;
     const inDept = department === 'All' || product.department === department;
-    const inCat =
-      selectedCategory === 'All' ||
-      product.category.toLowerCase() === selectedCategory.toLowerCase();
+    const inCat = matchesCategoryFilter(product.category, selectedCategory);
     const inSub =
       selectedSubcategory === 'All' ||
       (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
@@ -897,7 +909,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ቀሚሶች እና ባህላዊ',
     department: 'Women',
     subcategories: ['Kemis Dress', 'Evening', 'Casual Dresses', 'Two-Piece Sets'],
-    accentColor: '#9E3B2B',
+    accentColor: '#F97316',
   },
   {
     id: 'cat-w-jumpsuits',
@@ -905,7 +917,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ጃምፕሱት እና ሰቶች',
     department: 'Women',
     subcategories: ['Jumpsuits', 'Rompers', 'Co-ord Sets'],
-    accentColor: '#8B5E3C',
+    accentColor: '#EA580C',
   },
   {
     id: 'cat-w-tops',
@@ -913,7 +925,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ቲሸርቶች እና ክሮፕ',
     department: 'Women',
     subcategories: ['Crop Tops', 'Blouses', 'Tees', 'Tank Tops'],
-    accentColor: '#C5A059',
+    accentColor: '#F97316',
   },
   {
     id: 'cat-w-bottoms',
@@ -921,7 +933,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ቀሚሶች እና ታይት',
     department: 'Women',
     subcategories: ['Skirts', 'Tights & Leggings', 'Jeans', 'Trousers'],
-    accentColor: '#5B4636',
+    accentColor: '#111111',
   },
   {
     id: 'cat-w-shoes',
@@ -929,7 +941,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የሴቶች ጫማዎች',
     department: 'Women',
     subcategories: ['Flats', 'Heels', 'Sneakers', 'Sandals'],
-    accentColor: '#7A5438',
+    accentColor: '#27272A',
   },
   {
     id: 'cat-w-outerwear',
@@ -937,7 +949,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ጃኬቶች እና ኮቶች',
     department: 'Women',
     subcategories: ['Leather Jackets', 'Cardigans', 'Blazers', 'Overshirts'],
-    accentColor: '#3B3732',
+    accentColor: '#111111',
   },
   {
     id: 'cat-m-polos',
@@ -945,7 +957,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ፖሎ እና ቲሸርት',
     department: 'Men',
     subcategories: ['Pique Polo', 'Cotton Tees', 'Shemiz Shirts', 'Tank Tops'],
-    accentColor: '#2E5A44',
+    accentColor: '#F97316',
   },
   {
     id: 'cat-m-suits',
@@ -953,7 +965,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ሱት እና ሰቶች',
     department: 'Men',
     subcategories: ['Complete Suits', 'Two-Piece Sets', 'Traditional Sets'],
-    accentColor: '#0B0B0A',
+    accentColor: '#111111',
   },
   {
     id: 'cat-m-trousers',
@@ -961,7 +973,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ሱሪዎች እና ጂንስ',
     department: 'Men',
     subcategories: ['Cargo Pants', 'Jeans', 'Chinos', 'Cherki Suri'],
-    accentColor: '#3B4A40',
+    accentColor: '#27272A',
   },
   {
     id: 'cat-m-shoes',
@@ -969,7 +981,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የወንዶች ጫማዎች',
     department: 'Men',
     subcategories: ['Sneakers', 'Flats & Loafers', 'Dress Shoes', 'Boots'],
-    accentColor: '#4A4640',
+    accentColor: '#3F3F46',
   },
   {
     id: 'cat-m-outerwear',
@@ -977,7 +989,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'ጃኬቶች እና ኮቶች',
     department: 'Men',
     subcategories: ['Diplomat Jacket', 'Denim Overshirt', 'Leather Jackets', 'Hoodies'],
-    accentColor: '#244035',
+    accentColor: '#111111',
   },
   {
     id: 'cat-k-dresses',
@@ -985,7 +997,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የልጆች ቀሚስ እና ሰቶች',
     department: 'Kids',
     subcategories: ['Dresses', 'Jumpsuits & Rompers', 'Two-Piece Sets'],
-    accentColor: '#2E5A44',
+    accentColor: '#F97316',
   },
   {
     id: 'cat-k-playwear',
@@ -993,7 +1005,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የልጆች ቲሸርት እና ሱሪ',
     department: 'Kids',
     subcategories: ['Tees & Tops', 'Skirts & Tights', 'Trousers & Shorts'],
-    accentColor: '#3C7056',
+    accentColor: '#EA580C',
   },
   {
     id: 'cat-k-shoes',
@@ -1001,7 +1013,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የልጆች ጫማዎች',
     department: 'Kids',
     subcategories: ['Sneakers', 'Flats', 'Heels & Party', 'Sandals'],
-    accentColor: '#57534E',
+    accentColor: '#111111',
   },
   {
     id: 'cat-k-outerwear',
@@ -1009,7 +1021,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
     nameAm: 'የልጆች ጃኬቶች',
     department: 'Kids',
     subcategories: ['Hoodies', 'Light Jackets', 'Sweaters'],
-    accentColor: '#786D5E',
+    accentColor: '#52525B',
   },
 ];
 
@@ -1053,7 +1065,7 @@ export const COPY = {
       'Snap any outfit to find matching colors & styles, check exact garment sizing, or pin your Addis Ababa delivery spot on Google Maps.',
     bannerButton: 'Explore collection',
     sizes: 'Sizes',
-    demoNotice: 'Curated boutique catalog · confirm final sizing and tailored details directly with Belika.',
+    demoNotice: 'Ready-to-wear boutique catalog · check live stock and exact sizing with Belika.',
     samplePhoto: 'Studio preview',
     empty: 'No matching pieces found with current filters.',
     kidsSoon: 'Kids catalog items will appear here once verified Belika kids stock is added.',

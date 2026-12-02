@@ -5,6 +5,8 @@ import {
   COPY,
   Department,
   Language,
+  matchesCategoryFilter,
+  normalizeCategoryKey,
   Product,
   StoreCategory,
 } from '../data/belikaCatalog';
@@ -65,18 +67,42 @@ export function CategoryDrawer({
       );
     });
 
-    return [...filtered].sort((a, b) => {
+    const deduped: StoreCategory[] = [];
+    if (browseDep === 'All') {
+      const mergedByKey = new Map<string, StoreCategory>();
+      for (const cat of filtered) {
+        const key = normalizeCategoryKey(cat.name);
+        const existing = mergedByKey.get(key);
+        if (!existing) {
+          const isOuterwearAlias = key === 'outerwear & jackets';
+          mergedByKey.set(key, {
+            ...cat,
+            name: isOuterwearAlias ? 'Outerwear & Jackets' : cat.name,
+            department: 'All',
+            subcategories: [...cat.subcategories],
+          });
+        } else {
+          const mergedSubs = new Set([...existing.subcategories, ...cat.subcategories]);
+          existing.subcategories = Array.from(mergedSubs);
+        }
+      }
+      deduped.push(...mergedByKey.values());
+    } else {
+      deduped.push(...filtered);
+    }
+
+    return [...deduped].sort((a, b) => {
       const countA = products.filter(
         (p) =>
           p.status !== 'draft' &&
           (browseDep === 'All' || p.department === browseDep) &&
-          p.category.toLowerCase() === a.name.toLowerCase(),
+          matchesCategoryFilter(p.category, a.name),
       ).length;
       const countB = products.filter(
         (p) =>
           p.status !== 'draft' &&
           (browseDep === 'All' || p.department === browseDep) &&
-          p.category.toLowerCase() === b.name.toLowerCase(),
+          matchesCategoryFilter(p.category, b.name),
       ).length;
       if (countA === 0 && countB > 0) return 1;
       if (countB === 0 && countA > 0) return -1;
@@ -96,24 +122,24 @@ export function CategoryDrawer({
       aria-label="Category directory"
     >
       {/* Top Bar + Quick Category Search */}
-      <div className="border-b border-[#E3DFD8] bg-[#FFFFFF] px-3.5 pt-3 pb-2.5">
+      <div className="border-b border-[#E5E7EB] bg-[#FFFFFF] px-3.5 pt-3 pb-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <LayoutGrid className="h-4 w-4 text-[#0B0B0A]" />
-            <h2 className="font-display text-xl font-bold text-[#0B0B0A]">{t.categories}</h2>
+            <LayoutGrid className="h-4 w-4 text-[#F97316]" />
+            <h2 className="font-display text-xl font-bold text-[#111111]">{t.categories}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close categories"
-            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] transition-colors hover:border-[#0B0B0A]"
+            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#111111]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="relative mt-2.5">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#57534E]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]" />
           <input
             type="text"
             value={catQuery}
@@ -123,14 +149,14 @@ export function CategoryDrawer({
                 ? 'Search categories or styles (e.g. Polo, Kemis, Shoes)…'
                 : 'ምድቦችን ይፈልጉ (ለምሳሌ ቀሚስ፣ ጫማ)…'
             }
-            className="h-9 w-full rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] pr-8 pl-8 text-xs text-[#0B0B0A] placeholder:text-[#78716C] focus:border-[#0B0B0A] focus:bg-[#FFFFFF] focus:outline-none"
+            className="h-9 w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] pr-8 pl-8 text-xs text-[#111111] placeholder:text-[#71717A] focus:border-[#F97316] focus:bg-[#FFFFFF] focus:outline-none"
           />
           {catQuery && (
             <button
               type="button"
               onClick={() => setCatQuery('')}
               aria-label="Clear category search"
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#57534E] hover:text-[#0B0B0A]"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#52525B] hover:text-[#111111]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -141,7 +167,7 @@ export function CategoryDrawer({
       {/* Split Category Browser */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Department Rail */}
-        <aside className="w-[84px] shrink-0 overflow-y-auto border-r border-[#E3DFD8] bg-[#F7F5F0] py-1 sm:w-28">
+        <aside className="w-[84px] shrink-0 overflow-y-auto border-r border-[#E5E7EB] bg-[#FAFAFA] py-1 sm:w-28">
           {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => {
             const active = browseDep === dep;
             return (
@@ -150,11 +176,11 @@ export function CategoryDrawer({
                 type="button"
                 onClick={() => setBrowseDep(dep)}
                 className={`relative flex w-full items-center justify-center px-2 py-3.5 text-center text-xs font-semibold transition-colors ${
-                  active ? 'bg-[#FFFFFF] font-bold text-[#0B0B0A]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                  active ? 'bg-[#FFFFFF] font-bold text-[#111111]' : 'text-[#52525B] hover:text-[#111111]'
                 }`}
               >
                 {active && (
-                  <span className="absolute top-2 bottom-2 left-0 w-[3px] bg-[#C5A059]" />
+                  <span className="absolute top-2 bottom-2 left-0 w-[3px] bg-[#F97316]" />
                 )}
                 <span>
                   {dep === 'All'
@@ -187,22 +213,22 @@ export function CategoryDrawer({
               onSelectCategory(browseDep, 'All', 'All');
               onClose();
             }}
-            className="mb-3.5 flex w-full items-center justify-between rounded-[2px] bg-[#0B0B0A] px-3.5 py-2.5 text-xs font-semibold tracking-[0.04em] text-[#FFFFFF] transition-colors hover:bg-[#262421]"
+            className="mb-3.5 flex w-full items-center justify-between rounded-[2px] bg-[#111111] px-3.5 py-2.5 text-xs font-semibold tracking-[0.04em] text-[#FFFFFF] transition-colors hover:bg-[#F97316]"
           >
             <span>
               {language === 'en'
                 ? `Shop All ${browseDep === 'All' ? 'Belika' : departmentLabel(browseDep)}`
                 : `ሁሉንም ${departmentLabel(browseDep)} ይመልከቱ`}
             </span>
-            <span className="flex items-center gap-1 text-[11px] font-medium text-[#C5A059] tabular-nums">
+            <span className="flex items-center gap-1 text-[11px] font-medium text-[#FED7AA] tabular-nums">
               <span>{depProductCount}</span>
               <ChevronRight className="h-3.5 w-3.5 text-[#FFFFFF]" />
             </span>
           </button>
 
           {visibleCats.length === 0 ? (
-            <div className="rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-6 text-center">
-              <p className="text-xs font-medium text-[#57534E]">
+            <div className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-6 text-center">
+              <p className="text-xs font-medium text-[#52525B]">
                 {language === 'en'
                   ? `No categories match "${catQuery}".`
                   : `"${catQuery}" የሚመሳሰል ምድብ አልተገኘም።`}
@@ -210,7 +236,7 @@ export function CategoryDrawer({
               <button
                 type="button"
                 onClick={() => setCatQuery('')}
-                className="mt-2.5 rounded-[2px] border border-[#0B0B0A] bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-semibold text-[#0B0B0A]"
+                className="mt-2.5 rounded-[2px] border border-[#111111] bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-semibold text-[#111111]"
               >
                 {language === 'en' ? 'Reset Search' : 'ዳግም ጀምር'}
               </button>
@@ -220,19 +246,19 @@ export function CategoryDrawer({
               <div className="mb-4">
                 <div className="mb-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
                       {language === 'en' ? 'Shop by Category' : 'በምድብ ይምረጡ'}
                     </span>
-                    <span className="text-[10px] font-medium text-[#57534E] tabular-nums">
+                    <span className="text-[10px] font-medium text-[#52525B] tabular-nums">
                       ({visibleCats.length})
                     </span>
                   </div>
-                  <div className="flex items-center rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-0.5 text-[10px] font-semibold">
+                  <div className="flex items-center rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-0.5 text-[10px] font-semibold">
                     <button
                       type="button"
                       onClick={() => setCategoryViewMode('grid')}
                       className={`rounded-[1px] px-2.5 py-1 transition-colors ${
-                        categoryViewMode === 'grid' ? 'bg-[#0B0B0A] text-[#FFFFFF]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                        categoryViewMode === 'grid' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#52525B] hover:text-[#111111]'
                       }`}
                     >
                       {language === 'en' ? 'Grid' : 'ግሪድ'}
@@ -241,7 +267,7 @@ export function CategoryDrawer({
                       type="button"
                       onClick={() => setCategoryViewMode('expanded')}
                       className={`rounded-[1px] px-2.5 py-1 transition-colors ${
-                        categoryViewMode === 'expanded' ? 'bg-[#0B0B0A] text-[#FFFFFF]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                        categoryViewMode === 'expanded' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#52525B] hover:text-[#111111]'
                       }`}
                     >
                       {language === 'en' ? 'Expanded' : 'ሰፊ'}
@@ -257,9 +283,9 @@ export function CategoryDrawer({
                         (p) =>
                           p.status !== 'draft' &&
                           (browseDep === 'All' || p.department === browseDep) &&
-                          p.category.toLowerCase() === cat.name.toLowerCase(),
+                          matchesCategoryFilter(p.category, cat.name),
                       ).length;
-                      const isSelected = selectedCategory === cat.name;
+                      const isSelected = matchesCategoryFilter(selectedCategory, cat.name);
 
                       return (
                         <button
@@ -276,8 +302,8 @@ export function CategoryDrawer({
                           className="group flex flex-col items-center text-center"
                         >
                           <div
-                            className={`relative aspect-square w-full overflow-hidden rounded-[2px] bg-[#F7F5F0] ${
-                              isSelected ? 'ring-1.5 ring-[#C5A059]' : 'ring-1 ring-[#E3DFD8]'
+                            className={`relative aspect-square w-full overflow-hidden rounded-[2px] bg-[#FAFAFA] ${
+                              isSelected ? 'ring-2 ring-[#F97316]' : 'ring-1 ring-[#E5E7EB]'
                             }`}
                           >
                             {thumb ? (
@@ -289,18 +315,16 @@ export function CategoryDrawer({
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center">
-                                <Store className="h-4 w-4 text-[#57534E]" />
+                                <Store className="h-4 w-4 text-[#52525B]" />
                               </div>
                             )}
-                            {count > 0 && (
-                              <span className="absolute right-1 bottom-1 bg-[#FFFFFF]/95 px-1 py-0.5 text-[9px] font-bold text-[#0B0B0A] tabular-nums">
-                                {count}
-                              </span>
-                            )}
+                            <span className="absolute right-1 bottom-1 bg-[#FFFFFF]/95 px-1 py-0.5 text-[9px] font-bold text-[#111111] tabular-nums">
+                              {count}
+                            </span>
                           </div>
                           <span
-                            className={`mt-1.5 line-clamp-2 text-[11px] leading-tight font-semibold ${
-                              isSelected ? 'text-[#9A6B2F]' : 'text-[#0B0B0A]'
+                            className={`mt-1.5 text-[11px] leading-tight font-semibold ${
+                              isSelected ? 'text-[#C2410C]' : 'text-[#111111]'
                             }`}
                           >
                             {language === 'en' ? cat.name : cat.nameAm}
@@ -317,14 +341,14 @@ export function CategoryDrawer({
                         (p) =>
                           p.status !== 'draft' &&
                           (browseDep === 'All' || p.department === browseDep) &&
-                          p.category.toLowerCase() === cat.name.toLowerCase(),
+                          matchesCategoryFilter(p.category, cat.name),
                       ).length;
-                      const isSelected = selectedCategory === cat.name;
+                      const isSelected = matchesCategoryFilter(selectedCategory, cat.name);
 
                       return (
                         <div
                           key={`cat-expanded-${cat.id}`}
-                          className="rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF] p-3 transition-colors hover:border-[#0B0B0A]"
+                          className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] p-3 transition-colors hover:border-[#F97316]"
                         >
                           <div className="flex items-center justify-between gap-3">
                             <button
@@ -339,7 +363,7 @@ export function CategoryDrawer({
                               }}
                               className="flex items-center gap-3 text-left"
                             >
-                              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[#F7F5F0] ring-1 ring-[#E3DFD8]">
+                              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[#FAFAFA] ring-1 ring-[#E5E7EB]">
                                 {thumb ? (
                                   <img
                                     src={thumb}
@@ -349,15 +373,15 @@ export function CategoryDrawer({
                                   />
                                 ) : (
                                   <div className="flex h-full w-full items-center justify-center">
-                                    <Store className="h-4 w-4 text-[#57534E]" />
+                                    <Store className="h-4 w-4 text-[#52525B]" />
                                   </div>
                                 )}
                               </div>
                               <div>
-                                <h3 className={`text-xs font-bold ${isSelected ? 'text-[#9A6B2F]' : 'text-[#0B0B0A]'}`}>
+                                <h3 className={`text-xs font-bold ${isSelected ? 'text-[#C2410C]' : 'text-[#111111]'}`}>
                                   {language === 'en' ? cat.name : cat.nameAm}
                                 </h3>
-                                <p className="text-[10px] text-[#57534E] tabular-nums">
+                                <p className="text-[10px] text-[#52525B] tabular-nums">
                                   {count} {language === 'en' ? 'styles available' : 'ቅጦች አሉ'}
                                 </p>
                               </div>
@@ -372,7 +396,7 @@ export function CategoryDrawer({
                                 );
                                 onClose();
                               }}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B0B0A] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] hover:text-[#EA580C] hover:underline"
                             >
                               <span>{language === 'en' ? 'View all' : 'ሁሉንም'}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
@@ -380,8 +404,8 @@ export function CategoryDrawer({
                           </div>
 
                           {cat.subcategories.length > 0 && (
-                            <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#EFECE5] pt-2">
-                              <span className="mr-1 self-center text-[10px] font-semibold text-[#57534E]">
+                            <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#F4F4F5] pt-2">
+                              <span className="mr-1 self-center text-[10px] font-semibold text-[#52525B]">
                                 {language === 'en' ? 'Subcategories:' : 'ንዑስ ምድቦች:'}
                               </span>
                               {cat.subcategories.map((sub) => (
@@ -396,7 +420,7 @@ export function CategoryDrawer({
                                     );
                                     onClose();
                                   }}
-                                  className="rounded-[2px] bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-medium text-[#0B0B0A] transition-colors hover:bg-[#0B0B0A] hover:text-[#FFFFFF]"
+                                  className="rounded-[2px] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#111111] transition-colors hover:bg-[#111111] hover:text-[#FFFFFF]"
                                 >
                                   {sub}
                                 </button>
@@ -411,7 +435,7 @@ export function CategoryDrawer({
               </div>
 
               {/* Clean Hairline Subcategory Directory */}
-              <div className="divide-y divide-[#E3DFD8] border-t border-[#E3DFD8]">
+              <div className="divide-y divide-[#E5E7EB] border-t border-[#E5E7EB]">
                 {visibleCats
                   .filter((cat) => cat.subcategories.length > 0)
                   .map((cat) => {
@@ -429,7 +453,7 @@ export function CategoryDrawer({
                     return (
                       <div key={`cat-subs-${cat.id}`} className="py-3">
                         <div className="mb-2 flex items-center justify-between gap-2">
-                          <h3 className="text-xs font-bold text-[#0B0B0A]">
+                          <h3 className="text-xs font-bold text-[#111111]">
                             {language === 'en' ? cat.name : cat.nameAm}
                           </h3>
                           <button
@@ -442,7 +466,7 @@ export function CategoryDrawer({
                               );
                               onClose();
                             }}
-                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#57534E] hover:text-[#0B0B0A]"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#52525B] hover:text-[#111111]"
                           >
                             <span>{language === 'en' ? 'All' : 'ሁሉም'}</span>
                             <ChevronRight className="h-3 w-3" />
@@ -462,7 +486,7 @@ export function CategoryDrawer({
                                 );
                                 onClose();
                               }}
-                              className="truncate rounded-[2px] bg-[#F7F5F0] px-2.5 py-2 text-left text-[11px] font-medium text-[#0B0B0A] transition-colors hover:bg-[#0B0B0A] hover:text-[#FFFFFF]"
+                              className="rounded-[2px] bg-[#FAFAFA] px-2.5 py-2 text-left text-[11px] leading-snug font-medium text-[#111111] transition-colors hover:bg-[#111111] hover:text-[#FFFFFF]"
                             >
                               {sub}
                             </button>

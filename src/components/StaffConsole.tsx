@@ -157,6 +157,11 @@ export function StaffConsole({
 
   // Top-level navigation across the 7 streamlined modules
   const [staffTab, setStaffTab] = useState<AdminModuleTab>('dashboard');
+  const [ownerBranchFilter, setOwnerBranchFilter] = useState<Department>('All');
+  const effectiveBranchFilter: Department = scopedBranch ?? ownerBranchFilter;
+  const activeDeptScope: Exclude<Department, 'All'> | null =
+    effectiveBranchFilter !== 'All' ? effectiveBranchFilter : null;
+
   const [feedback, setFeedback] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
   // Sub-tab coordination for deep linking from Dashboard / Notifications
@@ -262,22 +267,22 @@ export function StaffConsole({
     }
   };
 
-  // Badge counts scoped cleanly to branch
+  // Badge counts scoped cleanly to active branch filter
   const scopedProducts = useMemo(
-    () => (scopedBranch ? products.filter((p) => p.department === scopedBranch) : products),
-    [products, scopedBranch],
+    () => (activeDeptScope ? products.filter((p) => p.department === activeDeptScope) : products),
+    [products, activeDeptScope],
   );
   const scopedOrders = useMemo(() => {
-    if (!scopedBranch) return orders;
+    if (!activeDeptScope) return orders;
     const deptIds = new Set(scopedProducts.map((p) => p.id));
     return orders.filter((o) => o.items.some((line) => deptIds.has(line.productId)));
-  }, [orders, scopedBranch, scopedProducts]);
+  }, [orders, activeDeptScope, scopedProducts]);
   const scopedSupportMessages = useMemo(
     () =>
-      scopedBranch
-        ? supportMessages.filter((m) => m.department === scopedBranch || m.department === 'All')
+      activeDeptScope
+        ? supportMessages.filter((m) => m.department === activeDeptScope || m.department === 'All')
         : supportMessages,
-    [supportMessages, scopedBranch],
+    [supportMessages, activeDeptScope],
   );
 
   const pendingActionBadge = useMemo(() => {
@@ -349,20 +354,20 @@ export function StaffConsole({
     .toUpperCase();
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC]">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#FAFAFA]">
       <div className="mx-auto flex max-w-[1440px] flex-col lg:flex-row">
         {/* Desktop Sidebar with Clean Avatar Profile Card */}
-        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E2E8F0] lg:bg-[#FFFFFF]">
+        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5E7EB] lg:bg-[#FFFFFF]">
           {/* Profile Card */}
           <button
             type="button"
             onClick={() => setStaffTab('profile')}
-            className={`group flex w-full items-center gap-3 border-b border-[#E2E8F0] px-4 py-4 text-left transition-colors ${
-              staffTab === 'profile' ? 'bg-[#EEF2FF]/60' : 'hover:bg-[#F8FAFC]'
+            className={`group flex w-full items-center gap-3 border-b border-[#E5E7EB] px-4 py-4 text-left transition-colors ${
+              staffTab === 'profile' ? 'bg-[#FFF7ED]' : 'hover:bg-[#FAFAFA]'
             }`}
           >
             <div className="relative shrink-0">
-              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#EEF2FF] text-sm font-extrabold text-[#4F46E5]">
+              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#FED7AA] bg-[#FFF7ED] text-sm font-extrabold text-[#C2410C]">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
@@ -379,13 +384,13 @@ export function StaffConsole({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
+              <p className="truncate text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
                 {currentUser.name}
               </p>
-              <p className="truncate text-[11px] font-medium text-[#64748B]">
+              <p className="truncate text-[11px] font-medium text-[#71717A]">
                 {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
               </p>
-              <span className="mt-1 inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#4F46E5]">
+              <span className="mt-1 inline-block rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#C2410C]">
                 {currentUser.assignedBranch} Branch
               </span>
             </div>
@@ -402,22 +407,22 @@ export function StaffConsole({
                   onClick={() => setStaffTab(tab.id)}
                   className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#0F172A] text-white'
-                      : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                      ? 'bg-[#111111] text-white'
+                      : 'text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 truncate">
+                  <span className="flex items-center gap-2.5">
                     {tab.icon}
-                    <span className="truncate">{tab.label}</span>
+                    <span>{tab.label}</span>
                   </span>
                   {tab.count !== null && (
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                         active
-                          ? 'bg-[#4F46E5] text-white'
+                          ? 'bg-[#F97316] text-white'
                           : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
-                            ? 'bg-[#FFE4E6] text-[#9F1239]'
-                            : 'bg-[#F1F5F9] text-[#475569]'
+                            ? 'bg-[#FEF2F2] text-[#DC2626]'
+                            : 'bg-[#F4F4F5] text-[#52525B]'
                       }`}
                     >
                       {tab.count}
@@ -429,11 +434,11 @@ export function StaffConsole({
           </nav>
 
           {/* Footer Actions */}
-          <div className="space-y-1.5 border-t border-[#E2E8F0] p-3">
+          <div className="space-y-1.5 border-t border-[#E5E7EB] p-3">
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#0F172A]"
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -441,7 +446,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FFE4E6] bg-[#FFE4E6]/40 px-3 text-xs font-semibold text-[#9F1239] transition-colors hover:bg-[#FFE4E6]"
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:bg-[#FEE2E2]"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -450,78 +455,51 @@ export function StaffConsole({
         </aside>
 
         {/* Main Workspace Canvas */}
-        <div className="min-w-0 flex-1">
-          {/* Mobile Header & Horizontal Pill Strip */}
-          <div className="border-b border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 lg:hidden">
-            <div className="flex items-center justify-between gap-2 pb-2">
-              <button
-                type="button"
-                onClick={onBackToShop}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#0F172A]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>{t.backToShop}</span>
-              </button>
+        <div className="min-w-0 flex-1 pb-24 lg:pb-8">
+          {/* Compact Mobile Admin Top Bar (Return to Shop + Profile + Sign Out) */}
+          <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 py-2.5 lg:hidden">
+            <button
+              type="button"
+              onClick={onBackToShop}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              <span>{language === 'en' ? 'Shop' : 'መደብር'}</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setStaffTab('profile')}
-                className="flex min-w-0 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1"
-              >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEF2FF] text-[9px] font-bold text-[#4F46E5]">
-                  {currentUser.avatarUrl ? (
-                    <img
-                      src={currentUser.avatarUrl}
-                      alt={currentUser.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    userInitials
-                  )}
-                </span>
-                <span className="truncate text-[11px] font-bold text-[#0F172A]">
-                  {currentUser.name.split(' ')[0]} · {currentUser.assignedBranch}
-                </span>
-              </button>
+            <button
+              type="button"
+              onClick={() => setStaffTab('profile')}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 hover:border-[#F97316]"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#FFF7ED] text-[10px] font-bold text-[#C2410C]">
+                {currentUser.avatarUrl ? (
+                  <img
+                    src={currentUser.avatarUrl}
+                    alt={currentUser.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  userInitials
+                )}
+              </span>
+              <span className="whitespace-nowrap text-xs font-bold text-[#111111]">
+                {currentUser.name.split(' ')[0]}
+              </span>
+              <span className="whitespace-nowrap rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C]">
+                {activeDeptScope ? `Belika ${activeDeptScope}` : isOwner ? 'All Shops' : currentUser.assignedBranch}
+              </span>
+            </button>
 
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#FFE4E6] px-2.5 text-[11px] font-semibold text-[#9F1239]"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
-              </button>
-            </div>
-
-            <div className="scrollbar-none -mx-3.5 flex items-center gap-1.5 overflow-x-auto border-t border-[#E2E8F0] px-3.5 pt-2">
-              {navItems.map((tab) => {
-                const active = staffTab === tab.id;
-                return (
-                  <button
-                    key={`mob-${tab.id}`}
-                    type="button"
-                    onClick={() => setStaffTab(tab.id)}
-                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-[#0F172A] text-white'
-                        : 'bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== null && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          active ? 'bg-[#4F46E5] text-white' : 'bg-[#E2E8F0] text-[#0F172A]'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label={language === 'en' ? 'Sign out' : 'ውጣ'}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-xs font-semibold text-[#DC2626]"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span>{language === 'en' ? 'Exit' : 'ውጣ'}</span>
+            </button>
           </div>
 
           {/* Dismissible Inline Toast Feedback Banner */}
@@ -530,7 +508,7 @@ export function StaffConsole({
               <div
                 className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
                   feedback.type === 'error'
-                    ? 'border-[#FFE4E6] bg-[#FFE4E6]/70 text-[#9F1239]'
+                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
                     : 'border-[#DCFCE7] bg-[#DCFCE7]/80 text-[#166534]'
                 }`}
               >
@@ -557,6 +535,9 @@ export function StaffConsole({
               supportMessages={supportMessages}
               categories={categories}
               promos={promos}
+              branches={branches}
+              activeBranchFilter={effectiveBranchFilter}
+              onChangeBranchFilter={isOwner ? setOwnerBranchFilter : undefined}
               registeredCustomers={registeredCustomers}
               notifications={notifications}
               movements={movements}
@@ -575,6 +556,11 @@ export function StaffConsole({
                   setFocusUploadSignal((n) => n + 1);
                 }
                 if (options?.storeSubTab) setStoreSubTab(options.storeSubTab);
+              }}
+              onInspectProduct={(productId) => {
+                setInspectProductId(productId);
+                setInventorySubTab('catalog');
+                setStaffTab('inventory');
               }}
               onApproveProduct={onApproveProduct}
               onVerifyOrderPayment={onVerifyOrderPayment}
@@ -609,6 +595,8 @@ export function StaffConsole({
               registeredCustomers={registeredCustomers}
               customersLoading={customersLoading}
               waitlistPendingCount={waitlistPendingCount}
+              branches={branches}
+              activeBranchFilter={effectiveBranchFilter}
               initialSubTab={ordersSubTab}
               initialFocusedOrderId={focusedOrderId}
               onRefreshCustomers={loadCustomers}
@@ -635,6 +623,8 @@ export function StaffConsole({
               categories={categories}
               movements={movements}
               shopSales={shopSales}
+              branches={branches}
+              activeBranchFilter={effectiveBranchFilter}
               initialSubTab={inventorySubTab}
               initialApprovalFilter={approvalFilter}
               initialLowStockOnly={lowStockOnly}
@@ -694,6 +684,86 @@ export function StaffConsole({
           )}
         </div>
       </div>
+
+      {/* Dedicated Mobile Admin Bottom Navigation Bar */}
+      <nav
+        aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(17,17,17,0.06)] backdrop-blur-md lg:hidden"
+      >
+        {(
+          [
+            {
+              id: 'dashboard' as AdminModuleTab,
+              label: language === 'en' ? 'Hub' : 'ማዕከል',
+              icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
+              badge: pendingActionBadge > 0 ? pendingActionBadge : null,
+            },
+            {
+              id: 'inventory' as AdminModuleTab,
+              label: language === 'en' ? 'Catalog' : 'እቃዎች',
+              icon: <Package className="h-4 w-4 shrink-0" />,
+              badge: null,
+            },
+            {
+              id: 'orders' as AdminModuleTab,
+              label: language === 'en' ? 'Orders' : 'ትዕዛዝ',
+              icon: <MessageSquare className="h-4 w-4 shrink-0" />,
+              badge:
+                scopedOrders.filter((o) => o.status === 'requested').length +
+                  scopedSupportMessages.filter((m) => m.status === 'open').length || null,
+            },
+            {
+              id: (isOwner ? 'staff' : 'workspace') as AdminModuleTab,
+              label: isOwner
+                ? language === 'en'
+                  ? 'Staff'
+                  : 'ሰራተኛ'
+                : language === 'en'
+                  ? 'Tasks'
+                  : 'ስራዎች',
+              icon: isOwner ? (
+                <Users className="h-4 w-4 shrink-0" />
+              ) : (
+                <Briefcase className="h-4 w-4 shrink-0" />
+              ),
+              badge: null,
+            },
+            {
+              id: 'store' as AdminModuleTab,
+              label: language === 'en' ? 'Store' : 'መደብር',
+              icon: <Store className="h-4 w-4 shrink-0" />,
+              badge: null,
+            },
+          ] as const
+        ).map((item) => {
+          const active = staffTab === item.id;
+          return (
+            <button
+              key={`admin-btm-${item.id}`}
+              type="button"
+              onClick={() => setStaffTab(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
+                active
+                  ? 'text-[#C2410C]'
+                  : 'text-[#52525B] hover:text-[#111111]'
+              }`}
+            >
+              {active && (
+                <span className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-[#F97316]" />
+              )}
+              <span className="relative">
+                {item.icon}
+                {item.badge !== null && item.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+              </span>
+              <span className="whitespace-nowrap leading-none">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

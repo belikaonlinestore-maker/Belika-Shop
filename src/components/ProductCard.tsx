@@ -154,13 +154,13 @@ export function ProductCard({
   };
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[3px] border border-[#E3DFD8] bg-[#FFFFFF] transition-colors duration-300 hover:border-[#C5A059]">
+    <article className="group relative flex flex-col overflow-hidden rounded-[3px] border border-[#E5E7EB] bg-[#FFFFFF] transition-colors duration-300 hover:border-[#F97316]">
       {/* Studio 3:4 Portrait Media Container */}
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="relative aspect-[3/4] w-full overflow-hidden bg-[#F7F5F0] select-none"
+        className="relative aspect-[3/4] w-full overflow-hidden bg-[#FAFAFA] select-none"
       >
         <button
           type="button"
@@ -168,7 +168,7 @@ export function ProductCard({
             if (isSwipingRef.current) return;
             onOpenDetails(product, currentColor);
           }}
-          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#0B0B0A]"
+          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#111111]"
         >
           {primarySrc ? (
             <>
@@ -191,9 +191,9 @@ export function ProductCard({
               )}
             </>
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-[#EFECE5] p-4 text-center">
-              <Store className="h-7 w-7 text-[#57534E]" />
-              <span className="mt-2 line-clamp-2 text-xs font-medium text-[#57534E]">
+            <div className="flex h-full w-full flex-col items-center justify-center bg-[#F4F4F5] p-4 text-center">
+              <Store className="h-7 w-7 text-[#52525B]" />
+              <span className="mt-2 line-clamp-2 text-xs font-medium text-[#52525B]">
                 {language === 'en' ? product.name : product.nameAm}
               </span>
             </div>
@@ -211,7 +211,7 @@ export function ProductCard({
                 const prevIdx = (activeIndex - 1 + swatches.length) % swatches.length;
                 onSelectCardColor(product.id, swatches[prevIdx].name);
               }}
-              className="absolute top-1/2 left-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/95 p-1 text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] group-hover:flex"
+              className="absolute top-1/2 left-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF]/95 p-1 text-[#111111] transition-colors hover:border-[#111111] group-hover:flex"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -223,7 +223,7 @@ export function ProductCard({
                 const nextIdx = (activeIndex + 1) % swatches.length;
                 onSelectCardColor(product.id, swatches[nextIdx].name);
               }}
-              className="absolute top-1/2 right-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/95 p-1 text-[#0B0B0A] transition-colors hover:border-[#0B0B0A] group-hover:flex"
+              className="absolute top-1/2 right-2 hidden -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF]/95 p-1 text-[#111111] transition-colors hover:border-[#111111] group-hover:flex"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -232,7 +232,7 @@ export function ProductCard({
 
         {/* Color Swatch Pagination Dots */}
         {swatches.length > 1 && (
-          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[2px] bg-[#0B0B0A]/55 px-2 py-0.5">
+          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[2px] bg-[#111111]/60 px-2 py-0.5">
             {swatches.map((sw, idx) => (
               <span
                 key={sw.name}
@@ -247,15 +247,15 @@ export function ProductCard({
         {/* Single Top-Left Editorial Tag */}
         <div className="pointer-events-none absolute top-2.5 left-2.5 z-10">
           {totalStock <= 0 ? (
-            <span className="inline-block rounded-[2px] bg-[#0B0B0A]/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FFFFFF]">
+            <span className="inline-block rounded-[2px] bg-[#111111]/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FFFFFF]">
               {language === 'en' ? 'Sold Out' : 'አልቋል'}
             </span>
           ) : discountPct ? (
-            <span className="inline-block rounded-[2px] bg-[#9E3B2B] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF] tabular-nums">
+            <span className="inline-block rounded-[2px] bg-[#EA580C] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF] tabular-nums">
               −{discountPct}%
             </span>
           ) : product.badge ? (
-            <span className="inline-block rounded-[2px] bg-[#0B0B0A]/85 px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF]">
+            <span className="inline-block rounded-[2px] bg-[#111111]/85 px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-[#FFFFFF]">
               {product.badge}
             </span>
           ) : null}
@@ -266,12 +266,12 @@ export function ProductCard({
           type="button"
           onClick={() => onToggleFavorite(product.id)}
           aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E3DFD8]/80 bg-[#FFFFFF]/90 text-[#0B0B0A] transition-transform hover:scale-105 hover:bg-[#FFFFFF] active:scale-95"
+          className="absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#FFFFFF]/95 text-[#111111] transition-transform hover:scale-105 hover:border-[#F97316] hover:bg-[#FFFFFF] active:scale-95"
         >
           <Heart
             onAnimationEnd={() => setHeartPop(false)}
             className={`h-3.5 w-3.5 transition-transform duration-200 ${
-              isSaved ? 'fill-[#9E3B2B] text-[#9E3B2B]' : 'text-[#0B0B0A]'
+              isSaved ? 'fill-[#F97316] text-[#F97316]' : 'text-[#111111]'
             } ${heartPop ? 'animate-heart-pop' : ''}`}
           />
         </button>
@@ -279,8 +279,8 @@ export function ProductCard({
         {/* Desktop Hover Quick-Size Bar */}
         {totalStock > 0 && (
           <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 hidden translate-y-2 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
-            <div className="rounded-[2px] border border-[#E3DFD8] bg-[#FFFFFF]/96 p-2 shadow-md">
-              <p className="mb-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-[#57534E]">
+            <div className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF]/96 p-2 shadow-md">
+              <p className="mb-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-[#52525B]">
                 {chooseSizeLabel}
               </p>
               <div className="flex flex-wrap justify-center gap-1">
@@ -302,10 +302,10 @@ export function ProductCard({
                       }}
                       className={`min-w-[30px] rounded-[2px] border px-1.5 py-1 text-[10px] font-semibold transition-colors ${
                         isSuccess
-                          ? 'border-[#2E5A44] bg-[#2E5A44] text-[#FFFFFF]'
+                          ? 'border-[#166534] bg-[#166534] text-[#FFFFFF]'
                           : out
-                            ? 'cursor-not-allowed border-[#E3DFD8] bg-[#F7F5F0] text-[#A8A29E] line-through'
-                            : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-[#FFFFFF]'
+                            ? 'cursor-not-allowed border-[#E5E7EB] bg-[#FAFAFA] text-[#A1A1AA] line-through'
+                            : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#F97316] hover:bg-[#F97316] hover:text-[#FFFFFF]'
                       }`}
                     >
                       {isSuccess ? <Check className="mx-auto h-3 w-3" /> : sz}
@@ -321,16 +321,16 @@ export function ProductCard({
       {/* Product Metadata Body (Clean 4-datum grid) */}
       <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
         <div>
-          <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#57534E]">
-            <span className="truncate font-medium">
+          <div className="flex items-start justify-between gap-1.5 text-[11px] text-[#52525B]">
+            <span className="min-w-0 leading-snug font-medium">
               <span className="hidden sm:inline">
                 {product.brand || departmentLabel(product.department)} ·{' '}
               </span>
               {product.category}
             </span>
             {product.rating && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-[#0B0B0A] tabular-nums">
-                <Star className="h-3 w-3 fill-[#C5A059] text-[#C5A059]" />
+              <span className="inline-flex shrink-0 items-center gap-1 text-[#111111] tabular-nums">
+                <Star className="h-3 w-3 fill-[#F97316] text-[#F97316]" />
                 <span className="font-semibold">{product.rating}</span>
               </span>
             )}
@@ -341,13 +341,13 @@ export function ProductCard({
             onClick={() => onOpenDetails(product, currentColor)}
             className="mt-1 block w-full text-left"
           >
-            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-snug font-medium text-[#0B0B0A] transition-colors hover:text-[#9A6B2F] sm:text-sm">
+            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-snug font-medium text-[#111111] transition-colors hover:text-[#EA580C] sm:text-sm">
               {language === 'en' ? product.name : product.nameAm}
             </h3>
           </button>
 
           {swatches.length > 0 && (
-            <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <div className="flex items-center gap-1.5">
                 {swatches.slice(0, 4).map((sw) => {
                   const selected = currentColor === sw.name;
@@ -360,7 +360,7 @@ export function ProductCard({
                       onClick={() => onSelectCardColor(product.id, sw.name)}
                       className={`h-3.5 w-3.5 rounded-full border transition-transform ${
                         selected
-                          ? 'scale-110 border-[#0B0B0A] ring-1 ring-[#C5A059] ring-offset-1'
+                          ? 'scale-110 border-[#111111] ring-1 ring-[#F97316] ring-offset-1'
                           : 'border-black/20 hover:scale-110'
                       }`}
                       style={{ backgroundColor: sw.hex }}
@@ -368,27 +368,27 @@ export function ProductCard({
                   );
                 })}
                 {swatches.length > 4 && (
-                  <span className="text-[10px] font-medium text-[#57534E] tabular-nums">
+                  <span className="text-[10px] font-medium text-[#52525B] tabular-nums">
                     +{swatches.length - 4}
                   </span>
                 )}
               </div>
-              <span className="truncate text-[11px] text-[#57534E]">{product.sizes}</span>
+              <span className="text-[11px] font-medium whitespace-nowrap text-[#52525B]">{product.sizes}</span>
             </div>
           )}
 
           {/* Mobile Quick-Add Size Drawer */}
           {isQuickAddOpen && (
-            <div className="mt-2.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-2.5">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="truncate text-[10px] font-semibold text-[#0B0B0A]">
+            <div className="mt-2.5 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="min-w-0 text-[10px] font-semibold leading-snug text-[#111111]">
                   {chooseSizeLabel} · {currentColor || 'Standard'}
                 </span>
                 <button
                   type="button"
                   onClick={() => onToggleQuickAdd(null)}
                   aria-label="Close size picker"
-                  className="text-[#57534E] hover:text-[#0B0B0A]"
+                  className="shrink-0 text-[#52525B] hover:text-[#111111]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -409,10 +409,10 @@ export function ProductCard({
                       onClick={() => handleQuickAddClick(sz)}
                       className={`rounded-[2px] border px-2 py-1 text-[11px] font-semibold transition-colors ${
                         isSuccess
-                          ? 'border-[#2E5A44] bg-[#2E5A44] text-[#FFFFFF]'
+                          ? 'border-[#166534] bg-[#166534] text-[#FFFFFF]'
                           : out
-                            ? 'border-[#E3DFD8] bg-[#FFFFFF]/60 text-[#A8A29E] line-through'
-                            : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-[#FFFFFF]'
+                            ? 'border-[#E5E7EB] bg-[#FFFFFF]/60 text-[#A1A1AA] line-through'
+                            : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#F97316] hover:bg-[#F97316] hover:text-[#FFFFFF]'
                       }`}
                     >
                       {isSuccess ? <Check className="h-3 w-3" /> : sz}
@@ -425,17 +425,17 @@ export function ProductCard({
         </div>
 
         {/* Aligned Price & Action Row */}
-        <div className="mt-3 flex flex-col gap-2 border-t border-[#EFECE5] pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-2 border-t border-[#F4F4F5] pt-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
             <span
               className={`text-sm font-bold tabular-nums sm:text-[15px] ${
-                discountPct ? 'text-[#9E3B2B]' : 'text-[#0B0B0A]'
+                discountPct ? 'text-[#C2410C]' : 'text-[#111111]'
               }`}
             >
               ETB {product.price.toLocaleString('en-US')}
             </span>
             {product.compareAtPrice && (
-              <span className="text-[11px] font-normal text-[#78716C] line-through tabular-nums">
+              <span className="text-[11px] font-normal text-[#71717A] line-through tabular-nums">
                 {product.compareAtPrice.toLocaleString('en-US')}
               </span>
             )}
@@ -449,8 +449,8 @@ export function ProductCard({
               aria-label={compareLabel}
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border text-[11px] transition-colors ${
                 isCompared
-                  ? 'border-[#0B0B0A] bg-[#0B0B0A] text-[#FFFFFF]'
-                  : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#57534E] hover:border-[#0B0B0A] hover:text-[#0B0B0A]'
+                  ? 'border-[#F97316] bg-[#F97316] text-[#FFFFFF]'
+                  : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
               }`}
             >
               <Scale className="h-3.5 w-3.5" />
@@ -459,7 +459,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={() => onOpenDetails(product, currentColor)}
-                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#0B0B0A] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#0B0B0A] whitespace-nowrap transition-colors hover:bg-[#0B0B0A] hover:text-[#FFFFFF] sm:flex-initial"
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#111111] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#111111] whitespace-nowrap transition-colors hover:bg-[#111111] hover:text-[#FFFFFF] sm:flex-initial"
               >
                 <Bell className="h-3 w-3 shrink-0" />
                 <span>{language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}</span>
@@ -468,7 +468,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={() => onToggleQuickAdd(isQuickAddOpen ? null : product.id)}
-                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] bg-[#0B0B0A] px-3 text-[11px] font-semibold text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#262421] sm:flex-initial"
+                className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-[2px] bg-[#111111] px-3 text-[11px] font-semibold text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#F97316] sm:flex-initial"
               >
                 <ShoppingBag className="h-3 w-3 shrink-0" />
                 <span>{quickAddLabel}</span>

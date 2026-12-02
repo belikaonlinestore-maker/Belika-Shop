@@ -4,13 +4,15 @@ import {
   ArrowUpRight,
   Bell,
   Briefcase,
-  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   CreditCard,
   Download,
+  Eye,
+  FolderClosed,
+  FolderOpen,
   FolderPlus,
   Layers,
   MessageSquare,
@@ -23,6 +25,7 @@ import {
   Tag,
   TrendingUp,
   Truck,
+  UserCheck,
   Users,
   X,
   XCircle,
@@ -30,11 +33,14 @@ import {
 import {
   AppNotification,
   AuthUser,
+  BranchDepartment,
+  BranchInfo,
   colorSwatchHex,
   Department,
   formatPaymentMethodLabel,
   Language,
   OrderStatus,
+  PaymentMethod,
   Product,
   PromoCode,
   ShopSale,
@@ -43,6 +49,8 @@ import {
   StoreOrder,
   SupportMessage,
 } from '../../data/belikaCatalog';
+import { PaymentLogoBadge } from '../PaymentLogoBadge';
+import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 
 export type AdminModuleTab =
   | 'dashboard'
@@ -62,6 +70,9 @@ export interface AdminDashboardModuleProps {
   supportMessages: SupportMessage[];
   categories: StoreCategory[];
   promos: PromoCode[];
+  branches?: Record<BranchDepartment, BranchInfo>;
+  activeBranchFilter?: Department;
+  onChangeBranchFilter?: (dep: Department) => void;
   registeredCustomers: AuthUser[];
   notifications: AppNotification[];
   movements: StockMovement[];
@@ -79,6 +90,7 @@ export interface AdminDashboardModuleProps {
       focusUpload?: boolean;
     },
   ) => void;
+  onInspectProduct?: (productId: string) => void;
   onApproveProduct?: (
     productId: string,
     decision: 'approved' | 'rejected',
@@ -120,12 +132,16 @@ export function AdminDashboardModule({
   supportMessages,
   categories,
   promos,
+  branches,
+  activeBranchFilter = 'All',
+  onChangeBranchFilter,
   registeredCustomers,
   notifications,
   movements,
   waitlistPendingCount,
   exportingCsvType,
   onNavigateTab,
+  onInspectProduct,
   onApproveProduct,
   onVerifyOrderPayment,
   onUpdateOrderStatus,
@@ -141,21 +157,31 @@ export function AdminDashboardModule({
     (currentUser.assignedBranch === 'Men' ||
       currentUser.assignedBranch === 'Women' ||
       currentUser.assignedBranch === 'Kids');
-  const scopedBranch: Exclude<Department, 'All'> | null = isBranchScoped
+  const lockedBranch: Exclude<Department, 'All'> | null = isBranchScoped
     ? (currentUser.assignedBranch as Exclude<Department, 'All'>)
     : null;
+  const scopedBranch: Exclude<Department, 'All'> | null =
+    lockedBranch ?? (activeBranchFilter !== 'All' ? activeBranchFilter : null);
 
   const [queueFilter, setQueueFilter] = useState<ActionQueueFilter>('all');
-  const [fulfillmentOpen, setFulfillmentOpen] = useState(true);
+  const [fulfillmentOpen, setFulfillmentOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(true);
+  const [quickToolsOpen, setQuickToolsOpen] = useState(false);
   const [showNotificationsSheet, setShowNotificationsSheet] = useState(false);
   const [showQuickActionSheet, setShowQuickActionSheet] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [rejectDrafts, setRejectDrafts] = useState<Record<string, string>>({});
   const [rejectPromptProductId, setRejectPromptProductId] = useState<string | null>(null);
+  const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [proofPreviewOrder, setProofPreviewOrder] = useState<StoreOrder | null>(null);
   const [quickReplyDrafts, setQuickReplyDrafts] = useState<Record<string, string>>({});
   const [replyOpenMsgId, setReplyOpenMsgId] = useState<string | null>(null);
+
+  const resolvePaymentLogo = (method?: string): string | undefined => {
+    if (!branches || !method) return undefined;
+    const branchKey: BranchDepartment = scopedBranch ?? 'Women';
+    return branches[branchKey]?.paymentLogos?.[method as PaymentMethod];
+  };
 
   const unreadNotifications = useMemo(
     () =>
@@ -167,7 +193,7 @@ export function AdminDashboardModule({
     [notifications, scopedBranch],
   );
 
-  // Scoped datasets honoring existing branch isolation rules
+  // Scoped datasets honoring branch isolation + Owner branch switcher
   const scopedProducts = useMemo(
     () => (scopedBranch ? products.filter((p) => p.department === scopedBranch) : products),
     [products, scopedBranch],
@@ -438,25 +464,21 @@ export function AdminDashboardModule({
   const requestedPct = Math.max(0, 100 - completedPct - deliveryPct - confirmedPct);
 
   return (
-    <div className="min-h-full bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-full bg-[#FAFAFA] text-[#111111]">
       {/* Sticky Top Workspace Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#FFFFFF]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#166534]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#166534]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#166534]" />
                 {language === 'en' ? 'Live Store' : 'ቀጥታ መደብር'}
               </span>
-              <span className="truncate text-[11px] font-medium text-[#64748B]">
-                {isOwner
-                  ? language === 'en'
-                    ? 'All Branches · Owner'
-                    : 'ሁሉም ቅርንጫፎች'
-                  : `${currentUser.assignedBranch} Branch`}
+              <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">
+                {scopedBranch ? `Belika ${scopedBranch}` : 'All Shops (Men · Women · Kids)'}
               </span>
             </div>
-            <h1 className="mt-0.5 truncate text-lg font-bold tracking-tight text-[#0F172A] sm:text-xl">
+            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
               {isOwner
                 ? language === 'en'
                   ? 'Owner Command Center'
@@ -468,45 +490,16 @@ export function AdminDashboardModule({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Profile Avatar Pill */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('profile')}
-              aria-label={language === 'en' ? 'Open my profile' : 'የግል መገለጫ'}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-2 transition-colors hover:border-[#4F46E5]"
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#EEF2FF] text-[11px] font-extrabold text-[#4F46E5]">
-                {currentUser.avatarUrl ? (
-                  <img
-                    src={currentUser.avatarUrl}
-                    alt={currentUser.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  (currentUser.name || 'BL')
-                    .trim()
-                    .split(/\s+/)
-                    .map((p) => p[0])
-                    .join('')
-                    .slice(0, 2)
-                    .toUpperCase()
-                )}
-              </div>
-              <span className="hidden max-w-[90px] truncate pr-1 text-xs font-semibold text-[#0F172A] md:inline">
-                {currentUser.name.split(' ')[0]}
-              </span>
-            </button>
-
             {/* Notifications Drawer Trigger */}
             <button
               type="button"
               onClick={() => setShowNotificationsSheet(true)}
               aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
-              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] transition-colors hover:border-[#4F46E5] hover:text-[#4F46E5] active:scale-[0.98]"
+              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#F97316] hover:text-[#C2410C] active:scale-[0.98]"
             >
               <Bell className="h-5 w-5" />
               {unreadNotifications.length > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#4F46E5] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
+                <span className="absolute -top-1 -right-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#F97316] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
                   {unreadNotifications.length > 99 ? '99+' : unreadNotifications.length}
                 </span>
               )}
@@ -516,18 +509,111 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => setShowQuickActionSheet(true)}
-              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#1E293B] active:scale-[0.98]"
+              className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#EA580C] active:scale-[0.98]"
             >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">
-                {language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}
-              </span>
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>{language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}</span>
             </button>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6">
+        {/* 0. Top Owner Profile Summary & Branch Switcher Card */}
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="relative shrink-0">
+                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#FFF7ED] text-sm font-extrabold text-[#C2410C]">
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    (currentUser.name || 'BL')
+                      .trim()
+                      .split(/\s+/)
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase()
+                  )}
+                </div>
+                <span className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#16A34A]" />
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-sm font-bold text-[#111111]">{currentUser.name}</p>
+                  <span className="whitespace-nowrap rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#C2410C]">
+                    {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  {isOwner
+                    ? 'Managing Belika Men, Belika Women & Belika Kids (ETB)'
+                    : `Assigned to Belika ${currentUser.assignedBranch}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('profile')}
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+              >
+                <UserCheck className="h-3.5 w-3.5 text-[#C2410C]" />
+                <span>My Profile</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('workspace')}
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+              >
+                <Briefcase className="h-3.5 w-3.5 text-[#C2410C]" />
+                <span>Shift Tasks</span>
+              </button>
+            </div>
+          </div>
+
+          {isOwner && onChangeBranchFilter ? (
+            <div className="mt-3.5 border-t border-[#E5E7EB] pt-3">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
+                Branch Scope
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'All' as Department, label: 'All Shops' },
+                    { id: 'Men' as Department, label: 'Belika Men' },
+                    { id: 'Women' as Department, label: 'Belika Women' },
+                    { id: 'Kids' as Department, label: 'Belika Kids' },
+                  ] as const
+                ).map((branchBtn) => {
+                  const active = activeBranchFilter === branchBtn.id;
+                  return (
+                    <button
+                      key={`hub-branch-${branchBtn.id}`}
+                      type="button"
+                      onClick={() => onChangeBranchFilter(branchBtn.id)}
+                      className={`inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#111111] bg-[#111111] text-white'
+                          : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#F97316]'
+                      }`}
+                    >
+                      {branchBtn.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </section>
+
         {/* 1. Horizontal Swipeable KPI Strip (4 Cards) */}
         <section aria-label={language === 'en' ? 'Key Performance Indicators' : 'ዋና አመልካቾች'}>
           <div className="scrollbar-none -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
@@ -535,10 +621,10 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B]">
+                <span className="text-xs font-semibold text-[#71717A]">
                   {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#166534]">
@@ -546,10 +632,10 @@ export function AdminDashboardModule({
                   Live
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
                 ETB {metrics.totalRevenue.toLocaleString('en-US')}
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#64748B] tabular-nums">
+              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
                 Online {metrics.onlineRevenue.toLocaleString('en-US')} · POS{' '}
                 {metrics.walkInRevenue.toLocaleString('en-US')}
               </p>
@@ -559,14 +645,14 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
+              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B]">
+                <span className="text-xs font-semibold text-[#52525B]">
                   {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
                 </span>
                 <span
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     metrics.requestedCount > 0
                       ? 'bg-[#FEF3C7] text-[#92400E]'
                       : 'bg-[#DCFCE7] text-[#166534]'
@@ -579,10 +665,10 @@ export function AdminDashboardModule({
                       : 'በጥሩ ሁኔታ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
                 {metrics.activeOrdersCount}
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#64748B] tabular-nums">
+              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
                 {metrics.confirmedCount} Packing · {metrics.outForDeliveryCount} Out for delivery
               </p>
             </button>
@@ -594,14 +680,14 @@ export function AdminDashboardModule({
                 setQueueFilter('payments');
                 setQueueOpen(true);
               }}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B]">
+                <span className="text-xs font-semibold text-[#52525B]">
                   {language === 'en' ? 'Pending Payouts' : 'ክፍያ ማረጋገጫ'}
                 </span>
                 <span
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                  className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
                     metrics.pendingVerificationOrders.length > 0
                       ? 'bg-[#FEF3C7] text-[#92400E]'
                       : 'bg-[#DCFCE7] text-[#166534]'
@@ -611,10 +697,10 @@ export function AdminDashboardModule({
                   {language === 'en' ? 'Checks' : 'ማጣሪያ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
                 ETB {metrics.pendingPayoutAmount.toLocaleString('en-US')}
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#64748B]">
+              <p className="mt-1.5 text-[11px] text-[#52525B]">
                 {metrics.pendingVerificationOrders.length > 0
                   ? language === 'en'
                     ? 'Telebirr / Bank transfers awaiting review'
@@ -629,20 +715,20 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
-              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#4F46E5] sm:min-w-0"
+              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#64748B]">
+                <span className="text-xs font-semibold text-[#52525B]">
                   {language === 'en' ? 'Conversion Rate' : 'የግዢ ምጣኔ'}
                 </span>
-                <span className="inline-flex items-center rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#4F46E5] tabular-nums">
+                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C] tabular-nums">
                   {metrics.fulfillmentRate}% Fulfilled
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
                 {metrics.conversionRate}%
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#64748B] tabular-nums">
+              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
                 {metrics.uniqueBuyerCount} active buyers · {registeredCustomers.length} accounts
               </p>
             </button>
@@ -650,50 +736,50 @@ export function AdminDashboardModule({
         </section>
 
         {/* 2. Order Fulfillment Progress Bar Card */}
-        <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
           <button
             type="button"
             onClick={() => setFulfillmentOpen((prev) => !prev)}
             className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
                 <Truck className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-bold text-[#0F172A]">
+                <h2 className="text-sm font-bold text-[#111111]">
                   {language === 'en' ? 'Order Fulfillment Pipeline' : 'የትዕዛዝ አፈጻጸም ሂደት'}
                 </h2>
-                <p className="text-xs text-[#64748B] tabular-nums">
+                <p className="text-xs text-[#52525B] tabular-nums">
                   {metrics.completedCount} of {metrics.totalNonCancelled} active orders completed (
                   {metrics.fulfillmentRate}%)
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 font-mono text-xs font-bold text-[#4F46E5] tabular-nums">
+              <span className="rounded-full bg-[#FFF7ED] px-2.5 py-1 font-mono text-xs font-bold text-[#C2410C] tabular-nums">
                 {metrics.fulfillmentRate}%
               </span>
               {fulfillmentOpen ? (
-                <ChevronUp className="h-4 w-4 text-[#64748B]" />
+                <ChevronUp className="h-4 w-4 text-[#71717A]" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#64748B]" />
+                <ChevronDown className="h-4 w-4 text-[#71717A]" />
               )}
             </div>
           </button>
 
           {fulfillmentOpen && (
-            <div className="border-t border-[#E2E8F0] px-4 py-4 sm:px-5">
+            <div className="border-t border-[#E5E7EB] px-4 py-4 sm:px-5">
               {/* Segmented Horizontal Progress Bar */}
               <div
-                className="flex h-3 w-full overflow-hidden rounded-full bg-[#F1F5F9]"
+                className="flex h-3 w-full overflow-hidden rounded-full bg-[#F4F4F5]"
                 role="progressbar"
                 aria-valuenow={metrics.fulfillmentRate}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 {metrics.totalNonCancelled === 0 ? (
-                  <div className="h-full w-full bg-[#E2E8F0]" />
+                  <div className="h-full w-full bg-[#E5E7EB]" />
                 ) : (
                   <>
                     {completedPct > 0 && (
@@ -706,14 +792,14 @@ export function AdminDashboardModule({
                     {deliveryPct > 0 && (
                       <div
                         style={{ width: `${deliveryPct}%` }}
-                        className="h-full bg-[#4F46E5] transition-all"
+                        className="h-full bg-[#F97316] transition-all"
                         title={`Out for delivery: ${metrics.outForDeliveryCount}`}
                       />
                     )}
                     {confirmedPct > 0 && (
                       <div
                         style={{ width: `${confirmedPct}%` }}
-                        className="h-full bg-[#0F172A] transition-all"
+                        className="h-full bg-[#111111] transition-all"
                         title={`Confirmed / Packing: ${metrics.confirmedCount}`}
                       />
                     )}
@@ -733,52 +819,52 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#4F46E5]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475569]">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
                     Requested
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                     {metrics.requestedCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#4F46E5]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475569]">
-                    <span className="h-2 w-2 rounded-full bg-[#0F172A]" />
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
+                    <span className="h-2 w-2 rounded-full bg-[#111111]" />
                     Packing
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                     {metrics.confirmedCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#4F46E5]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475569]">
-                    <span className="h-2 w-2 rounded-full bg-[#4F46E5]" />
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
+                    <span className="h-2 w-2 rounded-full bg-[#F97316]" />
                     In Transit
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                     {metrics.outForDeliveryCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#4F46E5]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475569]">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
                     Delivered
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                     {metrics.completedCount}
                   </span>
                 </button>
@@ -788,7 +874,7 @@ export function AdminDashboardModule({
         </section>
 
         {/* 3. Action-Required Queue (Approvals, Payments, Disputes, Flagged / Low Stock) */}
-        <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
           <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
             <button
               type="button"
@@ -798,43 +884,43 @@ export function AdminDashboardModule({
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                   queueCounts.all > 0
-                    ? 'bg-[#FFE4E6] text-[#9F1239]'
+                    ? 'bg-[#FEF2F2] text-[#DC2626]'
                     : 'bg-[#DCFCE7] text-[#166534]'
                 }`}
               >
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-sm font-bold text-[#0F172A]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-[#111111]">
                     {language === 'en' ? 'Action-Required Queue' : 'አፋጣኝ እርምጃ የሚጠብቁ'}
                   </h2>
                   <span
                     className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                       queueCounts.all > 0
-                        ? 'bg-[#FFE4E6] text-[#9F1239]'
+                        ? 'bg-[#FEF2F2] text-[#DC2626]'
                         : 'bg-[#DCFCE7] text-[#166534]'
                     }`}
                   >
                     {queueCounts.all}
                   </span>
                 </div>
-                <p className="truncate text-xs text-[#64748B]">
+                <p className="text-xs text-[#52525B]">
                   {language === 'en'
                     ? 'Approvals, transfer proofs, customer disputes & flagged stock'
                     : 'የእቃ ማረጋገጫ፣ የክፍያ ማጣሪያ፣ ጥያቄዎች እና ክምችት'}
                 </p>
               </div>
               {queueOpen ? (
-                <ChevronUp className="h-4 w-4 shrink-0 text-[#64748B]" />
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#71717A]" />
               ) : (
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#71717A]" />
               )}
             </button>
           </div>
 
           {queueOpen && (
-            <div className="border-t border-[#E2E8F0] px-4 pt-3 pb-4 sm:px-5">
+            <div className="border-t border-[#E5E7EB] px-4 pt-3 pb-4 sm:px-5">
               {/* Filter Tabs */}
               <div className="scrollbar-none -mx-1 mb-3.5 flex gap-1.5 overflow-x-auto px-1 pb-1">
                 {(
@@ -854,14 +940,14 @@ export function AdminDashboardModule({
                       onClick={() => setQueueFilter(pill.id)}
                       className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
                         active
-                          ? 'bg-[#4F46E5] text-white'
-                          : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0F172A] hover:text-[#0F172A]'
+                          ? 'bg-[#F97316] text-white'
+                          : 'border border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
                       }`}
                     >
                       <span>{pill.label}</span>
                       <span
                         className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#0F172A]'
+                          active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#111111]'
                         }`}
                       >
                         {pill.count}
@@ -872,12 +958,12 @@ export function AdminDashboardModule({
               </div>
 
               {queueCounts.all === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA] px-4 py-8 text-center">
                   <CheckCircle2 className="h-8 w-8 text-[#166534]" />
-                  <p className="mt-2 text-sm font-bold text-[#0F172A]">
+                  <p className="mt-2 text-sm font-bold text-[#111111]">
                     {language === 'en' ? 'Queue is completely clear' : 'ሁሉም ስራዎች ተጠናቀዋል'}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
+                  <p className="mt-0.5 text-xs text-[#71717A]">
                     {language === 'en'
                       ? 'No pending approvals, unverified transfers, open disputes, or critical low-stock variants.'
                       : 'ምንም የሚጠበቅ ማረጋገጫ ወይም አስቸኳይ ክምችት የለም።'}
@@ -885,151 +971,184 @@ export function AdminDashboardModule({
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {/* A. Pending Merchant Product Approvals */}
+                  {/* A. Pending Merchant Product Approvals (Clickable Product Card + Preview Modal) */}
                   {(queueFilter === 'all' || queueFilter === 'approvals') &&
-                    pendingApprovalProducts.map((prod) => (
-                      <div
-                        key={`queue-app-${prod.id}`}
-                        className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="h-14 w-12 shrink-0 overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
-                            {prod.images?.[0] ? (
-                              <img
-                                src={prod.images[0]}
-                                alt={prod.name}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
-                                <Package className="h-4 w-4" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
-                                Vendor Approval
-                              </span>
-                              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#475569] border border-[#E2E8F0]">
-                                {prod.department}
-                              </span>
+                    pendingApprovalProducts.map((prod) => {
+                      const sizesList = [...new Set((prod.variants ?? []).map((v) => v.size))];
+                      const colorsList = [...new Set((prod.variants ?? []).map((v) => v.color))];
+                      return (
+                        <div
+                          key={`queue-app-${prod.id}`}
+                          className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProduct(prod)}
+                            className="group flex w-full items-start gap-3 rounded-xl p-1 text-left transition-colors hover:bg-white"
+                          >
+                            <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                              {prod.images?.[0] ? (
+                                <img
+                                  src={prod.images[0]}
+                                  alt={prod.name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-[#A1A1AA]">
+                                  <Package className="h-5 w-5" />
+                                </div>
+                              )}
                             </div>
-                            <p className="mt-1 truncate text-sm font-bold text-[#0F172A]">
-                              {prod.name}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[#64748B] tabular-nums">
-                              ETB {prod.price.toLocaleString('en-US')} ·{' '}
-                              {prod.submittedBy ? `By ${prod.submittedBy}` : prod.category}
-                            </p>
-                          </div>
-                        </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
+                                  Vendor Approval
+                                </span>
+                                <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#111111]">
+                                  Belika {prod.department}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                                {prod.name}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
+                                <strong className="font-mono text-[#111111]">
+                                  ETB {prod.price.toLocaleString('en-US')}
+                                </strong>
+                                {sizesList.length > 0 ? ` · Sizes: ${sizesList.slice(0, 4).join(', ')}` : ''}
+                                {colorsList.length > 0 ? ` · ${colorsList.slice(0, 3).join(', ')}` : ''}
+                              </p>
+                              {prod.submittedBy && (
+                                <p className="mt-0.5 text-[11px] text-[#71717A]">
+                                  Submitted by {prod.submittedBy} · Tap card to inspect full details
+                                </p>
+                              )}
+                            </div>
+                          </button>
 
-                        {rejectPromptProductId === prod.id && (
-                          <div className="mt-3 flex gap-2">
-                            <input
-                              value={rejectDrafts[prod.id] ?? ''}
-                              onChange={(e) =>
-                                setRejectDrafts((prev) => ({
-                                  ...prev,
-                                  [prod.id]: e.target.value,
-                                }))
-                              }
-                              placeholder="Reason for revision (optional)…"
-                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              disabled={busyActionId === `prod-${prod.id}`}
-                              onClick={() =>
-                                void handleOneTapApproveProduct(
-                                  prod.id,
-                                  'rejected',
-                                  rejectDrafts[prod.id],
-                                )
-                              }
-                              className="min-h-[40px] shrink-0 rounded-xl bg-[#9F1239] px-3 text-xs font-semibold text-white disabled:opacity-50"
-                            >
-                              Send Reject
-                            </button>
-                          </div>
-                        )}
-
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {isOwner && onApproveProduct ? (
-                            <>
+                          {rejectPromptProductId === prod.id && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <input
+                                value={rejectDrafts[prod.id] ?? ''}
+                                onChange={(e) =>
+                                  setRejectDrafts((prev) => ({
+                                    ...prev,
+                                    [prod.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Reason for revision (optional)…"
+                                className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#F97316] focus:outline-none"
+                              />
                               <button
                                 type="button"
                                 disabled={busyActionId === `prod-${prod.id}`}
-                                onClick={() => void handleOneTapApproveProduct(prod.id, 'approved')}
-                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:opacity-50"
+                                onClick={() =>
+                                  void handleOneTapApproveProduct(
+                                    prod.id,
+                                    'rejected',
+                                    rejectDrafts[prod.id],
+                                  )
+                                }
+                                className="min-h-[40px] shrink-0 whitespace-nowrap rounded-xl bg-[#DC2626] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
-                                <span>Approve & Publish</span>
+                                Send Reject
                               </button>
+                            </div>
+                          )}
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewProduct(prod)}
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-[#C2410C]" />
+                              <span>Preview</span>
+                            </button>
+
+                            {isOwner && onApproveProduct ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyActionId === `prod-${prod.id}`}
+                                  onClick={() => void handleOneTapApproveProduct(prod.id, 'approved')}
+                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
+                                  <span>Approve & Publish</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRejectPromptProductId((prev) =>
+                                      prev === prod.id ? null : prod.id,
+                                    )
+                                  }
+                                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  <span>Reject</span>
+                                </button>
+                              </>
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setRejectPromptProductId((prev) =>
-                                    prev === prod.id ? null : prod.id,
-                                  )
+                                  onNavigateTab('inventory', { approvalFilter: 'pending_approval' })
                                 }
-                                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#FFE4E6] bg-[#FFE4E6]/60 px-3 text-xs font-semibold text-[#9F1239] hover:bg-[#FFE4E6]"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111]"
                               >
-                                <XCircle className="h-3.5 w-3.5" />
-                                <span>Reject</span>
+                                <span>Inspect in Catalog</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
                               </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onNavigateTab('inventory', { approvalFilter: 'pending_approval' })
-                              }
-                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A]"
-                            >
-                              <span>Inspect in Catalog</span>
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
 
                   {/* B. Unverified Bank / Telebirr / Chapa Transfers & Requested Orders */}
                   {(queueFilter === 'all' || queueFilter === 'payments') &&
                     metrics.pendingVerificationOrders.map((order) => (
                       <div
                         key={`queue-pay-${order.id}`}
-                        className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                        className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
-                                Payment Review
-                              </span>
-                              <span className="font-mono text-xs font-bold text-[#0F172A]">
-                                #{order.id}
-                              </span>
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <PaymentLogoBadge
+                              method={order.paymentMethod}
+                              customLogoUrl={resolvePaymentLogo(order.paymentMethod)}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
+                                  Payment Review
+                                </span>
+                                <span className="font-mono text-xs font-bold text-[#111111]">
+                                  #{order.id}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-sm font-bold text-[#111111]">
+                                {order.customerName} ·{' '}
+                                <span className="font-mono tabular-nums text-[#C2410C]">
+                                  ETB {order.total.toLocaleString('en-US')}
+                                </span>
+                              </p>
+                              <p className="mt-0.5 text-xs text-[#52525B]">
+                                {formatPaymentMethodLabel(order.paymentMethod, language)}
+                                {order.paymentReference ? ` · Ref: ${order.paymentReference}` : ''}
+                              </p>
                             </div>
-                            <p className="mt-1 text-sm font-bold text-[#0F172A]">
-                              {order.customerName} ·{' '}
-                              <span className="font-mono tabular-nums text-[#4F46E5]">
-                                ETB {order.total.toLocaleString('en-US')}
-                              </span>
-                            </p>
-                            <p className="mt-0.5 text-xs text-[#64748B]">
-                              {formatPaymentMethodLabel(order.paymentMethod, language)}
-                              {order.paymentReference ? ` · Ref: ${order.paymentReference}` : ''}
-                            </p>
                           </div>
 
                           {order.paymentProofImage && (
                             <button
                               type="button"
                               onClick={() => setProofPreviewOrder(order)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#4F46E5] hover:border-[#4F46E5]"
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#C2410C] hover:border-[#F97316]"
                             >
                               <CreditCard className="h-3.5 w-3.5" />
                               <span>View Slip</span>
@@ -1044,7 +1163,7 @@ export function AdminDashboardModule({
                                 type="button"
                                 disabled={busyActionId === `pay-${order.id}`}
                                 onClick={() => void handleOneTapPaymentDecision(order.id, 'verified')}
-                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:opacity-50"
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5 text-[#4ADE80]" />
                                 <span>Verify Transfer</span>
@@ -1056,7 +1175,7 @@ export function AdminDashboardModule({
                                   onClick={() =>
                                     void handleOneTapPaymentDecision(order.id, 'rejected')
                                   }
-                                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#FFE4E6] bg-[#FFE4E6]/60 px-3 text-xs font-semibold text-[#9F1239] hover:bg-[#FFE4E6]"
+                                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
                                 >
                                   <span>Reject</span>
                                 </button>
@@ -1068,7 +1187,7 @@ export function AdminDashboardModule({
                               type="button"
                               disabled={busyActionId === `ord-${order.id}`}
                               onClick={() => void handleOneTapConfirmOrder(order.id)}
-                              className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:border-[#4F46E5]"
+                              className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
                             >
                               Confirm Order
                             </button>
@@ -1082,12 +1201,12 @@ export function AdminDashboardModule({
                     openDisputes.map((msg) => (
                       <div
                         key={`queue-sup-${msg.id}`}
-                        className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                        className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-full bg-[#FFE4E6] px-2 py-0.5 text-[10px] font-bold uppercase text-[#9F1239]">
+                              <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#DC2626]">
                                 Open Dispute / Inquiry
                               </span>
                               {msg.orderId && (
@@ -1099,16 +1218,16 @@ export function AdminDashboardModule({
                                       focusedOrderId: msg.orderId,
                                     })
                                   }
-                                  className="font-mono text-[11px] font-bold text-[#4F46E5] underline"
+                                  className="font-mono text-[11px] font-bold text-[#C2410C] underline"
                                 >
                                   #{msg.orderId}
                                 </button>
                               )}
                             </div>
-                            <p className="mt-1 text-sm font-bold text-[#0F172A]">
+                            <p className="mt-1 text-sm font-bold text-[#111111]">
                               {msg.customerName} · {msg.topic}
                             </p>
-                            <p className="mt-1 line-clamp-2 text-xs text-[#475569]">{msg.message}</p>
+                            <p className="mt-1 line-clamp-2 text-xs text-[#52525B]">{msg.message}</p>
                           </div>
                         </div>
 
@@ -1123,13 +1242,13 @@ export function AdminDashboardModule({
                                 }))
                               }
                               placeholder="Write customer resolution note…"
-                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:outline-none"
+                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#F97316] focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={busyActionId === `sup-${msg.id}`}
                               onClick={() => void handleOneTapResolveSupport(msg)}
-                              className="min-h-[40px] shrink-0 rounded-xl bg-[#4F46E5] px-3 text-xs font-semibold text-white"
+                              className="min-h-[40px] shrink-0 rounded-xl bg-[#F97316] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
                             >
                               Send & Close
                             </button>
@@ -1141,7 +1260,7 @@ export function AdminDashboardModule({
                             type="button"
                             disabled={busyActionId === `sup-${msg.id}`}
                             onClick={() => void handleOneTapResolveSupport(msg)}
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C]"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
                             <span>Quick Resolve</span>
@@ -1151,7 +1270,7 @@ export function AdminDashboardModule({
                             onClick={() =>
                               setReplyOpenMsgId((prev) => (prev === msg.id ? null : msg.id))
                             }
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:border-[#4F46E5]"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
                           >
                             <MessageSquare className="h-3.5 w-3.5" />
                             <span>Reply</span>
@@ -1166,27 +1285,31 @@ export function AdminDashboardModule({
                       {rejectedOrFlaggedProducts.map((prod) => (
                         <div
                           key={`queue-rej-${prod.id}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
                         >
-                          <div className="min-w-0 flex-1">
-                            <span className="rounded-full bg-[#FFE4E6] px-2 py-0.5 text-[10px] font-bold uppercase text-[#9F1239]">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProduct(prod)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#DC2626]">
                               Flagged / Rejected
                             </span>
-                            <p className="mt-1 truncate text-sm font-bold text-[#0F172A]">
+                            <p className="mt-1 text-sm font-bold text-[#111111] hover:text-[#C2410C]">
                               {prod.name}
                             </p>
                             {prod.approvalNote && (
-                              <p className="mt-0.5 truncate text-xs text-[#9F1239]">
+                              <p className="mt-0.5 text-xs text-[#DC2626]">
                                 Note: {prod.approvalNote}
                               </p>
                             )}
-                          </div>
+                          </button>
                           <button
                             type="button"
                             onClick={() =>
                               onNavigateTab('inventory', { approvalFilter: 'rejected' })
                             }
-                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:border-[#4F46E5]"
+                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
                           >
                             <span>Review Item</span>
                             <ChevronRight className="h-3.5 w-3.5" />
@@ -1197,18 +1320,23 @@ export function AdminDashboardModule({
                       {lowStockItems.slice(0, queueFilter === 'stock' ? 12 : 4).map((item) => (
                         <div
                           key={`queue-stk-${item.product.id}-${item.variantId}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
                         >
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewProduct(item.product)}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          >
+                            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
                               {item.product.images?.[0] ? (
                                 <img
                                   src={item.product.images[0]}
                                   alt={item.product.name}
+                                  referrerPolicy="no-referrer"
                                   className="h-full w-full object-cover"
                                 />
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
+                                <div className="flex h-full w-full items-center justify-center text-[#A1A1AA]">
                                   <Package className="h-4 w-4" />
                                 </div>
                               )}
@@ -1216,19 +1344,19 @@ export function AdminDashboardModule({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                     item.stock === 0
-                                      ? 'bg-[#FFE4E6] text-[#9F1239]'
+                                      ? 'bg-[#FEF2F2] text-[#DC2626]'
                                       : 'bg-[#FEF3C7] text-[#92400E]'
                                   }`}
                                 >
                                   {item.stock === 0 ? 'Out of Stock' : `Low Stock (${item.stock})`}
                                 </span>
                               </div>
-                              <p className="mt-1 truncate text-xs font-bold text-[#0F172A]">
+                              <p className="mt-1 text-xs font-bold text-[#111111] hover:text-[#C2410C]">
                                 {item.product.name}
                               </p>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#52525B]">
                                 <span
                                   className="h-2.5 w-2.5 rounded-full border border-black/15"
                                   style={{ backgroundColor: colorSwatchHex(item.color) }}
@@ -1238,7 +1366,7 @@ export function AdminDashboardModule({
                                 </span>
                               </div>
                             </div>
-                          </div>
+                          </button>
 
                           <div className="flex shrink-0 items-center gap-2">
                             <button
@@ -1250,7 +1378,7 @@ export function AdminDashboardModule({
                                   `${item.product.name} (${item.size})`,
                                 )
                               }
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#0F172A] px-3 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               <span>+5 Stock</span>
@@ -1258,7 +1386,7 @@ export function AdminDashboardModule({
                             <button
                               type="button"
                               onClick={() => onNavigateTab('inventory', { lowStockOnly: true })}
-                              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#475569] hover:border-[#4F46E5]"
+                              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-[#F97316]"
                             >
                               All
                             </button>
@@ -1273,210 +1401,251 @@ export function AdminDashboardModule({
           )}
         </section>
 
-        {/* 4. 2x3 Quick Management Grid */}
-        <section aria-label={language === 'en' ? 'Quick Management Grid' : 'ፈጣን መቆጣጠሪያ'}>
-          <div className="mb-2.5 flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#64748B]">
-              {language === 'en' ? 'Quick Management' : 'ፈጣን አስተዳደር'}
-            </h2>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={exportingCsvType !== null}
-                onClick={() => void onDownloadCsvReport('sales')}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:border-[#4F46E5] disabled:opacity-50"
-              >
-                <Download className="h-3 w-3" />
-                <span>{exportingCsvType === 'sales' ? 'Exporting…' : 'Sales CSV'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={exportingCsvType !== null}
-                onClick={() => void onDownloadCsvReport('inventory')}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:border-[#4F46E5] disabled:opacity-50"
-              >
-                <Download className="h-3 w-3" />
-                <span>{exportingCsvType === 'inventory' ? 'Exporting…' : 'Stock CSV'}</span>
-              </button>
+        {/* 4. Folded Quick Management & Exports Folder */}
+        <section
+          aria-label={language === 'en' ? 'Secondary Tools & Exports' : 'ተጨማሪ መሳሪያዎች'}
+          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+        >
+          <button
+            type="button"
+            onClick={() => setQuickToolsOpen((prev) => !prev)}
+            className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA] sm:px-5"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F5] text-[#111111]">
+                {quickToolsOpen ? (
+                  <FolderOpen className="h-4 w-4 text-[#C2410C]" />
+                ) : (
+                  <FolderClosed className="h-4 w-4 text-[#C2410C]" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[#111111]">
+                  {language === 'en' ? 'Quick Management & CSV Tools' : 'ፈጣን አስተዳደር እና ሪፖርቶች'}
+                </h2>
+                <p className="text-xs text-[#71717A] tabular-nums">
+                  {publishedProductsCount} Live · {scopedShopSales.length} POS Sales · {activePromosCount} Active Promos
+                </p>
+              </div>
             </div>
-          </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]">
+                {quickToolsOpen ? 'Hide Tools' : 'Open Folder'}
+              </span>
+              {quickToolsOpen ? (
+                <ChevronUp className="h-4 w-4 text-[#71717A]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[#71717A]" />
+              )}
+            </div>
+          </button>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {/* Tile 1: Catalog & AI Studio */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('inventory')}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
-                  <Package className="h-5 w-5" />
-                </div>
-                <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
-                  {publishedProductsCount} Live
+          {quickToolsOpen && (
+            <div className="space-y-4 border-t border-[#E5E7EB] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#71717A]">
+                  {language === 'en' ? 'Workspace Shortcuts & Reports' : 'አቋራጮች እና CSV ሪፖርቶች'}
                 </span>
-              </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Catalog & AI Upload
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-                  {movements.length} stock events
-                </p>
-              </div>
-            </button>
-
-            {/* Tile 2: Orders & Dispatch */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F1F5F9] text-[#0F172A]">
-                  <ShoppingBag className="h-5 w-5" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={exportingCsvType !== null}
+                    onClick={() => void onDownloadCsvReport('sales')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316] disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{exportingCsvType === 'sales' ? 'Exporting…' : 'Sales CSV'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingCsvType !== null}
+                    onClick={() => void onDownloadCsvReport('inventory')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316] disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{exportingCsvType === 'inventory' ? 'Exporting…' : 'Stock CSV'}</span>
+                  </button>
                 </div>
-                <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                    metrics.activeOrdersCount > 0
-                      ? 'bg-[#FEF3C7] text-[#92400E]'
-                      : 'bg-[#DCFCE7] text-[#166534]'
-                  }`}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {/* Tile 1: Catalog & AI Studio */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('inventory')}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
                 >
-                  {metrics.activeOrdersCount} Active
-                </span>
-              </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Orders & Dispatch
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-                  {openDisputes.length} open customer chats
-                </p>
-              </div>
-            </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                      <Package className="h-5 w-5" />
+                    </div>
+                    <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
+                      {publishedProductsCount} Live
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      Catalog & AI Upload
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                      {movements.length} stock events
+                    </p>
+                  </div>
+                </button>
 
-            {/* Tile 3: Walk-In POS */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
-                  <Store className="h-5 w-5" />
-                </div>
-                <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 font-mono text-[10px] font-bold text-[#0F172A] tabular-nums">
-                  {scopedShopSales.length} Sales
-                </span>
-              </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Walk-In POS
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-[#64748B] tabular-nums">
-                  ETB {metrics.walkInRevenue.toLocaleString('en-US')} recorded
-                </p>
-              </div>
-            </button>
-
-            {/* Tile 4: Waitlist & Restock */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('orders', { ordersSubTab: 'waitlist' })}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
-                  <Layers className="h-5 w-5" />
-                </div>
-                <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                    waitlistPendingCount > 0
-                      ? 'bg-[#FFE4E6] text-[#9F1239]'
-                      : 'bg-[#F1F5F9] text-[#475569]'
-                  }`}
+                {/* Tile 2: Orders & Dispatch */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
                 >
-                  {waitlistPendingCount} Waiting
-                </span>
-              </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Restock Waitlist
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-                  {lowStockItems.length} low-stock SKUs
-                </p>
-              </div>
-            </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]">
+                      <ShoppingBag className="h-5 w-5" />
+                    </div>
+                    <span
+                      className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                        metrics.activeOrdersCount > 0
+                          ? 'bg-[#FEF3C7] text-[#92400E]'
+                          : 'bg-[#DCFCE7] text-[#166534]'
+                      }`}
+                    >
+                      {metrics.activeOrdersCount} Active
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      Orders & Dispatch
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                      {openDisputes.length} open customer chats
+                    </p>
+                  </div>
+                </button>
 
-            {/* Tile 5: Promos & Store Control */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('store', { storeSubTab: 'promos' })}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
-                  <Tag className="h-5 w-5" />
-                </div>
-                <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
-                  {activePromosCount} Active
-                </span>
-              </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  Store, Banks & Promos
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-                  {categories.length} categories · Banks & map
-                </p>
-              </div>
-            </button>
+                {/* Tile 3: Walk-In POS */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
+                      <Store className="h-5 w-5" />
+                    </div>
+                    <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111] tabular-nums">
+                      {scopedShopSales.length} Sales
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      Walk-In POS
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                      ETB {metrics.walkInRevenue.toLocaleString('en-US')} recorded
+                    </p>
+                  </div>
+                </button>
 
-            {/* Tile 6: Staff & Departments / Workspace Hub */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab(isOwner ? 'staff' : 'workspace')}
-              className="group flex min-h-[118px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4F46E5]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F172A] text-white">
-                  {isOwner ? <Users className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
-                </div>
-                <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 font-mono text-[10px] font-bold text-[#4F46E5] tabular-nums">
-                  {isOwner ? '5 Depts' : 'Tasks'}
-                </span>
+                {/* Tile 4: Waitlist & Restock */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('orders', { ordersSubTab: 'waitlist' })}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
+                      <Layers className="h-5 w-5" />
+                    </div>
+                    <span
+                      className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                        waitlistPendingCount > 0
+                          ? 'bg-[#FEF2F2] text-[#DC2626]'
+                          : 'border border-[#E5E7EB] bg-white text-[#52525B]'
+                      }`}
+                    >
+                      {waitlistPendingCount} Waiting
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      Restock Waitlist
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                      {lowStockItems.length} low-stock SKUs
+                    </p>
+                  </div>
+                </button>
+
+                {/* Tile 5: Promos & Store Control */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('store', { storeSubTab: 'payments' })}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                      <Tag className="h-5 w-5" />
+                    </div>
+                    <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
+                      {activePromosCount} Active
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      Banks & Store Control
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                      {categories.length} categories · Banks & map
+                    </p>
+                  </div>
+                </button>
+
+                {/* Tile 6: Staff & Departments / Workspace Hub */}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(isOwner ? 'staff' : 'workspace')}
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#111111] text-white">
+                      {isOwner ? <Users className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
+                    </div>
+                    <span className="whitespace-nowrap rounded-full bg-[#FFF7ED] px-2 py-0.5 font-mono text-[10px] font-bold text-[#C2410C] tabular-nums">
+                      {isOwner ? '5 Depts' : 'Tasks'}
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                      {isOwner ? 'Staff & Departments' : 'Workspace Hub'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#71717A]">
+                      {isOwner ? 'Roles, matrix & invites' : 'Tasks, activity & handoffs'}
+                    </p>
+                  </div>
+                </button>
               </div>
-              <div className="mt-3">
-                <p className="text-sm font-bold text-[#0F172A] group-hover:text-[#4F46E5]">
-                  {isOwner ? 'Staff & Departments' : 'Workspace Hub'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#64748B]">
-                  {isOwner ? 'Roles, matrix & invites' : 'Tasks, activity & handoffs'}
-                </p>
-              </div>
-            </button>
-          </div>
+            </div>
+          )}
         </section>
       </div>
 
       {/* Bottom Sheet: Notifications Center */}
       {showNotificationsSheet && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setShowNotificationsSheet(false)}
         >
           <div
-            className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-t-3xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-xl sm:rounded-2xl"
+            className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-t-3xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
+                <h3 className="text-base font-bold text-[#111111]">
                   {language === 'en' ? 'Store Notifications' : 'የመደብር ማሳወቂያዎች'}
                 </h3>
-                <p className="text-xs text-[#64748B] tabular-nums">
+                <p className="text-xs text-[#71717A] tabular-nums">
                   {unreadNotifications.length} unread alerts
                 </p>
               </div>
@@ -1485,7 +1654,7 @@ export function AdminDashboardModule({
                   <button
                     type="button"
                     onClick={() => onMarkNotificationsRead()}
-                    className="min-h-[36px] rounded-xl bg-[#EEF2FF] px-3 text-xs font-semibold text-[#4F46E5]"
+                    className="min-h-[36px] rounded-xl bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C]"
                   >
                     Mark all read
                   </button>
@@ -1494,7 +1663,7 @@ export function AdminDashboardModule({
                   type="button"
                   onClick={() => setShowNotificationsSheet(false)}
                   aria-label="Close notifications"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#475569]"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1503,7 +1672,7 @@ export function AdminDashboardModule({
 
             <div className="flex-1 space-y-2 overflow-y-auto p-4">
               {notifications.length === 0 ? (
-                <p className="py-10 text-center text-xs text-[#64748B]">
+                <p className="py-10 text-center text-xs text-[#71717A]">
                   No notifications recorded yet.
                 </p>
               ) : (
@@ -1514,26 +1683,26 @@ export function AdminDashboardModule({
                     onClick={() => handleNotificationTap(alert)}
                     className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                       alert.isRead
-                        ? 'border-[#E2E8F0] bg-white opacity-75 hover:opacity-100'
-                        : 'border-[#4F46E5]/30 bg-[#EEF2FF]/40 hover:border-[#4F46E5]'
+                        ? 'border-[#E5E7EB] bg-white opacity-75 hover:opacity-100'
+                        : 'border-[#F97316]/30 bg-[#FFF7ED]/50 hover:border-[#F97316]'
                     }`}
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-white">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#111111] text-white">
                       <Bell className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-[#0F172A]">
+                        <p className="truncate text-xs font-bold text-[#111111]">
                           {language === 'en' ? alert.title : alert.titleAm}
                         </p>
                         {!alert.isRead && (
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#4F46E5]" />
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#F97316]" />
                         )}
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-[#475569]">
+                      <p className="mt-0.5 line-clamp-2 text-xs text-[#52525B]">
                         {language === 'en' ? alert.body : alert.bodyAm}
                       </p>
-                      <p className="mt-1 font-mono text-[10px] text-[#64748B] tabular-nums">
+                      <p className="mt-1 font-mono text-[10px] text-[#71717A] tabular-nums">
                         {new Date(alert.createdAt).toLocaleString()}
                       </p>
                     </div>
@@ -1548,20 +1717,20 @@ export function AdminDashboardModule({
       {/* Bottom Sheet: Quick Action (+) Launcher */}
       {showQuickActionSheet && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setShowQuickActionSheet(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border border-[#E2E8F0] bg-[#FFFFFF] p-5 shadow-xl sm:rounded-2xl"
+            className="w-full max-w-md rounded-t-3xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E2E8F0] sm:hidden" />
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
+                <h3 className="text-base font-bold text-[#111111]">
                   {language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}
                 </h3>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#71717A]">
                   Jump straight into a studio workflow
                 </p>
               </div>
@@ -1569,7 +1738,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => setShowQuickActionSheet(false)}
                 aria-label="Close quick actions"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#475569]"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1582,18 +1751,18 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'catalog', focusUpload: true });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#4F46E5] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#0F172A]">Upload Garment with AI</p>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-xs font-bold text-[#111111]">Upload Garment with AI</p>
+                  <p className="text-[11px] text-[#71717A]">
                     Auto-tag fabric, colors, size matrix & publish
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                <ChevronRight className="h-4 w-4 text-[#71717A]" />
               </button>
 
               <button
@@ -1602,18 +1771,18 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'pos' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
               >
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#166534] text-white">
                   <Store className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#0F172A]">Record Walk-In Shop Sale</p>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-xs font-bold text-[#111111]">Record Walk-In Shop Sale</p>
+                  <p className="text-[11px] text-[#71717A]">
                     Deduct branch inventory & log POS payment
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                <ChevronRight className="h-4 w-4 text-[#71717A]" />
               </button>
 
               <button
@@ -1622,18 +1791,18 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('store', { storeSubTab: 'promos' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F172A] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
                   <Tag className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#0F172A]">Create Promo Code</p>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-xs font-bold text-[#111111]">Create Promo Code</p>
+                  <p className="text-[11px] text-[#71717A]">
                     Launch percentage or ETB checkout discount
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                <ChevronRight className="h-4 w-4 text-[#71717A]" />
               </button>
 
               <button
@@ -1642,18 +1811,18 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'categories' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#C2410C]">
                   <FolderPlus className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#0F172A]">Add Store Category</p>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-xs font-bold text-[#111111]">Add Store Category</p>
+                  <p className="text-[11px] text-[#71717A]">
                     Organize Women, Men, or Kids collections
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                <ChevronRight className="h-4 w-4 text-[#71717A]" />
               </button>
 
               <button
@@ -1662,18 +1831,18 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('workspace');
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#4F46E5] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white">
                   <Briefcase className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#0F172A]">Open Workspace Hub</p>
-                  <p className="text-[11px] text-[#64748B]">
+                  <p className="text-xs font-bold text-[#111111]">Open Workspace Hub</p>
+                  <p className="text-[11px] text-[#71717A]">
                     Assign shift tasks & view staff audit feed
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                <ChevronRight className="h-4 w-4 text-[#71717A]" />
               </button>
 
               {isOwner && (
@@ -1683,18 +1852,18 @@ export function AdminDashboardModule({
                     setShowQuickActionSheet(false);
                     onNavigateTab('staff');
                   }}
-                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left hover:border-[#4F46E5]"
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
                 >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F172A] text-white">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
                     <Users className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-[#0F172A]">Manage Staff & Departments</p>
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs font-bold text-[#111111]">Manage Staff & Departments</p>
+                    <p className="text-[11px] text-[#71717A]">
                       Invite merchants, reassign branches & edit permissions
                     </p>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-[#64748B]" />
+                  <ChevronRight className="h-4 w-4 text-[#71717A]" />
                 </button>
               )}
             </div>
@@ -1705,19 +1874,19 @@ export function AdminDashboardModule({
       {/* Payment Proof Preview Modal */}
       {proofPreviewOrder && proofPreviewOrder.paymentProofImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-4 backdrop-blur-[1px]"
           onClick={() => setProofPreviewOrder(null)}
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
               <div>
-                <p className="font-mono text-xs font-bold text-[#0F172A]">
+                <p className="font-mono text-xs font-bold text-[#111111]">
                   #{proofPreviewOrder.id} · Transfer Receipt
                 </p>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-[#71717A]">
                   {proofPreviewOrder.customerName} · ETB{' '}
                   {proofPreviewOrder.total.toLocaleString('en-US')}
                 </p>
@@ -1725,12 +1894,12 @@ export function AdminDashboardModule({
               <button
                 type="button"
                 onClick={() => setProofPreviewOrder(null)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] text-[#475569]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="bg-[#F8FAFC] p-3">
+            <div className="bg-[#FAFAFA] p-3">
               <img
                 src={proofPreviewOrder.paymentProofImage}
                 alt={`Payment slip for ${proofPreviewOrder.id}`}
@@ -1738,7 +1907,7 @@ export function AdminDashboardModule({
               />
             </div>
             {onVerifyOrderPayment && (
-              <div className="flex gap-2 border-t border-[#E2E8F0] p-3">
+              <div className="flex gap-2 border-t border-[#E5E7EB] p-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -1746,7 +1915,7 @@ export function AdminDashboardModule({
                     setProofPreviewOrder(null);
                     void handleOneTapPaymentDecision(id, 'verified');
                   }}
-                  className="min-h-[44px] flex-1 rounded-xl bg-[#0F172A] text-xs font-semibold text-white"
+                  className="min-h-[44px] flex-1 rounded-xl bg-[#111111] text-xs font-semibold text-white hover:bg-[#EA580C]"
                 >
                   Verify Payment
                 </button>
@@ -1757,7 +1926,7 @@ export function AdminDashboardModule({
                     setProofPreviewOrder(null);
                     void handleOneTapPaymentDecision(id, 'rejected');
                   }}
-                  className="min-h-[44px] rounded-xl bg-[#FFE4E6] px-4 text-xs font-semibold text-[#9F1239]"
+                  className="min-h-[44px] rounded-xl bg-[#FEF2F2] px-4 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
                 >
                   Reject
                 </button>
@@ -1766,6 +1935,18 @@ export function AdminDashboardModule({
           </div>
         </div>
       )}
+
+      {/* Full Product Preview & Details Modal (for Approval Review) */}
+      <AdminProductPreviewModal
+        key={previewProduct?.id ?? 'dash-prev-none'}
+        product={previewProduct}
+        language={language}
+        isOwner={isOwner}
+        onClose={() => setPreviewProduct(null)}
+        onEdit={onInspectProduct ? (prod) => onInspectProduct(prod.id) : undefined}
+        onApproveProduct={onApproveProduct}
+        onToast={onToast}
+      />
     </div>
   );
 }

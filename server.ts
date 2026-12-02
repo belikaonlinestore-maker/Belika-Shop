@@ -1581,6 +1581,41 @@ export async function createApp(options: CreateAppOptions = {}) {
           : nextBankAccounts.cbe;
       nextBankAccounts.cbe = nextCbe;
 
+      const basePaymentLogos =
+        base.paymentLogos && typeof base.paymentLogos === 'object'
+          ? (base.paymentLogos as Record<string, string>)
+          : {};
+      const incomingPaymentLogos =
+        src.paymentLogos && typeof src.paymentLogos === 'object'
+          ? (src.paymentLogos as Record<string, unknown>)
+          : null;
+      const nextPaymentLogos: Record<string, string> = { ...basePaymentLogos };
+      if (incomingPaymentLogos) {
+        const allowedPaymentKeys = new Set<string>([
+          'cod',
+          'telebirr',
+          'chapa',
+          ...Object.keys(DEFAULT_BANK_ACCOUNTS),
+        ]);
+        for (const [k, rawLogo] of Object.entries(incomingPaymentLogos)) {
+          if (!allowedPaymentKeys.has(k)) continue;
+          const strVal = typeof rawLogo === 'string' ? rawLogo.trim() : '';
+          if (!strVal) {
+            delete nextPaymentLogos[k];
+          } else if (
+            strVal.startsWith('data:image/') &&
+            strVal.length <= 240_000
+          ) {
+            nextPaymentLogos[k] = strVal;
+          } else {
+            const safeUrl = sanitizeOptionalHttpUrl(strVal, '');
+            if (safeUrl) {
+              nextPaymentLogos[k] = safeUrl;
+            }
+          }
+        }
+      }
+
       nextBranches[key] = {
         ...base,
         title: String(src.title ?? base.title).trim().slice(0, 100),
@@ -1600,6 +1635,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         telebirrAccount: String(src.telebirrAccount ?? base.telebirrAccount).trim().slice(0, 60),
         cbeAccount: nextCbe,
         bankAccounts: nextBankAccounts,
+        paymentLogos: nextPaymentLogos,
         coords:
           src.coords && Number.isFinite(Number(src.coords.lat)) && Number.isFinite(Number(src.coords.lng))
             ? { lat: Number(src.coords.lat), lng: Number(src.coords.lng) }

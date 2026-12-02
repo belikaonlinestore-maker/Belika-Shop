@@ -1,0 +1,517 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Package,
+  Pencil,
+  ShieldAlert,
+  Store,
+  Tag,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  colorSwatchHex,
+  Department,
+  Language,
+  Product,
+} from '../../data/belikaCatalog';
+
+export interface AdminProductPreviewModalProps {
+  product: Product | null;
+  language: Language;
+  isOwner: boolean;
+  focusVariant?: {
+    size?: string;
+    color?: string;
+    quantity?: number;
+    customNote?: string;
+    variantId?: string;
+  } | null;
+  onClose: () => void;
+  onEdit?: (product: Product) => void;
+  onApproveProduct?: (
+    productId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ) => Promise<{ ok: boolean; message?: string }>;
+  onToast?: (type: 'info' | 'error', text: string) => void;
+}
+
+export function AdminProductPreviewModal({
+  product,
+  language,
+  isOwner,
+  focusVariant = null,
+  onClose,
+  onEdit,
+  onApproveProduct,
+  onToast,
+}: AdminProductPreviewModalProps) {
+  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
+  const [showRejectBox, setShowRejectBox] = useState(false);
+  const [rejectNote, setRejectNote] = useState('');
+  const [busyDecision, setBusyDecision] = useState<'approved' | 'rejected' | null>(null);
+
+  const variants = product?.variants ?? [];
+  const totalStock = useMemo(
+    () => variants.reduce((sum, v) => sum + v.stock, 0),
+    [variants],
+  );
+  const uniqueSizes = useMemo(
+    () => [...new Set(variants.map((v) => v.size))],
+    [variants],
+  );
+  const uniqueColors = useMemo(
+    () => [...new Set(variants.map((v) => v.color))],
+    [variants],
+  );
+
+  if (!product) return null;
+
+  const images = product.images ?? [];
+  const safeImgIdx = selectedImageIdx < images.length ? selectedImageIdx : 0;
+  const activeImg = images[safeImgIdx];
+  const approval = product.approvalStatus ?? 'approved';
+  const discountPct =
+    product.compareAtPrice && product.compareAtPrice > product.price
+      ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+      : null;
+
+  const deptDisplay = (dep: Department) =>
+    dep === 'Men'
+      ? 'Belika Men'
+      : dep === 'Women'
+        ? 'Belika Women'
+        : dep === 'Kids'
+          ? 'Belika Kids'
+          : 'All Shops';
+
+  const handleDecision = async (decision: 'approved' | 'rejected') => {
+    if (!onApproveProduct) return;
+    setBusyDecision(decision);
+    try {
+      const res = await onApproveProduct(
+        product.id,
+        decision,
+        decision === 'rejected'
+          ? rejectNote.trim() || 'Needs revision before publishing'
+          : undefined,
+      );
+      onToast?.(
+        res.ok ? 'info' : 'error',
+        res.message ||
+          (res.ok
+            ? decision === 'approved'
+              ? `Approved & published "${product.name}".`
+              : `Rejected "${product.name}".`
+            : 'Could not update approval status.'),
+      );
+      if (res.ok) {
+        onClose();
+      }
+    } finally {
+      setBusyDecision(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Product Preview: ${product.name}`}
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-[#E5E7EB] bg-white shadow-2xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Modal Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#FFFFFF] px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
+                <Store className="h-3 w-3 shrink-0" />
+                <span>{deptDisplay(product.department)}</span>
+              </span>
+              <span
+                className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                  approval === 'approved'
+                    ? 'bg-[#DCFCE7] text-[#166534]'
+                    : approval === 'rejected'
+                      ? 'bg-[#FEF2F2] text-[#DC2626]'
+                      : 'bg-[#FEF3C7] text-[#92400E]'
+                }`}
+              >
+                {approval === 'approved'
+                  ? 'Approved'
+                  : approval === 'rejected'
+                    ? 'Rejected'
+                    : 'Pending Approval'}
+              </span>
+              <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52525B]">
+                SKU: {product.id}
+              </span>
+            </div>
+            <h2 className="mt-1 text-base font-bold text-[#111111] sm:text-lg">
+              {language === 'en' ? product.name : product.nameAm || product.name}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close product preview"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+          <div className="grid gap-5 md:grid-cols-12">
+            {/* Left Gallery Column */}
+            <div className="space-y-2.5 md:col-span-5">
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA]">
+                {activeImg && !brokenImages[safeImgIdx] ? (
+                  <img
+                    src={activeImg}
+                    alt={product.name}
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setBrokenImages((prev) => ({ ...prev, [safeImgIdx]: true }))
+                    }
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-[#71717A]">
+                    <Package className="h-10 w-10 text-[#A1A1AA]" />
+                    <p className="mt-2 text-xs font-semibold text-[#111111]">{product.name}</p>
+                    <p className="mt-0.5 text-[11px]">No preview photo available</p>
+                  </div>
+                )}
+
+                {discountPct !== null && discountPct > 0 && (
+                  <span className="absolute top-3 left-3 rounded-lg bg-[#DC2626] px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                    −{discountPct}%
+                  </span>
+                )}
+
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedImageIdx((idx) => (idx === 0 ? images.length - 1 : idx - 1))
+                      }
+                      aria-label="Previous photo"
+                      className="absolute top-1/2 left-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#111111] shadow-sm"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedImageIdx((idx) => (idx === images.length - 1 ? 0 : idx + 1))
+                      }
+                      aria-label="Next photo"
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#111111] shadow-sm"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {images.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {images.map((src, idx) => (
+                    <button
+                      key={`prev-thumb-${idx}`}
+                      type="button"
+                      onClick={() => setSelectedImageIdx(idx)}
+                      className={`h-14 w-12 shrink-0 overflow-hidden rounded-xl border transition-all ${
+                        safeImgIdx === idx
+                          ? 'border-[#F97316] ring-2 ring-[#F97316]/30'
+                          : 'border-[#E5E7EB] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={src}
+                        alt={`Thumbnail ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right Metadata & Variants Column */}
+            <div className="space-y-4 md:col-span-7">
+              {/* Price & Department Summary Box */}
+              <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-2xl font-bold text-[#111111] tabular-nums">
+                      ETB {product.price.toLocaleString('en-US')}
+                    </span>
+                    {product.compareAtPrice && product.compareAtPrice > product.price && (
+                      <span className="font-mono text-xs text-[#71717A] line-through tabular-nums">
+                        ETB {product.compareAtPrice.toLocaleString('en-US')}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                      totalStock > 0
+                        ? 'bg-[#DCFCE7] text-[#166534]'
+                        : 'bg-[#FEF2F2] text-[#DC2626]'
+                    }`}
+                  >
+                    {totalStock} total in stock
+                  </span>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap gap-2 text-xs text-[#52525B]">
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#111111]">
+                    <Tag className="h-3 w-3 text-[#C2410C]" />
+                    <span>
+                      {product.category}
+                      {product.subcategory ? ` · ${product.subcategory}` : ''}
+                    </span>
+                  </span>
+                  {product.brand && (
+                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#111111]">
+                      {product.brand}
+                    </span>
+                  )}
+                  {product.submittedBy && (
+                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-medium text-[#52525B]">
+                      Submitted by: <strong className="text-[#111111]">{product.submittedBy}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Ordered Line-Item Highlight (when opened from Orders & Dispatch) */}
+              {focusVariant && (
+                <div className="rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-xs">
+                  <p className="font-bold uppercase tracking-[0.06em] text-[#C2410C]">
+                    Ordered Line Item
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[#111111]">
+                    {focusVariant.color && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 font-semibold">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-black/20"
+                          style={{ backgroundColor: colorSwatchHex(focusVariant.color) }}
+                        />
+                        <span>{focusVariant.color}</span>
+                      </span>
+                    )}
+                    {focusVariant.size && (
+                      <span className="rounded-lg bg-white px-2.5 py-1 font-semibold">
+                        Size {focusVariant.size}
+                      </span>
+                    )}
+                    {typeof focusVariant.quantity === 'number' && (
+                      <span className="rounded-lg bg-white px-2.5 py-1 font-mono font-bold tabular-nums">
+                        Qty ×{focusVariant.quantity}
+                      </span>
+                    )}
+                    {focusVariant.variantId && (
+                      <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-[11px] text-[#52525B]">
+                        Variant: {focusVariant.variantId}
+                      </span>
+                    )}
+                  </div>
+                  {focusVariant.customNote && (
+                    <p className="mt-1.5 font-medium text-[#111111]">
+                      Customer Note: {focusVariant.customNote}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Rejection / Revision Note if flagged */}
+              {product.approvalNote && (
+                <div className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-bold">Approval Note</p>
+                    <p>{product.approvalNote}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Colors & Sizes Summary */}
+              <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                    <Layers className="h-3.5 w-3.5 text-[#C2410C]" />
+                    <span>Available Colors ({uniqueColors.length}) & Sizes ({uniqueSizes.length})</span>
+                  </span>
+                </div>
+
+                {uniqueColors.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {uniqueColors.map((color) => (
+                      <span
+                        key={`prev-col-${color}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-xs font-semibold text-[#111111]"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-black/20"
+                          style={{ backgroundColor: colorSwatchHex(color) }}
+                        />
+                        <span>{color}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {variants.length > 0 && (
+                  <div className="max-h-48 divide-y divide-[#E5E7EB] overflow-y-auto rounded-xl border border-[#E5E7EB]">
+                    {variants.map((v) => {
+                      const isHighlighted =
+                        focusVariant &&
+                        ((focusVariant.variantId && v.id === focusVariant.variantId) ||
+                          (focusVariant.size === v.size && focusVariant.color === v.color));
+                      return (
+                        <div
+                          key={v.id}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                            isHighlighted ? 'bg-[#FFF7ED] font-semibold' : 'bg-white'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="h-3 w-3 shrink-0 rounded-full border border-black/20"
+                              style={{ backgroundColor: colorSwatchHex(v.color) }}
+                            />
+                            <span className="font-semibold text-[#111111]">
+                              Size {v.size} · {v.color}
+                            </span>
+                            <span className="font-mono text-[10px] text-[#71717A]">{v.id}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                              v.stock <= 2
+                                ? 'bg-[#FEF2F2] text-[#DC2626]'
+                                : 'bg-[#DCFCE7] text-[#166534]'
+                            }`}
+                          >
+                            {v.stock} left
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Material & Fit Details */}
+              {(product.fabric || product.careInstructions || product.sizeGuidance) && (
+                <div className="space-y-1.5 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 text-xs text-[#52525B]">
+                  {product.fabric && (
+                    <p>
+                      <strong className="text-[#111111]">Fabric / Material:</strong> {product.fabric}
+                    </p>
+                  )}
+                  {product.careInstructions && (
+                    <p>
+                      <strong className="text-[#111111]">Care:</strong> {product.careInstructions}
+                    </p>
+                  )}
+                  {product.sizeGuidance && (
+                    <p>
+                      <strong className="text-[#111111]">Fit Guidance:</strong>{' '}
+                      {language === 'en'
+                        ? product.sizeGuidance
+                        : product.sizeGuidanceAm || product.sizeGuidance}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Reject Note Box */}
+              {isOwner && showRejectBox && onApproveProduct && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3">
+                  <input
+                    value={rejectNote}
+                    onChange={(e) => setRejectNote(e.target.value)}
+                    placeholder="Reason for revision / rejection (optional)…"
+                    className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-[#111111] focus:border-[#DC2626] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyDecision !== null}
+                    onClick={() => void handleDecision('rejected')}
+                    className="min-h-[40px] shrink-0 whitespace-nowrap rounded-xl bg-[#DC2626] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {busyDecision === 'rejected' ? 'Rejecting…' : 'Confirm Reject'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Sticky Footer Action Bar */}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-3 sm:px-5">
+          {isOwner && approval !== 'approved' && onApproveProduct && (
+            <>
+              <button
+                type="button"
+                disabled={busyDecision !== null}
+                onClick={() => void handleDecision('approved')}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-4 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50 sm:flex-initial"
+              >
+                <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" />
+                <span>{busyDecision === 'approved' ? 'Approving…' : 'Approve & Publish'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busyDecision !== null}
+                onClick={() => setShowRejectBox((v) => !v)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+              >
+                <XCircle className="h-4 w-4" />
+                <span>Reject</span>
+              </button>
+            </>
+          )}
+
+          {onEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEdit(product);
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+            >
+              <Pencil className="h-3.5 w-3.5 text-[#C2410C]" />
+              <span>Edit Item</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#52525B] hover:border-[#111111] hover:text-[#111111]"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

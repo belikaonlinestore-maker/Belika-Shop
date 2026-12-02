@@ -520,17 +520,17 @@ export function ProductDetailModal({
         ref={modalScrollRef}
         onScroll={handleScroll}
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto overflow-x-hidden rounded-[3px] border border-[#E3DFD8] bg-white shadow-2xl md:max-h-[92vh]"
+        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto overflow-x-hidden rounded-[3px] border border-[#E5E7EB] bg-white shadow-2xl md:max-h-[92vh]"
       >
         {/* Floating Mini Buy Header on Scroll */}
         <div
-          className={`sticky top-0 z-30 flex items-center justify-between border-b border-[#E3DFD8] bg-white/95 px-4 py-2.5 backdrop-blur-md transition-all duration-200 ${
+          className={`sticky top-0 z-30 flex items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-4 py-2.5 backdrop-blur-md transition-all duration-200 ${
             showStickyMiniHeader ? 'translate-y-0 opacity-100 shadow-sm' : 'pointer-events-none -translate-y-2 opacity-0'
           }`}
           style={{ position: 'sticky', top: 0 }}
         >
           <div className="flex min-w-0 items-center gap-3">
-            <div className="h-10 w-9 shrink-0 overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0]">
+            <div className="h-10 w-9 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA]">
               {product.images?.[selectedImageIndex] ? (
                 <img
                   src={product.images[selectedImageIndex]}
@@ -539,23 +539,23 @@ export function ProductDetailModal({
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
-                  <Store className="h-4 w-4 text-[#8A8378]" />
+                  <Store className="h-4 w-4 text-[#71717A]" />
                 </div>
               )}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-[#0B0B0A]">
+              <p className="truncate text-xs font-semibold text-[#111111]">
                 {language === 'en' ? product.name : product.nameAm}
               </p>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#0B0B0A] tabular-nums">
+                <span className="text-xs font-bold text-[#111111] tabular-nums">
                   ETB {product.price.toLocaleString('en-US')}
                 </span>
                 {selectedSize && (
-                  <span className="text-[10px] text-[#57534E]">· Size {selectedSize}</span>
+                  <span className="text-[10px] text-[#52525B]">· Size {selectedSize}</span>
                 )}
                 {selectedColor && (
-                  <span className="text-[10px] text-[#57534E]">· {selectedColor}</span>
+                  <span className="text-[10px] text-[#52525B]">· {selectedColor}</span>
                 )}
               </div>
             </div>
@@ -573,13 +573,13 @@ export function ProductDetailModal({
                     setDetailError(t.stockError);
                   }
                 }}
-                className="flex items-center gap-1.5 rounded-[2px] bg-[#0B0B0A] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+                className="flex items-center gap-1.5 rounded-[2px] bg-[#111111] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#EA580C] hover:text-white"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>{language === 'en' ? 'Add to Bag' : 'ወደ ቅርጫት'}</span>
               </button>
             ) : (
-              <span className="rounded-[2px] bg-[#FBF0EE] px-2 py-1 text-xs font-semibold text-[#9E3B2B]">
+              <span className="rounded-[2px] bg-[#FEF2F2] px-2 py-1 text-xs font-semibold text-[#DC2626]">
                 {t.outOfStock}
               </span>
             )}
@@ -587,7 +587,7 @@ export function ProductDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A] hover:text-[#0B0B0A]"
+              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111] hover:text-[#111111]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -595,32 +595,32 @@ export function ProductDetailModal({
         </div>
 
         {/* Regular Top Navigation Bar */}
-        <div className="sticky top-0 z-20 flex items-center justify-between border-b border-[#E3DFD8] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
-          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-[#57534E] sm:text-xs">
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] leading-snug text-[#52525B] sm:text-xs">
             <span className="shrink-0">{departmentLabel(product.department)}</span>
             <span aria-hidden="true">/</span>
-            <span className="truncate">{product.category}</span>
+            <span className="break-words">{product.category}</span>
             {product.subcategory && (
               <>
                 <span aria-hidden="true" className="hidden sm:inline">/</span>
-                <span className="hidden truncate font-medium text-[#0B0B0A] sm:inline">{product.subcategory}</span>
+                <span className="hidden break-words font-medium text-[#111111] sm:inline">{product.subcategory}</span>
               </>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => onFindSimilarCategory(product.category, product.department)}
-              className="hidden items-center gap-1.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-1.5 text-[11px] font-semibold text-[#0B0B0A] hover:border-[#0B0B0A] sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-[11px] font-semibold text-[#111111] hover:border-[#111111] sm:inline-flex"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
+              <Sparkles className="h-3.5 w-3.5 text-[#F97316]" />
               <span>{language === 'en' ? 'Find Similar' : 'ተመሳሳይ እይ'}</span>
             </button>
             <button
               type="button"
               onClick={() => onShare(product)}
               aria-label="Share product"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A] hover:text-[#0B0B0A]"
+              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111] hover:text-[#111111]"
             >
               <Share2 className="h-3.5 w-3.5" />
             </button>
@@ -628,7 +628,7 @@ export function ProductDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Close product details"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-[#57534E] hover:border-[#0B0B0A] hover:text-[#0B0B0A]"
+              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111] hover:text-[#111111]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -677,7 +677,7 @@ export function ProductDetailModal({
                   setIsDraggingZoom(false);
                   dragStartRef.current = null;
                 }}
-                className={`group relative h-[42vh] sm:h-[48vh] lg:h-[520px] w-full overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] select-none ${
+                className={`group relative h-[42vh] sm:h-[48vh] lg:h-[520px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] select-none ${
                   zoomLevel > 1 ? 'cursor-grab touch-none active:cursor-grabbing' : ''
                 }`}
               >
@@ -714,9 +714,9 @@ export function ProductDetailModal({
                     }`}
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center bg-[#F7F5F0] p-6 text-center">
-                    <Store className="h-12 w-12 text-[#A8A095]" />
-                    <p className="mt-2 text-sm font-semibold text-[#57534E]">
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAFAFA] p-6 text-center">
+                    <Store className="h-12 w-12 text-[#A1A1AA]" />
+                    <p className="mt-2 text-sm font-semibold text-[#52525B]">
                       {language === 'en' ? product.name : product.nameAm}
                     </p>
                   </div>
@@ -726,11 +726,11 @@ export function ProductDetailModal({
                 {(discountPct !== null && discountPct > 0) || product.badge ? (
                   <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5">
                     {discountPct !== null && discountPct > 0 ? (
-                      <span className="rounded-[2px] bg-[#9E3B2B] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white tabular-nums">
+                      <span className="rounded-[2px] bg-[#DC2626] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white tabular-nums">
                         −{discountPct}%
                       </span>
                     ) : product.badge ? (
-                      <span className="rounded-[2px] bg-[#0B0B0A]/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-white">
+                      <span className="rounded-[2px] bg-[#111111]/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         {product.badge}
                       </span>
                     ) : null}
@@ -740,10 +740,10 @@ export function ProductDetailModal({
                 {/* Floating In-Card Zoom & Lightbox Dock */}
                 {product.images && product.images.length > 0 && (
                   <div className="absolute right-3 bottom-3 z-15 flex items-center gap-1.5">
-                    <div className="flex items-center rounded-[2px] bg-[#0B0B0A]/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm tabular-nums">
+                    <div className="flex items-center rounded-[2px] bg-[#111111]/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm tabular-nums">
                       {selectedImageIndex + 1} / {product.images.length}
                     </div>
-                    <div className="flex items-center gap-0.5 rounded-[2px] border border-white/20 bg-[#0B0B0A]/85 p-0.5 text-white backdrop-blur-md shadow-md">
+                    <div className="flex items-center gap-0.5 rounded-[2px] border border-white/20 bg-[#111111]/85 p-0.5 text-white backdrop-blur-md shadow-md">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -803,7 +803,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Previous image"
-                      className="absolute top-1/2 left-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white/90 text-[#0B0B0A] shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
+                      className="absolute top-1/2 left-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-[#111111] shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -817,7 +817,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Next image"
-                      className="absolute top-1/2 right-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white/90 text-[#0B0B0A] shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
+                      className="absolute top-1/2 right-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-[#111111] shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -839,8 +839,8 @@ export function ProductDetailModal({
                       }}
                       className={`h-14 w-11 sm:h-16 sm:w-13 shrink-0 overflow-hidden rounded-[2px] border transition-all ${
                         selectedImageIndex === index
-                          ? 'border-[#0B0B0A] ring-1 ring-[#0B0B0A]'
-                          : 'border-[#E3DFD8] opacity-65 hover:opacity-100'
+                          ? 'border-[#111111] ring-1 ring-[#111111]'
+                          : 'border-[#E5E7EB] opacity-65 hover:opacity-100'
                       }`}
                     >
                       <img
@@ -854,7 +854,7 @@ export function ProductDetailModal({
                 </div>
               )}
 
-              <p className="mt-1.5 px-2 text-center text-[11px] leading-relaxed text-[#8A8378]">
+              <p className="mt-1.5 px-2 text-center text-[11px] leading-relaxed text-[#71717A]">
                 {zoomLevel > 1
                   ? language === 'en'
                     ? 'Drag photo to inspect stitching & fabric weave · Double-tap to reset.'
@@ -871,45 +871,45 @@ export function ProductDetailModal({
             <div>
               {/* Brand & Rating Summary */}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#57534E]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
                   {product.brand || 'Belika Atelier'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setDetailTab('reviews')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B0B0A] tabular-nums hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] tabular-nums hover:underline"
                 >
-                  <Star className="h-3.5 w-3.5 fill-[#C5A059] text-[#C5A059]" />
+                  <Star className="h-3.5 w-3.5 fill-[#F97316] text-[#F97316]" />
                   <span>{product.rating ?? '5.0'}</span>
-                  <span className="text-[#57534E]">
+                  <span className="text-[#52525B]">
                     ({product.reviewCount ?? product.reviews?.length ?? 0} {language === 'en' ? 'reviews' : 'አስተያየቶች'})
                   </span>
                 </button>
               </div>
 
               {/* Product Title */}
-              <h1 className="mt-1.5 font-display text-2xl font-semibold text-[#0B0B0A] sm:text-3xl">
+              <h1 className="mt-1.5 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
                 {language === 'en' ? product.name : product.nameAm}
               </h1>
 
               {/* Price & Stock Row */}
-              <div className="mt-3 flex flex-wrap items-baseline gap-3 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-3.5">
-                <p className="text-2xl font-bold text-[#0B0B0A] tabular-nums sm:text-3xl">
+              <div className="mt-3 flex flex-wrap items-baseline gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                <p className="text-2xl font-bold text-[#111111] tabular-nums sm:text-3xl">
                   ETB {product.price.toLocaleString('en-US')}
                 </p>
                 {product.compareAtPrice && product.compareAtPrice > product.price && (
-                  <span className="text-sm text-[#8A8378] line-through tabular-nums">
+                  <span className="text-sm text-[#71717A] line-through tabular-nums">
                     ETB {product.compareAtPrice.toLocaleString('en-US')}
                   </span>
                 )}
                 {discountPct !== null && discountPct > 0 && (
-                  <span className="rounded-[2px] bg-[#FBF0EE] px-2 py-0.5 text-xs font-bold text-[#9E3B2B] tabular-nums">
+                  <span className="rounded-[2px] bg-[#FEF2F2] px-2 py-0.5 text-xs font-bold text-[#DC2626] tabular-nums">
                     −{discountPct}%
                   </span>
                 )}
                 <span
                   className={`ml-auto text-xs font-semibold ${
-                    inStock ? 'text-[#2E5A44]' : 'text-[#9E3B2B]'
+                    inStock ? 'text-[#166534]' : 'text-[#DC2626]'
                   }`}
                 >
                   {inStock
@@ -928,10 +928,10 @@ export function ProductDetailModal({
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-[#0B0B0A]">{t.colors}:</span>
-                    <span className="font-medium text-[#57534E]">{selectedColor || ''}</span>
+                    <span className="font-bold text-[#111111]">{t.colors}:</span>
+                    <span className="font-medium text-[#52525B]">{selectedColor || ''}</span>
                   </div>
-                  <span className="text-[11px] text-[#8A8378]">
+                  <span className="text-[11px] text-[#71717A]">
                     {colorOptionsForSize(selectedSize).length}{' '}
                     {language === 'en' ? 'colors available' : 'ቀለሞች'}
                   </span>
@@ -959,15 +959,15 @@ export function ProductDetailModal({
                         }}
                         className={`group relative flex items-center gap-2 rounded-[2px] border p-1.5 transition-all ${
                           active
-                            ? 'border-[#0B0B0A] bg-[#F7F5F0] ring-1 ring-[#0B0B0A]'
-                            : 'border-[#E3DFD8] bg-white hover:border-[#0B0B0A]'
+                            ? 'border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111]'
+                            : 'border-[#E5E7EB] bg-white hover:border-[#111111]'
                         }`}
                       >
                         {thumbImg ? (
                           <img
                             src={thumbImg}
                             alt={color}
-                            className="h-9 w-8 rounded-[2px] border border-[#E3DFD8] object-cover"
+                            className="h-9 w-8 rounded-[2px] border border-[#E5E7EB] object-cover"
                           />
                         ) : (
                           <span
@@ -976,7 +976,7 @@ export function ProductDetailModal({
                           />
                         )}
                         <div className="pr-1 text-left">
-                          <p className="text-xs font-semibold text-[#0B0B0A]">{color}</p>
+                          <p className="text-xs font-semibold text-[#111111]">{color}</p>
                           <span
                             className="inline-block h-2 w-2 rounded-full border border-black/15"
                             style={{ backgroundColor: hex }}
@@ -992,17 +992,17 @@ export function ProductDetailModal({
               <div className="mt-5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-[#0B0B0A]">{t.chooseSize}:</span>
-                    <span className="text-xs font-medium text-[#57534E]">
+                    <span className="text-xs font-bold text-[#111111]">{t.chooseSize}:</span>
+                    <span className="text-xs font-medium text-[#52525B]">
                       {selectedSize || 'Select'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setDetailTab('size-guide')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B0B0A] underline hover:text-[#C5A059]"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#111111] underline hover:text-[#EA580C]"
                   >
-                    <Ruler className="h-3.5 w-3.5 text-[#C5A059]" />
+                    <Ruler className="h-3.5 w-3.5 text-[#F97316]" />
                     <span>{language === 'en' ? 'Size Guide & Fit Finder' : 'የመጠን ሰንጠረዥ'}</span>
                   </button>
                 </div>
@@ -1035,17 +1035,17 @@ export function ProductDetailModal({
                         }}
                         className={`relative min-h-[44px] min-w-[56px] rounded-[2px] border px-3 py-1.5 text-xs font-bold transition-all ${
                           active
-                            ? 'border-[#0B0B0A] bg-[#0B0B0A] text-white'
+                            ? 'border-[#111111] bg-[#111111] text-white'
                             : out
-                              ? 'border-[#E3DFD8] bg-[#F7F5F0] text-[#A8A095] line-through'
-                              : 'border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]'
+                              ? 'border-[#E5E7EB] bg-[#FAFAFA] text-[#A1A1AA] line-through'
+                              : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
                         }`}
                       >
                         <div>{size}</div>
                         {isLowStock && (
                           <span
                             className={`block text-[9px] font-bold uppercase tracking-tight ${
-                              active ? 'text-[#C5A059]' : 'text-[#9E3B2B]'
+                              active ? 'text-[#FED7AA]' : 'text-[#C2410C]'
                             }`}
                           >
                             {stock} left
@@ -1060,17 +1060,17 @@ export function ProductDetailModal({
               {/* Quantity Stepper & Stock Counter */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#0B0B0A]">Quantity:</span>
-                  <div className="inline-flex items-center rounded-[2px] border border-[#D4CEC3] bg-white">
+                  <span className="text-xs font-bold text-[#111111]">Quantity:</span>
+                  <div className="inline-flex items-center rounded-[2px] border border-[#E5E7EB] bg-white">
                     <button
                       type="button"
                       onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
                       aria-label="Decrease quantity"
-                      className="flex h-9 w-9 items-center justify-center text-[#57534E] hover:bg-[#F7F5F0]"
+                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA]"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="min-w-[32px] text-center text-xs font-bold text-[#0B0B0A] tabular-nums">
+                    <span className="min-w-[32px] text-center text-xs font-bold text-[#111111] tabular-nums">
                       {detailQty}
                     </span>
                     <button
@@ -1081,14 +1081,14 @@ export function ProductDetailModal({
                         )
                       }
                       aria-label="Increase quantity"
-                      className="flex h-9 w-9 items-center justify-center text-[#57534E] hover:bg-[#F7F5F0]"
+                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <p className="text-xs font-medium text-[#57534E] tabular-nums">
+                <p className="text-xs font-medium text-[#52525B] tabular-nums">
                   {selectedVariant
                     ? selectedVariant.stock > 0
                       ? `${selectedVariant.stock} ${t.remaining}`
@@ -1098,7 +1098,7 @@ export function ProductDetailModal({
               </div>
 
               {detailError && (
-                <p className="mt-3 rounded-[2px] border border-[#9E3B2B]/30 bg-[#FBF0EE] px-3 py-2 text-xs font-medium text-[#9E3B2B]">
+                <p className="mt-3 rounded-[2px] border border-[#DC2626]/30 bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#DC2626]">
                   {detailError}
                 </p>
               )}
@@ -1124,12 +1124,12 @@ export function ProductDetailModal({
                     type="button"
                     onClick={() => onToggleFavorite(product.id)}
                     aria-label="Toggle wishlist"
-                    className="flex h-12 w-12 items-center justify-center rounded-[2px] border border-[#D4CEC3] bg-white text-[#0B0B0A] transition-transform hover:border-[#0B0B0A] active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#111111] transition-transform hover:border-[#111111] active:scale-95"
                   >
                     <Heart
                       onAnimationEnd={() => setHeartPop(false)}
                       className={`h-5 w-5 transition-transform duration-200 ${
-                        isFavorite ? 'fill-[#9E3B2B] text-[#9E3B2B]' : ''
+                        isFavorite ? 'fill-[#F97316] text-[#F97316]' : ''
                       } ${heartPop ? 'animate-heart-pop' : ''}`}
                     />
                   </button>
@@ -1143,7 +1143,7 @@ export function ProductDetailModal({
                         setDetailError(t.stockError);
                       }
                     }}
-                    className="h-12 flex-1 rounded-[2px] border border-[#0B0B0A] bg-white px-4 text-xs font-bold uppercase tracking-[0.06em] text-[#0B0B0A] transition-colors hover:bg-[#F7F5F0]"
+                    className="h-12 flex-1 rounded-[2px] border border-[#111111] bg-white px-4 text-xs font-bold uppercase tracking-[0.06em] text-[#111111] transition-colors hover:bg-[#FAFAFA]"
                   >
                     {t.addToCart}
                   </button>
@@ -1157,7 +1157,7 @@ export function ProductDetailModal({
                         setDetailError(t.stockError);
                       }
                     }}
-                    className="h-12 flex-1 rounded-[2px] bg-[#0B0B0A] px-4 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#23211E]"
+                    className="h-12 flex-1 rounded-[2px] bg-[#111111] px-4 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#EA580C]"
                   >
                     {t.buyNow}
                   </button>
@@ -1165,20 +1165,20 @@ export function ProductDetailModal({
               )}
 
               {/* Addis Ababa Delivery & Exchange Guarantees */}
-              <div className="mt-5 grid grid-cols-2 gap-2.5 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-3 text-[11px] text-[#57534E]">
+              <div className="mt-5 grid grid-cols-2 gap-2.5 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] text-[#52525B]">
                 <div className="flex items-start gap-2">
-                  <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B0B0A]" />
+                  <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" />
                   <span>
-                    <strong className="block font-bold text-[#0B0B0A]">
+                    <strong className="block font-bold text-[#111111]">
                       {language === 'en' ? 'Fast Addis Delivery' : 'ፈጣን የአዲስ አበባ ማድረስ'}
                     </strong>
                     {language === 'en' ? 'Within 2-4 Hours across Addis' : 'ከ2-4 ሰዓት ውስጥ በሙሉ አዲስ አበባ'}
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B0B0A]" />
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" />
                   <span>
-                    <strong className="block font-bold text-[#0B0B0A]">
+                    <strong className="block font-bold text-[#111111]">
                       {language === 'en' ? '7-Day Size Exchange' : 'የ7 ቀን የልክ መቀየሪያ'}
                     </strong>
                     {language === 'en' ? 'Megenagna shop or courier' : 'በመገናኛ ሱቅ ወይም በኩሪየር'}
@@ -1188,19 +1188,19 @@ export function ProductDetailModal({
 
               {/* Frequently Bought Together Bundle */}
               {bundlePartner && (
-                <div className="mt-6 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0B0B0A]">
-                      <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
+                <div className="mt-6 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] text-[#111111]">
+                      <Sparkles className="h-3.5 w-3.5 text-[#F97316]" />
                       {language === 'en' ? 'Frequently Bought Together' : 'አብረው የሚገዙ'}
                     </span>
-                    <span className="rounded-[2px] bg-[#FBF0EE] px-2 py-0.5 text-[10px] font-bold text-[#9E3B2B]">
+                    <span className="rounded-[2px] bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C]">
                       Save ETB 100 on Bundle
                     </span>
                   </div>
 
                   <div className="mt-3 flex items-center gap-3">
-                    <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-white">
+                    <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white">
                       {product.images?.[0] && (
                         <img
                           src={product.images[0]}
@@ -1208,21 +1208,21 @@ export function ProductDetailModal({
                           className="h-full w-full object-cover"
                         />
                       )}
-                      <span className="absolute inset-x-0 bottom-0 bg-[#0B0B0A]/80 text-center text-[9px] font-bold text-white">
+                      <span className="absolute inset-x-0 bottom-0 bg-[#111111]/85 text-center text-[9px] font-bold text-white">
                         This Item
                       </span>
                     </div>
 
-                    <Plus className="h-4 w-4 shrink-0 text-[#8A8378]" />
+                    <Plus className="h-4 w-4 shrink-0 text-[#71717A]" />
 
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
                         checked={includePartner}
                         onChange={(e) => setIncludePartner(e.target.checked)}
-                        className="h-4 w-4 rounded-[2px] border-[#D4CEC3] text-[#0B0B0A] focus:ring-[#0B0B0A]"
+                        className="h-4 w-4 rounded-[2px] border-[#D1D5DB] text-[#111111] focus:ring-[#111111]"
                       />
-                      <div className="h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E3DFD8] bg-white">
+                      <div className="h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white">
                         {bundlePartner.images?.[0] ? (
                           <img
                             src={bundlePartner.images[0]}
@@ -1231,25 +1231,25 @@ export function ProductDetailModal({
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <Store className="h-4 w-4 text-[#8A8378]" />
+                            <Store className="h-4 w-4 text-[#71717A]" />
                           </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#0B0B0A]">
+                        <p className="text-xs font-semibold leading-snug text-[#111111]">
                           {language === 'en' ? bundlePartner.name : bundlePartner.nameAm}
                         </p>
-                        <p className="text-xs font-bold text-[#9E3B2B] tabular-nums">
+                        <p className="text-xs font-bold text-[#C2410C] tabular-nums">
                           + ETB {bundlePartner.price.toLocaleString('en-US')}
                         </p>
                       </div>
                     </label>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-[#E3DFD8] pt-3">
+                  <div className="mt-3 flex items-center justify-between border-t border-[#E5E7EB] pt-3">
                     <div>
-                      <span className="text-[11px] text-[#57534E]">Bundle Price:</span>
-                      <p className="text-sm font-bold text-[#0B0B0A] tabular-nums">
+                      <span className="text-[11px] text-[#52525B]">Bundle Price:</span>
+                      <p className="text-sm font-bold text-[#111111] tabular-nums">
                         ETB{' '}
                         {(
                           product.price +
@@ -1260,7 +1260,7 @@ export function ProductDetailModal({
                     <button
                       type="button"
                       onClick={handleAddBundle}
-                      className="rounded-[2px] bg-[#0B0B0A] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-[#23211E]"
+                      className="rounded-[2px] bg-[#111111] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-[#EA580C]"
                     >
                       {includePartner
                         ? language === 'en'
@@ -1273,7 +1273,7 @@ export function ProductDetailModal({
                   </div>
 
                   {bundleSuccessMessage && (
-                    <p className="mt-2 text-xs font-semibold text-[#2E5A44]">
+                    <p className="mt-2 text-xs font-semibold text-[#166534]">
                       ✓ {bundleSuccessMessage}
                     </p>
                   )}
@@ -1281,7 +1281,7 @@ export function ProductDetailModal({
               )}
 
               {/* PDP Information Tabs (Specs & Care, Size Guide, Reviews) */}
-              <div className="mt-6 flex border-b border-[#E3DFD8]">
+              <div className="mt-6 flex border-b border-[#E5E7EB]">
                 {(
                   [
                     { id: 'overview', label: language === 'en' ? 'Specs & Care' : 'ዝርዝር' },
@@ -1300,8 +1300,8 @@ export function ProductDetailModal({
                     onClick={() => setDetailTab(tab.id)}
                     className={`flex-1 border-b-2 py-2.5 text-xs font-bold transition-colors ${
                       detailTab === tab.id
-                        ? 'border-[#0B0B0A] text-[#0B0B0A]'
-                        : 'border-transparent text-[#57534E] hover:text-[#0B0B0A]'
+                        ? 'border-[#F97316] text-[#111111]'
+                        : 'border-transparent text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
                     {tab.label}
@@ -1310,13 +1310,13 @@ export function ProductDetailModal({
               </div>
 
               {detailTab === 'overview' && (
-                <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#57534E]">
-                  <p className="font-bold text-[#0B0B0A]">{t.sizeGuidanceTitle}</p>
+                <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#52525B]">
+                  <p className="font-bold text-[#111111]">{t.sizeGuidanceTitle}</p>
                   <p>{language === 'en' ? product.sizeGuidance : product.sizeGuidanceAm}</p>
 
                   {product.fabric && (
                     <p>
-                      <strong className="text-[#0B0B0A]">
+                      <strong className="text-[#111111]">
                         {language === 'en' ? 'Fabric:' : 'ጨርቅ:'}
                       </strong>{' '}
                       {product.fabric}
@@ -1324,31 +1324,31 @@ export function ProductDetailModal({
                   )}
                   {product.careInstructions && (
                     <p>
-                      <strong className="text-[#0B0B0A]">
+                      <strong className="text-[#111111]">
                         {language === 'en' ? 'Care Instructions:' : 'አጠባበቅ:'}
                       </strong>{' '}
                       {product.careInstructions}
                     </p>
                   )}
-                  <p className="text-[#8A8378]">{t.photoHelp}</p>
+                  <p className="text-[#71717A]">{t.photoHelp}</p>
                 </div>
               )}
 
               {detailTab === 'size-guide' && (
                 <div className="mt-4 space-y-4 text-xs">
                   {/* Interactive Size Estimator */}
-                  <div className="rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-3.5">
+                  <div className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 font-bold text-[#0B0B0A]">
-                        <Sparkles className="h-3.5 w-3.5 text-[#C5A059]" />
+                      <span className="flex items-center gap-1.5 font-bold text-[#111111]">
+                        <Sparkles className="h-3.5 w-3.5 text-[#F97316]" />
                         {language === 'en' ? 'Interactive Fit Finder' : 'የልክ አማካሪ'}
                       </span>
-                      <span className="rounded-[2px] bg-[#0B0B0A] px-2.5 py-0.5 text-[11px] font-bold text-[#C5A059] tabular-nums">
+                      <span className="rounded-[2px] bg-[#111111] px-2.5 py-0.5 text-[11px] font-bold text-[#FED7AA] tabular-nums">
                         {language === 'en' ? `Recommended: ${recommendedSize}` : `የሚመከር: ${recommendedSize}`}
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <label className="text-[11px] font-medium text-[#57534E]">
+                      <label className="text-[11px] font-medium text-[#52525B]">
                         Height (cm)
                         <input
                           type="number"
@@ -1356,10 +1356,10 @@ export function ProductDetailModal({
                           max={215}
                           value={calcHeightCm}
                           onChange={(e) => setCalcHeightCm(e.target.value)}
-                          className="mt-1 w-full rounded-[2px] border border-[#D4CEC3] bg-white px-2 py-1 text-xs font-bold text-[#0B0B0A] tabular-nums"
+                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-[#111111] tabular-nums"
                         />
                       </label>
-                      <label className="text-[11px] font-medium text-[#57534E]">
+                      <label className="text-[11px] font-medium text-[#52525B]">
                         Weight (kg)
                         <input
                           type="number"
@@ -1367,17 +1367,17 @@ export function ProductDetailModal({
                           max={150}
                           value={calcWeightKg}
                           onChange={(e) => setCalcWeightKg(e.target.value)}
-                          className="mt-1 w-full rounded-[2px] border border-[#D4CEC3] bg-white px-2 py-1 text-xs font-bold text-[#0B0B0A] tabular-nums"
+                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-[#111111] tabular-nums"
                         />
                       </label>
-                      <label className="text-[11px] font-medium text-[#57534E]">
+                      <label className="text-[11px] font-medium text-[#52525B]">
                         Fit Type
                         <select
                           value={calcFitPref}
                           onChange={(e) =>
                             setCalcFitPref(e.target.value as 'slim' | 'regular' | 'relaxed')
                           }
-                          className="mt-1 w-full rounded-[2px] border border-[#D4CEC3] bg-white px-2 py-1 text-xs font-bold text-[#0B0B0A]"
+                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-[#111111]"
                         >
                           <option value="slim">Slim Fit</option>
                           <option value="regular">Regular</option>
@@ -1389,15 +1389,15 @@ export function ProductDetailModal({
 
                   {/* Community Fit Scale */}
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#0B0B0A]">
+                    <span className="font-bold text-[#111111]">
                       {language === 'en' ? 'Community Fit Scale' : 'የልክ ግምገማ'}
                     </span>
-                    <div className="inline-flex rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-0.5 text-[11px] font-bold">
+                    <div className="inline-flex rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-0.5 text-[11px] font-bold">
                       <button
                         type="button"
                         onClick={() => setSizeUnit('cm')}
                         className={`rounded-[2px] px-2.5 py-0.5 transition ${
-                          sizeUnit === 'cm' ? 'bg-white text-[#0B0B0A]' : 'text-[#57534E]'
+                          sizeUnit === 'cm' ? 'bg-white text-[#111111]' : 'text-[#52525B]'
                         }`}
                       >
                         CM
@@ -1406,7 +1406,7 @@ export function ProductDetailModal({
                         type="button"
                         onClick={() => setSizeUnit('in')}
                         className={`rounded-[2px] px-2.5 py-0.5 transition ${
-                          sizeUnit === 'in' ? 'bg-white text-[#0B0B0A]' : 'text-[#57534E]'
+                          sizeUnit === 'in' ? 'bg-white text-[#111111]' : 'text-[#52525B]'
                         }`}
                       >
                         IN
@@ -1416,21 +1416,21 @@ export function ProductDetailModal({
 
                   {fitStats ? (
                     <div className="space-y-1.5">
-                      <div className="flex h-2 w-full overflow-hidden rounded-[2px] bg-[#E3DFD8]">
-                        <div style={{ width: `${fitStats.smallPct}%` }} className="bg-[#C5A059]" />
-                        <div style={{ width: `${fitStats.truePct}%` }} className="bg-[#0B0B0A]" />
-                        <div style={{ width: `${fitStats.largePct}%` }} className="bg-[#9E3B2B]" />
+                      <div className="flex h-2 w-full overflow-hidden rounded-[2px] bg-[#E5E7EB]">
+                        <div style={{ width: `${fitStats.smallPct}%` }} className="bg-[#F97316]" />
+                        <div style={{ width: `${fitStats.truePct}%` }} className="bg-[#111111]" />
+                        <div style={{ width: `${fitStats.largePct}%` }} className="bg-[#DC2626]" />
                       </div>
-                      <div className="flex justify-between text-[11px] font-medium text-[#57534E] tabular-nums">
+                      <div className="flex justify-between text-[11px] font-medium text-[#52525B] tabular-nums">
                         <span>Runs Small ({fitStats.smallPct}%)</span>
-                        <span className="font-bold text-[#0B0B0A]">
+                        <span className="font-bold text-[#111111]">
                           True to Size ({fitStats.truePct}%)
                         </span>
                         <span>Runs Large ({fitStats.largePct}%)</span>
                       </div>
                     </div>
                   ) : (
-                    <p className="rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2 text-[11px] text-[#57534E]">
+                    <p className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-[11px] text-[#52525B]">
                       {language === 'en'
                         ? 'No shopper fit feedback yet — submit a review below to contribute.'
                         : 'ገና የልክ ግምገማ የለም — አስተያየትዎን ከታች ያስገቡ።'}
@@ -1439,52 +1439,52 @@ export function ProductDetailModal({
 
                   {/* Measurement Chart */}
                   {product.category.toLowerCase().includes('shoe') ? (
-                    <div className="overflow-x-auto rounded-[2px] border border-[#E3DFD8]">
+                    <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
                       <table className="w-full text-left text-[11px]">
-                        <thead className="bg-[#F7F5F0]">
-                          <tr className="border-b border-[#E3DFD8] text-[#57534E]">
+                        <thead className="bg-[#FAFAFA]">
+                          <tr className="border-b border-[#E5E7EB] text-[#52525B]">
                             <th className="p-2">EU</th>
                             <th className="p-2">Foot ({sizeUnit})</th>
                             <th className="p-2">UK</th>
                             <th className="p-2">US</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#EFECE6] tabular-nums">
+                        <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
                           {SIZE_GUIDE_CHARTS.shoes.map((row) => (
                             <tr key={row.eu}>
-                              <td className="p-2 font-bold text-[#0B0B0A]">{row.eu}</td>
-                              <td className="p-2 text-[#57534E]">
+                              <td className="p-2 font-bold text-[#111111]">{row.eu}</td>
+                              <td className="p-2 text-[#52525B]">
                                 {sizeUnit === 'cm' ? row.cm : convertCmTextToInches(row.cm)}
                               </td>
-                              <td className="p-2 text-[#57534E]">{row.uk}</td>
-                              <td className="p-2 text-[#57534E]">{row.usW}</td>
+                              <td className="p-2 text-[#52525B]">{row.uk}</td>
+                              <td className="p-2 text-[#52525B]">{row.usW}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   ) : (
-                    <div className="overflow-x-auto rounded-[2px] border border-[#E3DFD8]">
+                    <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
                       <table className="w-full text-left text-[11px]">
-                        <thead className="bg-[#F7F5F0]">
-                          <tr className="border-b border-[#E3DFD8] text-[#57534E]">
+                        <thead className="bg-[#FAFAFA]">
+                          <tr className="border-b border-[#E5E7EB] text-[#52525B]">
                             <th className="p-2">Size</th>
                             <th className="p-2">Chest ({sizeUnit})</th>
                             <th className="p-2">Waist ({sizeUnit})</th>
                             <th className="p-2">Length ({sizeUnit})</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#EFECE6] tabular-nums">
+                        <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
                           {SIZE_GUIDE_CHARTS.apparel.map((row) => (
                             <tr key={row.size}>
-                              <td className="p-2 font-bold text-[#0B0B0A]">{row.size}</td>
-                              <td className="p-2 text-[#57534E]">
+                              <td className="p-2 font-bold text-[#111111]">{row.size}</td>
+                              <td className="p-2 text-[#52525B]">
                                 {sizeUnit === 'cm' ? row.chestCm : convertCmTextToInches(row.chestCm)}
                               </td>
-                              <td className="p-2 text-[#57534E]">
+                              <td className="p-2 text-[#52525B]">
                                 {sizeUnit === 'cm' ? row.waistCm : convertCmTextToInches(row.waistCm)}
                               </td>
-                              <td className="p-2 text-[#57534E]">
+                              <td className="p-2 text-[#52525B]">
                                 {sizeUnit === 'cm'
                                   ? row.lengthCm
                                   : convertCmTextToInches(row.lengthCm)}
@@ -1501,7 +1501,7 @@ export function ProductDetailModal({
               {detailTab === 'reviews' && (
                 <div className="mt-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold text-[#0B0B0A]">
+                    <p className="font-bold text-[#111111]">
                       {language === 'en' ? 'Shopper Reviews' : 'የደንበኞች አስተያየት'}
                     </p>
                     <div className="flex flex-wrap gap-1">
@@ -1513,8 +1513,8 @@ export function ProductDetailModal({
                             onClick={() => setReviewFilterFit(tag)}
                             className={`rounded-[2px] px-2 py-1 text-[10px] font-bold ${
                               reviewFilterFit === tag
-                                ? 'bg-[#0B0B0A] text-white'
-                                : 'bg-[#F7F5F0] text-[#57534E] hover:text-[#0B0B0A]'
+                                ? 'bg-[#111111] text-white'
+                                : 'bg-[#FAFAFA] text-[#52525B] hover:text-[#111111]'
                             }`}
                           >
                             {tag === 'all' ? 'All' : tag.replace(/-/g, ' ')}
@@ -1525,35 +1525,35 @@ export function ProductDetailModal({
                   </div>
 
                   {filteredProductReviews.length > 0 ? (
-                    <ul className="space-y-2 border-b border-[#E3DFD8] pb-3">
+                    <ul className="space-y-2 border-b border-[#E5E7EB] pb-3">
                       {filteredProductReviews.slice(0, 6).map((rev) => (
-                        <li key={rev.id} className="rounded-[2px] border border-[#EFECE6] bg-[#F7F5F0] p-3">
+                        <li key={rev.id} className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-[#0B0B0A]">{rev.author}</span>
+                              <span className="font-bold text-[#111111]">{rev.author}</span>
                               {rev.verifiedPurchase && (
-                                <span className="rounded-[2px] bg-[#EEF5F0] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#2E5A44]">
+                                <span className="rounded-[2px] bg-[#DCFCE7] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#166534]">
                                   {language === 'en' ? 'Verified Buyer' : 'የተረጋገጠ ገዢ'}
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] font-medium text-[#57534E] tabular-nums">
+                            <span className="text-[11px] font-medium text-[#52525B] tabular-nums">
                               ★ {rev.rating} · {rev.fit.replace(/-/g, ' ')}
                             </span>
                           </div>
-                          <p className="mt-1 text-[#57534E]">{rev.comment}</p>
+                          <p className="mt-1 text-[#52525B]">{rev.comment}</p>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="border-b border-[#E3DFD8] pb-3 text-[#8A8378]">
+                    <p className="border-b border-[#E5E7EB] pb-3 text-[#71717A]">
                       {language === 'en' ? 'No reviews in this filter yet.' : 'ገና አስተያየት የለም።'}
                     </p>
                   )}
 
                   <form onSubmit={handleReviewSubmit} className="space-y-2">
                     {reviewError && (
-                      <p className="rounded-[2px] border border-[#9E3B2B]/30 bg-[#FBF0EE] px-2.5 py-1.5 text-[11px] font-medium text-[#9E3B2B]">
+                      <p className="rounded-[2px] border border-[#DC2626]/30 bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] font-medium text-[#DC2626]">
                         {reviewError}
                       </p>
                     )}
@@ -1562,12 +1562,12 @@ export function ProductDetailModal({
                         value={reviewAuthor}
                         onChange={(e) => setReviewAuthor(e.target.value)}
                         placeholder={language === 'en' ? 'Your name' : 'ስም'}
-                        className="rounded-[2px] border border-[#D4CEC3] bg-white px-2.5 py-1.5 text-[11px] text-[#0B0B0A]"
+                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-[#111111]"
                       />
                       <select
                         value={reviewRating}
                         onChange={(e) => setReviewRating(Number(e.target.value))}
-                        className="rounded-[2px] border border-[#D4CEC3] bg-white px-2 py-1.5 text-[11px] text-[#0B0B0A]"
+                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-[#111111]"
                       >
                         <option value={5}>★★★★★ (5)</option>
                         <option value={4}>★★★★ (4)</option>
@@ -1578,7 +1578,7 @@ export function ProductDetailModal({
                       <select
                         value={reviewFit}
                         onChange={(e) => setReviewFit(e.target.value as ProductReview['fit'])}
-                        className="rounded-[2px] border border-[#D4CEC3] bg-white px-2 py-1.5 text-[11px] text-[#0B0B0A]"
+                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-[#111111]"
                       >
                         <option value="true-to-size">True to size</option>
                         <option value="runs-small">Runs small</option>
@@ -1594,12 +1594,12 @@ export function ProductDetailModal({
                             ? 'Share fit or fabric feedback…'
                             : 'ስለ ልኩ ወይም ጨርቁ አስተያየት ይጻፉ…'
                         }
-                        className="flex-1 rounded-[2px] border border-[#D4CEC3] bg-white px-2.5 py-1.5 text-[11px] text-[#0B0B0A]"
+                        className="flex-1 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-[#111111]"
                       />
                       <button
                         type="submit"
                         disabled={reviewSubmitting}
-                        className="rounded-[2px] bg-[#0B0B0A] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-white transition hover:bg-[#23211E] disabled:opacity-50"
+                        className="rounded-[2px] bg-[#111111] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-white transition hover:bg-[#EA580C] disabled:opacity-50"
                       >
                         {reviewSubmitting
                           ? language === 'en'
@@ -1618,7 +1618,7 @@ export function ProductDetailModal({
         </div>
 
         {/* Compact Mobile Bottom Buy Bar */}
-        <div className="sticky right-0 bottom-0 left-0 z-20 border-t border-[#E3DFD8] bg-white/95 px-3 py-2.5 backdrop-blur-md sm:hidden">
+        <div className="sticky right-0 bottom-0 left-0 z-20 border-t border-[#E5E7EB] bg-white/95 px-3 py-2.5 backdrop-blur-md sm:hidden">
           {isOutOfStock ? (
             <WaitlistManager
               mode="variant-notify"
@@ -1638,12 +1638,12 @@ export function ProductDetailModal({
                 type="button"
                 onClick={() => onToggleFavorite(product.id)}
                 aria-label="Toggle wishlist"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border border-[#D4CEC3] bg-white text-[#0B0B0A] transition-transform active:scale-95"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#111111] transition-transform active:scale-95"
               >
                 <Heart
                   onAnimationEnd={() => setHeartPop(false)}
                   className={`h-5 w-5 transition-transform duration-200 ${
-                    isFavorite ? 'fill-[#9E3B2B] text-[#9E3B2B]' : 'text-[#0B0B0A]'
+                    isFavorite ? 'fill-[#F97316] text-[#F97316]' : 'text-[#111111]'
                   } ${heartPop ? 'animate-heart-pop' : ''}`}
                 />
               </button>
@@ -1657,7 +1657,7 @@ export function ProductDetailModal({
                     setDetailError(t.stockError);
                   }
                 }}
-                className="h-11 flex-1 rounded-[2px] border border-[#0B0B0A] bg-white text-xs font-bold uppercase tracking-[0.04em] text-[#0B0B0A] transition-colors hover:bg-[#F7F5F0]"
+                className="h-11 flex-1 rounded-[2px] border border-[#111111] bg-white text-xs font-bold uppercase tracking-[0.04em] text-[#111111] transition-colors hover:bg-[#FAFAFA]"
               >
                 {t.addToCart}
               </button>
@@ -1671,11 +1671,11 @@ export function ProductDetailModal({
                     setDetailError(t.stockError);
                   }
                 }}
-                className="h-11 flex-1 rounded-[2px] bg-[#0B0B0A] text-xs font-bold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#23211E]"
+                className="h-11 flex-1 rounded-[2px] bg-[#111111] text-xs font-bold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#EA580C]"
               >
                 <span className="flex items-center justify-center gap-1.5">
                   <span>{t.buyNow}</span>
-                  <span className="text-[10px] font-normal text-[#C5A059] tabular-nums">
+                  <span className="text-[10px] font-normal text-[#FED7AA] tabular-nums">
                     · ETB {product.price.toLocaleString('en-US')}
                   </span>
                 </span>
@@ -1696,7 +1696,7 @@ export function ProductDetailModal({
             closeFullscreenPhoto();
           }}
           className={`fixed inset-0 z-[70] flex flex-col items-center justify-center transition-colors duration-300 ease-out ${
-            backdropVisible ? 'bg-[#0B0B0A]/94 backdrop-blur-sm' : 'bg-black/0'
+            backdropVisible ? 'bg-[#111111]/94 backdrop-blur-sm' : 'bg-black/0'
           } ${fullscreenPhase === 'closing' ? 'pointer-events-none' : ''}`}
         >
           {/* Top Fullscreen Toolbar */}

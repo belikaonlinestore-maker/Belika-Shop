@@ -85,8 +85,8 @@ function AddisZoneFallback({
   }) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] p-3 text-xs text-[#57534E]">
-      <p className="font-semibold text-[#0B0B0A]">
+    <div className="space-y-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#52525B]">
+      <p className="font-semibold text-[#111111]">
         {language === 'en'
           ? mode === 'branch'
             ? 'Interactive map unavailable — select an Addis Ababa hub to apply coordinates or enter your Google Maps link below:'
@@ -118,7 +118,7 @@ function AddisZoneFallback({
                   });
                 }
               }}
-              className="rounded-[2px] border border-[#D8D3C8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B0B0A] hover:border-[#0B0B0A]"
+              className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#F97316]"
             >
               {mode === 'branch'
                 ? language === 'en'
@@ -443,7 +443,7 @@ function InteractiveDeliveryMapInner({
     <div className="space-y-2.5">
       {/* Search Box */}
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534E]" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
         <input
           type="text"
           value={searchText}
@@ -457,13 +457,13 @@ function InteractiveDeliveryMapInner({
                 ? 'Search Addis neighborhood, building, or street…'
                 : 'በአዲስ አበባ ሰፈር፣ ሕንፃ ወይም መንገድ ይፈልጉ…'
           }
-          className="min-h-[40px] w-full rounded-[2px] border border-[#E3DFD8] bg-white pr-3 pl-9 text-xs text-[#0B0B0A] placeholder:text-[#8A8378] focus:border-[#0B0B0A] focus:outline-none"
+          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-[#111111] placeholder:text-[#71717A] focus:border-[#111111] focus:outline-none"
         />
 
         {(isLoading || suggestions.length > 0) && (
-          <div className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-[2px] border border-[#E3DFD8] bg-white shadow-lg">
+          <div className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-lg">
             {isLoading && suggestions.length === 0 ? (
-              <div className="px-3.5 py-2.5 text-xs text-[#57534E]">
+              <div className="px-3.5 py-2.5 text-xs text-[#52525B]">
                 {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
               </div>
             ) : (
@@ -472,9 +472,9 @@ function InteractiveDeliveryMapInner({
                   key={`${suggestion.placePrediction?.placeId ?? idx}`}
                   type="button"
                   onClick={() => void handleSelectSuggestion(suggestion)}
-                  className="flex w-full items-start gap-2 border-b border-[#F2EFE9] px-3.5 py-2.5 text-left text-xs text-[#0B0B0A] last:border-b-0 hover:bg-[#F7F5F0]"
+                  className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-[#111111] last:border-b-0 hover:bg-[#FAFAFA]"
                 >
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9E3B2B]" />
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F97316]" />
                   <span>{suggestion.placePrediction?.text.text}</span>
                 </button>
               ))
@@ -488,7 +488,7 @@ function InteractiveDeliveryMapInner({
         <button
           type="button"
           onClick={handleUseCurrentGps}
-          className="inline-flex min-h-[30px] items-center gap-1 rounded-[2px] bg-[#0B0B0A] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+          className="inline-flex min-h-[30px] items-center gap-1 rounded-[2px] bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#EA580C]"
         >
           <LocateFixed className="h-3 w-3" />
           <span>{language === 'en' ? 'Use GPS' : 'GPS ተጠቀም'}</span>
@@ -507,7 +507,7 @@ function InteractiveDeliveryMapInner({
                 language === 'en' ? hub.label : hub.labelAm,
               );
             }}
-            className="min-h-[30px] rounded-[2px] border border-[#E3DFD8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B0B0A] hover:border-[#0B0B0A]"
+            className="min-h-[30px] rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#F97316]"
           >
             {language === 'en' ? hub.label : hub.labelAm}
           </button>
@@ -515,7 +515,7 @@ function InteractiveDeliveryMapInner({
       </div>
 
       {/* Interactive Map */}
-      <div className="relative h-[240px] w-full overflow-hidden rounded-[2px] border border-[#E3DFD8]">
+      <div className="relative h-[240px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
         <GoogleMap
           mapId="DEMO_MAP_ID"
           defaultCenter={BELIKA_SHOP_COORDS}
@@ -531,7 +531,7 @@ function InteractiveDeliveryMapInner({
             position={BELIKA_SHOP_COORDS}
             title="Belika Boutique (Megenagna · Genet Center)"
           >
-            <Pin background="#0B0B0A" borderColor="#FFFFFF" glyphColor="#C5A059" />
+            <Pin background="#111111" borderColor="#FFFFFF" glyphColor="#F97316" />
           </AdvancedMarker>
 
           {/* Draggable Delivery / Branch Marker */}
@@ -547,30 +547,30 @@ function InteractiveDeliveryMapInner({
               }
             }}
           >
-            <Pin background="#9E3B2B" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+            <Pin background="#F97316" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
           </AdvancedMarker>
         </GoogleMap>
 
         {resolvingAddress && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E3DFD8] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#0B0B0A] shadow-sm">
+          <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#111111] shadow-sm">
             {language === 'en' ? 'Resolving pin address…' : 'አድራሻውን በመለየት ላይ…'}
           </div>
         )}
       </div>
 
       {mapNotice && (
-        <p className="rounded-[2px] border border-[#C5A059]/40 bg-[#FAF6EC] px-2.5 py-1.5 text-[11px] text-[#7A5B1D]">
+        <p className="rounded-[2px] border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1.5 text-[11px] text-[#C2410C]">
           {mapNotice}
         </p>
       )}
 
       {mode === 'branch' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E3DFD8] bg-[#F7F5F0] px-3 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2.5 text-xs">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="truncate font-semibold text-[#0B0B0A]">
+            <p className="font-semibold text-[#111111]">
               {stagedAddress || address || 'Megenagna · Genet Commercial Center, 2nd Floor'}
             </p>
-            <p className="font-mono text-[11px] text-[#57534E] tabular-nums">
+            <p className="font-mono text-[11px] text-[#52525B] tabular-nums">
               {pinCoords.lat.toFixed(5)}, {pinCoords.lng.toFixed(5)} · {zoneName}
             </p>
           </div>
@@ -590,8 +590,8 @@ function InteractiveDeliveryMapInner({
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-[2px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-colors ${
                 branchActivated
-                  ? 'bg-[#2E5A44] hover:bg-[#234735]'
-                  : 'bg-[#0B0B0A] hover:bg-[#C5A059] hover:text-[#0B0B0A]'
+                  ? 'bg-[#166534] hover:bg-[#14532D]'
+                  : 'bg-[#111111] hover:bg-[#EA580C]'
               }`}
             >
               {branchActivated
@@ -607,21 +607,21 @@ function InteractiveDeliveryMapInner({
       ) : (
         <>
           {/* Distance & Fee Estimate Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E3DFD8] bg-white px-3 py-2 text-[11px]">
-            <div className="flex items-center gap-1.5 text-[#57534E]">
-              <Navigation className="h-3.5 w-3.5 text-[#C5A059]" />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2 text-[11px]">
+            <div className="flex items-center gap-1.5 text-[#52525B]">
+              <Navigation className="h-3.5 w-3.5 text-[#F97316]" />
               <span>
-                {zoneName} · <strong className="text-[#0B0B0A] tabular-nums">{distanceKm} km</strong>{' '}
+                {zoneName} · <strong className="text-[#111111] tabular-nums">{distanceKm} km</strong>{' '}
                 {language === 'en' ? 'from Megenagna shop' : 'ከመገናኛ ሱቅ'}
               </span>
             </div>
-            <span className="font-bold text-[#0B0B0A] tabular-nums">
+            <span className="font-bold text-[#111111] tabular-nums">
               {language === 'en' ? `Est. courier: ETB ${feeEtb}` : `የማድረሻ ግምት፡ ${feeEtb} ብር`}
             </span>
           </div>
           {address && (
-            <p className="text-[11px] text-[#57534E]">
-              <strong className="text-[#0B0B0A]">{language === 'en' ? 'Pinned:' : 'የተመረጠው:'}</strong> {address}
+            <p className="text-[11px] text-[#52525B]">
+              <strong className="text-[#111111]">{language === 'en' ? 'Pinned:' : 'የተመረጠው:'}</strong> {address}
             </p>
           )}
         </>
@@ -666,7 +666,7 @@ export function DeliveryAddressMap({
 
   if (loadingKey) {
     return (
-      <div className="flex h-40 items-center justify-center rounded-[2px] border border-[#E3DFD8] bg-white text-xs text-[#57534E]">
+      <div className="flex h-40 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-xs text-[#52525B]">
         {language === 'en' ? 'Loading Google Maps picker…' : 'Google Maps በመጫን ላይ…'}
       </div>
     );

@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   ExternalLink,
   Flame,
   Heart,
@@ -59,6 +58,8 @@ import {
   HeroPromoSlide,
   isProductPubliclyApproved,
   Language,
+  matchesCategoryFilter,
+  normalizeCategoryKey,
   OrderStatus,
   PaymentMethod,
   PriceBand,
@@ -147,6 +148,10 @@ function normalizeBranchMap(
       tiktokUrl: typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : def.tiktokUrl,
       bankAccounts: mergedBanks,
       cbeAccount: typeof mergedBanks.cbe === 'string' ? mergedBanks.cbe : def.cbeAccount,
+      paymentLogos:
+        inc?.paymentLogos && typeof inc.paymentLogos === 'object'
+          ? { ...inc.paymentLogos }
+          : def.paymentLogos ?? {},
     };
   }
   return out;
@@ -928,18 +933,39 @@ export default function App() {
     }
   };
 
+  const validCartItems = useMemo(
+    () =>
+      cartItems.filter((item) => {
+        if (item.quantity <= 0) return false;
+        const prod = products.find((candidate) => candidate.id === item.productId);
+        return Boolean(
+          prod &&
+            prod.status !== 'draft' &&
+            prod.price > 0 &&
+            isProductPubliclyApproved(prod),
+        );
+      }),
+    [cartItems, products],
+  );
+
+  useEffect(() => {
+    if (!catalogLoading && products.length > 0 && validCartItems.length !== cartItems.length) {
+      setCartItems(validCartItems);
+    }
+  }, [catalogLoading, products.length, validCartItems, cartItems.length]);
+
   const cartCount = useMemo(
-    () => cartItems.reduce((count, item) => count + item.quantity, 0),
-    [cartItems],
+    () => validCartItems.reduce((count, item) => count + item.quantity, 0),
+    [validCartItems],
   );
 
   const cartSubtotal = useMemo(
     () =>
-      cartItems.reduce((total, item) => {
+      validCartItems.reduce((total, item) => {
         const product = products.find((candidate) => candidate.id === item.productId);
         return total + (product?.price ?? 0) * item.quantity;
       }, 0),
-    [cartItems, products],
+    [validCartItems, products],
   );
 
   const activePromo = useMemo(() => {
@@ -1012,21 +1038,33 @@ export default function App() {
       recentlyViewedIds
         .map((id) => publishedProducts.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p))
+        .filter((p) => department === 'All' || p.department === department)
         .slice(0, 4),
-    [recentlyViewedIds, publishedProducts],
+    [recentlyViewedIds, publishedProducts, department],
   );
 
-  const visibleCategories = useMemo(
-    () =>
-      categories.filter(
-        (cat) =>
-          department === 'All' || cat.department === 'All' || cat.department === department,
-      ),
-    [categories, department],
-  );
+  const visibleCategories = useMemo(() => {
+    const deptMatched = categories.filter(
+      (cat) =>
+        department === 'All' || cat.department === 'All' || cat.department === department,
+    );
+    if (department !== 'All') return deptMatched;
+    const byKey = new Map<string, StoreCategory>();
+    for (const cat of deptMatched) {
+      const key = normalizeCategoryKey(cat.name);
+      const existing = byKey.get(key);
+      if (!existing || cat.name === 'Outerwear & Jackets') {
+        byKey.set(key, cat);
+      }
+    }
+    return Array.from(byKey.values());
+  }, [categories, department]);
 
   const activeCategoryObj = useMemo(
-    () => categories.find((c) => c.name === selectedCategory),
+    () =>
+      selectedCategory === 'All'
+        ? undefined
+        : categories.find((c) => matchesCategoryFilter(c.name, selectedCategory)),
     [categories, selectedCategory],
   );
 
@@ -1079,7 +1117,7 @@ export default function App() {
       const inDepartment = department === 'All' || product.department === department;
       const inCategory =
         selectedCategory === 'All' ||
-        product.category.toLowerCase() === selectedCategory.toLowerCase();
+        matchesCategoryFilter(product.category, selectedCategory);
       const inSubcategory =
         selectedSubcategory === 'All' ||
         (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
@@ -1255,7 +1293,7 @@ export default function App() {
     }
     const trimmedNote = noteOverride.trim();
     const itemId = `${product.id}::${variant.id}::${trimmedNote}`;
-    const totalForVariant = cartItems
+    const totalForVariant = validCartItems
       .filter((item) => item.productId === product.id && item.variantId === variant.id)
       .reduce((sum, item) => sum + item.quantity, 0);
 
@@ -2222,7 +2260,7 @@ export default function App() {
 
   const handleRequestOrder = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!cartItems.length || submittingOrder) return;
+    if (!validCartItems.length || submittingOrder) return;
     if (!currentUser) {
       setOrderNotice({
         type: 'error',
@@ -2296,7 +2334,7 @@ export default function App() {
       deliveryCoords: fulfillment === 'delivery' ? deliveryCoords : undefined,
       deliveryZone: fulfillment === 'delivery' ? deliveryZone : undefined,
       deliveryDistanceKm: fulfillment === 'delivery' ? deliveryDistanceKm : undefined,
-      items: cartItems.map((item) => ({ ...item })),
+      items: validCartItems.map((item) => ({ ...item })),
     };
 
     setSubmittingOrder(true);
@@ -2513,7 +2551,7 @@ export default function App() {
   const renderOrderStepper = (status: OrderStatus) => {
     if (status === 'cancelled') {
       return (
-        <div className="mt-2 bg-[#FDF2F2] px-3 py-1.5 text-xs font-semibold text-[#C83228] transition-all">
+        <div className="mt-2 bg-[#FEF2F2] px-3 py-1.5 text-xs font-semibold text-[#DC2626] transition-all">
           {t.cancelled}
         </div>
       );
@@ -2539,22 +2577,22 @@ export default function App() {
                 <div className="relative flex items-center">
                   <div
                     className={`h-2 w-full transition-all duration-500 ${
-                      done ? 'bg-[#111111]' : 'bg-[#E6E6E2]'
+                      done ? 'bg-[#111111]' : 'bg-[#E5E7EB]'
                     }`}
                   />
                   <div
                     className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
                       done
                         ? 'bg-[#111111] text-white scale-100 shadow-md'
-                        : 'bg-[#E6E6E2] text-[#666664] scale-90'
-                    } ${isCurrent ? 'ring-4 ring-[#C83228]/30 scale-110' : ''}`}
+                        : 'bg-[#E5E7EB] text-[#52525B] scale-90'
+                    } ${isCurrent ? 'ring-4 ring-[#F97316]/35 bg-[#F97316] text-white scale-110' : ''}`}
                   >
                     {idx < currentIndex ? '✓' : idx + 1}
                   </div>
                 </div>
                 <p
-                  className={`truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
-                    done ? 'text-[#111111]' : 'text-[#8E8E89]'
+                  className={`text-center text-[10px] leading-tight font-semibold transition-colors duration-300 ${
+                    done ? 'text-[#111111]' : 'text-[#71717A]'
                   }`}
                 >
                   {step.label}
@@ -2582,10 +2620,10 @@ export default function App() {
       authToken={authToken}
       onNotifyToast={setToast}
     >
-      <div className="min-h-screen bg-[#F7F5F0] pb-16 text-[#0B0B0A] md:pb-0">
+      <div className="min-h-screen bg-[#FAFAFA] pb-16 text-[#111111] md:pb-0">
       {/* Slim Dismissible Announcement Bar */}
       {showAnnouncement && (
-        <div className="flex h-8 items-center justify-between bg-[#0B0B0A] px-4 text-[11px] font-medium text-white">
+        <div className="flex h-8 items-center justify-between bg-[#111111] px-4 text-[11px] font-medium text-white">
           <div className="mx-auto flex items-center gap-2.5 truncate">
             <span className="truncate">{t.announcementText}</span>
             <button
@@ -2594,7 +2632,7 @@ export default function App() {
                 handleApplyPromoCode('BELIKA10');
                 setShowBagDrawer(true);
               }}
-              className="shrink-0 bg-[#C5A059] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0B0B0A] uppercase transition-colors hover:bg-[#D4AF37]"
+              className="shrink-0 bg-[#F97316] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:bg-[#EA580C]"
             >
               BELIKA10
             </button>
@@ -2611,13 +2649,13 @@ export default function App() {
       )}
 
       {/* Strict Single-Row Gallery Top Header (3 zones, gap-8) */}
-      <header className="sticky top-0 z-40 border-b border-[#E3DFD8] bg-[#FFFFFF]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
             onClick={handleRefreshToHome}
-            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#0B0B0A] sm:gap-2.5"
+            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#111111] sm:gap-2.5"
             aria-label="Belika Online Store Home"
           >
             <img
@@ -2626,8 +2664,8 @@ export default function App() {
               className="h-6 w-auto object-contain sm:h-8"
             />
             <span className="inline-flex items-center gap-2 sm:gap-2.5">
-              <span className="h-3.5 w-px bg-[#E3DFD8] sm:h-4" aria-hidden="true" />
-              <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#57534E] sm:text-[11px] sm:tracking-[0.14em]">
+              <span className="h-3.5 w-px bg-[#E5E7EB] sm:h-4" aria-hidden="true" />
+              <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#52525B] sm:text-[11px] sm:tracking-[0.14em]">
                 {language === 'en' ? 'Online Store' : 'ኦንላይን መደብር'}
               </span>
             </span>
@@ -2659,13 +2697,13 @@ export default function App() {
                   }}
                   className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#0B0B0A]'
-                      : 'text-[#57534E] hover:text-[#0B0B0A]'
+                      ? 'text-[#111111]'
+                      : 'text-[#52525B] hover:text-[#111111]'
                   }`}
                 >
                   {navItem.label}
                   {isActive && (
-                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#0B0B0A]" />
+                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
                   )}
                 </button>
               );
@@ -2675,7 +2713,7 @@ export default function App() {
               type="button"
               onClick={() => setView('wishlist')}
               className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                view === 'wishlist' ? 'text-[#9A6B2F]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                view === 'wishlist' ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
               }`}
             >
               <span>{t.wishlist}</span>
@@ -2685,7 +2723,7 @@ export default function App() {
                 </span>
               )}
               {view === 'wishlist' && (
-                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C5A059]" />
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
               )}
             </button>
 
@@ -2694,12 +2732,12 @@ export default function App() {
                 type="button"
                 onClick={() => setView('staff')}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  view === 'staff' ? 'text-[#9A6B2F]' : 'text-[#57534E] hover:text-[#0B0B0A]'
+                  view === 'staff' ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
                 }`}
               >
                 {t.staff}
                 {view === 'staff' && (
-                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#C5A059]" />
+                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
                 )}
               </button>
             )}
@@ -2711,7 +2749,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
-              className="flex h-9 items-center justify-center border border-[#E3DFD8] bg-white px-2.5 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A]"
+              className="flex h-9 items-center justify-center border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111]"
             >
               {language === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -2725,7 +2763,7 @@ export default function App() {
                 setShowAuthModal(true);
               }}
               aria-label="Account"
-              className="relative hidden h-9 items-center gap-1.5 border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A] sm:inline-flex"
+              className="relative hidden h-9 items-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111] sm:inline-flex"
             >
               <User className="h-3.5 w-3.5" />
               <span className="max-w-[100px] truncate">
@@ -2736,7 +2774,7 @@ export default function App() {
                     : 'ግባ'}
               </span>
               {unreadNotificationCount > 0 && (
-                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#9E3B2B] px-1 text-[10px] font-bold text-white tabular-nums">
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 text-[10px] font-bold text-white tabular-nums">
                   {unreadNotificationCount}
                 </span>
               )}
@@ -2745,7 +2783,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-9 items-center gap-1.5 bg-[#0B0B0A] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] tabular-nums"
+              className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#F97316] tabular-nums"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>
@@ -2760,9 +2798,9 @@ export default function App() {
 
       {/* Google Maps Quota Fallback Notice */}
       {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-[#FFF7ED] border-b border-[#FED7AA] text-[#111111] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#C83228]" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
             <span>
               Google Maps Platform quota reached. If you are the app owner, visit{' '}
               <a
@@ -2790,9 +2828,13 @@ export default function App() {
 
       {/* Storefront Views: Shop & Wishlist */}
       {(view === 'shop' || view === 'wishlist') && (
-        <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-16 sm:px-6 sm:pt-4 lg:px-8">
+        <main
+          className={`mx-auto max-w-[1440px] px-4 pt-3 sm:px-6 sm:pt-4 lg:px-8 ${
+            cartCount > 0 && cartSubtotal > 0 ? 'pb-32 md:pb-16' : 'pb-20 md:pb-16'
+          }`}
+        >
           {/* Compact Mobile Department Tabs */}
-          <div className="-mx-4 mb-3 flex border-b border-[#E3DFD8] bg-[#FFFFFF] px-4 md:hidden">
+          <div className="-mx-4 mb-3 flex border-b border-[#E5E7EB] bg-[#FFFFFF] px-4 md:hidden">
             {(
               [
                 { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
@@ -2813,12 +2855,12 @@ export default function App() {
                     setSelectedSubcategory('All');
                   }}
                   className={`relative flex-1 py-2.5 text-center text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active ? 'text-[#0B0B0A]' : 'text-[#57534E]'
+                    active ? 'text-[#111111]' : 'text-[#52525B]'
                   }`}
                 >
                   {dep.label}
                   {active && (
-                    <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#0B0B0A]" />
+                    <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#F97316]" />
                   )}
                 </button>
               );
@@ -2826,11 +2868,11 @@ export default function App() {
           </div>
 
           {/* Discovery Search & Filter Toolbar */}
-          <section className="mb-4 border-b border-[#E3DFD8] pb-3.5 sm:mb-5 sm:pb-4">
+          <section className="mb-4 border-b border-[#E5E7EB] pb-3.5 sm:mb-5 sm:pb-4">
             <div className="flex items-center gap-2 lg:gap-3">
               {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534E]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                 <input
                   value={query}
                   onFocus={() => setSearchFocused(true)}
@@ -2838,7 +2880,7 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-10 w-full border border-[#E3DFD8] bg-[#FFFFFF] pr-20 pl-9 text-xs text-[#0B0B0A] placeholder:text-[#78746D] focus:border-[#0B0B0A] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
+                  className="h-10 w-full border border-[#E5E7EB] bg-[#FFFFFF] pr-20 pl-9 text-xs text-[#111111] placeholder:text-[#71717A] focus:border-[#111111] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
                 />
                 <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
                   {query && (
@@ -2846,7 +2888,7 @@ export default function App() {
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="flex h-7 w-7 items-center justify-center text-[#57534E] hover:text-[#0B0B0A]"
+                      className="flex h-7 w-7 items-center justify-center text-[#52525B] hover:text-[#111111]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -2856,17 +2898,17 @@ export default function App() {
                     onClick={() => setShowCameraSearch(true)}
                     aria-label={t.cameraSearch}
                     title={t.cameraSearch}
-                    className="flex h-7 w-8 items-center justify-center bg-[#0B0B0A] text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:hidden"
+                    className="flex h-7 w-8 items-center justify-center bg-[#111111] text-white transition-colors hover:bg-[#F97316] lg:hidden"
                   >
                     <Camera className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 {searchFocused && hasSearchSuggestions && (
-                  <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E3DFD8] bg-white p-3 shadow-xl">
+                  <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E5E7EB] bg-white p-3 shadow-xl">
                     {searchSuggestions.categories.length > 0 && (
                       <div className="mb-2.5">
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                           {t.categories}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -2880,7 +2922,7 @@ export default function App() {
                                 setQuery('');
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E3DFD8] bg-[#F7F5F0] px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                              className="border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
                             >
                               {cat}
                             </button>
@@ -2891,7 +2933,7 @@ export default function App() {
 
                     {searchSuggestions.brands.length > 0 && (
                       <div className="mb-2.5">
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                           Brands
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -2903,7 +2945,7 @@ export default function App() {
                                 setQuery(br);
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E3DFD8] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B0B0A] hover:border-[#0B0B0A]"
+                              className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
                             >
                               {br}
                             </button>
@@ -2914,10 +2956,10 @@ export default function App() {
 
                     {searchSuggestions.products.length > 0 && (
                       <div>
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                           {language === 'en' ? 'Matching Items' : 'የተገኙ እቃዎች'}
                         </p>
-                        <div className="divide-y divide-[#E3DFD8]">
+                        <div className="divide-y divide-[#E5E7EB]">
                           {searchSuggestions.products.map((p) => (
                             <button
                               key={`sug-p-${p.id}`}
@@ -2926,12 +2968,12 @@ export default function App() {
                                 setSearchFocused(false);
                                 openProductDetails(p);
                               }}
-                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#F7F5F0]"
+                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#FAFAFA]"
                             >
-                              <span className="truncate font-medium text-[#0B0B0A]">
+                              <span className="line-clamp-1 font-medium text-[#111111]">
                                 {language === 'en' ? p.name : p.nameAm}
                               </span>
-                              <span className="ml-2 shrink-0 font-bold text-[#9A6B2F] tabular-nums">
+                              <span className="ml-2 shrink-0 font-bold text-[#C2410C] tabular-nums">
                                 ETB {p.price.toLocaleString('en-US')}
                               </span>
                             </button>
@@ -2948,7 +2990,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 border border-[#0B0B0A] bg-[#0B0B0A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0B0A] lg:inline-flex"
+                  className="hidden h-11 items-center gap-2 border border-[#111111] bg-[#111111] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#F97316] hover:bg-[#F97316] lg:inline-flex"
                 >
                   <Camera className="h-4 w-4" />
                   <span>{t.cameraSearch}</span>
@@ -2959,8 +3001,8 @@ export default function App() {
                   onClick={() => setDealsOnly((prev) => !prev)}
                   className={`hidden h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
                     dealsOnly
-                      ? 'border-[#9E3B2B] bg-[#9E3B2B] text-white'
-                      : 'border-[#E3DFD8] bg-white text-[#0B0B0A] hover:border-[#0B0B0A]'
+                      ? 'border-[#F97316] bg-[#F97316] text-white'
+                      : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
                   }`}
                 >
                   <Flame className="h-3.5 w-3.5" />
@@ -2970,12 +3012,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-10 items-center gap-1.5 border border-[#E3DFD8] bg-white px-3 text-xs font-semibold text-[#0B0B0A] whitespace-nowrap shrink-0 transition-colors hover:border-[#0B0B0A] sm:h-11 sm:px-4"
+                  className="inline-flex h-10 items-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111] sm:h-11 sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>{t.filters}</span>
                   {activeFilterCount > 0 && (
-                    <span className="bg-[#0B0B0A] px-1.5 py-0.5 text-[10px] font-bold text-[#C5A059] tabular-nums">
+                    <span className="bg-[#F97316] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
@@ -2990,14 +3032,14 @@ export default function App() {
                 onClick={() => setDealsOnly((prev) => !prev)}
                 className={`inline-flex shrink-0 items-center gap-1 border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:hidden ${
                   dealsOnly
-                    ? 'border-[#C83228] bg-[#C83228] text-white'
-                    : 'border-[#E6E6E2] bg-[#FDF2F2] text-[#C83228]'
+                    ? 'border-[#F97316] bg-[#F97316] text-white'
+                    : 'border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]'
                 }`}
               >
                 <Flame className="h-3 w-3" />
                 <span>{language === 'en' ? 'Flash Deals' : 'ቅናሽ'}</span>
               </button>
-              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#666664] sm:inline">
+              <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#52525B] sm:inline">
                 {language === 'en' ? 'Trending:' : 'ተፈላጊ:'}
               </span>
               {trendingTerms.map((term) => (
@@ -3009,7 +3051,7 @@ export default function App() {
                     setQuery(term);
                     scrollToCatalog();
                   }}
-                  className="shrink-0 border border-[#E6E6E2] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
+                  className="shrink-0 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
                 >
                   {term}
                 </button>
@@ -3019,9 +3061,9 @@ export default function App() {
 
           {/* Wishlist Banner */}
           {view === 'wishlist' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E6E6E2] bg-[#F7F7F5] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E5E7EB] bg-[#FAFAFA] p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C83228]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C2410C]">
                   {t.wishlist}
                 </p>
                 <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
@@ -3045,17 +3087,17 @@ export default function App() {
               onMouseEnter={() => setHeroPaused(true)}
               onMouseLeave={() => setHeroPaused(false)}
             >
-              <div className="grid grid-cols-1 items-stretch overflow-hidden border border-[#E3DFD8] bg-[#FFFFFF] lg:grid-cols-12">
+              <div className="grid grid-cols-1 items-stretch overflow-hidden border border-[#E5E7EB] bg-[#FFFFFF] lg:grid-cols-12">
                 {/* Editorial Copy & Controls Panel (Left on Desktop, Bottom on Mobile) */}
                 <div className="order-2 flex flex-col justify-between bg-[#FFFFFF] p-5 sm:p-8 lg:order-1 lg:col-span-5 lg:p-10">
                   <div>
-                    <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#57534E]">
+                    <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#52525B]">
                       <span
                         className="inline-block h-[1.5px] w-5 shrink-0"
                         style={{ backgroundColor: currentHeroSlide.accentHex }}
                         aria-hidden="true"
                       />
-                      <span className="tabular-nums text-[#0B0B0A]">
+                      <span className="tabular-nums text-[#111111]">
                         {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -3064,11 +3106,11 @@ export default function App() {
                       </span>
                     </div>
 
-                    <h1 className="mt-3.5 font-display text-balance text-[clamp(1.9rem,3.3vw,3.2rem)] leading-[1.05] font-semibold tracking-tight text-[#0B0B0A] sm:mt-4">
+                    <h1 className="mt-3.5 font-display text-balance text-[clamp(1.9rem,3.3vw,3.2rem)] leading-[1.05] font-semibold tracking-tight text-[#111111] sm:mt-4">
                       {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                     </h1>
 
-                    <p className="mt-3 max-w-md text-sm leading-relaxed text-[#57534E]">
+                    <p className="mt-3 max-w-md text-sm leading-relaxed text-[#52525B]">
                       {language === 'en'
                         ? currentHeroSlide.subtitleEn
                         : currentHeroSlide.subtitleAm}
@@ -3087,7 +3129,7 @@ export default function App() {
                             scrollToCatalog();
                           }
                         }}
-                        className="inline-flex min-h-[44px] items-center gap-2 bg-[#0B0B0A] px-6 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors duration-200 hover:bg-[#C5A059] hover:text-[#0B0B0A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A] sm:px-7"
+                        className="inline-flex min-h-[44px] items-center gap-2 bg-[#111111] px-6 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors duration-200 hover:bg-[#F97316] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] sm:px-7"
                       >
                         <span>
                           {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
@@ -3098,7 +3140,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowCameraSearch(true)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold tracking-[0.04em] text-[#0B0B0A] underline decoration-[#C5A059] decoration-1 underline-offset-4 transition-colors duration-200 hover:text-[#9A6B2F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold tracking-[0.04em] text-[#111111] underline decoration-[#F97316] decoration-2 underline-offset-4 transition-colors duration-200 hover:text-[#C2410C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
                       >
                         <Camera className="h-3.5 w-3.5" />
                         <span>
@@ -3109,7 +3151,7 @@ export default function App() {
                   </div>
 
                   {/* Editorial Slide Index & Arrow Controls */}
-                  <div className="mt-6 flex items-center justify-between gap-4 border-t border-[#E3DFD8] pt-4 sm:mt-8">
+                  <div className="mt-6 flex items-center justify-between gap-4 border-t border-[#E5E7EB] pt-4 sm:mt-8">
                     <div className="flex items-center gap-1.5">
                       {dynamicHeroSlides.map((sl, idx) => {
                         const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
@@ -3121,19 +3163,19 @@ export default function App() {
                             aria-label={`Hero slide ${idx + 1}: ${
                               language === 'en' ? sl.titleEn : sl.titleAm
                             }`}
-                            className="flex min-h-[36px] items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                            className="flex min-h-[36px] items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
                           >
                             <span
                               className={`block h-[2px] transition-all duration-200 ${
                                 isActive
-                                  ? 'w-9 bg-[#0B0B0A]'
-                                  : 'w-4 bg-[#E3DFD8] hover:bg-[#C5A059]'
+                                  ? 'w-9 bg-[#F97316]'
+                                  : 'w-4 bg-[#E5E7EB] hover:bg-[#111111]'
                               }`}
                             />
                           </button>
                         );
                       })}
-                      <span className="ml-2 text-[11px] font-semibold tracking-[0.14em] text-[#57534E] tabular-nums">
+                      <span className="ml-2 text-[11px] font-semibold tracking-[0.14em] text-[#52525B] tabular-nums">
                         {String((activeHeroIdx % dynamicHeroSlides.length) + 1).padStart(2, '0')} /{' '}
                         {String(dynamicHeroSlides.length).padStart(2, '0')}
                       </span>
@@ -3149,7 +3191,7 @@ export default function App() {
                           )
                         }
                         aria-label="Previous slide"
-                        className="flex h-10 w-10 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] transition-colors duration-200 hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                        className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -3159,7 +3201,7 @@ export default function App() {
                           setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
                         }
                         aria-label="Next slide"
-                        className="flex h-10 w-10 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] transition-colors duration-200 hover:border-[#0B0B0A] hover:bg-[#0B0B0A] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B0B0A]"
+                        className="flex h-10 w-10 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -3174,7 +3216,7 @@ export default function App() {
                       openProductDetails(currentHeroSlide.featuredProduct);
                     }
                   }}
-                  className={`relative order-1 h-[240px] overflow-hidden border-b border-[#E3DFD8] bg-[#F7F5F0] sm:h-[340px] lg:order-2 lg:col-span-7 lg:h-full lg:min-h-[450px] lg:border-b-0 lg:border-l ${
+                  className={`relative order-1 h-[240px] overflow-hidden border-b border-[#E5E7EB] bg-[#FAFAFA] sm:h-[340px] lg:order-2 lg:col-span-7 lg:h-full lg:min-h-[450px] lg:border-b-0 lg:border-l ${
                     currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                   }`}
                   title={
@@ -3186,11 +3228,11 @@ export default function App() {
                   }
                 >
                   {heroImageErrorId === currentHeroSlide.id ? (
-                    <div className="flex h-full w-full flex-col items-center justify-center bg-[#F7F5F0] p-8 text-center">
-                      <span className="font-display text-3xl font-semibold tracking-wide text-[#0B0B0A]">
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAFAFA] p-8 text-center">
+                      <span className="font-display text-3xl font-semibold tracking-wide text-[#111111]">
                         BELIKA
                       </span>
-                      <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9A6B2F]">
+                      <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C2410C]">
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </span>
                     </div>
@@ -3208,11 +3250,11 @@ export default function App() {
               </div>
 
               {/* 4-Column Ethiopian Boutique Service Strip */}
-              <div className="grid grid-cols-2 border-x border-b border-[#E3DFD8] bg-[#F7F5F0] lg:grid-cols-4">
-                <div className="flex items-center gap-2.5 border-r border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
-                  <Truck className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
+              <div className="grid grid-cols-2 border-x border-b border-[#E5E7EB] bg-[#FAFAFA] lg:grid-cols-4">
+                <div className="flex items-center gap-2.5 border-r border-b border-[#E5E7EB] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-b-0">
+                  <Truck className="h-4 w-4 shrink-0 text-[#111111]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? 'Same-Day Addis' : 'ፈጣን ማድረስ'}
                       </span>
@@ -3220,15 +3262,15 @@ export default function App() {
                         {language === 'en' ? 'Same-Day Addis Delivery' : 'ፈጣን የአዲስ አበባ ማድረስ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#52525B] sm:text-[11px]">
                       Mela & Bike Courier
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 border-b border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#9A6B2F]" />
+                <div className="flex items-center gap-2.5 border-b border-[#E5E7EB] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:border-r lg:border-b-0">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#F97316]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? 'Free Delivery 5k+' : 'ከ5,000 በላይ ነጻ'}
                       </span>
@@ -3236,15 +3278,15 @@ export default function App() {
                         {language === 'en' ? 'Free Shipping ETB 5,000+' : 'ከ5,000 ብር በላይ ነጻ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#52525B] sm:text-[11px]">
                       Code BELIKA10 · 10% Off
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 border-r border-[#E3DFD8] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-                  <RefreshCw className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
+                <div className="flex items-center gap-2.5 border-r border-[#E5E7EB] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+                  <RefreshCw className="h-4 w-4 shrink-0 text-[#111111]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
                       <span className="sm:hidden">
                         {language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}
                       </span>
@@ -3252,23 +3294,23 @@ export default function App() {
                         {language === 'en' ? '7-Day Size Exchange' : 'የ7 ቀን የመጠን መቀየሪያ'}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#52525B] sm:text-[11px]">
                       <span className="sm:hidden">Megenagna · Genet Ctr.</span>
                       <span className="hidden sm:inline">Megenagna · Genet Center 2F</span>
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#0B0B0A]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#111111]" />
                   <div className="min-w-0">
-                    <p className="text-[11px] leading-snug font-semibold text-[#0B0B0A] sm:text-xs">
+                    <p className="text-[11px] leading-snug font-semibold text-[#111111] sm:text-xs">
                       {getActivePaymentMethods(activeBranchInfo, language)
                         .filter((m) => m.id !== 'cod')
                         .map((m) => m.shortLabel)
                         .concat(['COD'])
                         .join(' · ')}
                     </p>
-                    <p className="text-[10px] leading-tight text-[#57534E] sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#52525B] sm:text-[11px]">
                       {language === 'en' ? 'Pay your preferred way' : 'በመረጡት መንገድ ይክፈሉ'}
                     </p>
                   </div>
@@ -3279,17 +3321,17 @@ export default function App() {
 
           {/* Branch Boutique Banner when Specific Department Selected */}
           {view === 'shop' && department !== 'All' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E3DFD8] bg-[#FFFFFF] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E5E7EB] bg-[#FFFFFF] p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A6B2F]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C2410C]">
                   {departmentLabel(department)}
                 </p>
-                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#0B0B0A]">
+                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#111111]">
                   {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
                 </h2>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#57534E]">
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#52525B]">
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-[#9A6B2F]" />
+                    <MapPin className="h-3.5 w-3.5 text-[#F97316]" />
                     {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
                   </span>
                   <span>·</span>
@@ -3299,7 +3341,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <a
                   href={`tel:${activeBranchInfo.salesPhone}`}
-                  className="inline-flex h-9 items-center gap-1.5 border border-[#E3DFD8] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#0B0B0A] transition-colors hover:border-[#0B0B0A]"
+                  className="inline-flex h-9 items-center gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span>{activeBranchInfo.salesPhone}</span>
@@ -3308,7 +3350,7 @@ export default function App() {
                   href={activeBranchInfo.mapsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 bg-[#0B0B0A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+                  className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#F97316]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Maps</span>
@@ -3320,7 +3362,7 @@ export default function App() {
           {/* Visual Category Story Strip (Real Studio Garment Thumbnails) */}
           <section className="mb-7">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-[#0B0B0A]">
+              <h2 className="text-xs font-bold uppercase tracking-widest text-[#111111]">
                 {t.categories}
               </h2>
               {selectedCategory !== 'All' && (
@@ -3330,7 +3372,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="text-xs font-semibold text-[#9A6B2F] hover:underline"
+                  className="text-xs font-semibold text-[#C2410C] hover:underline"
                 >
                   {t.allCategories}
                 </button>
@@ -3349,15 +3391,15 @@ export default function App() {
                 <div
                   className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                     selectedCategory === 'All'
-                      ? 'border-[#0B0B0A] bg-[#0B0B0A] text-[#C5A059] shadow-sm'
-                      : 'border-[#E3DFD8] bg-[#FFFFFF] text-[#0B0B0A] group-hover:border-[#0B0B0A]'
+                      ? 'border-[#111111] bg-[#111111] text-[#F97316] shadow-sm'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] group-hover:border-[#111111]'
                   }`}
                 >
                   <LayoutGrid className="h-5 w-5" />
                 </div>
                 <span
-                  className={`max-w-[84px] truncate text-[11px] font-semibold ${
-                    selectedCategory === 'All' ? 'text-[#0B0B0A]' : 'text-[#57534E]'
+                  className={`max-w-[96px] text-center text-[11px] leading-tight font-semibold ${
+                    selectedCategory === 'All' ? 'text-[#111111]' : 'text-[#52525B]'
                   }`}
                 >
                   {language === 'en' ? 'All Styles' : 'ሁሉም'}
@@ -3365,7 +3407,9 @@ export default function App() {
               </button>
 
               {visibleCategories.map((cat) => {
-                const isSelected = selectedCategory === cat.name;
+                const isSelected =
+                  selectedCategory !== 'All' &&
+                  matchesCategoryFilter(cat.name, selectedCategory);
                 const thumb = CATEGORY_THUMBNAILS[cat.name];
                 return (
                   <button
@@ -3380,8 +3424,8 @@ export default function App() {
                     <div
                       className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-[#FFFFFF] transition-all duration-300 group-hover:scale-105 group-hover:shadow-md ${
                         isSelected
-                          ? 'border-[#C5A059] ring-2 ring-[#C5A059]/30 shadow-md'
-                          : 'border-[#E3DFD8] group-hover:border-[#0B0B0A]'
+                          ? 'border-[#F97316] ring-2 ring-[#F97316]/30 shadow-md'
+                          : 'border-[#E5E7EB] group-hover:border-[#111111]'
                       }`}
                     >
                       {thumb ? (
@@ -3393,13 +3437,13 @@ export default function App() {
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Store className="h-5 w-5 text-[#57534E]" />
+                          <Store className="h-5 w-5 text-[#52525B]" />
                         </div>
                       )}
                     </div>
                     <span
-                      className={`max-w-[88px] truncate text-[11px] font-semibold ${
-                        isSelected ? 'text-[#9A6B2F]' : 'text-[#0B0B0A]'
+                      className={`max-w-[96px] text-center text-[11px] leading-tight font-semibold ${
+                        isSelected ? 'text-[#C2410C]' : 'text-[#111111]'
                       }`}
                     >
                       {language === 'en' ? cat.name : cat.nameAm}
@@ -3411,14 +3455,14 @@ export default function App() {
 
             {/* Subcategory Filter Bar when Active Category has Subcategories */}
             {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F0F0EC] pt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#E5E7EB] pt-3">
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
                   className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
                     selectedSubcategory === 'All'
                       ? 'border-[#111111] bg-[#111111] text-white'
-                      : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                      : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111]'
                   }`}
                 >
                   {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
@@ -3433,7 +3477,7 @@ export default function App() {
                     className={`border px-3 py-1 text-[11px] font-semibold transition-colors ${
                       selectedSubcategory === sub
                         ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#DCDCD7] bg-white text-[#5E5E5B] hover:border-[#111111]'
+                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111]'
                     }`}
                   >
                     {sub}
@@ -3450,14 +3494,14 @@ export default function App() {
             selectedCategory === 'All' &&
             !dealsOnly &&
             flashDropPicks.length > 0 && (
-              <section className="mb-8 border border-[#E3DFD8] bg-[#FFFFFF] py-4 pl-4 sm:mb-10 sm:p-6">
+              <section className="mb-8 border border-[#E5E7EB] bg-[#FFFFFF] py-4 pl-4 sm:mb-10 sm:p-6">
                 <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 pr-4 sm:mb-4 sm:pr-0">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="font-display text-xl font-semibold text-[#0B0B0A] sm:text-2xl">
+                    <h2 className="font-display text-xl font-semibold text-[#111111] sm:text-2xl">
                       {t.flashDrops}
                     </h2>
-                    <div className="inline-flex items-center gap-1.5 bg-[#0B0B0A] px-2 py-1 text-[11px] font-bold text-white tabular-nums sm:px-2.5 sm:text-xs">
-                      <Clock className="h-3 w-3 text-[#C5A059]" />
+                    <div className="inline-flex items-center gap-1.5 bg-[#111111] px-2 py-1 text-[11px] font-bold text-white tabular-nums sm:px-2.5 sm:text-xs">
+                      <Clock className="h-3 w-3 text-[#F97316]" />
                       <span>
                         {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
                       </span>
@@ -3471,7 +3515,7 @@ export default function App() {
                         setDealsOnly(true);
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A6B2F] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -3483,7 +3527,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] hover:border-[#0B0B0A]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111]"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -3493,7 +3537,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E3DFD8] bg-[#F7F5F0] text-[#0B0B0A] hover:border-[#0B0B0A]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111]"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -3515,9 +3559,9 @@ export default function App() {
                     return (
                       <div
                         key={`flash-${item.id}`}
-                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col border border-[#E6E6E2] bg-white transition-colors hover:border-[#111111] sm:w-[164px] sm:max-w-none lg:w-[184px]"
+                        className="group flex w-[36vw] min-w-[124px] max-w-[150px] shrink-0 snap-start flex-col border border-[#E5E7EB] bg-white transition-colors hover:border-[#111111] sm:w-[164px] sm:max-w-none lg:w-[184px]"
                       >
-                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F0F0EC]">
+                        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#F4F4F5]">
                           <button
                             type="button"
                             onClick={() => openProductDetails(item)}
@@ -3533,7 +3577,7 @@ export default function App() {
                             )}
                           </button>
                           {pct && (
-                            <span className="pointer-events-none absolute top-1.5 left-1.5 bg-[#C83228] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
+                            <span className="pointer-events-none absolute top-1.5 left-1.5 bg-[#DC2626] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
                               -{pct}%
                             </span>
                           )}
@@ -3541,7 +3585,7 @@ export default function App() {
                             type="button"
                             onClick={() => handleQuickAddRecommendation(item)}
                             aria-label={`Quick add ${item.name}`}
-                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center border border-[#E6E6E2] bg-white/95 text-[#111111] shadow-sm transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
+                            className="absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center border border-[#E5E7EB] bg-white/95 text-[#111111] shadow-sm transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-white"
                           >
                             <ShoppingBag className="h-3 w-3" />
                           </button>
@@ -3552,15 +3596,15 @@ export default function App() {
                           onClick={() => openProductDetails(item)}
                           className="flex flex-1 flex-col justify-between p-2 text-left"
                         >
-                          <p className="line-clamp-1 text-[11px] font-medium text-[#111111]">
+                          <p className="line-clamp-2 text-[11px] leading-snug font-medium text-[#111111]">
                             {language === 'en' ? item.name : item.nameAm}
                           </p>
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                            <span className="text-[11px] font-bold whitespace-nowrap text-[#C83228] tabular-nums">
+                            <span className="text-[11px] font-bold whitespace-nowrap text-[#DC2626] tabular-nums">
                               ETB {item.price.toLocaleString('en-US')}
                             </span>
                             {item.compareAtPrice && (
-                              <span className="text-[9px] whitespace-nowrap text-[#8E8E89] line-through tabular-nums">
+                              <span className="text-[9px] whitespace-nowrap text-[#71717A] line-through tabular-nums">
                                 ETB {item.compareAtPrice.toLocaleString('en-US')}
                               </span>
                             )}
@@ -3587,7 +3631,7 @@ export default function App() {
                       ? t.flashDrops
                       : t.featured}
               </h2>
-              <p className="mt-0.5 text-xs text-[#666664] tabular-nums">
+              <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
                 {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
                 {activeFilterCount > 0 ? ` · ${activeFilterCount} active filters` : ''}
               </p>
@@ -3598,7 +3642,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 border border-[#DCDCD7] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
+                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
@@ -3608,13 +3652,13 @@ export default function App() {
                 <option value="rating">{language === 'en' ? 'Top Rated' : 'ከፍተኛ ደረጃ'}</option>
               </select>
 
-              <div className="hidden items-center border border-[#DCDCD7] bg-white lg:inline-flex">
+              <div className="hidden items-center border border-[#E5E7EB] bg-white lg:inline-flex">
                 <button
                   type="button"
                   onClick={() => setGridColumns(3)}
                   aria-label="3 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   3×
@@ -3624,7 +3668,7 @@ export default function App() {
                   onClick={() => setGridColumns(4)}
                   aria-label="4 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#666664]'
+                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   4×
@@ -3653,7 +3697,7 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>{selectedCategory}</span>
                   <X className="h-3 w-3" />
@@ -3663,7 +3707,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectedSubcategory('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>{selectedSubcategory}</span>
                   <X className="h-3 w-3" />
@@ -3673,7 +3717,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDealsOnly(false)}
-                  className="inline-flex items-center gap-1 border border-[#C83228] bg-[#FDF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#C83228]"
+                  className="inline-flex items-center gap-1 border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-semibold text-[#C2410C]"
                 >
                   <span>Flash Deals</span>
                   <X className="h-3 w-3" />
@@ -3683,7 +3727,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setInStockOnly(false)}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>In Stock Only</span>
                   <X className="h-3 w-3" />
@@ -3693,7 +3737,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setColorFilter('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Color: {colorFilter}</span>
                   <X className="h-3 w-3" />
@@ -3703,7 +3747,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSizeFilter('All')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Size: {sizeFilter}</span>
                   <X className="h-3 w-3" />
@@ -3713,7 +3757,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPriceBand('all')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>Price: {priceBand}</span>
                   <X className="h-3 w-3" />
@@ -3723,7 +3767,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="inline-flex items-center gap-1 border border-[#DCDCD7] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
+                  className="inline-flex items-center gap-1 border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#111111]"
                 >
                   <span>“{query.trim()}”</span>
                   <X className="h-3 w-3" />
@@ -3732,7 +3776,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="ml-1 text-[11px] font-semibold text-[#C83228] hover:underline"
+                className="ml-1 text-[11px] font-semibold text-[#DC2626] hover:underline"
               >
                 {t.clearFilters}
               </button>
@@ -3751,21 +3795,21 @@ export default function App() {
               {Array.from({ length: 8 }).map((_, idx) => (
                 <div
                   key={`catalog-skeleton-${idx}`}
-                  className="border border-[#E3DFD8] bg-[#FFFFFF]"
+                  className="border border-[#E5E7EB] bg-[#FFFFFF]"
                 >
-                  <div className="aspect-[3/4] w-full bg-[#EFECE6]" />
+                  <div className="aspect-[3/4] w-full bg-[#F4F4F5]" />
                   <div className="space-y-2 p-3">
-                    <div className="h-2.5 w-1/3 bg-[#EFECE6]" />
-                    <div className="h-3.5 w-4/5 bg-[#E3DFD8]" />
-                    <div className="h-3.5 w-1/2 bg-[#EFECE6]" />
+                    <div className="h-2.5 w-1/3 bg-[#F4F4F5]" />
+                    <div className="h-3.5 w-4/5 bg-[#E5E7EB]" />
+                    <div className="h-3.5 w-1/2 bg-[#F4F4F5]" />
                   </div>
                 </div>
               ))}
             </div>
           ) : results.length === 0 ? (
-            <div className="border border-[#E3DFD8] bg-[#FFFFFF] px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-[#9A6B2F]" />
-              <p className="mx-auto mt-3 max-w-md text-sm text-[#57534E]">
+            <div className="border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-16 text-center">
+              <Store className="mx-auto h-10 w-10 text-[#F97316]" />
+              <p className="mx-auto mt-3 max-w-md text-sm text-[#52525B]">
                 {view === 'wishlist' ? t.wishlistEmpty : t.empty}
               </p>
               <button
@@ -3774,7 +3818,7 @@ export default function App() {
                   resetAllFilters();
                   setView('shop');
                 }}
-                className="mt-5 min-h-[42px] bg-[#0B0B0A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#C5A059] hover:text-[#0B0B0A]"
+                className="mt-5 min-h-[42px] bg-[#111111] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#F97316]"
               >
                 {t.clearFilters}
               </button>
@@ -3822,7 +3866,7 @@ export default function App() {
 
           {/* Recently Viewed Strip */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
-            <section className="mt-14 border-t border-[#E6E6E2] pt-8">
+            <section className="mt-14 border-t border-[#E5E7EB] pt-8">
               <h2 className="mb-4 font-display text-2xl font-semibold text-[#111111]">
                 {t.recentlyViewed}
               </h2>
@@ -3832,9 +3876,9 @@ export default function App() {
                     key={`recent-${p.id}`}
                     type="button"
                     onClick={() => openProductDetails(p)}
-                    className="group flex items-center gap-3 border border-[#E6E6E2] bg-white p-2.5 text-left hover:border-[#111111]"
+                    className="group flex items-center gap-3 border border-[#E5E7EB] bg-white p-2.5 text-left hover:border-[#111111]"
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#F7F7F5]">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#FAFAFA]">
                       {p.images?.[0] && (
                         <img
                           src={p.images[0]}
@@ -3845,7 +3889,7 @@ export default function App() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#111111] group-hover:text-[#C83228]">
+                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-[#111111] group-hover:text-[#C2410C]">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
                       <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums">
@@ -3867,7 +3911,7 @@ export default function App() {
           currentUser={currentUser}
           authToken={authToken}
           submittingOrder={submittingOrder}
-          cartItems={cartItems}
+          cartItems={validCartItems}
           cartCount={cartCount}
           cartSubtotal={cartSubtotal}
           products={products}
@@ -3985,14 +4029,18 @@ export default function App() {
 
       {/* Editorial Storefront Footer */}
       {view !== 'staff' && (
-        <footer className="border-t border-[#E3DFD8] bg-[#0B0B0A] pb-24 text-white md:pb-0">
+        <footer
+          className={`border-t border-[#E5E7EB] bg-[#111111] text-white md:pb-0 ${
+            cartCount > 0 && cartSubtotal > 0 ? 'pb-36' : 'pb-24'
+          }`}
+        >
           <div className="mx-auto grid max-w-[1440px] gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
             <div>
               <button
                 type="button"
                 onClick={handleRefreshToHome}
                 aria-label="Belika Home"
-                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-[#C5A059]"
+                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-[#F97316]"
               >
                 <img
                   src={belikaLogoTransparent}
@@ -4000,7 +4048,7 @@ export default function App() {
                   className="h-7 w-auto brightness-0 invert object-contain"
                 />
               </button>
-              <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#B5B5B0]">
+              <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#A1A1AA]">
                 {t.demoNotice}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
@@ -4008,95 +4056,95 @@ export default function App() {
                   href={department === 'All' ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022' : branches[department].mapsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 border border-[#C5A059]/40 px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#C5A059] bg-[#C5A059]/10"
+                  className="inline-flex items-center gap-1.5 border border-[#F97316]/40 bg-[#F97316]/10 px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#F97316]"
                 >
-                  <MapPin className="h-3 w-3 text-[#C5A059]" />
+                  <MapPin className="h-3 w-3 text-[#F97316]" />
                   <span>{language === 'en' ? 'Megenagna · Genet Commercial Center' : 'መገናኛ · ገነት ኮሜርሻል ሴንተር'}</span>
                 </a>
               </div>
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
                 {department === 'All' ? (language === 'en' ? 'Flagship Branches' : 'ዋና መደብሮች') : t.departments}
               </p>
               {department === 'All' ? (
-                <ul className="mt-3 space-y-2 text-xs text-[#D4D4D0]">
+                <ul className="mt-3 space-y-2 text-xs text-[#D4D4D8]">
                   <li>
                     <button
                       type="button"
                       onClick={() => { setView('shop'); setDepartment('Women'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left hover:text-[#C5A059] transition"
+                      className="text-left transition hover:text-[#F97316]"
                     >
-                      <strong className="text-white font-medium">Belika Women</strong> · Megenagna 2nd Fl
+                      <strong className="font-medium text-white">Belika Women</strong> · Megenagna 2nd Fl
                     </button>
                   </li>
                   <li>
                     <button
                       type="button"
                       onClick={() => { setView('shop'); setDepartment('Men'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left hover:text-[#C5A059] transition"
+                      className="text-left transition hover:text-[#F97316]"
                     >
-                      <strong className="text-white font-medium">Belika Man</strong> · Megenagna 2nd Fl
+                      <strong className="font-medium text-white">Belika Man</strong> · Megenagna 2nd Fl
                     </button>
                   </li>
                   <li>
                     <button
                       type="button"
                       onClick={() => { setView('shop'); setDepartment('Kids'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left hover:text-[#C5A059] transition"
+                      className="text-left transition hover:text-[#F97316]"
                     >
-                      <strong className="text-white font-medium">Belika Kids</strong> · Megenagna 2nd Fl
+                      <strong className="font-medium text-white">Belika Kids</strong> · Megenagna 2nd Fl
                     </button>
                   </li>
                 </ul>
               ) : (
-                <div className="mt-3 space-y-1.5 text-xs text-[#D4D4D0]">
+                <div className="mt-3 space-y-1.5 text-xs text-[#D4D4D8]">
                   <p className="font-medium text-white">{branches[department].title}</p>
-                  <p className="text-[#B5B5B0] text-[11px]">{branches[department].address}</p>
-                  <p className="text-[11px] text-[#C5A059]">{branches[department].hours}</p>
-                  <div className="pt-1 flex flex-col gap-0.5 text-[11px] text-[#B5B5B0]">
-                    <span>Sales: <span className="text-white font-mono">{branches[department].salesPhone}</span></span>
-                    <span>Support: <span className="text-white font-mono">{branches[department].supportPhone}</span></span>
+                  <p className="text-[11px] text-[#A1A1AA]">{branches[department].address}</p>
+                  <p className="text-[11px] text-[#FED7AA]">{branches[department].hours}</p>
+                  <div className="flex flex-col gap-0.5 pt-1 text-[11px] text-[#A1A1AA]">
+                    <span>Sales: <span className="font-mono text-white">{branches[department].salesPhone}</span></span>
+                    <span>Support: <span className="font-mono text-white">{branches[department].supportPhone}</span></span>
                   </div>
                 </div>
               )}
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
                 {language === 'en' ? 'Telegram Channels' : 'ቴሌግራም ቻናሎች'}
               </p>
-              <p className="mt-2 text-xs text-[#B5B5B0]">
+              <p className="mt-2 text-xs text-[#A1A1AA]">
                 {language === 'en'
                   ? 'Daily drops, restocks & direct updates.'
                   : 'አዳዲስ ምርቶች እና ዕቃዎች በቴሌግራም።'}
               </p>
               <div className="mt-3 space-y-1.5 text-xs">
                 {department === 'All' ? (
-                  <ul className="space-y-1.5 text-xs text-[#D4D4D0]">
+                  <ul className="space-y-1.5 text-xs text-[#D4D4D8]">
                     <li>
-                      <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
-                        <Send className="h-3 w-3 text-[#C5A059]" />
+                      <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
+                        <Send className="h-3 w-3 text-[#F97316]" />
                         <span>Belika Women (<span className="font-mono text-[11px]">@belikawomen</span>)</span>
                       </a>
                     </li>
                     <li>
-                      <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
-                        <Send className="h-3 w-3 text-[#C5A059]" />
+                      <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
+                        <Send className="h-3 w-3 text-[#F97316]" />
                         <span>Belika Man (<span className="font-mono text-[11px]">@belikaman</span>)</span>
                       </a>
                     </li>
                     <li>
-                      <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
-                        <Send className="h-3 w-3 text-[#C5A059]" />
+                      <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
+                        <Send className="h-3 w-3 text-[#F97316]" />
                         <span>Belika Kids (<span className="font-mono text-[11px]">@belikakids</span>)</span>
                       </a>
                     </li>
                   </ul>
                 ) : (
-                  <a href={branches[department].telegramChannel} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#C5A059] transition">
-                    <Send className="h-3 w-3 text-[#C5A059]" />
+                  <a href={branches[department].telegramChannel} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
+                    <Send className="h-3 w-3 text-[#F97316]" />
                     <span>{branches[department].title} (<span className="font-mono text-[11px]">{branches[department].telegramChannel}</span>)</span>
                   </a>
                 )}
@@ -4104,60 +4152,47 @@ export default function App() {
             </div>
 
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#C5A059]">
+              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
                 {language === 'en' ? 'Client Services & Payment' : 'አገልግሎቶች እና ክፍያ'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => { setSupportOrderId(undefined); setShowSupportModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
                 >
-                  <MessageCircle className="h-3 w-3 text-[#C5A059]" />
+                  <MessageCircle className="h-3 w-3 text-[#F97316]" />
                   <span>{language === 'en' ? 'Support' : 'ድጋፍ'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setTrackLookupOrderId(undefined); setShowTrackLookupModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
                 >
-                  <PackageSearch className="h-3 w-3 text-[#C5A059]" />
+                  <PackageSearch className="h-3 w-3 text-[#F97316]" />
                   <span>{language === 'en' ? 'Track' : 'ተከታተል'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setAuthMode('signin'); setShowAuthModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#C5A059]"
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
                 >
-                  <User className="h-3 w-3 text-[#C5A059]" />
+                  <User className="h-3 w-3 text-[#F97316]" />
                   <span>{currentUser ? currentUser.name : 'Account'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setDownloadTab('expo'); setShowExpoModal(true); }}
-                  className="inline-flex items-center gap-1.5 bg-[#C5A059] px-2.5 py-1.5 text-[11px] font-medium text-[#0B0B0A] hover:bg-[#D4AF37]"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>Expo App</span>
-                </button>
               </div>
-              <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#B5B5B0]">
+              <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#A1A1AA]">
                 <p className="font-medium text-white">Payments</p>
-                <p className="mt-0.5">Telebirr: <span className="text-[#C5A059] font-mono">0917229698</span> | BOA: <span className="text-[#C5A059] font-mono">150114877</span></p>
+                <p className="mt-0.5">Telebirr: <span className="font-mono text-[#FED7AA]">0917229698</span> | BOA: <span className="font-mono text-[#FED7AA]">150114877</span></p>
               </div>
             </div>
           </div>
 
           <div className="border-t border-white/10">
-            <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-3 text-[11px] text-[#8E8E89] sm:flex-row sm:items-center sm:px-6 lg:px-8">
+            <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-3 text-[11px] text-[#A1A1AA] sm:flex-row sm:items-center sm:px-6 lg:px-8">
               <p>
                 © {new Date().getFullYear()} Belika Online Store · Megenagna Genet Commercial Center
               </p>
-              <div className="flex items-center gap-3">
-                <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="transition hover:text-white">Women TG</a>
-                <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="transition hover:text-white">Man TG</a>
-                <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="transition hover:text-white">Kids TG</a>
-              </div>
             </div>
           </div>
         </footer>
@@ -4167,13 +4202,13 @@ export default function App() {
       {compareIds.length > 0 && view !== 'staff' && (
         <div
           className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
-            cartCount > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
-              ? 'bottom-32'
-              : 'bottom-20'
+            cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
+              ? 'bottom-[136px]'
+              : 'bottom-[68px]'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <Scale className="h-4 w-4 text-[#C83228]" />
+            <Scale className="h-4 w-4 text-[#F97316]" />
             <span>
               {compareIds.length}/2 {t.compare}
             </span>
@@ -4182,14 +4217,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCompareIds([])}
-              className="text-[11px] font-medium text-[#B5B5B0] hover:text-white"
+              className="text-[11px] font-medium text-[#A1A1AA] hover:text-white"
             >
               {t.clearFilters}
             </button>
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="bg-white px-3 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#C83228] hover:text-white"
+              className="bg-[#F97316] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#EA580C]"
             >
               {t.compareNow}
             </button>
@@ -4199,28 +4234,29 @@ export default function App() {
 
       {/* Sticky Mobile View Bag Summary Bar */}
       {cartCount > 0 &&
+        cartSubtotal > 0 &&
         view !== 'cart' &&
         view !== 'staff' &&
         !selectedProduct &&
         !showBagDrawer &&
         !showCategoryDrawer && (
-          <div className="fixed inset-x-3 bottom-[66px] z-30 md:hidden">
+          <div className="fixed inset-x-3 bottom-[68px] z-30 md:hidden">
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#222222]"
+              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#1F1F23]"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#C83228] text-white">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#F97316] text-white">
                   <ShoppingBag className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold tabular-nums">
+                  <p className="text-xs leading-snug font-bold tabular-nums">
                     {language === 'en'
                       ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
                       : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
                   </p>
-                  <p className="truncate text-[10px] text-[#C8C8C4]">
+                  <p className="text-[10px] leading-tight text-[#D4D4D8]">
                     {cartSubtotal >= FREE_DELIVERY_THRESHOLD
                       ? language === 'en'
                         ? 'Free Addis Ababa delivery unlocked'
@@ -4231,7 +4267,7 @@ export default function App() {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+              <span className="inline-flex shrink-0 items-center gap-1 bg-[#F97316] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
                 <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -4239,10 +4275,11 @@ export default function App() {
           </div>
         )}
 
-      {/* Mobile Bottom Navigation Bar (Compact h-14, Categories instead of duplicate Bag) */}
+      {/* Customer Mobile Bottom Navigation Bar (hidden inside Admin/Staff workspace) */}
+      {view !== 'staff' && (
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E6E6E2] bg-white md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-14 grid-cols-5 border-t border-[#E5E7EB] bg-white md:hidden"
       >
         <button
           type="button"
@@ -4253,7 +4290,7 @@ export default function App() {
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
               ? 'text-[#111111]'
-              : 'text-[#787874]'
+              : 'text-[#71717A]'
           }`}
         >
           <Store className="h-4 w-4" />
@@ -4265,7 +4302,7 @@ export default function App() {
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
               ? 'text-[#111111]'
-              : 'text-[#787874]'
+              : 'text-[#71717A]'
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
@@ -4277,7 +4314,7 @@ export default function App() {
             setShowCategoryDrawer(false);
             setShowCameraSearch(true);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C83228]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C2410C]"
         >
           <Camera className="h-4 w-4" />
           <span>{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
@@ -4289,7 +4326,7 @@ export default function App() {
             setView('wishlist');
           }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-            view === 'wishlist' ? 'text-[#111111]' : 'text-[#787874]'
+            view === 'wishlist' ? 'text-[#111111]' : 'text-[#71717A]'
           }`}
         >
           <Heart className="h-4 w-4" />
@@ -4307,17 +4344,18 @@ export default function App() {
             setResetStep(null);
             setShowAuthModal(true);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#787874]"
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#71717A]"
         >
           <User className="h-4 w-4" />
           {unreadNotificationCount > 0 && (
-            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#C83228]" />
+            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#F97316]" />
           )}
-          <span className="max-w-[54px] truncate">
+          <span className="whitespace-nowrap">
             {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
           </span>
         </button>
       </nav>
+      )}
 
       {/* Modular Drawers & Modals */}
       {selectedProduct && (
@@ -4352,7 +4390,7 @@ export default function App() {
       <BagDrawer
         open={showBagDrawer}
         language={language}
-        cartItems={cartItems}
+        cartItems={validCartItems}
         products={products}
         promos={promos}
         promoInput={promoInput}
@@ -4563,6 +4601,7 @@ export default function App() {
         onGoToWishlist={() => {
           setShowAuthModal(false);
           setView('wishlist');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenTrackOrder={() => {
           setTrackLookupOrderId(undefined);
@@ -4651,7 +4690,9 @@ export default function App() {
         <div
           role="status"
           className={`fixed left-1/2 z-50 -translate-x-1/2 bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
-            cartCount > 0 && view !== 'cart' && view !== 'staff' ? 'bottom-32' : 'bottom-20'
+            cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && view !== 'staff' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
+              ? 'bottom-[136px]'
+              : 'bottom-[68px]'
           }`}
         >
           {toast}
