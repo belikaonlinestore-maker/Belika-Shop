@@ -514,7 +514,7 @@ export function OrdersInboxModule({
                         : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
-                    {pill.label}
+                    <span className="whitespace-nowrap shrink-0">{pill.label}</span>
                   </button>
                 ))}
               </div>

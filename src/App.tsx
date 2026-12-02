@@ -96,11 +96,13 @@ import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from './components/BrandIcons';
+import { PaymentLogoBadge } from './components/PaymentLogoBadge';
 
 type CustomerView = 'shop' | 'wishlist' | 'cart' | 'staff';
 
 const CATALOG_SEED_FLAG = 'belika:v6:catalog-seeded';
-const BRANCHES_MIGRATION_FLAG = 'belika:v5:branches-megenagna';
+const BRANCHES_MIGRATION_FLAG = 'belika:v6:branches-tiktok-megenagna';
 const CACHE_KEYS = {
   branches: 'belika:v5:branches',
   products: 'belika:v6:products',
@@ -140,12 +142,13 @@ function normalizeBranchMap(
     if (inc?.cbeAccount !== undefined && inc?.bankAccounts?.cbe === undefined) {
       mergedBanks.cbe = inc.cbeAccount;
     }
+    const rawTiktok = typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : '';
     out[dep] = {
       ...def,
       ...(inc ?? {}),
       department: dep,
       coords: inc?.coords?.lat && inc?.coords?.lng ? inc.coords : def.coords,
-      tiktokUrl: typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : def.tiktokUrl,
+      tiktokUrl: rawTiktok || def.tiktokUrl,
       bankAccounts: mergedBanks,
       cbeAccount: typeof mergedBanks.cbe === 'string' ? mergedBanks.cbe : def.cbeAccount,
       paymentLogos:
@@ -2718,7 +2721,7 @@ export default function App() {
             >
               <span>{t.wishlist}</span>
               {favorites.length > 0 && (
-                <span className="text-[11px] font-bold tabular-nums">
+                <span className="font-sans text-[11px] font-bold tabular-nums lining-nums">
                   ({favorites.length})
                 </span>
               )}
@@ -2774,7 +2777,7 @@ export default function App() {
                     : 'ግባ'}
               </span>
               {unreadNotificationCount > 0 && (
-                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 text-[10px] font-bold text-white tabular-nums">
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 font-sans text-[10px] font-bold text-white tabular-nums lining-nums">
                   {unreadNotificationCount}
                 </span>
               )}
@@ -2783,11 +2786,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#F97316] tabular-nums"
+              className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#F97316]"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>
-                {t.bag} ({cartCount})
+                {t.bag} <span className="font-sans font-bold tabular-nums lining-nums">({cartCount})</span>
               </span>
             </button>
           </div>
@@ -3067,7 +3070,8 @@ export default function App() {
                   {t.wishlist}
                 </p>
                 <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
-                  {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
+                  {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'}{' '}
+                  <span className="font-sans text-xl font-bold tabular-nums lining-nums">({favorites.length})</span>
                 </h1>
               </div>
               <button
@@ -3319,41 +3323,65 @@ export default function App() {
             </section>
           )}
 
-          {/* Branch Boutique Banner when Specific Department Selected */}
+          {/* Compact Single-Row Department Channel Bar when Specific Department Selected */}
           {view === 'shop' && department !== 'All' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-4 border border-[#E5E7EB] bg-[#FFFFFF] p-5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C2410C]">
-                  {departmentLabel(department)}
-                </p>
-                <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#111111]">
+            <section
+              aria-label={`Belika ${department} contact and channels`}
+              className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border border-[#E5E7EB] bg-[#FFFFFF] px-3.5 py-2 text-xs text-[#111111]"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#F97316]" aria-hidden="true" />
+                <span className="font-bold text-[#111111] whitespace-nowrap">
                   {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
-                </h2>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#52525B]">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-[#F97316]" />
-                    {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
-                  </span>
-                  <span>·</span>
-                  <span>{language === 'en' ? activeBranchInfo.hours : activeBranchInfo.hoursAm}</span>
-                </p>
+                </span>
+                <span className="hidden text-[11px] text-[#71717A] sm:inline">
+                  · {language === 'en' ? 'Megenagna 2nd Fl' : 'መገናኛ 2ኛ ፎቅ'}
+                </span>
               </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href={`tel:${activeBranchInfo.salesPhone}`}
-                  className="inline-flex h-9 items-center gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+                  href={activeBranchInfo.telegramChannel}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#0088cc]/10 px-2.5 text-xs font-semibold text-[#0088cc] transition-colors hover:bg-[#0088cc]/20"
+                  title={`${activeBranchInfo.title} Telegram`}
                 >
-                  <Phone className="h-3.5 w-3.5" />
-                  <span>{activeBranchInfo.salesPhone}</span>
+                  <TelegramIcon className="h-3.5 w-3.5" />
+                  <span>{activeBranchInfo.telegramChannel.replace('https://t.me/', '@')}</span>
                 </a>
+
+                {activeBranchInfo.tiktokUrl && (
+                  <a
+                    href={activeBranchInfo.tiktokUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#111111]/5 px-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#111111]/10"
+                    title={`${activeBranchInfo.title} TikTok`}
+                  >
+                    <TikTokIcon className="h-3.5 w-3.5" />
+                    <span>TikTok</span>
+                  </a>
+                )}
+
+                <a
+                  href={`tel:${activeBranchInfo.salesPhone}`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+                  title="Direct Phone"
+                >
+                  <Phone className="h-3.5 w-3.5 text-[#F97316]" />
+                  <span className="font-mono">{activeBranchInfo.salesPhone}</span>
+                </a>
+
                 <a
                   href={activeBranchInfo.mapsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#F97316]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#111111] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#F97316]"
+                  title="Megenagna Google Maps Location"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Maps</span>
+                  <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" />
+                  <span>Map</span>
                 </a>
               </div>
             </section>
@@ -3888,11 +3916,11 @@ export default function App() {
                         />
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-[#111111] group-hover:text-[#C2410C]">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs leading-snug font-semibold text-[#111111] group-hover:text-[#C2410C] break-words">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
-                      <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums">
+                      <p className="mt-1 text-xs font-bold text-[#111111] tabular-nums lining-nums">
                         ETB {p.price.toLocaleString('en-US')}
                       </p>
                     </div>
@@ -4027,139 +4055,72 @@ export default function App() {
         />
       )}
 
-      {/* Editorial Storefront Footer */}
+      {/* Compact Editorial Storefront Footer */}
       {view !== 'staff' && (
         <footer
-          className={`border-t border-[#E5E7EB] bg-[#111111] text-white md:pb-0 ${
+          className={`border-t border-[#27272A] bg-[#111111] text-white md:pb-6 ${
             cartCount > 0 && cartSubtotal > 0 ? 'pb-36' : 'pb-24'
           }`}
         >
-          <div className="mx-auto grid max-w-[1440px] gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-            <div>
-              <button
-                type="button"
-                onClick={handleRefreshToHome}
-                aria-label="Belika Home"
-                className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-[#F97316]"
-              >
-                <img
-                  src={belikaLogoTransparent}
-                  alt="Belika"
-                  className="h-7 w-auto brightness-0 invert object-contain"
-                />
-              </button>
-              <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#A1A1AA]">
-                {t.demoNotice}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <a
-                  href={department === 'All' ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022' : branches[department].mapsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 border border-[#F97316]/40 bg-[#F97316]/10 px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#F97316]"
+          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8 space-y-5">
+            {/* 1. Top Row: Belika Logo + Brand Name + Department Switch Links + Customer Utilities */}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={handleRefreshToHome}
+                  aria-label="Belika Home"
+                  className="inline-flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#F97316]"
                 >
-                  <MapPin className="h-3 w-3 text-[#F97316]" />
-                  <span>{language === 'en' ? 'Megenagna · Genet Commercial Center' : 'መገናኛ · ገነት ኮሜርሻል ሴንተር'}</span>
-                </a>
+                  <img
+                    src={belikaLogoTransparent}
+                    alt="Belika"
+                    className="h-6 w-auto brightness-0 invert object-contain"
+                  />
+                  <span className="font-display text-lg font-bold tracking-tight text-white">Belika</span>
+                </button>
+                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                <nav aria-label="Footer departments" className="flex items-center gap-2.5 text-xs font-semibold text-[#A1A1AA]">
+                  <button
+                    type="button"
+                    onClick={() => { setView('shop'); setDepartment('Women'); setSelectedCategory('All'); scrollToCatalog(); }}
+                    className={`transition-colors hover:text-white ${department === 'Women' ? 'text-[#F97316]' : ''}`}
+                  >
+                    Women
+                  </button>
+                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => { setView('shop'); setDepartment('Men'); setSelectedCategory('All'); scrollToCatalog(); }}
+                    className={`transition-colors hover:text-white ${department === 'Men' ? 'text-[#F97316]' : ''}`}
+                  >
+                    Men
+                  </button>
+                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => { setView('shop'); setDepartment('Kids'); setSelectedCategory('All'); scrollToCatalog(); }}
+                    className={`transition-colors hover:text-white ${department === 'Kids' ? 'text-[#F97316]' : ''}`}
+                  >
+                    Kids
+                  </button>
+                  <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => { setView('shop'); setDepartment('All'); setSelectedCategory('All'); scrollToCatalog(); }}
+                    className={`transition-colors hover:text-white ${department === 'All' ? 'text-[#F97316]' : ''}`}
+                  >
+                    Shop All
+                  </button>
+                </nav>
               </div>
-            </div>
 
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
-                {department === 'All' ? (language === 'en' ? 'Flagship Branches' : 'ዋና መደብሮች') : t.departments}
-              </p>
-              {department === 'All' ? (
-                <ul className="mt-3 space-y-2 text-xs text-[#D4D4D8]">
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => { setView('shop'); setDepartment('Women'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left transition hover:text-[#F97316]"
-                    >
-                      <strong className="font-medium text-white">Belika Women</strong> · Megenagna 2nd Fl
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => { setView('shop'); setDepartment('Men'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left transition hover:text-[#F97316]"
-                    >
-                      <strong className="font-medium text-white">Belika Man</strong> · Megenagna 2nd Fl
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => { setView('shop'); setDepartment('Kids'); setSelectedCategory('All'); scrollToCatalog(); }}
-                      className="text-left transition hover:text-[#F97316]"
-                    >
-                      <strong className="font-medium text-white">Belika Kids</strong> · Megenagna 2nd Fl
-                    </button>
-                  </li>
-                </ul>
-              ) : (
-                <div className="mt-3 space-y-1.5 text-xs text-[#D4D4D8]">
-                  <p className="font-medium text-white">{branches[department].title}</p>
-                  <p className="text-[11px] text-[#A1A1AA]">{branches[department].address}</p>
-                  <p className="text-[11px] text-[#FED7AA]">{branches[department].hours}</p>
-                  <div className="flex flex-col gap-0.5 pt-1 text-[11px] text-[#A1A1AA]">
-                    <span>Sales: <span className="font-mono text-white">{branches[department].salesPhone}</span></span>
-                    <span>Support: <span className="font-mono text-white">{branches[department].supportPhone}</span></span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
-                {language === 'en' ? 'Telegram Channels' : 'ቴሌግራም ቻናሎች'}
-              </p>
-              <p className="mt-2 text-xs text-[#A1A1AA]">
-                {language === 'en'
-                  ? 'Daily drops, restocks & direct updates.'
-                  : 'አዳዲስ ምርቶች እና ዕቃዎች በቴሌግራም።'}
-              </p>
-              <div className="mt-3 space-y-1.5 text-xs">
-                {department === 'All' ? (
-                  <ul className="space-y-1.5 text-xs text-[#D4D4D8]">
-                    <li>
-                      <a href="https://t.me/belikawomen" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
-                        <Send className="h-3 w-3 text-[#F97316]" />
-                        <span>Belika Women (<span className="font-mono text-[11px]">@belikawomen</span>)</span>
-                      </a>
-                    </li>
-                    <li>
-                      <a href="https://t.me/belikaman" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
-                        <Send className="h-3 w-3 text-[#F97316]" />
-                        <span>Belika Man (<span className="font-mono text-[11px]">@belikaman</span>)</span>
-                      </a>
-                    </li>
-                    <li>
-                      <a href="https://t.me/belikakids" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
-                        <Send className="h-3 w-3 text-[#F97316]" />
-                        <span>Belika Kids (<span className="font-mono text-[11px]">@belikakids</span>)</span>
-                      </a>
-                    </li>
-                  </ul>
-                ) : (
-                  <a href={branches[department].telegramChannel} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition hover:text-[#F97316]">
-                    <Send className="h-3 w-3 text-[#F97316]" />
-                    <span>{branches[department].title} (<span className="font-mono text-[11px]">{branches[department].telegramChannel}</span>)</span>
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-[#FED7AA]">
-                {language === 'en' ? 'Client Services & Payment' : 'አገልግሎቶች እና ክፍያ'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              {/* Customer Utilities */}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => { setSupportOrderId(undefined); setShowSupportModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
                 >
                   <MessageCircle className="h-3 w-3 text-[#F97316]" />
                   <span>{language === 'en' ? 'Support' : 'ድጋፍ'}</span>
@@ -4167,31 +4128,217 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => { setTrackLookupOrderId(undefined); setShowTrackLookupModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
                 >
                   <PackageSearch className="h-3 w-3 text-[#F97316]" />
-                  <span>{language === 'en' ? 'Track' : 'ተከታተል'}</span>
+                  <span>{language === 'en' ? 'Track Order' : 'ተከታተል'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setAuthMode('signin'); setShowAuthModal(true); }}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#F97316]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-[#F97316] hover:bg-white/10"
                 >
                   <User className="h-3 w-3 text-[#F97316]" />
-                  <span>{currentUser ? currentUser.name : 'Account'}</span>
+                  <span>{currentUser ? currentUser.name : (language === 'en' ? 'Account' : 'መለያ')}</span>
                 </button>
               </div>
-              <div className="mt-3 rounded border border-white/10 bg-white/5 p-2 text-[11px] text-[#A1A1AA]">
-                <p className="font-medium text-white">Payments</p>
-                <p className="mt-0.5">Telebirr: <span className="font-mono text-[#FED7AA]">0917229698</span> | BOA: <span className="font-mono text-[#FED7AA]">150114877</span></p>
+            </div>
+
+            {/* 2. Channels Row: Adaptable between Shop All (all 3 branches) and specific department */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
+              {department === 'All' ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#FED7AA]">
+                      {language === 'en' ? 'Branch Channels:' : 'የቅርንጫፍ ቻናሎች:'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {/* Women */}
+                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                      <span className="text-[11px] font-bold text-white">Women</span>
+                      <a
+                        href={branches.Women.telegramChannel || 'https://t.me/belikawomen'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
+                        title="Belika Women Telegram"
+                      >
+                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
+                        <span>@belikawomen</span>
+                      </a>
+                      <a
+                        href={branches.Women.tiktokUrl || 'https://www.tiktok.com/@belikawomen'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
+                        title="Belika Women TikTok"
+                      >
+                        <TikTokIcon className="h-3 w-3 text-white" />
+                        <span>TikTok</span>
+                      </a>
+                    </div>
+
+                    {/* Men */}
+                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                      <span className="text-[11px] font-bold text-white">Men</span>
+                      <a
+                        href={branches.Men.telegramChannel || 'https://t.me/belikaman'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
+                        title="Belika Men Telegram"
+                      >
+                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
+                        <span>@belikaman</span>
+                      </a>
+                      <a
+                        href={branches.Men.tiktokUrl || 'https://www.tiktok.com/@belikaman'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
+                        title="Belika Men TikTok"
+                      >
+                        <TikTokIcon className="h-3 w-3 text-white" />
+                        <span>TikTok</span>
+                      </a>
+                    </div>
+
+                    {/* Kids */}
+                    <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1">
+                      <span className="text-[11px] font-bold text-white">Kids</span>
+                      <a
+                        href={branches.Kids.telegramChannel || 'https://t.me/belikakids'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-[#0088cc]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
+                        title="Belika Kids Telegram"
+                      >
+                        <TelegramIcon className="h-3 w-3 text-[#38bdf8]" />
+                        <span>@belikakids</span>
+                      </a>
+                      <a
+                        href={branches.Kids.tiktokUrl || 'https://www.tiktok.com/@belikakids'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
+                        title="Belika Kids TikTok"
+                      >
+                        <TikTokIcon className="h-3 w-3 text-white" />
+                        <span>TikTok</span>
+                      </a>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#FED7AA]">
+                      Belika {department} Channels:
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={branches[department].telegramChannel}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0088cc]/20 px-3 py-1.5 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
+                    >
+                      <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+                      <span>Telegram ({branches[department].telegramChannel.replace('https://t.me/', '@')})</span>
+                    </a>
+                    {branches[department].tiktokUrl && (
+                      <a
+                        href={branches[department].tiktokUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                      >
+                        <TikTokIcon className="h-3.5 w-3.5 text-white" />
+                        <span>TikTok ({branches[department].tiktokUrl.replace('https://www.tiktok.com/', '')})</span>
+                      </a>
+                    )}
+                    <a
+                      href={`tel:${branches[department].salesPhone}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#F97316]/50 bg-[#F97316]/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#F97316]/20"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-[#F97316]" />
+                      <span>Call: {branches[department].salesPhone}</span>
+                    </a>
+                    <a
+                      href={branches[department].mapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#EA4335] hover:text-[#EA4335]"
+                    >
+                      <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" />
+                      <span>Megenagna Map Pin</span>
+                    </a>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* 3. Contact & Location Row: Clean single horizontal row */}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-[#A1A1AA]">
+              {/* Location & Clickable Google Maps Pin */}
+              <div className="flex items-center gap-2">
+                <a
+                  href={department === 'All' ? 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022' : branches[department].mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-white transition hover:text-[#F97316]"
+                >
+                  <GoogleMapsIcon className="h-4 w-4 text-[#EA4335] shrink-0" />
+                  <span className="font-medium text-white hover:underline">
+                    Megenagna · Genet Commercial Center, 2nd Floor
+                  </span>
+                </a>
+              </div>
+
+              {/* Tap-to-call Sales / Support Links */}
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={`tel:${department === 'All' ? branches.Women.salesPhone : branches[department].salesPhone}`}
+                  className="inline-flex items-center gap-1 transition hover:text-white"
+                >
+                  <Phone className="h-3 w-3 text-[#F97316]" />
+                  <span>
+                    Sales: <span className="font-mono font-medium text-white">{department === 'All' ? branches.Women.salesPhone : branches[department].salesPhone}</span>
+                  </span>
+                </a>
+                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                <a
+                  href={`tel:${department === 'All' ? branches.Women.supportPhone : branches[department].supportPhone}`}
+                  className="inline-flex items-center gap-1 transition hover:text-white"
+                >
+                  <span>
+                    Support: <span className="font-mono font-medium text-white">{department === 'All' ? branches.Women.supportPhone : branches[department].supportPhone}</span>
+                  </span>
+                </a>
+              </div>
+
+              {/* Compact Payment Info (Telebirr & BOA) */}
+              <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1.5">
+                  <PaymentLogoBadge method="telebirr" size="xs" />
+                  <span className="font-mono text-[11px] text-white">0917229698</span>
+                </div>
+                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                <div className="flex items-center gap-1.5">
+                  <PaymentLogoBadge method="boa" size="xs" />
+                  <span className="font-mono text-[11px] text-white">150114877</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="border-t border-white/10">
-            <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-3 text-[11px] text-[#A1A1AA] sm:flex-row sm:items-center sm:px-6 lg:px-8">
-              <p>
-                © {new Date().getFullYear()} Belika Online Store · Megenagna Genet Commercial Center
+            {/* Bottom Copyright and Hours */}
+            <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#71717A]">
+              <p>© {new Date().getFullYear()} Belika Online Store · All rights reserved.</p>
+              <p className="flex items-center gap-2">
+                <span>Mon–Sat 9:00 AM – 8:30 PM</span>
+                <span className="text-[#3F3F46]" aria-hidden="true">·</span>
+                <span>Same-Day Addis Ababa Delivery</span>
               </p>
             </div>
           </div>
@@ -4685,17 +4832,15 @@ export default function App() {
         }}
       />
 
-      {/* Toast Feedback */}
+      {/* Toast Feedback - Clean top-floating pill that never covers bottom bag summary or checkout button */}
       {toast && (
         <div
           role="status"
-          className={`fixed left-1/2 z-50 -translate-x-1/2 bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-8 ${
-            cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && view !== 'staff' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
-              ? 'bottom-[136px]'
-              : 'bottom-[68px]'
-          }`}
+          aria-live="polite"
+          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-[#111111]/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
         >
-          {toast}
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" aria-hidden="true" />
+          <span className="truncate">{toast}</span>
         </div>
       )}
     </div>

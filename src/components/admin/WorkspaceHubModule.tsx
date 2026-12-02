@@ -440,7 +440,7 @@ export function WorkspaceHubModule({
       <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
         {/* Segmented Task Board Selector */}
         <section aria-label="Task segments" className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none sm:grid sm:grid-cols-4">
             {(
               [
                 { id: 'all', label: 'All', count: segmentCounts.all },
@@ -455,13 +455,13 @@ export function WorkspaceHubModule({
                   key={tab.id}
                   type="button"
                   onClick={() => setSegment(tab.id)}
-                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center transition-colors sm:flex-row sm:gap-1.5 ${
+                  className={`flex min-h-[44px] shrink-0 whitespace-nowrap flex-col items-center justify-center rounded-xl px-2 py-1.5 text-center transition-colors sm:flex-row sm:gap-1.5 ${
                     active
                       ? 'bg-[#111111] text-white'
                       : 'text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
                   }`}
                 >
-                  <span className="text-[11px] font-bold sm:text-xs">{tab.label}</span>
+                  <span className="text-[11px] font-bold whitespace-nowrap shrink-0 sm:text-xs">{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                       active

@@ -938,13 +938,13 @@ export function AdminDashboardModule({
                       key={pill.id}
                       type="button"
                       onClick={() => setQueueFilter(pill.id)}
-                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                      className={`inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-[#F97316] text-white'
                           : 'border border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
                       }`}
                     >
-                      <span>{pill.label}</span>
+                      <span className="whitespace-nowrap shrink-0">{pill.label}</span>
                       <span
                         className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
                           active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#111111]'

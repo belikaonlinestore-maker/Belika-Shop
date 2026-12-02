@@ -102,8 +102,11 @@ export function BagDrawer({
               <ShoppingBag className="h-4 w-4 text-[#F97316]" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#111111] tabular-nums">
-                {t.bag} ({cartCount})
+              <h2 className="font-display text-lg font-bold text-[#111111]">
+                {t.bag}{' '}
+                <span className="font-sans text-base font-bold tabular-nums lining-nums">
+                  ({cartCount})
+                </span>
               </h2>
               <p className="text-[11px] font-medium text-[#52525B]">Belika Boutique · Addis Ababa</p>
             </div>
@@ -187,9 +190,9 @@ export function BagDrawer({
                     <button
                       type="button"
                       onClick={onViewOrders}
-                      className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                      className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111] tabular-nums lining-nums"
                     >
-                      {t.myOrders} ({ordersCount})
+                      {t.myOrders} <span className="font-sans font-bold">({ordersCount})</span>
                     </button>
                   )}
                 </div>

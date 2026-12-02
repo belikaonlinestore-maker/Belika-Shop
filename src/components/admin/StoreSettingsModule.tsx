@@ -30,6 +30,7 @@ import {
 } from '../../data/belikaCatalog';
 import { DeliveryAddressMap } from '../DeliveryAddressMap';
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
+import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from '../BrandIcons';
 import { fileToOptimizedDataUrl, safeReadJsonResponse } from '../../utils/imageHelper';
 
 export type StoreControlSubTab = 'location' | 'payments' | 'social' | 'promos' | 'system';
@@ -300,9 +301,9 @@ export function StoreSettingsModule({
   const subTabs: Array<{ id: StoreControlSubTab; label: string; icon: React.ReactNode }> = [
     ...(isOwner
       ? [
-          { id: 'location' as const, label: 'Locations & Map', icon: <MapPin className="h-3.5 w-3.5" /> },
+          { id: 'location' as const, label: 'Locations & Map', icon: <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" /> },
           { id: 'payments' as const, label: 'Banks & Telebirr', icon: <CreditCard className="h-3.5 w-3.5" /> },
-          { id: 'social' as const, label: 'Phones & Channels', icon: <Send className="h-3.5 w-3.5" /> },
+          { id: 'social' as const, label: 'Phones & Channels', icon: <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" /> },
         ]
       : []),
     { id: 'promos', label: `Promos (${promos.length})`, icon: <Tag className="h-3.5 w-3.5" /> },
@@ -774,28 +775,54 @@ export function StoreSettingsModule({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#52525B]">
-                  Telegram Channel URL
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
+                  <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
+                  <span>Telegram Channel URL</span>
                 </label>
-                <input
-                  value={b.telegramChannel}
-                  onChange={(e) =>
-                    patchBranch({ telegramChannel: e.target.value, telegramSupport: e.target.value })
-                  }
-                  placeholder="https://t.me/belika"
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    value={b.telegramChannel}
+                    onChange={(e) =>
+                      patchBranch({ telegramChannel: e.target.value, telegramSupport: e.target.value })
+                    }
+                    placeholder="https://t.me/belika"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] pr-20 pl-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  />
+                  {b.telegramChannel && (
+                    <a
+                      href={b.telegramChannel}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-[#0088cc]/10 px-2 py-1 text-[11px] font-bold text-[#0088cc] hover:bg-[#0088cc]/20"
+                    >
+                      Test
+                    </a>
+                  )}
+                </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#52525B]">
-                  TikTok Channel URL (Optional)
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
+                  <TikTokIcon className="h-4 w-4 text-[#111111]" />
+                  <span>TikTok Account URL</span>
                 </label>
-                <input
-                  value={b.tiktokUrl}
-                  onChange={(e) => patchBranch({ tiktokUrl: e.target.value })}
-                  placeholder="https://www.tiktok.com/@belika"
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    value={b.tiktokUrl}
+                    onChange={(e) => patchBranch({ tiktokUrl: e.target.value })}
+                    placeholder="https://www.tiktok.com/@belika"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] pr-20 pl-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  />
+                  {b.tiktokUrl && (
+                    <a
+                      href={b.tiktokUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-[#111111]/10 px-2 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#111111]/20"
+                    >
+                      Test
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
           </section>

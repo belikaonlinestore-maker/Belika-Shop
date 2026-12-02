@@ -167,7 +167,7 @@ export function CategoryDrawer({
       {/* Split Category Browser */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Department Rail */}
-        <aside className="w-[84px] shrink-0 overflow-y-auto border-r border-[#E5E7EB] bg-[#FAFAFA] py-1 sm:w-28">
+        <aside className="w-[84px] shrink-0 overflow-y-auto border-r border-[#E5E7EB] bg-[#FAFAFA] py-1 pb-28 sm:w-28 sm:pb-16">
           {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => {
             const active = browseDep === dep;
             return (
@@ -205,7 +205,7 @@ export function CategoryDrawer({
         </aside>
 
         {/* Right Visual Pane */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-3 pb-10 sm:px-4">
+        <div className="flex-1 overflow-y-auto px-3.5 py-3 pb-32 sm:px-4 sm:pb-20">
           {/* Shop All Banner */}
           <button
             type="button"

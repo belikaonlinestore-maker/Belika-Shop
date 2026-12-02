@@ -38,6 +38,7 @@ import {
   StoreOrder,
   SupportMessage,
 } from '../data/belikaCatalog';
+import { TelegramIcon } from './BrandIcons';
 
 function resolveOrderItemMeta(
   item: StoreOrder['items'][number] & { productName?: string; unitPrice?: number },
@@ -338,7 +339,7 @@ export function TrackingReceiptModal({
             }}
             className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white transition hover:bg-[#EA580C]"
           >
-            <Send className="h-3.5 w-3.5" />
+            <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
             <span>
               {language === 'en' ? 'Send Receipt on Telegram' : 'ደረሰኝ በቴሌግራም ላክ'}
             </span>
@@ -635,7 +636,7 @@ export function AuthAccountModal({
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>
-                  {language === 'en' ? 'My Orders' : 'ትዕዛዞቼ'} ({displayOrders.length})
+                  {language === 'en' ? 'My Orders' : 'ትዕዛዞቼ'} <span className="font-sans font-bold tabular-nums lining-nums">({displayOrders.length})</span>
                 </span>
               </button>
               <button
@@ -1197,7 +1198,7 @@ export function AuthAccountModal({
                   <button
                     type="button"
                     onClick={onGoToWishlist}
-                    className="group flex items-center justify-between border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-left transition-colors hover:border-[#F97316] hover:bg-[#FFEDD5]"
+                    className="group flex items-center justify-between border border-[#FED7AA] bg-[#FFF7ED] p-3.5 pr-4 sm:pr-5 text-left transition-colors hover:border-[#F97316] hover:bg-[#FFEDD5]"
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#F97316] text-white">
@@ -1207,12 +1208,12 @@ export function AuthAccountModal({
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">
                           {t.wishlist}
                         </p>
-                        <p className="mt-0.5 text-base font-bold text-[#111111] tabular-nums">
+                        <p className="mt-0.5 text-base font-bold text-[#111111] tabular-nums lining-nums">
                           {favoritesCount} {language === 'en' ? 'saved' : 'እቃ'}
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#C2410C] group-hover:translate-x-0.5 transition-transform">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-white/80 px-2.5 py-1 text-xs font-bold text-[#C2410C] shadow-xs transition-all group-hover:bg-white group-hover:translate-x-0.5">
                       <span>{language === 'en' ? 'Open' : 'ክፈት'}</span>
                       <ChevronRight className="h-4 w-4" />
                     </span>
@@ -1676,7 +1677,7 @@ export function SupportModal({
             rel="noreferrer"
             className="inline-flex flex-1 items-center justify-center gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] py-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111]"
           >
-            <Send className="h-3.5 w-3.5 text-[#F97316]" />
+            <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
             <span>Telegram Support</span>
           </a>
         </div>
@@ -2442,7 +2443,7 @@ export function TrackOrderLookupModal({
                 onClick={() => void handleCopyReceipt()}
                 className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
               >
-                <Send className="h-3.5 w-3.5" />
+                <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
                 <span>{language === 'en' ? 'Send on Telegram' : 'በቴሌግራም ላክ'}</span>
               </a>
               <button

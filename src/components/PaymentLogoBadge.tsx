@@ -9,38 +9,166 @@ export interface PaymentLogoBadgeProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<PaymentLogoBadgeProps['size']>, string> = {
-  xs: 'h-6 w-6 rounded-md',
-  sm: 'h-8 w-8 rounded-lg',
-  md: 'h-9 w-9 rounded-xl',
-  lg: 'h-11 w-11 rounded-xl',
+  xs: 'h-6 w-6 rounded-md text-[9px]',
+  sm: 'h-8 w-8 rounded-lg text-[11px]',
+  md: 'h-9 w-9 rounded-xl text-xs',
+  lg: 'h-11 w-11 rounded-xl text-sm',
 };
 
 type BrandMeta = {
   bg: string;
+  border: string;
   accent: string;
   text: string;
-  monogram: string;
+  label: string;
+  sublabel?: string;
 };
 
-const BANK_BRANDS: Record<string, BrandMeta> = {
-  telebirr: { bg: '#0072CE', accent: '#10B981', text: '#FFFFFF', monogram: 'tb' },
-  cbe: { bg: '#5B21B6', accent: '#F59E0B', text: '#FFFFFF', monogram: 'CBE' },
-  boa: { bg: '#881337', accent: '#FBBF24', text: '#FFFFFF', monogram: 'BOA' },
-  awash: { bg: '#1D4ED8', accent: '#F59E0B', text: '#FFFFFF', monogram: 'AW' },
-  dashen: { bg: '#0F172A', accent: '#38BDF8', text: '#FFFFFF', monogram: 'DB' },
-  chapa: { bg: '#0D9488', accent: '#A7F3D0', text: '#FFFFFF', monogram: 'CH' },
-  cod: { bg: '#166534', accent: '#BBF7D0', text: '#FFFFFF', monogram: 'ETB' },
-  wegagen: { bg: '#EA580C', accent: '#FED7AA', text: '#FFFFFF', monogram: 'WG' },
-  hibret: { bg: '#4338CA', accent: '#C7D2FE', text: '#FFFFFF', monogram: 'HB' },
-  zemen: { bg: '#B91C1C', accent: '#FDE68A', text: '#FFFFFF', monogram: 'ZM' },
-  nib: { bg: '#92400E', accent: '#FDE68A', text: '#FFFFFF', monogram: 'NIB' },
-  coop: { bg: '#15803D', accent: '#FDE047', text: '#FFFFFF', monogram: 'CO' },
-  bunna: { bg: '#78350F', accent: '#FDBA74', text: '#FFFFFF', monogram: 'BN' },
-  enat: { bg: '#9D174D', accent: '#FBCFE8', text: '#FFFFFF', monogram: 'EN' },
-  berhan: { bg: '#0369A1', accent: '#BAE6FD', text: '#FFFFFF', monogram: 'BR' },
-  oromia: { bg: '#047857', accent: '#FBBF24', text: '#FFFFFF', monogram: 'OR' },
-  abay: { bg: '#0E7490', accent: '#A5F3FC', text: '#FFFFFF', monogram: 'AB' },
-  amhara: { bg: '#1E40AF', accent: '#F59E0B', text: '#FFFFFF', monogram: 'AM' },
+const BRAND_CONFIGS: Record<string, BrandMeta> = {
+  telebirr: {
+    bg: '#0072CE',
+    border: '#005BB5',
+    accent: '#10B981',
+    text: '#FFFFFF',
+    label: 'telebirr',
+    sublabel: 'PAY',
+  },
+  cbe: {
+    bg: '#5B21B6',
+    border: '#4C1D95',
+    accent: '#F59E0B',
+    text: '#FFFFFF',
+    label: 'CBE',
+    sublabel: 'BANK',
+  },
+  boa: {
+    bg: '#881337',
+    border: '#700D2B',
+    accent: '#FBBF24',
+    text: '#FFFFFF',
+    label: 'BOA',
+    sublabel: 'BANK',
+  },
+  awash: {
+    bg: '#1D4ED8',
+    border: '#1E40AF',
+    accent: '#F59E0B',
+    text: '#FFFFFF',
+    label: 'AWASH',
+    sublabel: 'BANK',
+  },
+  dashen: {
+    bg: '#0F172A',
+    border: '#020617',
+    accent: '#38BDF8',
+    text: '#FFFFFF',
+    label: 'DASHEN',
+    sublabel: 'BANK',
+  },
+  cod: {
+    bg: '#166534',
+    border: '#14532D',
+    accent: '#BBF7D0',
+    text: '#FFFFFF',
+    label: 'COD',
+    sublabel: 'ETB',
+  },
+  chapa: {
+    bg: '#0D9488',
+    border: '#0F766E',
+    accent: '#A7F3D0',
+    text: '#FFFFFF',
+    label: 'CHAPA',
+    sublabel: 'PAY',
+  },
+  wegagen: {
+    bg: '#C2410C',
+    border: '#9A3412',
+    accent: '#FED7AA',
+    text: '#FFFFFF',
+    label: 'WEG',
+    sublabel: 'BANK',
+  },
+  hibret: {
+    bg: '#4338CA',
+    border: '#3730A3',
+    accent: '#C7D2FE',
+    text: '#FFFFFF',
+    label: 'HIBRET',
+    sublabel: 'BANK',
+  },
+  zemen: {
+    bg: '#B91C1C',
+    border: '#991B1B',
+    accent: '#FDE68A',
+    text: '#FFFFFF',
+    label: 'ZEMEN',
+    sublabel: 'BANK',
+  },
+  nib: {
+    bg: '#92400E',
+    border: '#78350F',
+    accent: '#FDE68A',
+    text: '#FFFFFF',
+    label: 'NIB',
+    sublabel: 'BANK',
+  },
+  coop: {
+    bg: '#15803D',
+    border: '#166534',
+    accent: '#FDE047',
+    text: '#FFFFFF',
+    label: 'COOP',
+    sublabel: 'BANK',
+  },
+  bunna: {
+    bg: '#78350F',
+    border: '#572608',
+    accent: '#FDBA74',
+    text: '#FFFFFF',
+    label: 'BUNNA',
+    sublabel: 'BANK',
+  },
+  enat: {
+    bg: '#9D174D',
+    border: '#831843',
+    accent: '#FBCFE8',
+    text: '#FFFFFF',
+    label: 'ENAT',
+    sublabel: 'BANK',
+  },
+  berhan: {
+    bg: '#0369A1',
+    border: '#075985',
+    accent: '#BAE6FD',
+    text: '#FFFFFF',
+    label: 'BERHAN',
+    sublabel: 'BANK',
+  },
+  oromia: {
+    bg: '#047857',
+    border: '#065F46',
+    accent: '#FBBF24',
+    text: '#FFFFFF',
+    label: 'OROMIA',
+    sublabel: 'BANK',
+  },
+  abay: {
+    bg: '#0E7490',
+    border: '#155E75',
+    accent: '#A5F3FC',
+    text: '#FFFFFF',
+    label: 'ABAY',
+    sublabel: 'BANK',
+  },
+  amhara: {
+    bg: '#1E40AF',
+    border: '#1E3A8A',
+    accent: '#F59E0B',
+    text: '#FFFFFF',
+    label: 'AMHARA',
+    sublabel: 'BANK',
+  },
 };
 
 export function PaymentLogoBadge({
@@ -51,17 +179,19 @@ export function PaymentLogoBadge({
 }: PaymentLogoBadgeProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const key = String(method || 'cod').toLowerCase();
-  const brand = BANK_BRANDS[key] ?? {
+  const brand = BRAND_CONFIGS[key] ?? {
     bg: '#111111',
+    border: '#27272A',
     accent: '#F97316',
     text: '#FFFFFF',
-    monogram: key.slice(0, 3).toUpperCase() || 'PAY',
+    label: key.slice(0, 4).toUpperCase() || 'PAY',
+    sublabel: 'ETB',
   };
 
   if (customLogoUrl && !imgFailed) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white p-0.5 ${SIZE_CLASSES[size]} ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white p-0.5 shadow-xs ${SIZE_CLASSES[size]} ${className}`}
       >
         <img
           src={customLogoUrl}
@@ -74,171 +204,83 @@ export function PaymentLogoBadge({
     );
   }
 
+  // Clean typographic monogram brand badges
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden shadow-xs ${SIZE_CLASSES[size]} ${className}`}
-      style={{ backgroundColor: brand.bg }}
-      aria-hidden="true"
+      className={`relative inline-flex shrink-0 flex-col items-center justify-center overflow-hidden border shadow-xs select-none transition-transform ${SIZE_CLASSES[size]} ${className}`}
+      style={{
+        backgroundColor: brand.bg,
+        borderColor: brand.border,
+        color: brand.text,
+      }}
+      aria-label={`${brand.label} payment badge`}
     >
-      <svg viewBox="0 0 36 36" className="h-full w-full" fill="none">
-        <rect width="36" height="36" rx="8" fill={brand.bg} />
-        <circle cx="30" cy="6" r="10" fill={brand.accent} fillOpacity="0.24" />
-        {key === 'telebirr' ? (
-          <>
-            <path
-              d="M11 23C11 16.5 16 11 23 10.5C21.5 16 18 19.5 13 21.5"
-              stroke={brand.accent}
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-            <circle cx="23.5" cy="11" r="2.6" fill="#FFFFFF" />
-            <text
-              x="18"
-              y="28.5"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="7.5"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
+      {/* Top micro brand highlight bar */}
+      <span
+        className="absolute top-0 inset-x-0 h-[2px] opacity-80"
+        style={{ backgroundColor: brand.accent }}
+        aria-hidden="true"
+      />
+
+      {key === 'telebirr' ? (
+        <span className="flex flex-col items-center justify-center leading-none tracking-tight">
+          <span className="font-extrabold tracking-tight" style={{ fontSize: size === 'xs' ? '7.5px' : size === 'sm' ? '9px' : '10.5px' }}>
+            tele<span style={{ color: brand.accent }}>birr</span>
+          </span>
+          {size !== 'xs' && (
+            <span
+              className="mt-0.5 font-bold uppercase tracking-[0.14em] opacity-85"
+              style={{ fontSize: '6px', color: brand.accent }}
             >
-              telebirr
-            </text>
-          </>
-        ) : key === 'cbe' ? (
-          <>
-            <path
-              d="M18 6L27 10.5V16.5C27 21.8 23.1 26.4 18 28.5C12.9 26.4 9 21.8 9 16.5V10.5L18 6Z"
-              stroke={brand.accent}
-              strokeWidth="2.2"
-              fill={brand.accent}
-              fillOpacity="0.16"
-            />
-            <text
-              x="18"
-              y="20.5"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="9"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
-            >
-              CBE
-            </text>
-          </>
-        ) : key === 'boa' ? (
-          <>
-            <polygon
-              points="18,6 21,12.5 28,13 22.8,17.5 24.5,24.5 18,20.8 11.5,24.5 13.2,17.5 8,13 15,12.5"
-              fill={brand.accent}
-              fillOpacity="0.32"
-              stroke={brand.accent}
-              strokeWidth="1.6"
-            />
-            <text
-              x="18"
-              y="30"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="8.5"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
-            >
-              BOA
-            </text>
-          </>
-        ) : key === 'awash' ? (
-          <>
-            <path
-              d="M8 21C11 16 14 16 17 20C20 24 23 24 28 16"
-              stroke={brand.accent}
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-            <text
-              x="18"
-              y="14"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="8.5"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
-            >
-              AW
-            </text>
-          </>
-        ) : key === 'dashen' ? (
-          <>
-            <path
-              d="M7 24L14.5 12L19.5 19L23.5 14.5L29 24H7Z"
-              fill={brand.accent}
-              fillOpacity="0.3"
-              stroke={brand.accent}
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <text
-              x="18"
-              y="22.5"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="8"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
-            >
-              DB
-            </text>
-          </>
-        ) : key === 'cod' ? (
-          <>
-            <rect
-              x="7"
-              y="10"
-              width="22"
-              height="16"
-              rx="3"
-              stroke={brand.accent}
-              strokeWidth="1.8"
-              fill={brand.accent}
-              fillOpacity="0.16"
-            />
-            <text
-              x="18"
-              y="21"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="8.5"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
+              PAY
+            </span>
+          )}
+        </span>
+      ) : key === 'cod' ? (
+        <span className="flex flex-col items-center justify-center leading-none tracking-wider">
+          <span className="font-extrabold tracking-wider" style={{ fontSize: size === 'xs' ? '8px' : size === 'sm' ? '10px' : '11px' }}>
+            COD
+          </span>
+          {size !== 'xs' && (
+            <span
+              className="mt-0.5 font-bold tracking-widest opacity-85"
+              style={{ fontSize: '6px', color: brand.accent }}
             >
               ETB
-            </text>
-          </>
-        ) : (
-          <>
-            <rect
-              x="7"
-              y="7"
-              width="22"
-              height="22"
-              rx="5"
-              stroke={brand.accent}
-              strokeWidth="1.5"
-              strokeOpacity="0.6"
-            />
-            <text
-              x="18"
-              y="21.5"
-              textAnchor="middle"
-              fill={brand.text}
-              fontSize="9.5"
-              fontWeight="800"
-              fontFamily="system-ui, sans-serif"
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className="flex flex-col items-center justify-center leading-none text-center">
+          <span
+            className="font-extrabold tracking-tight"
+            style={{
+              fontSize:
+                brand.label.length > 5
+                  ? size === 'xs'
+                    ? '6.5px'
+                    : size === 'sm'
+                      ? '8px'
+                      : '9.5px'
+                  : size === 'xs'
+                    ? '8px'
+                    : size === 'sm'
+                      ? '10px'
+                      : '11px',
+            }}
+          >
+            {brand.label}
+          </span>
+          {size !== 'xs' && brand.sublabel && (
+            <span
+              className="mt-0.5 font-bold tracking-[0.16em] opacity-85"
+              style={{ fontSize: '5.5px', color: brand.accent }}
             >
-              {brand.monogram}
-            </text>
-          </>
-        )}
-      </svg>
+              {brand.sublabel}
+            </span>
+          )}
+        </span>
+      )}
     </span>
   );
 }
