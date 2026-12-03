@@ -4845,6 +4845,62 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   });
 
+  app.get('/api/maps/places-autocomplete', async (req, res) => {
+    const input = String(req.query.input ?? '').trim();
+    if (!input || input.length < 2) {
+      res.json({ predictions: [] });
+      return;
+    }
+    const mapsKey = getUsableMapsApiKey();
+    if (!mapsKey) {
+      res.json({ predictions: [] });
+      return;
+    }
+    try {
+      const url = new URL('https://maps.googleapis.com/maps/api/place/autocomplete/json');
+      url.searchParams.set('input', input);
+      url.searchParams.set('components', 'country:et');
+      url.searchParams.set('location', '9.0205,38.8022');
+      url.searchParams.set('radius', '30000');
+      url.searchParams.set('key', mapsKey);
+
+      const response = await fetch(url.toString());
+      const data = await response.json() as { predictions?: any[]; status?: string; error_message?: string };
+      if (!response.ok || data.status === 'REQUEST_DENIED' || data.status === 'OVER_QUERY_LIMIT') {
+        res.json({ predictions: [], error: data.error_message || data.status });
+        return;
+      }
+      res.json(data);
+    } catch {
+      res.json({ predictions: [] });
+    }
+  });
+
+  app.get('/api/maps/place-details', async (req, res) => {
+    const placeId = String(req.query.place_id ?? '').trim();
+    if (!placeId) {
+      res.status(400).json({ error: 'place_id is required' });
+      return;
+    }
+    const mapsKey = getUsableMapsApiKey();
+    if (!mapsKey) {
+      res.status(503).json({ error: 'Maps API key not configured' });
+      return;
+    }
+    try {
+      const url = new URL('https://maps.googleapis.com/maps/api/place/details/json');
+      url.searchParams.set('place_id', placeId);
+      url.searchParams.set('fields', 'formatted_address,geometry,name,address_components');
+      url.searchParams.set('key', mapsKey);
+
+      const response = await fetch(url.toString());
+      const data = await response.json() as { result?: any; status?: string; error_message?: string };
+      res.json(data);
+    } catch (e) {
+      res.status(500).json({ error: 'Failed to fetch place details' });
+    }
+  });
+
   app.post('/api/ai/analyze-garment', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {

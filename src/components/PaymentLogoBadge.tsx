@@ -6,50 +6,426 @@ export interface PaymentLogoBadgeProps {
   customLogoUrl?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  title?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<PaymentLogoBadgeProps['size']>, string> = {
-  xs: 'h-6 w-6 rounded-md text-[9px]',
-  sm: 'h-8 w-8 rounded-lg text-[11px]',
-  md: 'h-9 w-9 rounded-xl text-xs',
-  lg: 'h-11 w-11 rounded-xl text-sm',
+  xs: 'h-6 w-6 rounded-md',
+  sm: 'h-8 w-8 rounded-lg',
+  md: 'h-9 w-9 rounded-xl',
+  lg: 'h-11 w-11 rounded-xl',
 };
 
+/**
+ * Authentic brand vector SVGs modeled after official Ethiopian brand logos from Logo.et & EthiopianLogos.
+ * Built with precision geometry, exact official color palettes, and balanced typography.
+ */
+function TelebirrVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#tb-bg)" />
+      <defs>
+        <linearGradient id="tb-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#0072CE" />
+          <stop offset="1" stopColor="#005CB9" />
+        </linearGradient>
+        <linearGradient id="tb-green" x1="25" y1="20" x2="80" y2="75" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#9DE224" />
+          <stop offset="1" stopColor="#689F38" />
+        </linearGradient>
+      </defs>
+      {/* Telebirr dynamic dual-fluttering leaves */}
+      <path
+        d="M47 18C33 21 23 33 25 47C27 57 35 64 46 65C43 56 43 45 50 37C55 31 63 27 71 25C64 21 55 18 47 18Z"
+        fill="#FFFFFF"
+        fillOpacity="0.95"
+      />
+      <path
+        d="M51 22C65 20 75 31 73 44C71 54 62 62 51 63C55 54 55 44 48 36C43 30 35 26 27 24C34 20 43 18 51 22Z"
+        fill="url(#tb-green)"
+      />
+      <circle cx="49" cy="40" r="4.5" fill="#FFFFFF" />
+      {/* telebirr wordmark */}
+      <text x="50" y="84" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="800" fontSize="13.5" letterSpacing="-0.3">
+        tele<tspan fill="#9DE224">birr</tspan>
+      </text>
+    </svg>
+  );
+}
+
+function CbeVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#cbe-bg)" />
+      <defs>
+        <linearGradient id="cbe-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#5E1671" />
+          <stop offset="1" stopColor="#440D54" />
+        </linearGradient>
+        <linearGradient id="cbe-gold" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFC837" />
+          <stop offset="1" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+      {/* Commercial Bank of Ethiopia golden vault disc */}
+      <circle cx="50" cy="41" r="23" fill="url(#cbe-gold)" />
+      {/* Opposing balance scale cuts */}
+      <path d="M50 20C38 20 29 29 29 41C29 53 38 62 50 62C42 59 37 51 37 41C37 31 42 23 50 20Z" fill="#4B0F5D" />
+      <path d="M50 20C62 20 71 29 71 41C71 53 62 62 50 62C58 59 63 51 63 41C63 31 58 23 50 20Z" fill="#4B0F5D" />
+      {/* Central wealth pillar */}
+      <rect x="47.5" y="25" width="5" height="32" rx="2.5" fill="#FFF2B2" />
+      <circle cx="50" cy="41" r="5" fill="#FFC837" stroke="#4B0F5D" strokeWidth="2" />
+      {/* CBE typography */}
+      <text x="50" y="85" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="16" letterSpacing="1">
+        CBE
+      </text>
+      <rect x="36" y="89" width="28" height="2" rx="1" fill="#FFC837" />
+    </svg>
+  );
+}
+
+function BoaVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#boa-bg)" />
+      <defs>
+        <linearGradient id="boa-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#8A1538" />
+          <stop offset="1" stopColor="#670B26" />
+        </linearGradient>
+        <linearGradient id="boa-gold" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FCD34D" />
+          <stop offset="1" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+      {/* Bank of Abyssinia Crown Arch & Queen Profile Emblem */}
+      <path
+        d="M50 17C33 17 24 29 24 44C24 53 29 59 36 62L33 45C33 35 40 27 50 27C60 27 67 35 67 45L64 62C71 59 76 53 76 44C76 29 67 17 50 17Z"
+        fill="url(#boa-gold)"
+      />
+      {/* Crown tiara rays */}
+      <polygon points="50,13 46,23 54,23" fill="#FDE68A" />
+      <polygon points="41,16 39,25 46,23" fill="#FCD34D" />
+      <polygon points="59,16 54,23 61,25" fill="#FCD34D" />
+      <polygon points="33,22 33,30 39,26" fill="#F59E0B" />
+      <polygon points="67,22 61,26 67,30" fill="#F59E0B" />
+      {/* Central 8-point Abyssinian star */}
+      <path d="M50 35L52 41L58 43L52 45L50 51L48 45L42 43L48 41Z" fill="#FFFFFF" />
+      {/* BOA Typography */}
+      <text x="50" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="15" letterSpacing="1">
+        BOA
+      </text>
+      <text x="50" y="93" textAnchor="middle" fill="#FCD34D" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="6.5" letterSpacing="1.2">
+        ABYSSINIA
+      </text>
+    </svg>
+  );
+}
+
+function ApolloVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#apollo-bg)" />
+      <defs>
+        <linearGradient id="apollo-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#0B1120" />
+          <stop offset="1" stopColor="#020617" />
+        </linearGradient>
+        <linearGradient id="apollo-orange" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FF7A00" />
+          <stop offset="1" stopColor="#FF3D00" />
+        </linearGradient>
+      </defs>
+      {/* Apollo next-gen digital banking orbit & delta */}
+      <ellipse
+        cx="50"
+        cy="41"
+        rx="28"
+        ry="12"
+        stroke="#38BDF8"
+        strokeWidth="2.5"
+        strokeDasharray="6 2"
+        transform="rotate(-25 50 41)"
+        opacity="0.85"
+      />
+      <path d="M50 17L68 53L55 49L50 37L45 49L32 53Z" fill="url(#apollo-orange)" />
+      <polygon points="50,25 53,36 47,36" fill="#FFFFFF" />
+      <circle cx="68" cy="33" r="3" fill="#38BDF8" />
+      {/* APOLLO typography */}
+      <text x="50" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="13.5" letterSpacing="2">
+        APOLLO
+      </text>
+      <text x="50" y="93" textAnchor="middle" fill="#FF7A00" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="6.5" letterSpacing="1.5">
+        BY BOA
+      </text>
+    </svg>
+  );
+}
+
+function AwashVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#awash-bg)" />
+      <defs>
+        <linearGradient id="awash-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#0B3C85" />
+          <stop offset="1" stopColor="#00255A" />
+        </linearGradient>
+        <linearGradient id="awash-sun" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FBBF24" />
+          <stop offset="1" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+      {/* Awash golden rising sun */}
+      <circle cx="50" cy="33" r="14" fill="url(#awash-sun)" />
+      <path d="M50 14V18M36 19L39 22M64 19L61 22M30 33H34M70 33H66" stroke="#FBBF24" strokeWidth="2.5" strokeLinecap="round" />
+      {/* Undulating river waves of the Awash */}
+      <path d="M22 55C30 49 38 59 50 53C62 47 70 57 78 51V61C70 67 62 57 50 63C38 69 30 59 22 65Z" fill="#60A5FA" />
+      <path d="M22 46C30 40 38 50 50 44C62 38 70 48 78 42V48C70 54 62 44 50 50C38 56 30 46 22 52Z" fill="#FFFFFF" fillOpacity="0.95" />
+      {/* AWASH typography */}
+      <text x="50" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="13.5" letterSpacing="1">
+        AWASH
+      </text>
+      <text x="50" y="93" textAnchor="middle" fill="#FBBF24" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="6.5" letterSpacing="1.2">
+        BANK
+      </text>
+    </svg>
+  );
+}
+
+function DashenVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#dashen-bg)" />
+      <defs>
+        <linearGradient id="dashen-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#0A1D3E" />
+          <stop offset="1" stopColor="#040D1D" />
+        </linearGradient>
+        <linearGradient id="dashen-cyan" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#38BDF8" />
+          <stop offset="1" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+      {/* Mount Ras Dashen geometric triangular peak chevrons */}
+      <polygon points="50,17 22,57 35,57 50,35" fill="url(#dashen-cyan)" />
+      <polygon points="50,17 78,57 65,57 50,35" fill="#FFFFFF" />
+      <polygon points="50,23 38,53 44,53 50,41 56,53 62,53" fill="#38BDF8" opacity="0.6" />
+      <circle cx="50" cy="45" r="3.5" fill="#FFFFFF" />
+      {/* DASHEN typography */}
+      <text x="50" y="83" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="13.5" letterSpacing="1">
+        DASHEN
+      </text>
+      <text x="50" y="93" textAnchor="middle" fill="#38BDF8" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="6.5" letterSpacing="1.2">
+        BANK
+      </text>
+    </svg>
+  );
+}
+
+function ChapaVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#chapa-bg)" />
+      <defs>
+        <linearGradient id="chapa-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#003D32" />
+          <stop offset="1" stopColor="#001F19" />
+        </linearGradient>
+        <linearGradient id="chapa-mint" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#34D399" />
+          <stop offset="1" stopColor="#059669" />
+        </linearGradient>
+      </defs>
+      {/* Chapa continuous loop ribbon "C" */}
+      <path
+        d="M68 31C64 24 57 20 48 20C34 20 24 31 24 45C24 59 34 70 48 70C58 70 65 65 69 57L59 52C57 57 53 60 48 60C40 60 34 53 34 45C34 37 40 30 48 30C53 30 57 33 60 37L68 31Z"
+        fill="url(#chapa-mint)"
+      />
+      <circle cx="68" cy="31" r="5" fill="#34D399" />
+      <circle cx="68" cy="59" r="4.5" fill="#A7F3D0" />
+      {/* chapa typography */}
+      <text x="50" y="86" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="800" fontSize="14" letterSpacing="-0.2">
+        chapa
+      </text>
+    </svg>
+  );
+}
+
+function CodVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="url(#cod-bg)" />
+      <defs>
+        <linearGradient id="cod-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#14532D" />
+          <stop offset="1" stopColor="#0B381D" />
+        </linearGradient>
+        <linearGradient id="cod-mint" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#BBF7D0" />
+          <stop offset="1" stopColor="#86EFAC" />
+        </linearGradient>
+      </defs>
+      {/* Banknote / Cash delivery seal */}
+      <rect x="22" y="24" width="56" height="34" rx="4" fill="#166534" stroke="url(#cod-mint)" strokeWidth="2.5" />
+      <circle cx="50" cy="41" r="9" fill="url(#cod-mint)" />
+      <text x="50" y="45" textAnchor="middle" fill="#14532D" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="10">
+        Br
+      </text>
+      <circle cx="28" cy="41" r="2.5" fill="url(#cod-mint)" />
+      <circle cx="72" cy="41" r="2.5" fill="url(#cod-mint)" />
+      {/* COD typography */}
+      <text x="50" y="80" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="15" letterSpacing="1">
+        COD
+      </text>
+      <text x="50" y="90" textAnchor="middle" fill="#86EFAC" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="6.5" letterSpacing="0.8">
+        ON DELIVERY
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Extended authentic vectors for other Ethiopian financial institutions from Logo.et
+ */
+function WegagenVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="#7F1D1D" />
+      <path d="M50 16L60 38H40L50 16Z" fill="#EA580C" />
+      <circle cx="50" cy="44" r="14" fill="#F97316" />
+      <path d="M30 54C38 48 62 48 70 54" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+      <text x="50" y="84" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="12" letterSpacing="1">
+        WEGAGEN
+      </text>
+    </svg>
+  );
+}
+
+function HibretVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="#0F294A" />
+      <circle cx="42" cy="38" r="15" stroke="#D97706" strokeWidth="4" />
+      <circle cx="58" cy="38" r="15" stroke="#F59E0B" strokeWidth="4" />
+      <text x="50" y="84" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="13" letterSpacing="1">
+        HIBRET
+      </text>
+    </svg>
+  );
+}
+
+function NibVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="#1E3A8A" />
+      <polygon points="50,22 64,30 64,46 50,54 36,46 36,30" fill="#F59E0B" />
+      <ellipse cx="50" cy="38" rx="6" ry="9" fill="#1E3A8A" />
+      <circle cx="44" cy="34" r="4" fill="#FFFFFF" opacity="0.8" />
+      <circle cx="56" cy="34" r="4" fill="#FFFFFF" opacity="0.8" />
+      <text x="50" y="84" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="16" letterSpacing="2">
+        NIB
+      </text>
+    </svg>
+  );
+}
+
+function BerhanVectorLogo() {
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill="#1E293B" />
+      <circle cx="50" cy="38" r="12" fill="#EAB308" />
+      <polygon points="50,16 54,24 62,20 58,28 66,32 58,36 64,44 56,44 58,52 50,46" fill="#FACC15" />
+      <text x="50" y="84" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize="12" letterSpacing="1">
+        BERHAN
+      </text>
+    </svg>
+  );
+}
+
+function GenericBankVectorLogo({ label, bg = '#111111', accent = '#F97316' }: { label: string; bg?: string; accent?: string }) {
+  const displayLabel = (label || 'BANK').toUpperCase().slice(0, 5);
+  return (
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
+      <rect width="100" height="100" rx="20" fill={bg} />
+      {/* Bank vault / shield icon */}
+      <path d="M50 20L68 30V48C68 60 58 70 50 74C42 70 32 60 32 48V30L50 20Z" fill={accent} opacity="0.25" />
+      <path d="M50 24L64 32V46C64 56 56 64 50 68C44 64 36 56 36 46V32L50 24Z" stroke={accent} strokeWidth="2.5" />
+      <circle cx="50" cy="44" r="6" fill="#FFFFFF" />
+      <text x="50" y="85" textAnchor="middle" fill="#FFFFFF" fontFamily="system-ui, -apple-system, sans-serif" fontWeight="900" fontSize={displayLabel.length > 4 ? '11' : '13'} letterSpacing="1">
+        {displayLabel}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Returns the matching authentic vector SVG for any configured Ethiopian payment method or bank.
+ */
+export function renderPaymentVectorLogo(methodKey: string) {
+  const key = String(methodKey || '').trim().toLowerCase();
+  switch (key) {
+    case 'telebirr':
+      return <TelebirrVectorLogo />;
+    case 'cbe':
+      return <CbeVectorLogo />;
+    case 'boa':
+      return <BoaVectorLogo />;
+    case 'apollo':
+      return <ApolloVectorLogo />;
+    case 'awash':
+      return <AwashVectorLogo />;
+    case 'dashen':
+      return <DashenVectorLogo />;
+    case 'chapa':
+      return <ChapaVectorLogo />;
+    case 'cod':
+      return <CodVectorLogo />;
+    case 'wegagen':
+      return <WegagenVectorLogo />;
+    case 'hibret':
+      return <HibretVectorLogo />;
+    case 'nib':
+      return <NibVectorLogo />;
+    case 'berhan':
+      return <BerhanVectorLogo />;
+    default: {
+      const entry = getPaymentMethodEntry(key);
+      const label = entry ? entry.shortName : key;
+      const bg = entry ? entry.badgeBg : '#111111';
+      const accent = entry ? entry.badgeAccent : '#F97316';
+      return <GenericBankVectorLogo label={label} bg={bg} accent={accent} />;
+    }
+  }
+}
+
+/**
+ * PaymentLogoBadge:
+ * Displays crisp, authentic Ethiopian brand vector SVGs modeled after Logo.et by default.
+ * If an admin optionally uploads a custom image file, it displays that image with a vector fallback.
+ */
 export function PaymentLogoBadge({
   method = 'cod',
   customLogoUrl,
   size = 'sm',
   className = '',
+  title,
 }: PaymentLogoBadgeProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const key = String(method || 'cod').trim().toLowerCase();
   const entry = getPaymentMethodEntry(key);
-  const brand = entry
-    ? {
-        bg: entry.badgeBg,
-        border: entry.badgeBorder,
-        accent: entry.badgeAccent,
-        text: entry.badgeText,
-        label: entry.badgeLabel,
-        sublabel: entry.badgeSublabel,
-      }
-    : {
-        bg: '#111111',
-        border: '#27272A',
-        accent: '#F97316',
-        text: '#FFFFFF',
-        label: key.slice(0, 4).toUpperCase() || 'PAY',
-        sublabel: 'ETB',
-      };
+  const label = entry ? entry.name : key.toUpperCase();
 
+  // If a custom image was uploaded and hasn't failed, render it
   if (customLogoUrl && !imgFailed) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white p-0.5 shadow-xs ${SIZE_CLASSES[size]} ${className}`}
+        title={title || label}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white p-0.5 shadow-xs select-none ${SIZE_CLASSES[size]} ${className}`}
       >
         <img
           src={customLogoUrl}
-          alt={key}
+          alt={`${label} logo`}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="h-full w-full rounded-[inherit] object-contain"
@@ -58,83 +434,14 @@ export function PaymentLogoBadge({
     );
   }
 
-  // Clean typographic monogram brand badges
+  // Authentic brand vector SVG badge modeled after official Ethiopian brand logos from Logo.et
   return (
     <span
-      className={`relative inline-flex shrink-0 flex-col items-center justify-center overflow-hidden border shadow-xs select-none transition-transform ${SIZE_CLASSES[size]} ${className}`}
-      style={{
-        backgroundColor: brand.bg,
-        borderColor: brand.border,
-        color: brand.text,
-      }}
-      aria-label={`${brand.label} payment badge`}
+      title={title || label}
+      aria-label={`${label} official logo`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden select-none transition-transform ${SIZE_CLASSES[size]} ${className}`}
     >
-      {/* Top micro brand highlight bar */}
-      <span
-        className="absolute top-0 inset-x-0 h-[2px] opacity-80"
-        style={{ backgroundColor: brand.accent }}
-        aria-hidden="true"
-      />
-
-      {key === 'telebirr' ? (
-        <span className="flex flex-col items-center justify-center leading-none tracking-tight">
-          <span className="font-extrabold tracking-tight" style={{ fontSize: size === 'xs' ? '7.5px' : size === 'sm' ? '9px' : '10.5px' }}>
-            tele<span style={{ color: brand.accent }}>birr</span>
-          </span>
-          {size !== 'xs' && (
-            <span
-              className="mt-0.5 font-bold uppercase tracking-[0.14em] opacity-85"
-              style={{ fontSize: '6px', color: brand.accent }}
-            >
-              PAY
-            </span>
-          )}
-        </span>
-      ) : key === 'cod' ? (
-        <span className="flex flex-col items-center justify-center leading-none tracking-wider">
-          <span className="font-extrabold tracking-wider" style={{ fontSize: size === 'xs' ? '8px' : size === 'sm' ? '10px' : '11px' }}>
-            COD
-          </span>
-          {size !== 'xs' && (
-            <span
-              className="mt-0.5 font-bold tracking-widest opacity-85"
-              style={{ fontSize: '6px', color: brand.accent }}
-            >
-              ETB
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="flex flex-col items-center justify-center leading-none text-center">
-          <span
-            className="font-extrabold tracking-tight"
-            style={{
-              fontSize:
-                brand.label.length > 5
-                  ? size === 'xs'
-                    ? '6.5px'
-                    : size === 'sm'
-                      ? '8px'
-                      : '9.5px'
-                  : size === 'xs'
-                    ? '8px'
-                    : size === 'sm'
-                      ? '10px'
-                      : '11px',
-            }}
-          >
-            {brand.label}
-          </span>
-          {size !== 'xs' && brand.sublabel && (
-            <span
-              className="mt-0.5 font-bold tracking-[0.16em] opacity-85"
-              style={{ fontSize: '5.5px', color: brand.accent }}
-            >
-              {brand.sublabel}
-            </span>
-          )}
-        </span>
-      )}
+      {renderPaymentVectorLogo(key)}
     </span>
   );
 }

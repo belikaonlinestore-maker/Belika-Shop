@@ -240,7 +240,12 @@ export class BelikaStoreDatabase {
     customDbPath?: string,
   ) {
     this.defaultBranches = defaultBranches;
-    this.dbFilePath = customDbPath ? path.resolve(customDbPath) : path.resolve(baseDir, '.belika_store.sqlite');
+    const belikaDbPath = path.resolve(baseDir, 'belika.db');
+    this.dbFilePath = customDbPath
+      ? path.resolve(customDbPath)
+      : fs.existsSync(belikaDbPath)
+        ? belikaDbPath
+        : path.resolve(baseDir, '.belika_store.sqlite');
     fs.mkdirSync(path.dirname(this.dbFilePath), { recursive: true });
     this.db = new DatabaseSync(this.dbFilePath);
 
@@ -260,6 +265,7 @@ export class BelikaStoreDatabase {
     }
     this.migrateKvProductsIfNeeded();
     this.purgeExpiredSessionsAndOtps();
+    this.checkpointWal();
     this.cleanupTimer = setInterval(() => {
       try {
         this.purgeExpiredSessionsAndOtps();
@@ -272,11 +278,21 @@ export class BelikaStoreDatabase {
     }
   }
 
+  checkpointWal() {
+    if (this.inTransaction) return;
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // Ignore checkpoint errors if another handle holds a lock
+    }
+  }
+
   close() {
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
     }
+    this.checkpointWal();
     try {
       this.db.close();
     } catch {
@@ -290,9 +306,11 @@ export class BelikaStoreDatabase {
     }
     this.inTransaction = true;
     this.db.exec('BEGIN IMMEDIATE;');
+    let committed = false;
     try {
       const result = fn();
       this.db.exec('COMMIT;');
+      committed = true;
       return result;
     } catch (err) {
       try {
@@ -303,6 +321,9 @@ export class BelikaStoreDatabase {
       throw err;
     } finally {
       this.inTransaction = false;
+      if (committed) {
+        this.checkpointWal();
+      }
     }
   }
 
@@ -787,6 +808,7 @@ export class BelikaStoreDatabase {
         acc.expoPushToken ?? null,
         acc.createdAt,
       );
+    this.checkpointWal();
   }
 
   touchAccountLastSeen(accountId: string) {

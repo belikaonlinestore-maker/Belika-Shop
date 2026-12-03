@@ -40,6 +40,7 @@ import {
   SupportMessage,
 } from '../data/belikaCatalog';
 import { TelegramIcon } from './BrandIcons';
+import { PaymentLogoBadge } from './PaymentLogoBadge';
 
 function resolveOrderItemMeta(
   item: StoreOrder['items'][number] & { productName?: string; unitPrice?: number },
@@ -259,11 +260,14 @@ export function TrackingReceiptModal({
               : `${order.deliveryProvider ? `${order.deliveryProvider.toUpperCase()} · ` : ''}${order.deliveryCity ? `${order.deliveryCity}${order.deliverySubcity ? ` (${order.deliverySubcity})` : ''} · ` : ''}${order.deliveryAddress}`}
           </p>
           {order.paymentMethod && (
-            <p className="text-[#111111]">
-              {language === 'en' ? 'Payment:' : 'ክፍያ:'}{' '}
-              {formatPaymentMethodLabel(order.paymentMethod, language)}
-              {order.paymentReference ? ` (${order.paymentReference})` : ''}
-            </p>
+            <div className="flex items-center gap-1.5 text-[#111111]">
+              <span className="text-[#52525B]">{language === 'en' ? 'Payment:' : 'ክፍያ:'}</span>
+              <PaymentLogoBadge method={order.paymentMethod} size="xs" className="h-4 w-4 shrink-0 rounded-[2px]" />
+              <span className="font-semibold">{formatPaymentMethodLabel(order.paymentMethod, language)}</span>
+              {order.paymentReference ? (
+                <span className="font-mono text-[11px] text-[#71717A]">({order.paymentReference})</span>
+              ) : null}
+            </div>
           )}
           {order.cancellationReason && (
             <p className="text-[#DC2626]">

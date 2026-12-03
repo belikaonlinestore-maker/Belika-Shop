@@ -66,6 +66,7 @@ interface CheckoutViewProps {
   freeDeliveryRemaining: number;
   freeDeliveryProgressPct: number;
   effectiveDeliveryFee: number;
+  isDeliveryFeeExact?: boolean;
   orderTotalWithDelivery: number;
   orderNotice: { type: 'success' | 'error'; text: string } | null;
 
@@ -143,6 +144,7 @@ export function CheckoutView({
   freeDeliveryRemaining,
   freeDeliveryProgressPct,
   effectiveDeliveryFee,
+  isDeliveryFeeExact,
   orderTotalWithDelivery,
   orderNotice,
   customerName,
@@ -220,6 +222,33 @@ export function CheckoutView({
   } | null>(null);
   const [verifyErrorMsg, setVerifyErrorMsg] = useState<string | null>(null);
 
+  // Hidden-Map Location Search and Confirmation State
+  const [locationSearchInput, setLocationSearchInput] = useState('');
+  const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [suggestions, setSuggestions] = useState<
+    Array<{ description: string; placeId?: string; mainText?: string; secondaryText?: string }>
+  >([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [confirmedLocationInfo, setConfirmedLocationInfo] = useState<{
+    area: string;
+    fee: number;
+    isExact: boolean;
+  } | null>(null);
+  const [isBagSummaryExpanded, setIsBagSummaryExpanded] = useState(false);
+
+  const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
+  const deliveryDetail = calculateDeliveryFeeDetail({
+    fulfillment,
+    deliveryCity,
+    deliverySubcity,
+    deliveryAddress,
+    deliveryDistanceKm,
+    discountedSubtotal,
+    branch: activeBranchInfo,
+  });
+  const isDeliveryExact = isDeliveryFeeExact ?? deliveryDetail.isExact;
+
   useEffect(() => {
     setPaymentVerifyResult(null);
     setVerifyErrorMsg(null);
@@ -233,6 +262,258 @@ export function CheckoutView({
   );
   const selectedPaymentOption =
     activePaymentMethods.find((m) => m.id === paymentMethod) ?? activePaymentMethods[0];
+
+  useEffect(() => {
+    if (
+      activePaymentMethods.length > 0 &&
+      !activePaymentMethods.some((m) => m.id === paymentMethod)
+    ) {
+      onSetPaymentMethod(activePaymentMethods[0].id);
+    }
+  }, [activePaymentMethods, paymentMethod, onSetPaymentMethod]);
+
+  useEffect(() => {
+    const q = locationSearchInput.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsSearchingPlaces(true);
+      try {
+        const res = await fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(q)}`);
+        const data = (await res.json().catch(() => ({}))) as { predictions?: any[] };
+        if (cancelled) return;
+        const apiPredictions: Array<{
+          description: string;
+          placeId?: string;
+          mainText?: string;
+          secondaryText?: string;
+        }> = Array.isArray(data?.predictions)
+          ? data.predictions.map((p) => ({
+              description: String(p.description ?? ''),
+              placeId: typeof p.place_id === 'string' ? p.place_id : undefined,
+              mainText: String(p.structured_formatting?.main_text ?? p.description ?? ''),
+              secondaryText: String(p.structured_formatting?.secondary_text ?? ''),
+            }))
+          : [];
+
+        const qLower = q.toLowerCase();
+        const localMatches = ADDIS_PRESETS.filter(
+          (p) =>
+            p.label.toLowerCase().includes(qLower) ||
+            p.subcity.toLowerCase().includes(qLower) ||
+            p.address.toLowerCase().includes(qLower),
+        ).map((p) => ({
+          description: p.address,
+          placeId: undefined,
+          mainText: p.label,
+          secondaryText: `${p.subcity}, Addis Ababa`,
+        }));
+
+        const combined = [...localMatches, ...apiPredictions];
+        const unique = combined.filter(
+          (item, idx, self) =>
+            idx ===
+            self.findIndex(
+              (s) => s.description.toLowerCase() === item.description.toLowerCase(),
+            ),
+        );
+        setSuggestions(unique.slice(0, 6));
+      } catch {
+        if (!cancelled) setSuggestions([]);
+      } finally {
+        if (!cancelled) setIsSearchingPlaces(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [locationSearchInput]);
+
+  const handleSelectSuggestion = async (item: {
+    description: string;
+    placeId?: string;
+    mainText?: string;
+    secondaryText?: string;
+  }) => {
+    setShowSuggestions(false);
+    setLocationSearchInput(item.mainText || item.description);
+
+    let coords: DeliveryCoordinates | undefined;
+    let formattedAddr = item.description;
+    let subcityGuess = '';
+
+    if (item.placeId) {
+      try {
+        const res = await fetch(
+          `/api/maps/place-details?place_id=${encodeURIComponent(item.placeId)}`,
+        );
+        if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            result?: {
+              geometry?: { location?: { lat?: number; lng?: number } };
+              formatted_address?: string;
+              address_components?: Array<{ long_name: string; types: string[] }>;
+            };
+          };
+          const loc = data?.result?.geometry?.location;
+          if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+            coords = { lat: loc.lat, lng: loc.lng };
+          }
+          if (data?.result?.formatted_address) {
+            formattedAddr = data.result.formatted_address;
+          }
+          if (Array.isArray(data?.result?.address_components)) {
+            for (const comp of data.result.address_components) {
+              const types = comp.types || [];
+              if (
+                types.includes('sublocality') ||
+                types.includes('sublocality_level_1') ||
+                types.includes('neighborhood')
+              ) {
+                subcityGuess = comp.long_name;
+              }
+            }
+          }
+        }
+      } catch {
+        // keep fallback
+      }
+    }
+
+    if (!subcityGuess) {
+      const textLower = `${item.description} ${formattedAddr}`.toLowerCase();
+      for (const preset of ADDIS_PRESETS) {
+        if (
+          textLower.includes(preset.label.toLowerCase()) ||
+          textLower.includes(preset.subcity.toLowerCase())
+        ) {
+          subcityGuess = preset.subcity;
+          break;
+        }
+      }
+    }
+
+    onSetDeliveryAddress(formattedAddr);
+    if (subcityGuess) onSetDeliverySubcity(subcityGuess);
+    onSetDeliveryCity('Addis Ababa');
+
+    let distKm: number | undefined;
+    if (coords) {
+      onSetDeliveryCoords(coords);
+      distKm = computeDistanceKm(activeBranchInfo.coords, coords);
+      onSetDeliveryDistanceKm(distKm);
+    }
+
+    const detail = calculateDeliveryFeeDetail({
+      fulfillment: 'delivery',
+      deliveryCity: 'Addis Ababa',
+      deliverySubcity: subcityGuess || deliverySubcity,
+      deliveryAddress: formattedAddr,
+      deliveryDistanceKm: distKm,
+      discountedSubtotal,
+      branch: activeBranchInfo,
+    });
+
+    onSetEstimatedDeliveryFee(detail.fee);
+    setConfirmedLocationInfo({
+      area: item.mainText || formattedAddr,
+      fee: detail.fee,
+      isExact: detail.isExact,
+    });
+  };
+
+  const handleSelectPresetChip = (preset: { label: string; subcity: string; address: string }) => {
+    onSetDeliverySubcity(preset.subcity);
+    onSetDeliveryAddress(preset.address);
+    onSetDeliveryCity('Addis Ababa');
+    setLocationSearchInput(preset.label);
+    setShowSuggestions(false);
+
+    const detail = calculateDeliveryFeeDetail({
+      fulfillment: 'delivery',
+      deliveryCity: 'Addis Ababa',
+      deliverySubcity: preset.subcity,
+      deliveryAddress: preset.address,
+      discountedSubtotal,
+      branch: activeBranchInfo,
+    });
+
+    onSetEstimatedDeliveryFee(detail.fee);
+    setConfirmedLocationInfo({
+      area: preset.label,
+      fee: detail.fee,
+      isExact: detail.isExact,
+    });
+  };
+
+  const handleUseGpsLocation = () => {
+    if (!navigator.geolocation) {
+      _onShareGps();
+      return;
+    }
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        onSetDeliveryCoords(coords);
+        const dist = computeDistanceKm(activeBranchInfo.coords, coords);
+        onSetDeliveryDistanceKm(dist);
+
+        let resolvedAddr = `GPS Pin (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
+        let subcity = deliverySubcity;
+
+        try {
+          const res = await fetch(
+            `/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
+          );
+          if (res.ok) {
+            const data = (await res.json().catch(() => ({}))) as {
+              address?: string;
+              subcity?: string;
+            };
+            if (data?.address) resolvedAddr = data.address;
+            if (data?.subcity) subcity = data.subcity;
+          }
+        } catch {
+          // fallback
+        }
+
+        onSetDeliveryAddress(resolvedAddr);
+        if (subcity) onSetDeliverySubcity(subcity);
+        onSetDeliveryCity('Addis Ababa');
+        setLocationSearchInput(resolvedAddr);
+        setShowSuggestions(false);
+
+        const detail = calculateDeliveryFeeDetail({
+          fulfillment: 'delivery',
+          deliveryCity: 'Addis Ababa',
+          deliverySubcity: subcity,
+          deliveryAddress: resolvedAddr,
+          deliveryDistanceKm: dist,
+          discountedSubtotal,
+          branch: activeBranchInfo,
+        });
+
+        onSetEstimatedDeliveryFee(detail.fee);
+        setConfirmedLocationInfo({
+          area: subcity ? `${subcity} (GPS)` : 'Addis Ababa (GPS)',
+          fee: detail.fee,
+          isExact: detail.isExact,
+        });
+        setIsLocatingGps(false);
+      },
+      () => {
+        setIsLocatingGps(false);
+        _onShareGps();
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
 
   const handleCopyAccount = (account: string, key: string) => {
     onCopyText(account, key.toUpperCase());
@@ -342,7 +623,6 @@ export function CheckoutView({
     }
   };
 
-  const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
   const regionalPreviewFee = calculateDeliveryFee({
     fulfillment,
     deliveryCity,
@@ -398,8 +678,66 @@ export function CheckoutView({
         </div>
       ) : (
         <div className="grid gap-8 lg:grid-cols-12">
-          {/* Left: Bag Items */}
+          {/* Left: Collapsible Compact Bag Summary & Free Delivery Progress */}
           <div className="space-y-3 lg:col-span-6">
+            <div className="rounded-[2px] border border-[#E5E7EB] bg-white p-3.5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShoppingBag className="h-4 w-4 shrink-0 text-[#111111]" />
+                  <span className="text-xs font-bold text-[#111111] truncate">
+                    {language === 'en' ? `Bag Summary (${cartCount} items)` : `የኪስ ቦርሳ (${cartCount} እቃዎች)`} · Total ETB {(cartSubtotal - promoDiscountAmount).toLocaleString('en-US')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsBagSummaryExpanded((prev) => !prev)}
+                  className="shrink-0 text-xs font-bold text-[#111111] underline hover:text-[#EA580C]"
+                >
+                  {isBagSummaryExpanded ? (language === 'en' ? 'Hide ▴' : 'ደብቅ ▴') : (language === 'en' ? 'Show / Edit ▾' : 'አሳይ / ⏷')}
+                </button>
+              </div>
+
+              {isBagSummaryExpanded && (
+                <div className="mt-3 space-y-2.5 border-t border-[#E5E7EB] pt-3">
+                  {cartItems.map((item) => {
+                    const product = products.find((c) => c.id === item.productId);
+                    if (!product) return null;
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-[2px] bg-[#FAFAFA] border border-[#E5E7EB]">
+                            {product.images?.[0] ? (
+                              <img src={product.images[0]} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <Store className="h-4 w-4 m-auto text-[#71717A]" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#111111] truncate">{language === 'en' ? product.name : product.nameAm}</p>
+                            <p className="text-[11px] text-[#52525B]">
+                              {item.size} · Qty: {item.quantity}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-bold text-[#111111] tabular-nums">
+                            ETB {(product.price * item.quantity).toLocaleString('en-US')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveItem(item.id)}
+                            className="text-[10px] font-semibold text-[#DC2626] hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-4">
               <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
                 <span className="inline-flex items-center gap-1.5">
@@ -421,86 +759,6 @@ export function CheckoutView({
                 />
               </div>
             </div>
-
-            {cartItems.map((item) => {
-              const product = products.find((candidate) => candidate.id === item.productId);
-              if (!product) return null;
-              return (
-                <div
-                  key={item.id}
-                  className="flex gap-4 rounded-[2px] border border-[#E5E7EB] bg-white p-4"
-                >
-                  <div className="h-28 w-22 shrink-0 overflow-hidden rounded-[2px] bg-[#FAFAFA]">
-                    {product.images?.[0] ? (
-                      <img
-                        src={product.images[0]}
-                        alt={language === 'en' ? product.name : product.nameAm}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <Store className="h-6 w-6 text-[#71717A]" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[#111111] sm:text-base">
-                          {language === 'en' ? product.name : product.nameAm}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-[#52525B]">
-                          {t.sizes}: {item.size} · {item.color}
-                        </p>
-                        {item.customNote && (
-                          <p className="mt-1 rounded-[2px] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
-                            {language === 'en' ? 'Note:' : 'ማስታወሻ:'} {item.customNote}
-                          </p>
-                        )}
-                      </div>
-                      <span className="text-sm font-bold text-[#111111] tabular-nums">
-                        ETB {(product.price * item.quantity).toLocaleString('en-US')}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between">
-                      <div className="inline-flex items-center rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA]">
-                        <button
-                          type="button"
-                          onClick={() => onChangeQty(item.id, -1)}
-                          aria-label="Decrease quantity"
-                          className="flex min-h-[36px] min-w-[36px] items-center justify-center text-[#111111]"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="min-w-[28px] text-center text-xs font-bold tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onChangeQty(item.id, 1)}
-                          aria-label="Increase quantity"
-                          className="flex min-h-[36px] min-w-[36px] items-center justify-center text-[#111111]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.id)}
-                        className="inline-flex min-h-[36px] items-center gap-1 px-2 text-xs font-semibold text-[#DC2626] hover:underline"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>{t.remove}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
           </div>
 
           {/* Right: Two-Step Editorial Checkout Form */}
@@ -678,6 +936,95 @@ export function CheckoutView({
 
                 {fulfillment === 'delivery' && (
                   <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                    {/* Hidden-Map Location Search Bar & GPS */}
+                    <div className="relative">
+                      <label className="mb-1 block text-xs font-semibold text-[#111111]">
+                        {language === 'en'
+                          ? 'Search Neighborhood, Condominium, or Landmark'
+                          : 'አካባቢ፣ ኮንዶሚኒየም ወይም መለያ ምልክት ፈልግ'}
+                      </label>
+                      <div className="relative flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+                          <input
+                            value={locationSearchInput}
+                            onChange={(e) => {
+                              setLocationSearchInput(e.target.value);
+                              setShowSuggestions(true);
+                            }}
+                            onFocus={() => {
+                              if (locationSearchInput.trim().length >= 2 || suggestions.length > 0) {
+                                setShowSuggestions(true);
+                              }
+                            }}
+                            placeholder={
+                              language === 'en'
+                                ? 'Search neighborhood, condominium, or building...'
+                                : 'አካባቢ፣ ኮንዶሚኒየም ወይም ህንፃ ይፈልጉ...'
+                            }
+                            className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pl-9 pr-3 text-xs text-[#111111] focus:border-[#111111] focus:outline-none"
+                          />
+                          {isSearchingPlaces && (
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-[#71717A]">
+                              ...
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isLocatingGps || _gpsLoading}
+                          onClick={handleUseGpsLocation}
+                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-[2px] border border-[#111111] bg-[#111111] px-3.5 text-xs font-semibold text-white transition hover:bg-[#EA580C] hover:border-[#EA580C] disabled:opacity-50"
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-[#F97316]" />
+                          <span>{isLocatingGps ? (language === 'en' ? 'Locating…' : 'በመፈለግ ላይ…') : 'Use GPS'}</span>
+                        </button>
+                      </div>
+
+                      {/* Clean Confirmation Line */}
+                      {confirmedLocationInfo && (
+                        <div className="mt-2 flex items-center justify-between rounded-[2px] border border-[#166534]/30 bg-[#DCFCE7] px-3 py-2 text-xs text-[#166534]">
+                          <span className="flex items-center gap-1.5 truncate pr-2 font-semibold">
+                            <Check className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{confirmedLocationInfo.area}</span>
+                          </span>
+                          <span className="shrink-0 font-bold tabular-nums">
+                            {confirmedLocationInfo.fee === 0
+                              ? (language === 'en' ? 'Delivery: Free' : 'ማድረሻ፡ ነፃ')
+                              : confirmedLocationInfo.isExact
+                                ? `${language === 'en' ? 'Delivery fee' : 'የማድረሻ ክፍያ'}: ETB ${confirmedLocationInfo.fee.toLocaleString('en-US')}`
+                                : `${language === 'en' ? 'Est. delivery fee' : 'ግምታዊ የማድረሻ ክፍያ'}: ETB ${confirmedLocationInfo.fee.toLocaleString('en-US')}`}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Dropdown Suggestions */}
+                      {showSuggestions && suggestions.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-lg">
+                          {suggestions.map((item, idx) => (
+                            <button
+                              key={`${item.description}-${idx}`}
+                              type="button"
+                              onClick={() => void handleSelectSuggestion(item)}
+                              className="flex w-full items-start gap-2.5 border-b border-[#F4F4F5] p-2.5 text-left text-xs transition hover:bg-[#F9FAFB] last:border-b-0"
+                            >
+                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2410C]" />
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-[#111111]">
+                                  {item.mainText || item.description}
+                                </p>
+                                {item.secondaryText && (
+                                  <p className="truncate text-[11px] text-[#71717A]">
+                                    {item.secondaryText}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     <div>
                       <span className="mb-1.5 block text-xs font-semibold text-[#111111]">
                         {language === 'en' ? 'Quick Area & Condominium Presets' : 'ቀልጣፋ አካባቢዎች እና ኮንዶሚኒየሞች'}
@@ -687,11 +1034,7 @@ export function CheckoutView({
                           <button
                             key={preset.label}
                             type="button"
-                            onClick={() => {
-                              onSetDeliverySubcity(preset.subcity);
-                              onSetDeliveryAddress(preset.address);
-                              onSetDeliveryCity('Addis Ababa');
-                            }}
+                            onClick={() => handleSelectPresetChip(preset)}
                             className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
                           >
                             + {preset.label}
@@ -814,7 +1157,7 @@ export function CheckoutView({
                   <span className="mb-1.5 block text-xs font-semibold text-[#111111]">
                     {t.paymentMethodLabel}
                   </span>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                     {activePaymentMethods.map((method) => {
                       const active = paymentMethod === method.id;
                       return (
@@ -822,18 +1165,20 @@ export function CheckoutView({
                           key={method.id}
                           type="button"
                           onClick={() => onSetPaymentMethod(method.id)}
-                          className={`flex min-h-[46px] items-center gap-2.5 rounded-[2px] border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                          className={`flex flex-col items-center justify-center gap-1.5 rounded-[2px] border p-2.5 text-center transition-all ${
                             active
-                              ? 'border-[#111111] bg-[#111111] text-white'
+                              ? 'border-[#111111] bg-[#111111] text-white shadow-sm ring-2 ring-[#111111]'
                               : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111]'
                           }`}
                         >
                           <PaymentLogoBadge
                             method={method.id}
                             customLogoUrl={activeBranchInfo.paymentLogos?.[method.id]}
-                            size="xs"
+                            size="md"
                           />
-                          <span className="min-w-0 leading-snug">{method.label}</span>
+                          <span className={`text-[11px] font-semibold tracking-tight truncate w-full ${active ? 'text-white' : 'text-[#111111]'}`}>
+                            {method.shortLabel || method.label.split(' ')[0]}
+                          </span>
                         </button>
                       );
                     })}
@@ -1115,14 +1460,16 @@ export function CheckoutView({
                     {fulfillment === 'delivery' && (
                       <div className="flex justify-between">
                         <span>
-                          {language === 'en' ? 'Courier Fee' : 'የማድረሻ ክፍያ'}
-                          {deliveryDistanceKm ? ` (${deliveryDistanceKm} km)` : ''}
+                          {isDeliveryExact
+                            ? (language === 'en' ? 'Delivery fee' : 'የማድረሻ ክፍያ')
+                            : (language === 'en' ? 'Est. delivery fee' : 'ግምታዊ የማድረሻ ክፍያ')}
+                          {deliveryDistanceKm && !isDeliveryExact ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
                         </span>
                         <span className="font-semibold text-[#111111] tabular-nums">
                           {effectiveDeliveryFee === 0
-                            ? qualifiesFreeDelivery && deliveryCity === 'Addis Ababa'
-                              ? 'FREE (ETB 5,000+)'
-                              : 'FREE'
+                            ? qualifiesFreeDelivery && (deliveryCity === 'Addis Ababa' || !deliveryCity)
+                              ? (language === 'en' ? 'Free (ETB 5,000+)' : 'ነፃ (ከ5,000 ብር በላይ)')
+                              : (language === 'en' ? 'Free' : 'ነፃ')
                             : `ETB ${effectiveDeliveryFee.toLocaleString('en-US')}`}
                         </span>
                       </div>

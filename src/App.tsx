@@ -40,6 +40,7 @@ import {
   BranchDepartment,
   BranchInfo,
   branchServesDepartment,
+  calculateDeliveryFeeDetail,
   CartItem,
   CATEGORY_THUMBNAILS,
   colorSwatchHex,
@@ -93,6 +94,7 @@ import { CategoryDrawer } from './components/CategoryDrawer';
 import { FilterDrawer } from './components/FilterDrawer';
 import { CompareModal } from './components/CompareModal';
 import { CheckoutView } from './components/CheckoutView';
+import { PaymentLogoBadge } from './components/PaymentLogoBadge';
 import {
   AuthAccountModal,
   ExpoExportModal,
@@ -198,6 +200,28 @@ function normalizeBranchMap(
         inc?.paymentLogos && typeof inc.paymentLogos === 'object'
           ? { ...inc.paymentLogos }
           : def.paymentLogos ?? {},
+      paymentActive:
+        inc?.paymentActive && typeof inc.paymentActive === 'object'
+          ? { ...inc.paymentActive }
+          : def.paymentActive ?? {},
+      paymentAccounts:
+        inc?.paymentAccounts && typeof inc.paymentAccounts === 'object'
+          ? { ...inc.paymentAccounts }
+          : def.paymentAccounts ?? {},
+      paymentAccountNames:
+        inc?.paymentAccountNames && typeof inc.paymentAccountNames === 'object'
+          ? { ...inc.paymentAccountNames }
+          : def.paymentAccountNames ?? {},
+      deliveryPricing:
+        inc?.deliveryPricing && typeof inc.deliveryPricing === 'object'
+          ? {
+              flatRate: typeof inc.deliveryPricing.flatRate === 'number' ? inc.deliveryPricing.flatRate : def.deliveryPricing?.flatRate ?? 150,
+              freeThreshold: typeof inc.deliveryPricing.freeThreshold === 'number' ? inc.deliveryPricing.freeThreshold : def.deliveryPricing?.freeThreshold ?? 5000,
+              areaRates: inc.deliveryPricing.areaRates && typeof inc.deliveryPricing.areaRates === 'object'
+                ? { ...inc.deliveryPricing.areaRates }
+                : { ...(def.deliveryPricing?.areaRates ?? {}) },
+            }
+          : def.deliveryPricing ? { ...def.deliveryPricing } : undefined,
     };
   }
   return out;
@@ -325,6 +349,7 @@ export default function App() {
   const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(
     loadInitialBranches,
   );
+  const activeBranchInfo = department === 'All' ? branches.Women : branches[department];
   const [supportMessages, setSupportMessages] = useState<SupportMessage[]>(() =>
     safeLoad<SupportMessage[]>(CACHE_KEYS.supportMessages, []),
   );
@@ -1111,9 +1136,31 @@ export default function App() {
     return Math.min(cartSubtotal, activePromo.value);
   }, [activePromo, cartSubtotal]);
 
-  const qualifiesFreeDelivery = cartSubtotal >= FREE_DELIVERY_THRESHOLD;
-  const effectiveDeliveryFee =
-    fulfillment === 'delivery' ? (qualifiesFreeDelivery ? 0 : estimatedDeliveryFee) : 0;
+  const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
+  const deliveryFeeDetail = useMemo(() => {
+    return calculateDeliveryFeeDetail({
+      fulfillment,
+      deliveryCity,
+      deliverySubcity,
+      deliveryAddress,
+      deliveryDistanceKm,
+      discountedSubtotal,
+      branch: activeBranchInfo,
+    });
+  }, [
+    fulfillment,
+    deliveryCity,
+    deliverySubcity,
+    deliveryAddress,
+    deliveryDistanceKm,
+    discountedSubtotal,
+    activeBranchInfo,
+  ]);
+
+  const effectiveDeliveryFee = deliveryFeeDetail.fee;
+  const isDeliveryFeeExact = deliveryFeeDetail.isExact;
+  const qualifiesFreeDelivery =
+    effectiveDeliveryFee === 0 && fulfillment === 'delivery';
 
   const orderTotalWithDelivery = Math.max(
     0,
@@ -2730,7 +2777,6 @@ export default function App() {
     );
   };
 
-  const activeBranchInfo = department === 'All' ? branches.Women : branches[department];
   const currentHeroSlide =
     department === 'All'
       ? dynamicHeroSlides[activeHeroIdx % dynamicHeroSlides.length]
@@ -2927,21 +2973,23 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setAuthMode('signin');
                 setAuthError(null);
-                setResetStep(null);
                 setShowAuthModal(true);
               }}
               aria-label="Account"
-              className="relative hidden h-9 items-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111] sm:inline-flex"
+              className={`relative hidden h-9 items-center gap-1.5 border px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
+                showAuthModal
+                  ? 'border-[#111111] bg-[#111111] text-white'
+                  : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
+              }`}
             >
               <User className="h-3.5 w-3.5" />
               <span className="max-w-[100px] truncate">
                 {currentUser
                   ? currentUser.name.split(' ')[0]
                   : language === 'en'
-                    ? 'Sign In'
-                    : 'ግባ'}
+                    ? 'Account'
+                    : 'መለያ'}
               </span>
               {unreadNotificationCount > 0 && (
                 <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 font-sans text-[10px] font-bold text-white tabular-nums lining-nums">
@@ -4231,6 +4279,7 @@ export default function App() {
           freeDeliveryRemaining={freeDeliveryRemaining}
           freeDeliveryProgressPct={freeDeliveryProgressPct}
           effectiveDeliveryFee={effectiveDeliveryFee}
+          isDeliveryFeeExact={isDeliveryFeeExact}
           orderTotalWithDelivery={orderTotalWithDelivery}
           orderNotice={orderNotice}
           customerName={customerName}
@@ -4873,19 +4922,14 @@ export default function App() {
                         return (
                           <div
                             key={`foot-pay-${pm.id}`}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 sm:px-2.5 sm:py-1"
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] py-0.5 pr-2.5 pl-1 sm:py-1 sm:pr-3 sm:pl-1.5 transition-colors hover:border-white/30"
                           >
-                            {customLogo ? (
-                              <img
-                                src={customLogo}
-                                alt={`${pm.shortLabel} logo`}
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                                className="h-3 w-3 shrink-0 rounded-xs bg-white object-contain p-[1px] sm:h-3.5 sm:w-3.5"
-                              />
-                            ) : null}
+                            <PaymentLogoBadge
+                              method={pm.id}
+                              customLogoUrl={customLogo}
+                              size="xs"
+                              className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 rounded-[2px] shadow-none"
+                            />
                             <span className="whitespace-nowrap text-[10px] font-semibold tracking-tight text-white sm:text-[11px]">
                               {pm.shortLabel}
                             </span>
@@ -5218,12 +5262,12 @@ export default function App() {
           type="button"
           onClick={() => {
             setShowCategoryDrawer(false);
-            setAuthMode('signin');
             setAuthError(null);
-            setResetStep(null);
             setShowAuthModal(true);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#71717A]"
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+            showAuthModal ? 'text-[#111111]' : 'text-[#71717A]'
+          }`}
         >
           <User className="h-4 w-4" />
           {unreadNotificationCount > 0 && (

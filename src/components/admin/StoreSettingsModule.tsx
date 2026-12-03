@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   CreditCard,
@@ -17,16 +18,22 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Truck,
 } from 'lucide-react';
 import {
   AuthUser,
+  BranchDeliveryPricing,
   BranchDepartment,
   BranchInfo,
   createDefaultBankAccounts,
+  DEFAULT_DELIVERY_PRICING,
   DEFAULT_MEGENAGNA_STORE_LOCATION,
   ETHIOPIAN_BANKS,
   EthiopianBankId,
   formatFooterBranchLines,
+  getPaymentAccountName,
+  getPaymentAccountNumber,
+  isPaymentMethodActive,
   isProductPubliclyApproved,
   Language,
   normalizeStoreLocations,
@@ -41,7 +48,7 @@ import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from '../BrandIcons';
 import { fileToOptimizedDataUrl, safeReadJsonResponse } from '../../utils/imageHelper';
 
-export type StoreControlSubTab = 'location' | 'payments' | 'social' | 'hero' | 'promos' | 'system';
+export type StoreControlSubTab = 'location' | 'delivery' | 'payments' | 'social' | 'hero' | 'promos' | 'system';
 
 export interface StoreSettingsModuleProps {
   language: Language;
@@ -172,6 +179,104 @@ export function StoreSettingsModule({
     return '';
   };
 
+  // Delivery pricing state & helpers
+  const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaRate, setNewAreaRate] = useState('');
+
+  const currentDeliveryPricing: BranchDeliveryPricing = b.deliveryPricing ?? {
+    ...DEFAULT_DELIVERY_PRICING,
+  };
+
+  const patchDeliveryPricing = (patch: Partial<BranchDeliveryPricing>) => {
+    const nextPricing: BranchDeliveryPricing = {
+      ...currentDeliveryPricing,
+      ...patch,
+      areaRates: { ...(currentDeliveryPricing.areaRates ?? {}), ...(patch.areaRates ?? {}) },
+    };
+    patchBranch({ deliveryPricing: nextPricing });
+  };
+
+  const updateAreaRate = (area: string, rate: number) => {
+    const areaRates = { ...(currentDeliveryPricing.areaRates ?? {}) };
+    areaRates[area.toLowerCase().trim()] = rate;
+    const nextPricing: BranchDeliveryPricing = {
+      ...currentDeliveryPricing,
+      areaRates,
+    };
+    patchBranch({ deliveryPricing: nextPricing });
+  };
+
+  const removeAreaRate = (area: string) => {
+    const areaRates = { ...(currentDeliveryPricing.areaRates ?? {}) };
+    delete areaRates[area.toLowerCase().trim()];
+    const nextPricing: BranchDeliveryPricing = {
+      ...currentDeliveryPricing,
+      areaRates,
+    };
+    patchBranch({ deliveryPricing: nextPricing });
+  };
+
+  const handleAddAreaRate = () => {
+    const name = newAreaName.trim().toLowerCase();
+    const rate = Number(newAreaRate);
+    if (!name) {
+      onToast('error', 'Please enter an area or condominium name.');
+      return;
+    }
+    if (isNaN(rate) || rate < 0) {
+      onToast('error', 'Please enter a valid rate in ETB.');
+      return;
+    }
+    updateAreaRate(name, rate);
+    setNewAreaName('');
+    setNewAreaRate('');
+    onToast('info', `Added exact delivery rate for "${name}": ETB ${rate}.`);
+  };
+
+  // Payment Active & Account helpers
+  const getMethodActive = (m: PaymentMethod): boolean => {
+    return isPaymentMethodActive(b, m);
+  };
+
+  const toggleMethodActive = (m: PaymentMethod) => {
+    const current = isPaymentMethodActive(b, m);
+    const nextActiveMap = { ...(b.paymentActive ?? {}), [m]: !current };
+    patchBranch({ paymentActive: nextActiveMap });
+  };
+
+  const getMethodAccount = (m: PaymentMethod): string => {
+    return getPaymentAccountNumber(b, m);
+  };
+
+  const setMethodAccount = (m: PaymentMethod, val: string) => {
+    const nextAccounts = { ...(b.paymentAccounts ?? {}), [m]: val };
+    const patch: Partial<BranchInfo> = { paymentAccounts: nextAccounts };
+    if (m === 'telebirr') {
+      patch.telebirrAccount = val;
+    } else if (m === 'cbe') {
+      patch.cbeAccount = val;
+      patch.bankAccounts = {
+        ...(b.bankAccounts ?? createDefaultBankAccounts()),
+        cbe: val,
+      };
+    } else if (m in (b.bankAccounts ?? createDefaultBankAccounts())) {
+      patch.bankAccounts = {
+        ...(b.bankAccounts ?? createDefaultBankAccounts()),
+        [m as EthiopianBankId]: val,
+      };
+    }
+    patchBranch(patch);
+  };
+
+  const getMethodAccountName = (m: PaymentMethod): string => {
+    return getPaymentAccountName(b, m);
+  };
+
+  const setMethodAccountName = (m: PaymentMethod, val: string) => {
+    const nextNames = { ...(b.paymentAccountNames ?? {}), [m]: val };
+    patchBranch({ paymentAccountNames: nextNames });
+  };
+
   const handleUploadPaymentLogo = async (
     method: PaymentMethod,
     e: React.ChangeEvent<HTMLInputElement>,
@@ -216,7 +321,7 @@ export function StoreSettingsModule({
     onToast('info', `Reset ${method.toUpperCase()} logo to default emblem.`);
   };
 
-  const handleApplySharedToAll = (scope: 'location' | 'payments' | 'contacts') => {
+  const handleApplySharedToAll = (scope: 'location' | 'delivery' | 'payments' | 'contacts') => {
     const src = branchDrafts[editingBranchTab];
     setBranchDrafts((prev) => {
       const next = { ...prev };
@@ -233,6 +338,16 @@ export function StoreSettingsModule({
             coords: src.coords,
             mapsUrl: src.mapsUrl,
           };
+        } else if (scope === 'delivery') {
+          next[dep] = {
+            ...next[dep],
+            deliveryPricing: src.deliveryPricing
+              ? {
+                  ...src.deliveryPricing,
+                  areaRates: { ...(src.deliveryPricing.areaRates ?? {}) },
+                }
+              : undefined,
+          };
         } else if (scope === 'payments') {
           next[dep] = {
             ...next[dep],
@@ -240,6 +355,9 @@ export function StoreSettingsModule({
             cbeAccount: src.cbeAccount,
             bankAccounts: { ...(src.bankAccounts ?? createDefaultBankAccounts()) },
             paymentLogos: { ...(src.paymentLogos ?? {}) },
+            paymentActive: { ...(src.paymentActive ?? {}) },
+            paymentAccounts: { ...(src.paymentAccounts ?? {}) },
+            paymentAccountNames: { ...(src.paymentAccountNames ?? {}) },
           };
         } else {
           next[dep] = {
@@ -255,9 +373,11 @@ export function StoreSettingsModule({
       'info',
       scope === 'location'
         ? `Applied ${editingBranchTab} location & hours to all 3 branches. Save to publish.`
-        : scope === 'payments'
-          ? `Copied ${editingBranchTab} banks, Telebirr & logos to all 3 branches. Save to publish.`
-          : `Copied ${editingBranchTab} store call number to all 3 branches. Save to publish.`,
+        : scope === 'delivery'
+          ? `Copied ${editingBranchTab} delivery pricing & area rates to all 3 branches. Save to publish.`
+          : scope === 'payments'
+            ? `Copied ${editingBranchTab} active payment methods, accounts & logos to all 3 branches. Save to publish.`
+            : `Copied ${editingBranchTab} store call number to all 3 branches. Save to publish.`,
     );
   };
 
@@ -463,7 +583,8 @@ export function StoreSettingsModule({
     ...(isOwner
       ? [
           { id: 'location' as const, label: 'Locations & Map', icon: <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" /> },
-          { id: 'payments' as const, label: 'Banks & Telebirr', icon: <CreditCard className="h-3.5 w-3.5" /> },
+          { id: 'delivery' as const, label: 'Delivery Pricing', icon: <Truck className="h-3.5 w-3.5 text-[#166534]" /> },
+          { id: 'payments' as const, label: 'Banks & Payments', icon: <CreditCard className="h-3.5 w-3.5 text-[#2563EB]" /> },
           { id: 'social' as const, label: 'Call & Channels', icon: <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" /> },
           { id: 'hero' as const, label: 'Hero & Pairings', icon: <Sparkles className="h-3.5 w-3.5 text-[#F97316]" /> },
         ]
@@ -473,7 +594,7 @@ export function StoreSettingsModule({
   ];
 
   const isBranchEditorTab =
-    subTab === 'location' || subTab === 'payments' || subTab === 'social' || subTab === 'hero';
+    subTab === 'location' || subTab === 'delivery' || subTab === 'payments' || subTab === 'social' || subTab === 'hero';
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] pb-24 text-[#111111]">
@@ -1062,297 +1183,360 @@ export function StoreSettingsModule({
           </div>
         )}
 
-        {/* TAB 2: Folded Banks & Payment Accounts Folder */}
+        {/* TAB 2: Delivery Pricing & Area Rates */}
+        {isOwner && subTab === 'delivery' && (
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
+                    <Truck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-[#111111] sm:text-base">
+                        Belika {editingBranchTab} · Delivery Pricing &amp; Area Rates
+                      </h2>
+                      <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold text-[#166534]">
+                        Exact Fee Pricing
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#71717A]">
+                      Configure exact delivery rates for Addis Ababa areas. Matching areas show the exact fee with no &ldquo;Est.&rdquo; prefix at checkout.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleApplySharedToAll('delivery')}
+                  className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#166534]"
+                >
+                  Copy Delivery Pricing to All 3 Branches
+                </button>
+              </div>
+
+              {/* Primary Flat Rate & Free Delivery Threshold */}
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+                  <label className="mb-1 block text-xs font-bold text-[#111111]">
+                    Default Addis Ababa Flat Rate (ETB)
+                  </label>
+                  <p className="mb-2.5 text-[11px] text-[#71717A]">
+                    Standard delivery fee applied to addresses without a specific area rate.
+                  </p>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-[#71717A]">
+                      ETB
+                    </span>
+                    <input
+                      type="number"
+                      value={currentDeliveryPricing.flatRate ?? 150}
+                      onChange={(e) =>
+                        patchDeliveryPricing({ flatRate: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-[#111111] focus:border-[#166534] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+                  <label className="mb-1 block text-xs font-bold text-[#111111]">
+                    Free Addis Delivery Threshold (ETB)
+                  </label>
+                  <p className="mb-2.5 text-[11px] text-[#71717A]">
+                    Orders meeting or exceeding this subtotal receive free delivery in Addis Ababa.
+                  </p>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-[#71717A]">
+                      ETB
+                    </span>
+                    <input
+                      type="number"
+                      value={currentDeliveryPricing.freeThreshold ?? 5000}
+                      onChange={(e) =>
+                        patchDeliveryPricing({ freeThreshold: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-[#111111] focus:border-[#166534] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Area & Condominium Preset Rates */}
+              <div className="mt-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+                      Exact Area &amp; Condominium Rates
+                    </h3>
+                    <p className="text-[11px] text-[#71717A]">
+                      When customers choose these presets or search matching locations, checkout displays the exact fee with no &ldquo;Est.&rdquo; prefix.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#F4F4F5] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
+                    {Object.keys(currentDeliveryPricing.areaRates ?? {}).length} Configured Areas
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(currentDeliveryPricing.areaRates ?? {}).map(([area, rate]) => (
+                    <div
+                      key={area}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold capitalize text-[#111111] truncate">{area}</p>
+                        <p className="font-mono text-[11px] text-[#166534] font-bold">
+                          ETB {rate.toLocaleString('en-US')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          value={rate}
+                          onChange={(e) => updateAreaRate(area, Math.max(0, Number(e.target.value)))}
+                          className="h-8 w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-xs text-[#111111] text-right focus:border-[#166534] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeAreaRate(area)}
+                          aria-label={`Remove ${area}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add New Area Rate Form */}
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#FAFAFA] p-3">
+                  <input
+                    value={newAreaName}
+                    onChange={(e) => setNewAreaName(e.target.value)}
+                    placeholder="Area / Condominium (e.g. Bole Atlas, Summit, Goro)"
+                    className="min-h-[38px] flex-1 min-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#166534] focus:outline-none"
+                  />
+                  <div className="relative w-28">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A]">
+                      ETB
+                    </span>
+                    <input
+                      type="number"
+                      value={newAreaRate}
+                      onChange={(e) => setNewAreaRate(e.target.value)}
+                      placeholder="180"
+                      className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-2 font-mono text-xs font-bold text-[#111111] focus:border-[#166534] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddAreaRate}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#111111] px-3.5 text-xs font-semibold text-white transition hover:bg-[#166534]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Area Rate</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: Banks & Payments (Active-Only Configuration for All 8 Approved Methods) */}
         {isOwner && subTab === 'payments' && (() => {
-          const activeBanksList = ETHIOPIAN_BANKS.filter((bank) => Boolean(getBankVal(bank.id).trim()));
-          const previewMethods: PaymentMethod[] = PAYMENT_CATALOG.map((p) => p.id);
+          const activeCount = PAYMENT_CATALOG.filter((p) => {
+            if (!getMethodActive(p.id)) return false;
+            if (p.id === 'cod' || p.id === 'chapa') return true;
+            return Boolean(getMethodAccount(p.id).trim());
+          }).length;
 
           return (
             <section className="space-y-4">
-              {/* Collapsible Folder Header Card */}
               <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
-                <button
-                  type="button"
-                  onClick={() => setBanksFolderOpen((prev) => !prev)}
-                  className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-[#FAFAFA] sm:p-5"
-                >
+                <div className="flex w-full flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
-                      {banksFolderOpen ? (
-                        <FolderOpen className="h-5 w-5" />
-                      ) : (
-                        <FolderClosed className="h-5 w-5" />
-                      )}
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                      <CreditCard className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-sm font-bold text-[#111111] sm:text-base">
-                          Banks & Payment Accounts
+                          Banks &amp; Payment Accounts
                         </h2>
                         <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
-                          {(b.telebirrAccount?.trim() ? 1 : 0) + activeBanksList.length + 1} Active
+                          {activeCount} Active at Checkout
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[#71717A]">
-                        Belika {editingBranchTab} · Telebirr, CBE, BOA, Apollo, Awash, Dashen, Chapa & COD
+                        Belika {editingBranchTab} · Toggle Active/Inactive and configure account details. Customer checkout displays ONLY active methods with valid accounts.
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <div className="flex items-center gap-1">
-                      {previewMethods.map((m) => (
-                        <PaymentLogoBadge
-                          key={`folder-prev-${m}`}
-                          method={m}
-                          customLogoUrl={b.paymentLogos?.[m]}
-                          size="xs"
-                        />
-                      ))}
-                    </div>
-                    <span className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111]">
-                      <span>{banksFolderOpen ? 'Fold Folder' : 'Open Folder'}</span>
-                      {banksFolderOpen ? (
-                        <ChevronUp className="h-4 w-4" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" />
-                      )}
-                    </span>
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplySharedToAll('payments')}
+                    className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-xs font-semibold text-[#111111] hover:border-[#2563EB]"
+                  >
+                    Copy Accounts &amp; Logos to All 3 Branches
+                  </button>
+                </div>
 
-                {banksFolderOpen && (
-                  <div className="space-y-4 border-t border-[#E5E7EB] p-4 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-[#71717A]">
-                        Leave any bank field blank to hide it from customer checkout. Upload custom logos anytime.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => handleApplySharedToAll('payments')}
-                        className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
-                      >
-                        Copy Accounts & Logos to All 3 Branches
-                      </button>
-                    </div>
+                <div className="space-y-3.5 border-t border-[#E5E7EB] p-4 sm:p-6">
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                    {PAYMENT_CATALOG.map((entry) => {
+                      const id = entry.id;
+                      const active = getMethodActive(id);
+                      const account = getMethodAccount(id);
+                      const accountName = getMethodAccountName(id);
+                      const customLogo = b.paymentLogos?.[id];
+                      const isCod = id === 'cod';
+                      const isChapa = id === 'chapa';
 
-                    {/* Featured Instant Payment Methods: Telebirr + Chapa + Cash on Delivery */}
-                    <div className="grid gap-3 md:grid-cols-3">
-                      {/* Telebirr Card */}
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <PaymentLogoBadge
-                              method="telebirr"
-                              customLogoUrl={b.paymentLogos?.telebirr}
-                              size="md"
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-[#111111]">Telebirr</p>
-                              <p className="text-[11px] text-[#71717A]">ቴሌብር ቀጥታ ክፍያ</p>
-                            </div>
-                          </div>
-                          <span
-                            className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                              b.telebirrAccount?.trim()
-                                ? 'bg-[#DCFCE7] text-[#166534]'
-                                : 'bg-[#E5E7EB] text-[#52525B]'
-                            }`}
-                          >
-                            {b.telebirrAccount?.trim() ? 'Active' : 'Hidden'}
-                          </span>
-                        </div>
+                      const isReadyAtCheckout = active && (isCod || isChapa || Boolean(account.trim()));
 
-                        <div className="mt-3 space-y-2">
-                          <input
-                            value={b.telebirrAccount}
-                            onChange={(e) => patchBranch({ telebirrAccount: e.target.value })}
-                            placeholder="+251 9..."
-                            className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:outline-none"
-                          />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111111] hover:border-[#F97316]">
-                              <ImagePlus className="h-3.5 w-3.5 text-[#C2410C]" />
-                              <span>{b.paymentLogos?.telebirr ? 'Change Logo' : 'Upload Logo'}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => void handleUploadPaymentLogo('telebirr', e)}
-                                className="sr-only"
-                              />
-                            </label>
-                            {b.paymentLogos?.telebirr && (
-                              <button
-                                type="button"
-                                onClick={() => handleResetPaymentLogo('telebirr')}
-                                className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-[11px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                              >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>Reset</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Chapa Online Gateway Card */}
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <PaymentLogoBadge
-                              method="chapa"
-                              customLogoUrl={b.paymentLogos?.chapa}
-                              size="md"
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-[#111111]">Chapa</p>
-                              <p className="text-[11px] text-[#71717A]">ቻፓ ኦንላይን ክፍያ</p>
-                            </div>
-                          </div>
-                          <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#166534]">
-                            Gateway
-                          </span>
-                        </div>
-
-                        <p className="mt-3 text-xs text-[#52525B]">
-                          Online gateway verification via server `CHAPA_SECRET_KEY`.
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                          <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111111] hover:border-[#F97316]">
-                            <ImagePlus className="h-3.5 w-3.5 text-[#C2410C]" />
-                            <span>{b.paymentLogos?.chapa ? 'Change Logo' : 'Upload Logo'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => void handleUploadPaymentLogo('chapa', e)}
-                              className="sr-only"
-                            />
-                          </label>
-                          {b.paymentLogos?.chapa && (
-                            <button
-                              type="button"
-                              onClick={() => handleResetPaymentLogo('chapa')}
-                              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-[11px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>Reset</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Cash on Delivery Card */}
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <PaymentLogoBadge
-                              method="cod"
-                              customLogoUrl={b.paymentLogos?.cod}
-                              size="md"
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-[#111111]">Cash on Delivery (COD)</p>
-                              <p className="text-[11px] text-[#71717A]">እቃው ሲደርስ በጥሬ ገንዘብ (ETB)</p>
-                            </div>
-                          </div>
-                          <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#166534]">
-                            Active
-                          </span>
-                        </div>
-
-                        <p className="mt-3 text-xs text-[#52525B]">
-                          Always available at checkout for Addis Ababa riders & branch pickup.
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                          <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#111111] hover:border-[#F97316]">
-                            <ImagePlus className="h-3.5 w-3.5 text-[#C2410C]" />
-                            <span>{b.paymentLogos?.cod ? 'Change Logo' : 'Upload Logo'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => void handleUploadPaymentLogo('cod', e)}
-                              className="sr-only"
-                            />
-                          </label>
-                          {b.paymentLogos?.cod && (
-                            <button
-                              type="button"
-                              onClick={() => handleResetPaymentLogo('cod')}
-                              className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-[11px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>Reset</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Ethiopian Banks List with Visual Logos + Account Inputs + Logo Upload */}
-                    <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB]">
-                      {ETHIOPIAN_BANKS.map((bank) => {
-                        const value = getBankVal(bank.id);
-                        const active = Boolean(value.trim());
-                        const customLogo = b.paymentLogos?.[bank.id];
-                        return (
-                          <div
-                            key={bank.id}
-                            className="grid grid-cols-1 items-center gap-3 p-3.5 sm:grid-cols-12"
-                          >
-                            <div className="flex min-w-0 items-center gap-3 sm:col-span-5">
+                      return (
+                        <div
+                          key={id}
+                          className={`rounded-2xl border p-4 transition-colors ${
+                            isReadyAtCheckout
+                              ? 'border-[#BBF7D0] bg-[#F0FDF4]/40'
+                              : active
+                                ? 'border-[#FED7AA] bg-[#FFF7ED]/30'
+                                : 'border-[#E5E7EB] bg-[#FAFAFA]'
+                          }`}
+                        >
+                          {/* Method Header: Logo, Name, and Active Toggle */}
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex min-w-0 items-center gap-3">
                               <PaymentLogoBadge
-                                method={bank.id}
+                                method={id}
                                 customLogoUrl={customLogo}
                                 size="sm"
                               />
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#111111]">{bank.name}</p>
-                                <p className="text-[11px] text-[#71717A]">{bank.nameAm}</p>
+                                <p className="text-xs font-bold text-[#111111] truncate">{entry.name}</p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  <span className="text-[#71717A] truncate">{entry.nameAm}</span>
+                                  <span className="text-[#D4D4D8]">·</span>
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#166534]">
+                                    <Check className="h-3 w-3 text-[#166534]" />
+                                    {customLogo ? 'Custom Logo' : 'Official Vector Active'}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                            <div className="sm:col-span-4">
-                              <input
-                                value={value}
-                                onChange={(e) => setBankAccount(bank.id, e.target.value)}
-                                placeholder={`${bank.shortName} account number`}
-                                className="min-h-[40px] w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                              />
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3 sm:justify-end">
-                              <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2 text-[11px] font-semibold text-[#111111] hover:border-[#F97316]">
-                                <ImagePlus className="h-3 w-3 text-[#C2410C]" />
-                                <span>{customLogo ? 'Logo' : 'Upload'}</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => void handleUploadPaymentLogo(bank.id, e)}
-                                  className="sr-only"
-                                />
-                              </label>
-                              {customLogo && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetPaymentLogo(bank.id)}
-                                  title="Reset logo"
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                </button>
-                              )}
-                              <span
-                                className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                                  active ? 'bg-[#DCFCE7] text-[#166534]' : 'bg-[#F4F4F5] text-[#71717A]'
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleMethodActive(id)}
+                                className={`min-h-[28px] rounded-lg px-2.5 text-[11px] font-bold transition ${
+                                  active
+                                    ? 'bg-[#166534] text-white hover:bg-[#15803D]'
+                                    : 'border border-[#CBD5E1] bg-white text-[#64748B] hover:border-[#111111]'
                                 }`}
                               >
-                                {active ? 'Active' : 'Hidden'}
+                                {active ? 'Active' : 'Inactive'}
+                              </button>
+
+                              <span
+                                className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
+                                  isReadyAtCheckout
+                                    ? 'bg-[#DCFCE7] text-[#166534]'
+                                    : active
+                                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                                      : 'bg-[#F1F5F9] text-[#64748B]'
+                                }`}
+                              >
+                                {isReadyAtCheckout
+                                  ? 'Active in Checkout'
+                                  : active
+                                    ? 'Needs Account #'
+                                    : 'Hidden'}
                               </span>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+
+                          {/* Inputs: Account/Merchant Number and Account Name */}
+                          {!isCod ? (
+                            <div className="mt-3.5 space-y-2.5">
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                                  {isChapa ? 'Merchant / Transaction Reference (Optional)' : 'Account / Merchant Number'}
+                                </label>
+                                <input
+                                  value={account}
+                                  onChange={(e) => setMethodAccount(id, e.target.value)}
+                                  placeholder={
+                                    id === 'telebirr'
+                                      ? '+251 9... / Telebirr account'
+                                      : id === 'cbe'
+                                        ? '1000... CBE account'
+                                        : `${entry.shortName} account number`
+                                  }
+                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#111111] focus:border-[#2563EB] focus:outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                                  Account Holder / Business Name
+                                </label>
+                                <input
+                                  value={accountName}
+                                  onChange={(e) => setMethodAccountName(id, e.target.value)}
+                                  placeholder="Belika Online Store PLC"
+                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#2563EB] focus:outline-none"
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="mt-3.5 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-[11px] text-[#52525B]">
+                              Cash on Delivery is available directly for Addis Ababa couriers &amp; store pickup when toggled Active.
+                            </div>
+                          )}
+
+                          {/* Official Brand Vector Assigned & Optional Custom Logo Upload */}
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB]/70 pt-2.5">
+                            <div className="flex items-center gap-1.5 text-[10px] text-[#52525B]">
+                              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#166534]" />
+                              <span>{customLogo ? 'Custom image overrides vector logo' : 'Official brand vector logo (Logo.et) active'}</span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[10px] font-semibold text-[#111111] hover:border-[#2563EB]">
+                                <ImagePlus className="h-3 w-3 text-[#2563EB]" />
+                                <span>{customLogo ? 'Change Custom Logo' : 'Upload Custom File (Optional)'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => void handleUploadPaymentLogo(id, e)}
+                                  className="sr-only"
+                                />
+                              </label>
+
+                              {customLogo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleResetPaymentLogo(id)}
+                                  className="inline-flex min-h-[28px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2 text-[10px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
+                                  title="Revert to official brand vector logo"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Use Official Vector</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                )}
+                </div>
               </div>
             </section>
           );

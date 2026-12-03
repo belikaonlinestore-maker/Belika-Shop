@@ -217,6 +217,13 @@ export type BranchInfo = {
   heroTrendingIds?: string[];
   heroPairingIds?: string[];
   storeLocations?: StoreBranchLocation[];
+  deliveryPricing?: BranchDeliveryPricing;
+};
+
+export type BranchDeliveryPricing = {
+  flatRate: number;
+  freeThreshold: number;
+  areaRates: Record<string, number>;
 };
 
 const PLACEHOLDER_BRANCH_RE =
@@ -1124,6 +1131,19 @@ export const DEFAULT_MEGENAGNA_STORE_LOCATION: StoreBranchLocation = {
   coords: { lat: 9.0205, lng: 38.8022 },
 };
 
+export const DEFAULT_DELIVERY_PRICING: BranchDeliveryPricing = {
+  flatRate: 150,
+  freeThreshold: 5000,
+  areaRates: {
+    'Jemo': 150,
+    'Moon Star': 150,
+    'Bole': 120,
+    'CMC': 180,
+    'Ayat': 180,
+    'Kazanchis': 100,
+  },
+};
+
 export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
   Women: {
     department: 'Women',
@@ -1149,6 +1169,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     heroTrendingIds: ['womens-ribbed-coord', 'womens-pleated-skirt', 'womens-linen-jumpsuit'],
     heroPairingIds: ['comfort-flats', 'womens-pleated-skirt', 'womens-ribbed-coord'],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
+    deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },
   Men: {
     department: 'Men',
@@ -1174,6 +1195,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     heroTrendingIds: ['polo', 'cargo', 'diplomat-jacket'],
     heroPairingIds: ['polo', 'cargo', 'cotton-tee'],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
+    deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },
   Kids: {
     department: 'Kids',
@@ -1199,6 +1221,7 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     heroTrendingIds: ['kids-sneakers-sample', 'kids-tracksuit-set'],
     heroPairingIds: ['kids-sneakers-sample'],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
+    deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },
 };
 
