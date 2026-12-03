@@ -232,6 +232,7 @@ export class BelikaStoreDatabase {
   private defaultBranches: Record<string, Record<string, unknown>>;
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private inTransaction = false;
+  private liveLastSeenMap = new Map<string, string>();
 
   constructor(
     baseDir: string,
@@ -265,7 +266,10 @@ export class BelikaStoreDatabase {
     }
     this.migrateKvProductsIfNeeded();
     this.purgeExpiredSessionsAndOtps();
-    this.checkpointWal();
+    const walPath = `${this.dbFilePath}-wal`;
+    if (fs.existsSync(walPath) && fs.statSync(walPath).size > 0) {
+      this.checkpointWal();
+    }
     this.cleanupTimer = setInterval(() => {
       try {
         this.purgeExpiredSessionsAndOtps();
@@ -716,8 +720,11 @@ export class BelikaStoreDatabase {
       rawDept === 'Marketing'
         ? rawDept
         : undefined;
+    const id = String(row.id);
+    const dbLastSeen = row.last_seen_at ? String(row.last_seen_at) : undefined;
+    const liveLastSeen = this.liveLastSeenMap.get(id);
     return {
-      id: String(row.id),
+      id,
       name: String(row.name),
       identifier: String(row.identifier),
       phone: row.phone ? String(row.phone) : undefined,
@@ -728,7 +735,7 @@ export class BelikaStoreDatabase {
       jobTitle: row.job_title ? String(row.job_title) : undefined,
       avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
       permissions: parsedPermissions,
-      lastSeenAt: row.last_seen_at ? String(row.last_seen_at) : undefined,
+      lastSeenAt: liveLastSeen ?? dbLastSeen,
       active: Boolean(row.active),
       salt: String(row.salt),
       passwordHash: String(row.password_hash),
@@ -812,9 +819,7 @@ export class BelikaStoreDatabase {
   }
 
   touchAccountLastSeen(accountId: string) {
-    this.db
-      .prepare('UPDATE accounts SET last_seen_at = ? WHERE id = ?')
-      .run(new Date().toISOString(), accountId);
+    this.liveLastSeenMap.set(accountId, new Date().toISOString());
   }
 
   updateAccountPushToken(accountId: string, pushToken: string) {
@@ -832,9 +837,14 @@ export class BelikaStoreDatabase {
   createSession(accountId: string, ttlDays = 30): string {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + ttlDays * 24 * 60 * 60 * 1000;
+    const nowIso = new Date().toISOString();
+    this.liveLastSeenMap.set(accountId, nowIso);
+    this.db
+      .prepare('UPDATE accounts SET last_seen_at = ? WHERE id = ?')
+      .run(nowIso, accountId);
     this.db
       .prepare('INSERT INTO sessions (token, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
-      .run(token, accountId, expiresAt, new Date().toISOString());
+      .run(token, accountId, expiresAt, nowIso);
     this.checkpointWal();
     return token;
   }
@@ -863,8 +873,18 @@ export class BelikaStoreDatabase {
 
   purgeExpiredSessionsAndOtps() {
     const now = Date.now();
-    this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
-    this.db.prepare('DELETE FROM pending_otps WHERE expires_at < ?').run(now);
+    const expiredSess = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM sessions WHERE expires_at < ?')
+      .get(now) as { cnt?: number } | undefined;
+    if (Number(expiredSess?.cnt ?? 0) > 0) {
+      this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+    }
+    const expiredOtps = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM pending_otps WHERE expires_at < ?')
+      .get(now) as { cnt?: number } | undefined;
+    if (Number(expiredOtps?.cnt ?? 0) > 0) {
+      this.db.prepare('DELETE FROM pending_otps WHERE expires_at < ?').run(now);
+    }
   }
 
   // Pending OTPs (hashed in SQLite)

@@ -222,6 +222,23 @@ export async function createApp(options: CreateAppOptions = {}) {
     return scryptVerifyAsync(secret, salt, expectedHex, 64);
   }
 
+  const envOwnerPassword = (process.env.BELIKA_OWNER_PASSWORD || '').trim();
+  const envOwnerEmail = normalizeIdentifier(process.env.BELIKA_OWNER_EMAIL || '');
+  if (envOwnerPassword.length >= 6) {
+    const ownerAcc =
+      (envOwnerEmail ? db.findAccountByIdentifierOrEmail(envOwnerEmail) : null) ??
+      db.getAllAccounts().find((a) => a.role === 'owner' && a.active);
+    if (ownerAcc && ownerAcc.role === 'owner' && ownerAcc.active) {
+      const alreadyMatches = await verifySecret(envOwnerPassword, ownerAcc.salt, ownerAcc.passwordHash);
+      if (!alreadyMatches) {
+        const { salt, hash } = await hashSecret(envOwnerPassword);
+        ownerAcc.salt = salt;
+        ownerAcc.passwordHash = hash;
+        db.upsertAccount(ownerAcc);
+      }
+    }
+  }
+
   function normalizeStaffDepartment(raw: unknown): StaffDepartment {
     const val = String(raw ?? '').trim();
     if (
@@ -737,6 +754,48 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, message: 'Owner admin accounts cleared. You can now claim owner.' });
   });
 
+  app.post('/api/auth/recover-owner-password', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`recover-owner:${ip}`, 8, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many recovery attempts. Please wait 15 minutes.' });
+      return;
+    }
+    const adminPasscode = getAdminPasscode();
+    if (!adminPasscode) {
+      res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
+      return;
+    }
+    const providedPasscode = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
+    if (!verifyPasscodeMatch(providedPasscode, adminPasscode)) {
+      res.status(403).json({ error: 'Invalid admin setup passcode.' });
+      return;
+    }
+    const newPassword = String(req.body?.newPassword ?? '');
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: 'New password must be at least 6 characters.' });
+      return;
+    }
+    const cleanIdent = normalizeIdentifier(req.body?.identifier ?? req.body?.email ?? '');
+    const ownerAcc = cleanIdent
+      ? db.findAccountByIdentifierOrEmail(cleanIdent)
+      : db.getAllAccounts().find((a) => a.role === 'owner' && a.active) ?? null;
+    if (!ownerAcc || ownerAcc.role !== 'owner' || !ownerAcc.active) {
+      res.status(404).json({ error: 'Active Owner Admin account not found for that email/login.' });
+      return;
+    }
+
+    const { salt, hash } = await hashSecret(newPassword);
+    ownerAcc.salt = salt;
+    ownerAcc.passwordHash = hash;
+    const token = db.runInTransaction(() => {
+      db.upsertAccount(ownerAcc);
+      db.deleteAllSessionsForAccount(ownerAcc.id);
+      return db.createSession(ownerAcc.id);
+    });
+    setSessionCookie(req, res, token);
+    res.json({ ok: true, token, user: toPublicUser(ownerAcc) });
+  });
+
   app.post('/api/auth/claim-owner', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`claim-owner:${ip}`, 12, 15 * 60 * 1000)) {
@@ -1012,6 +1071,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       subject: 'Belika Store Password Reset Code',
       html: buildOtpEmailHtml({ code, purpose: 'reset-password' }),
     });
+
+    if (hasFreeEmailProviderConfigured() && !emailRes.sent && !allowDemoOtp()) {
+      res.status(502).json({
+        error:
+          'Could not deliver the reset email right now. Please verify your email provider settings or reset using your Admin Setup Passcode.',
+      });
+      return;
+    }
 
     const responseBody: Record<string, unknown> = {
       ok: true,

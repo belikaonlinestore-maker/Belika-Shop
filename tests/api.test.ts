@@ -1042,4 +1042,76 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     );
     expect(reuseRes.status).toBe(403);
   }, 15000);
+
+  it('recovers owner password with admin setup passcode and syncs BELIKA_OWNER_PASSWORD on startup', async () => {
+    const initialToken = await claimOwner();
+
+    // Wrong passcode is rejected
+    const badPass = await request(ctx.app)
+      .post('/api/auth/recover-owner-password')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'owner@belika.et',
+        passcode: 'wrong-passcode',
+        newPassword: 'new-owner-password-99',
+      });
+    expect(badPass.status).toBe(403);
+
+    // Valid passcode updates owner password without deleting account/sessions before issuing fresh token
+    const recoverRes = await request(ctx.app)
+      .post('/api/auth/recover-owner-password')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'owner@belika.et',
+        passcode: 'belika-test-pass-2026',
+        newPassword: 'new-owner-password-99',
+      });
+    expect(recoverRes.status).toBe(200);
+    expect(recoverRes.body.user?.role).toBe('owner');
+    expect(recoverRes.body.token).toBeTruthy();
+
+    // Previous session is invalidated
+    const oldSessionCheck = await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${initialToken}`);
+    expect(oldSessionCheck.status).toBe(401);
+
+    // Can log in with the new password
+    const loginRes = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'owner@belika.et',
+        password: 'new-owner-password-99',
+      });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.user?.email).toBe('owner@belika.et');
+
+    // Startup sync with BELIKA_OWNER_PASSWORD persists across restarts
+    const prevEnvPwd = process.env.BELIKA_OWNER_PASSWORD;
+    process.env.BELIKA_OWNER_PASSWORD = 'env-synced-owner-pass';
+    try {
+      ctx.db.close();
+      ctx = await createApp({
+        dbPath: path.join(tempDir, 'test.sqlite'),
+        attachVite: false,
+      });
+      const envLoginRes = await request(ctx.app)
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          identifier: 'owner@belika.et',
+          password: 'env-synced-owner-pass',
+        });
+      expect(envLoginRes.status).toBe(200);
+      expect(envLoginRes.body.user?.role).toBe('owner');
+    } finally {
+      if (prevEnvPwd === undefined) {
+        delete process.env.BELIKA_OWNER_PASSWORD;
+      } else {
+        process.env.BELIKA_OWNER_PASSWORD = prevEnvPwd;
+      }
+    }
+  });
 });
+

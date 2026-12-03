@@ -412,11 +412,12 @@ interface AuthAccountModalProps {
   otpCode?: string;
   pendingOtpEmail?: string;
   devOtpHint?: string | null;
-  resetStep?: 'request' | 'verify' | null;
+  resetStep?: 'request' | 'verify' | 'passcode' | null;
   resetIdentifier?: string;
   resetEmail?: string;
   resetCode?: string;
   resetNewPassword?: string;
+  resetOwnerPasscode?: string;
   devResetHint?: string | null;
   notifications?: AppNotification[];
   unreadNotificationCount?: number;
@@ -442,8 +443,11 @@ interface AuthAccountModalProps {
   onSetResetIdentifier?: (val: string) => void;
   onSetResetCode?: (val: string) => void;
   onSetResetNewPassword?: (val: string) => void;
+  onSetResetOwnerPasscode?: (val: string) => void;
+  onSetResetStep?: (step: 'request' | 'verify' | 'passcode' | null) => void;
   onRequestResetOtp?: (e: React.FormEvent) => void;
   onCompleteResetPassword?: (e: React.FormEvent) => void;
+  onCompleteOwnerPasscodeReset?: (e: React.FormEvent) => void;
   onCancelReset?: () => void;
   onMarkNotificationsRead?: (id?: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -481,6 +485,7 @@ export function AuthAccountModal({
   resetEmail = '',
   resetCode = '',
   resetNewPassword = '',
+  resetOwnerPasscode = '',
   devResetHint = null,
   notifications = [],
   unreadNotificationCount = 0,
@@ -506,8 +511,11 @@ export function AuthAccountModal({
   onSetResetIdentifier,
   onSetResetCode,
   onSetResetNewPassword,
+  onSetResetOwnerPasscode,
+  onSetResetStep,
   onRequestResetOtp,
   onCompleteResetPassword,
+  onCompleteOwnerPasscodeReset,
   onCancelReset,
   onMarkNotificationsRead,
   onSubmit,
@@ -523,6 +531,7 @@ export function AuthAccountModal({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showOwnerResetPasscode, setShowOwnerResetPasscode] = useState(false);
   const [customerTab, setCustomerTab] = useState<'orders' | 'messages' | 'profile'>('orders');
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('Changed my mind');
@@ -602,10 +611,14 @@ export function AuthAccountModal({
               <p className="text-[11px] text-[#52525B]">
                 {currentUser
                   ? `${currentUser.name} (${currentUser.identifier})`
-                  : resetStep
+                  : resetStep === 'passcode'
                     ? language === 'en'
-                      ? 'Verify with the 6-digit code sent to your email'
-                      : 'በኢሜይል የተላከውን የ6 አሃዝ ኮድ ያስገቡ'
+                      ? 'Reset your Store Owner password using your Admin Setup Passcode'
+                      : 'የባለቤት የይለፍ ቃልዎን በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'
+                    : resetStep
+                      ? language === 'en'
+                        ? 'Verify with the 6-digit code sent to your email'
+                        : 'በኢሜይል የተላከውን የ6 አሃዝ ኮድ ያስገቡ'
                     : showOtpStep
                       ? language === 'en'
                         ? 'Enter the 6-digit verification code sent to your email'
@@ -1299,6 +1312,90 @@ export function AuthAccountModal({
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Back to Sign In' : 'ወደ መግቢያ ተመለስ'}</span>
             </button>
+            {authStatus.hasOwner && authStatus.passcodeRequired && onCompleteOwnerPasscodeReset && onSetResetStep && (
+              <div className="border-t border-[#E5E7EB] pt-3">
+                <button
+                  type="button"
+                  onClick={() => onSetResetStep('passcode')}
+                  className="min-h-[40px] w-full border border-[#FED7AA] bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C] transition hover:border-[#F97316] hover:bg-[#FFEDD5]"
+                >
+                  {language === 'en'
+                    ? 'Store Owner? Reset instantly with Admin Passcode'
+                    : 'የመደብሩ ባለቤት ነዎት? በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'}
+                </button>
+              </div>
+            )}
+          </form>
+        ) : resetStep === 'passcode' ? (
+          <form onSubmit={onCompleteOwnerPasscodeReset} className="mt-4 space-y-3">
+            <div className="border border-[#FED7AA] bg-[#FFF7ED] p-3 text-xs text-[#7C2D12]">
+              {language === 'en'
+                ? 'Enter your Owner login email, your Admin Setup Passcode, and a new password to sign in immediately.'
+                : 'የባለቤት ኢሜይልዎን፣ የአስተዳዳሪ ሚስጥር ቃልን እና አዲስ የይለፍ ቃል ያስገቡ።'}
+            </div>
+            <input
+              value={resetIdentifier}
+              onChange={(e) => onSetResetIdentifier?.(e.target.value)}
+              placeholder={authStatus.ownerIdentifier || (language === 'en' ? 'Owner email' : 'የባለቤት ኢሜይል')}
+              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+            />
+            <div className="relative">
+              <input
+                type={showOwnerResetPasscode ? 'text' : 'password'}
+                value={resetOwnerPasscode}
+                onChange={(e) => onSetResetOwnerPasscode?.(e.target.value)}
+                placeholder={language === 'en' ? 'Admin Setup Passcode' : 'የአስተዳዳሪ ሚስጥር ቃል'}
+                autoFocus
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowOwnerResetPasscode((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                aria-label={showOwnerResetPasscode ? 'Hide passcode' : 'Show passcode'}
+              >
+                {showOwnerResetPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <div className="relative">
+              <input
+                type={showResetPassword ? 'text' : 'password'}
+                value={resetNewPassword}
+                onChange={(e) => onSetResetNewPassword?.(e.target.value)}
+                placeholder={language === 'en' ? 'New Owner Password (6+ chars)' : 'አዲስ የይለፍ ቃል (6+)'}
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+              >
+                {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {authError && (
+              <p className="border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#DC2626]">
+                {authError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+            >
+              {authLoading
+                ? (language === 'en' ? 'Updating password…' : 'እየቀየረ ነው…')
+                : (language === 'en' ? 'Reset Owner Password & Sign In' : 'የባለቤት የይለፍ ቃል ቀይርና ግባ')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSetResetStep?.('request')}
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#111111]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{language === 'en' ? 'Use Email Reset Code instead' : 'በኢሜይል ኮድ ተጠቀም'}</span>
+            </button>
           </form>
         ) : resetStep === 'verify' ? (
           <form onSubmit={onCompleteResetPassword} className="mt-4 space-y-3">
@@ -1873,13 +1970,17 @@ export function ExpoExportModal({
   if (!open) return null;
 
   const termuxZipCommand = [
+    'ZIP_FILE=$(ls -t /storage/emulated/0/Download/belika-expo-bundle*.zip 2>/dev/null | head -n 1)',
+    'echo "Extracting: $ZIP_FILE"',
     'rm -rf ~/belika && mkdir -p ~/belika/expo && cd ~/belika/expo',
-    'unzip -o /storage/emulated/0/Download/belika-expo-bundle.zip',
+    'unzip -o "$ZIP_FILE"',
     'npm install --no-audit --no-fund --loglevel=http && npx expo start -c --offline',
   ].join('\n');
 
   const termuxQuickUpdateCommand = [
-    'cp -f /storage/emulated/0/Download/App.tsx.txt ~/belika/expo/App.tsx 2>/dev/null || cp -f /storage/emulated/0/Download/App.tsx ~/belika/expo/App.tsx',
+    'APP_SRC=$(ls -t /storage/emulated/0/Download/App*.tsx* 2>/dev/null | head -n 1)',
+    'echo "Updating Expo App.tsx from: $APP_SRC"',
+    'cp -f "$APP_SRC" ~/belika/expo/App.tsx',
     'cd ~/belika/expo && npx expo start -c --offline',
   ].join('\n');
 
@@ -2097,7 +2198,8 @@ export function ExpoExportModal({
                 {termuxQuickUpdateCommand}
               </pre>
               <p className="mt-1 text-[10px] text-[#52525B]">
-                Tip: Delete any older <code>App.tsx.txt</code> in Downloads first so Android does not save it as <code>App.tsx (1).txt</code>.
+                Automatically picks the newest <code>belika-expo-bundle*.zip</code> or <code>App*.tsx*</code> in Downloads (even if Android renamed it <code>(1)</code>), and connects to{' '}
+                <code>https://belikaonlinestore.ai.studio</code> by default.
               </p>
             </div>
           </div>

@@ -387,11 +387,12 @@ export default function App() {
   const [otpCode, setOtpCode] = useState('');
   const [pendingOtpEmail, setPendingOtpEmail] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
-  const [resetStep, setResetStep] = useState<'request' | 'verify' | null>(null);
+  const [resetStep, setResetStep] = useState<'request' | 'verify' | 'passcode' | null>(null);
   const [resetIdentifier, setResetIdentifier] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetOwnerPasscode, setResetOwnerPasscode] = useState('');
   const [devResetHint, setDevResetHint] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -2282,10 +2283,61 @@ export default function App() {
     }
   };
 
+  const handleCompleteOwnerPasscodeReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    if (!resetOwnerPasscode.trim() || resetNewPassword.length < 6) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter your Admin Setup Passcode and a new password (6+ chars).'
+          : 'የአስተዳዳሪ ሚስጥር ቃል እና አዲስ የይለፍ ቃል (6+) ያስገቡ።',
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/recover-owner-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          identifier: (resetIdentifier || authStatus.ownerIdentifier || '').trim(),
+          passcode: resetOwnerPasscode.trim(),
+          newPassword: resetNewPassword,
+        }),
+      });
+      const rawText = await res.text();
+      if (rawText.trim().startsWith('<')) {
+        throw new Error('Preview session refreshed. Please reload the page and try again.');
+      }
+      const data = JSON.parse(rawText) as { user?: AuthUser; token?: string; error?: string };
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not reset owner password.');
+      }
+      setResetStep(null);
+      setResetOwnerPasscode('');
+      setResetNewPassword('');
+      setDevResetHint(null);
+      if (data.user && data.token) {
+        applyAuthenticatedUser(data.user, data.token);
+      }
+      setToast(
+        language === 'en'
+          ? 'Owner password updated and signed in!'
+          : 'የባለቤት የይለፍ ቃል ተቀይሯል!',
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Owner password reset failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleCancelReset = () => {
     setResetStep(null);
     setResetCode('');
     setResetNewPassword('');
+    setResetOwnerPasscode('');
     setDevResetHint(null);
     setAuthError(null);
   };
@@ -5544,6 +5596,7 @@ export default function App() {
         resetEmail={resetEmail}
         resetCode={resetCode}
         resetNewPassword={resetNewPassword}
+        resetOwnerPasscode={resetOwnerPasscode}
         devResetHint={devResetHint}
         notifications={notifications}
         unreadNotificationCount={unreadNotificationCount}
@@ -5554,8 +5607,17 @@ export default function App() {
         onSetResetIdentifier={setResetIdentifier}
         onSetResetCode={setResetCode}
         onSetResetNewPassword={setResetNewPassword}
+        onSetResetOwnerPasscode={setResetOwnerPasscode}
+        onSetResetStep={(step) => {
+          setAuthError(null);
+          if (step === 'passcode' && !resetIdentifier.trim() && authStatus.ownerIdentifier) {
+            setResetIdentifier(authStatus.ownerIdentifier);
+          }
+          setResetStep(step);
+        }}
         onRequestResetOtp={handleRequestResetOtp}
         onCompleteResetPassword={handleCompleteResetPassword}
+        onCompleteOwnerPasscodeReset={handleCompleteOwnerPasscodeReset}
         onCancelReset={handleCancelReset}
         onMarkNotificationsRead={handleMarkNotificationsRead}
         onClose={() => {
@@ -5566,6 +5628,7 @@ export default function App() {
           setResetStep(null);
           setResetCode('');
           setResetNewPassword('');
+          setResetOwnerPasscode('');
           setDevResetHint(null);
         }}
         onSetAuthMode={(mode) => {
