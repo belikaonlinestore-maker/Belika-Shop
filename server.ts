@@ -4605,8 +4605,49 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.get('/api/export-project.zip', async (req, res) => {
-    if (process.env.ALLOW_SOURCE_EXPORT !== 'true') {
+  const exportTickets = new Map<
+    string,
+    { accountId: string; kind: 'project' | 'expo'; expiresAt: number }
+  >();
+
+  function issueExportTicket(accountId: string, kind: 'project' | 'expo'): string {
+    const now = Date.now();
+    for (const [key, entry] of exportTickets.entries()) {
+      if (entry.expiresAt <= now) {
+        exportTickets.delete(key);
+      }
+    }
+    const ticket = crypto.randomBytes(24).toString('hex');
+    exportTickets.set(ticket, {
+      accountId,
+      kind,
+      expiresAt: now + 2 * 60 * 1000,
+    });
+    return ticket;
+  }
+
+  function resolveExportOwner(
+    req: express.Request,
+    kind: 'project' | 'expo',
+  ): StoredAccount | null {
+    const directAcc = getAuthAccount(req);
+    if (directAcc && directAcc.role === 'owner') {
+      return directAcc;
+    }
+    const rawTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+    if (!rawTicket) return null;
+    const entry = exportTickets.get(rawTicket);
+    if (!entry) return null;
+    exportTickets.delete(rawTicket);
+    if (entry.expiresAt <= Date.now() || entry.kind !== kind) {
+      return null;
+    }
+    const acc = db.getAllAccounts().find((a) => a.id === entry.accountId && a.active);
+    return acc && acc.role === 'owner' ? acc : null;
+  }
+
+  app.post('/api/export/ticket', (req, res) => {
+    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
       res.status(403).json({ error: 'Project source export is disabled on this server.' });
       return;
     }
@@ -4615,12 +4656,31 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
       return;
     }
+    const kind = req.body?.kind === 'expo' ? 'expo' : 'project';
+    const ticket = issueExportTicket(acc.id, kind);
+    res.json({ ticket, kind, expiresInMs: 120000 });
+  });
+
+  app.get('/api/export-project.zip', async (req, res) => {
+    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
+      res.status(403).json({ error: 'Project source export is disabled on this server.' });
+      return;
+    }
+    const acc = resolveExportOwner(req, 'project');
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
+      return;
+    }
     try {
+      db.checkpointWal();
       const zip = new JSZip();
       const rootDir = path.resolve(__dirname);
       const EXCLUDED_DIRS = new Set([
         'node_modules',
         'dist',
+        'dev-dist',
+        'coverage',
+        '.expo',
         '.git',
         '.gmp_cache',
         '.vite',
@@ -4638,6 +4698,8 @@ export async function createApp(options: CreateAppOptions = {}) {
         '.belika_store.sqlite',
         '.belika_store.sqlite-wal',
         '.belika_store.sqlite-shm',
+        'belika.db-wal',
+        'belika.db-shm',
       ]);
 
       const addDirectoryToZip = (currentDir: string, relPrefix: string) => {
@@ -4653,44 +4715,69 @@ export async function createApp(options: CreateAppOptions = {}) {
             const nextRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
             addDirectoryToZip(path.join(currentDir, entry.name), nextRel);
           } else if (entry.isFile()) {
-            if (EXCLUDED_FILES.has(entry.name) || entry.name.startsWith('.env.')) {
-              if (entry.name !== '.env.example') continue;
+            if (
+              EXCLUDED_FILES.has(entry.name) ||
+              entry.name.endsWith('.zip') ||
+              entry.name.endsWith('-wal') ||
+              entry.name.endsWith('-shm') ||
+              (entry.name.startsWith('.env.') && entry.name !== '.env.example')
+            ) {
+              continue;
             }
             const filePath = path.join(currentDir, entry.name);
             const zipPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
             const content = fs.readFileSync(filePath);
-            zip.file(zipPath, content);
+            const isCompressedMedia = /\.(jpe?g|png|webp|ico|woff2?|mp4)$/i.test(entry.name);
+            zip.file(
+              zipPath,
+              content,
+              isCompressedMedia
+                ? { compression: 'STORE' }
+                : { compression: 'DEFLATE', compressionOptions: { level: 6 } },
+            );
           }
         }
       };
 
       addDirectoryToZip(rootDir, '');
-      const buffer = await zip.generateAsync({
-        type: 'nodebuffer',
-        compression: 'DEFLATE',
-        compressionOptions: { level: 6 },
-      });
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(
         'Content-Disposition',
         'attachment; filename="belika-online-store-full-project.zip"',
       );
-      res.setHeader('Content-Length', String(buffer.length));
-      res.send(buffer);
-    } catch (error) {
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to build project ZIP archive.',
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      await new Promise<void>((resolve, reject) => {
+        const stream = zip.generateNodeStream({
+          type: 'nodebuffer',
+          streamFiles: true,
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+        stream.on('error', reject);
+        res.on('finish', resolve);
+        res.on('error', reject);
+        stream.pipe(res);
       });
+    } catch (error) {
+      if (!res.headersSent) {
+        res.status(500).json({
+          error: error instanceof Error ? error.message : 'Failed to build project ZIP archive.',
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 
   app.get('/api/export-expo.zip', async (req, res) => {
-    if (process.env.ALLOW_SOURCE_EXPORT !== 'true') {
+    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
       res.status(403).json({ error: 'Expo source export is disabled on this server.' });
       return;
     }
-    const acc = getAuthAccount(req);
+    const acc = resolveExportOwner(req, 'expo');
     if (!acc || acc.role !== 'owner') {
       res.status(403).json({ error: 'Owner Admin authentication is required to export Expo bundle.' });
       return;
@@ -4723,28 +4810,46 @@ export async function createApp(options: CreateAppOptions = {}) {
         const assetFiles = fs.readdirSync(expoAssetsDir, { withFileTypes: true });
         for (const entry of assetFiles) {
           if (entry.isFile()) {
-            zip.file(`assets/${entry.name}`, fs.readFileSync(path.join(expoAssetsDir, entry.name)));
+            const isCompressedMedia = /\.(jpe?g|png|webp|ico|woff2?|mp4)$/i.test(entry.name);
+            zip.file(
+              `assets/${entry.name}`,
+              fs.readFileSync(path.join(expoAssetsDir, entry.name)),
+              isCompressedMedia
+                ? { compression: 'STORE' }
+                : { compression: 'DEFLATE', compressionOptions: { level: 6 } },
+            );
           }
         }
       }
-
-      const buffer = await zip.generateAsync({
-        type: 'nodebuffer',
-        compression: 'DEFLATE',
-        compressionOptions: { level: 6 },
-      });
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(
         'Content-Disposition',
         'attachment; filename="belika-expo-bundle.zip"',
       );
-      res.setHeader('Content-Length', String(buffer.length));
-      res.send(buffer);
-    } catch (error) {
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to build Expo bundle ZIP.',
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      await new Promise<void>((resolve, reject) => {
+        const stream = zip.generateNodeStream({
+          type: 'nodebuffer',
+          streamFiles: true,
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+        stream.on('error', reject);
+        res.on('finish', resolve);
+        res.on('error', reject);
+        stream.pipe(res);
       });
+    } catch (error) {
+      if (!res.headersSent) {
+        res.status(500).json({
+          error: error instanceof Error ? error.message : 'Failed to build Expo bundle ZIP.',
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 

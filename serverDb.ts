@@ -835,6 +835,7 @@ export class BelikaStoreDatabase {
     this.db
       .prepare('INSERT INTO sessions (token, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
       .run(token, accountId, expiresAt, new Date().toISOString());
+    this.checkpointWal();
     return token;
   }
 
@@ -897,6 +898,7 @@ export class BelikaStoreDatabase {
         JSON.stringify(payload),
         new Date().toISOString(),
       );
+    this.checkpointWal();
   }
 
   verifyAndConsumeOtp(

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server.ts';
@@ -974,4 +975,71 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[1], 'Kids')).toBe(true);
     expect(branchServesDepartment(bootRes.body.branches.Women.storeLocations[1], 'All')).toBe(true);
   });
+
+  it('streams complete project & Expo ZIP exports for authenticated Owner and supports one-time tickets', async () => {
+    const ownerToken = await claimOwner();
+
+    const binaryParser = (
+      res: request.Response,
+      callback: (err: Error | null, body: Buffer) => void,
+    ) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer | string) =>
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)),
+      );
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+      res.on('error', (err: Error) => callback(err, Buffer.alloc(0)));
+    };
+
+    const projectRes = await request(ctx.app)
+      .get('/api/export-project.zip')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(projectRes.status).toBe(200);
+    expect(projectRes.headers['content-type']).toContain('application/zip');
+
+    const projectZip = await JSZip.loadAsync(projectRes.body as Buffer);
+    expect(projectZip.file('package.json')).toBeTruthy();
+    expect(projectZip.file('server.ts')).toBeTruthy();
+    expect(projectZip.file('serverDb.ts')).toBeTruthy();
+    expect(projectZip.file('src/App.tsx')).toBeTruthy();
+    expect(projectZip.file('expo/App.tsx')).toBeTruthy();
+    expect(projectZip.file('HANDOFF_SETUP.md')).toBeTruthy();
+    expect(projectZip.file('.env')).toBeFalsy();
+    expect(projectZip.file('belika.db-wal')).toBeFalsy();
+    expect(projectZip.file('belika.db-shm')).toBeFalsy();
+
+    const expoRes = await request(ctx.app)
+      .get('/api/export-expo.zip')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(expoRes.status).toBe(200);
+    const expoZip = await JSZip.loadAsync(expoRes.body as Buffer);
+    expect(expoZip.file('App.tsx')).toBeTruthy();
+    expect(expoZip.file('package.json')).toBeTruthy();
+
+    const ticketRes = await request(ctx.app)
+      .post('/api/export/ticket')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ kind: 'project' });
+    expect(ticketRes.status).toBe(200);
+    const ticket = ticketRes.body.ticket as string;
+    expect(ticket).toBeTruthy();
+
+    const ticketZipRes = await request(ctx.app)
+      .get(`/api/export-project.zip?ticket=${encodeURIComponent(ticket)}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(ticketZipRes.status).toBe(200);
+    expect((ticketZipRes.body as Buffer).length).toBeGreaterThan(100000);
+
+    // Single-use ticket cannot be reused
+    const reuseRes = await request(ctx.app).get(
+      `/api/export-project.zip?ticket=${encodeURIComponent(ticket)}`,
+    );
+    expect(reuseRes.status).toBe(403);
+  }, 15000);
 });

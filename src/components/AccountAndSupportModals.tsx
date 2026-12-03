@@ -1846,6 +1846,7 @@ interface ExpoExportModalProps {
   isOwner?: boolean;
   downloadTab: 'expo' | 'handoff';
   downloadingZip: string | null;
+  downloadError?: string | null;
   expoAppSource: string;
   handoffGuideSource: string;
   onClose: () => void;
@@ -1860,6 +1861,7 @@ export function ExpoExportModal({
   isOwner = false,
   downloadTab,
   downloadingZip,
+  downloadError = null,
   expoAppSource,
   handoffGuideSource,
   onClose,
@@ -1977,6 +1979,12 @@ export function ExpoExportModal({
                 Sign In as Owner
               </button>
             )}
+          </div>
+        )}
+
+        {downloadError && (
+          <div className="mb-3 border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+            <strong>Download failed:</strong> {downloadError}
           </div>
         )}
 

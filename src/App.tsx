@@ -494,6 +494,7 @@ export default function App() {
   const [showExpoModal, setShowExpoModal] = useState(false);
   const [downloadTab, setDownloadTab] = useState<'expo' | 'handoff'>('expo');
   const [downloadingZip, setDownloadingZip] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showCameraSearch, setShowCameraSearch] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
@@ -1055,18 +1056,63 @@ export default function App() {
   }, [department, selectedProduct]);
 
   const downloadZipFromApi = async (endpoint: string, filename: string) => {
+    const triggerDirectTicketDownload = async (): Promise<boolean> => {
+      try {
+        const kind = endpoint.includes('export-expo') ? 'expo' : 'project';
+        const ticketRes = await fetch('/api/export/ticket', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({ kind }),
+        });
+        if (!ticketRes.ok) return false;
+        const ticketData = (await ticketRes.json().catch(() => null)) as { ticket?: string } | null;
+        if (!ticketData?.ticket) return false;
+        const link = document.createElement('a');
+        link.href = `${endpoint}?ticket=${encodeURIComponent(ticketData.ticket)}`;
+        link.download = filename;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setToast(`Started browser download for ${filename}`);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     try {
+      setDownloadError(null);
       setDownloadingZip(filename);
       setToast(`Preparing ${filename}...`);
       const res = await fetch(endpoint, {
         credentials: 'include',
+        cache: 'no-store',
         headers: buildAuthHeaders(),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || `Download failed (HTTP ${res.status})`);
+        const rawText = await res.text().catch(() => '');
+        let parsedError = '';
+        try {
+          const parsed = JSON.parse(rawText) as { error?: string };
+          parsedError = parsed?.error || '';
+        } catch {
+          parsedError = '';
+        }
+        if (res.status !== 403 && (await triggerDirectTicketDownload())) {
+          return;
+        }
+        throw new Error(parsedError || `Download failed (HTTP ${res.status})`);
       }
       const blob = await res.blob();
+      if (!blob || blob.size === 0) {
+        if (await triggerDirectTicketDownload()) {
+          return;
+        }
+        throw new Error(`Received empty archive for ${filename}`);
+      }
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -1077,7 +1123,16 @@ export default function App() {
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       setToast(`Downloaded ${filename} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
     } catch (err) {
-      setToast(err instanceof Error ? err.message : `Could not download ${filename}`);
+      const msg = err instanceof Error ? err.message : `Could not download ${filename}`;
+      if (
+        !msg.toLowerCase().includes('owner') &&
+        !msg.toLowerCase().includes('disabled') &&
+        (await triggerDirectTicketDownload())
+      ) {
+        return;
+      }
+      setDownloadError(msg);
+      setToast(msg);
     } finally {
       setDownloadingZip(null);
     }
@@ -2138,7 +2193,7 @@ export default function App() {
   const handleRequestResetOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    const clean = resetIdentifier.trim();
+    const clean = resetIdentifier.trim().toLowerCase();
     if (!clean) {
       setAuthError(
         language === 'en'
@@ -2151,14 +2206,23 @@ export default function App() {
     try {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ identifier: clean }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      if (rawText.trim().startsWith('<')) {
+        throw new Error('Preview session refreshed. Please reload the page and try again.');
+      }
+      const data = JSON.parse(rawText) as {
+        email?: string;
+        devCode?: string;
+        error?: string;
+      };
       if (!res.ok) {
         throw new Error(data?.error || 'Could not send password reset code.');
       }
-      setResetEmail(data.email || clean);
+      setResetEmail((data.email || clean).trim().toLowerCase());
       setDevResetHint(data.devCode || null);
       setResetStep('verify');
     } catch (err) {
@@ -2186,12 +2250,16 @@ export default function App() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({
-          email: resetEmail,
+          email: resetEmail.trim().toLowerCase(),
           code: resetCode.trim(),
           newPassword: resetNewPassword,
         }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      if (rawText.trim().startsWith('<')) {
+        throw new Error('Preview session refreshed. Please reload the page and try again.');
+      }
+      const data = JSON.parse(rawText) as { user?: AuthUser; token?: string; error?: string };
       if (!res.ok) {
         throw new Error(data?.error || 'Failed to reset password.');
       }
@@ -2199,7 +2267,9 @@ export default function App() {
       setResetCode('');
       setResetNewPassword('');
       setDevResetHint(null);
-      applyAuthenticatedUser(data.user, data.token);
+      if (data.user && data.token) {
+        applyAuthenticatedUser(data.user, data.token);
+      }
       setToast(
         language === 'en'
           ? 'Password updated and signed in!'
@@ -4388,6 +4458,7 @@ export default function App() {
               onBackToShop={() => setShowAdminModal(false)}
               onUpdateProfile={handleUpdateProfile}
               onOpenDownloads={() => {
+                setDownloadError(null);
                 setDownloadTab('expo');
                 setShowExpoModal(true);
               }}
@@ -5548,6 +5619,7 @@ export default function App() {
         }}
         onOpenDownloads={() => {
           setShowAuthModal(false);
+          setDownloadError(null);
           setDownloadTab('expo');
           setShowExpoModal(true);
         }}
@@ -5576,10 +5648,15 @@ export default function App() {
         isOwner={currentUser?.role === 'owner'}
         downloadTab={downloadTab}
         downloadingZip={downloadingZip}
+        downloadError={downloadError}
         expoAppSource={expoAppSource}
         handoffGuideSource={handoffGuideSource}
-        onClose={() => setShowExpoModal(false)}
+        onClose={() => {
+          setDownloadError(null);
+          setShowExpoModal(false);
+        }}
         onOpenOwnerAuth={() => {
+          setDownloadError(null);
           setShowExpoModal(false);
           setAuthMode(authStatus.hasOwner ? 'signin' : 'claim-owner');
           setShowAuthModal(true);
