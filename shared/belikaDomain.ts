@@ -2,7 +2,7 @@ export type Department = 'All' | 'Men' | 'Women' | 'Kids';
 export type BranchDepartment = Exclude<Department, 'All'>;
 export type Language = 'en' | 'am';
 export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest' | 'bestselling';
-export type PriceBand = 'all' | 'under-2500' | '2500-5000' | 'over-5000';
+export type PriceBand = 'all' | 'under-2500' | 'under-5000' | '2500-5000' | 'over-5000';
 export type EthiopianBankId = 'cbe' | 'boa' | 'apollo' | 'awash' | 'dashen';
 
 export type PaymentMethod = 'telebirr' | EthiopianBankId | 'chapa' | 'cod';

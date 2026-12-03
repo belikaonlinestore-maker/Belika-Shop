@@ -30,6 +30,7 @@ import { WaitlistManager } from './WaitlistManager';
 import {
   colorSwatchHex,
   COPY,
+  DEFAULT_CATEGORIES,
   Department,
   Language,
   Product,
@@ -38,6 +39,28 @@ import {
   resolveImageIndexForColor,
   SIZE_GUIDE_CHARTS,
 } from '../data/belikaCatalog';
+
+function getLocalizedColor(product: Product, colorName: string | null, language: Language): string {
+  if (!colorName) return '';
+  if (language === 'en') return colorName;
+  const swatch = product.colorSwatches?.find((s) => s.name.toLowerCase() === colorName.toLowerCase());
+  if (swatch?.nameAm) return swatch.nameAm;
+  const idx = product.imageLabels?.findIndex((l) => l.toLowerCase() === colorName.toLowerCase()) ?? -1;
+  if (idx >= 0 && product.imageLabelsAm?.[idx]) return product.imageLabelsAm[idx];
+  return colorName;
+}
+
+function getLocalizedSize(sizeName: string | null, language: Language): string {
+  if (!sizeName) return '';
+  if (language === 'am' && sizeName.toLowerCase() === 'free size') return 'ነጻ መጠን';
+  return sizeName;
+}
+
+function getLocalizedCategory(category: string, language: Language): string {
+  if (language === 'en') return category;
+  const match = DEFAULT_CATEGORIES.find((c) => c.name.toLowerCase() === category.toLowerCase());
+  return match?.nameAm || category;
+}
 
 interface ProductDetailModalProps {
   product: Product;
@@ -183,6 +206,32 @@ export function ProductDetailModal({
     selectedSize && selectedColor
       ? product.variants?.find((v) => v.size === selectedSize && v.color === selectedColor)
       : undefined;
+
+  useEffect(() => {
+    if (selectedVariant && selectedVariant.stock > 0) {
+      setDetailQty((q) => Math.max(1, Math.min(selectedVariant.stock, q)));
+    } else {
+      setDetailQty(1);
+    }
+  }, [selectedVariant]);
+
+  const validateAndAddToCart = (openDrawerAfter: boolean, goCheckoutAfter: boolean) => {
+    if (!selectedSize || !selectedColor || !selectedVariant) {
+      setDetailError(t.chooseVariant);
+      return;
+    }
+    if (selectedVariant.stock <= 0) {
+      setDetailError(t.outOfStock);
+      return;
+    }
+    if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
+      onClose();
+      if (openDrawerAfter) onOpenBagDrawer();
+      if (goCheckoutAfter) onGoToCheckout();
+    } else {
+      setDetailError(t.stockError);
+    }
+  };
 
   // Fit statistics — computed only from real submitted reviews
   const fitStats = useMemo(() => {
@@ -552,10 +601,14 @@ export function ProductDetailModal({
                   ETB {product.price.toLocaleString('en-US')}
                 </span>
                 {selectedSize && (
-                  <span className="text-[10px] text-[#52525B]">· Size {selectedSize}</span>
+                  <span className="text-[10px] text-[#52525B]">
+                    · {language === 'en' ? 'Size' : 'መጠን'} {getLocalizedSize(selectedSize, language)}
+                  </span>
                 )}
                 {selectedColor && (
-                  <span className="text-[10px] text-[#52525B]">· {selectedColor}</span>
+                  <span className="text-[10px] text-[#52525B]">
+                    · {getLocalizedColor(product, selectedColor, language)}
+                  </span>
                 )}
               </div>
             </div>
@@ -565,14 +618,7 @@ export function ProductDetailModal({
             {!isOutOfStock ? (
               <button
                 type="button"
-                onClick={() => {
-                  if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
-                    onClose();
-                    onOpenBagDrawer();
-                  } else {
-                    setDetailError(t.stockError);
-                  }
-                }}
+                onClick={() => validateAndAddToCart(true, false)}
                 className="flex items-center gap-1.5 rounded-[2px] bg-[#111111] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#EA580C] hover:text-white"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
@@ -599,7 +645,7 @@ export function ProductDetailModal({
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] leading-snug text-[#52525B] sm:text-xs">
             <span className="shrink-0">{departmentLabel(product.department)}</span>
             <span aria-hidden="true">/</span>
-            <span className="break-words">{product.category}</span>
+            <span className="break-words">{getLocalizedCategory(product.category, language)}</span>
             {product.subcategory && (
               <>
                 <span aria-hidden="true" className="hidden sm:inline">/</span>
@@ -677,7 +723,7 @@ export function ProductDetailModal({
                   setIsDraggingZoom(false);
                   dragStartRef.current = null;
                 }}
-                className={`group relative h-[42vh] sm:h-[48vh] lg:h-[520px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] select-none ${
+                className={`group relative aspect-[3/4] w-full max-h-[62vh] sm:max-h-[540px] overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] select-none ${
                   zoomLevel > 1 ? 'cursor-grab touch-none active:cursor-grabbing' : ''
                 }`}
               >
@@ -709,8 +755,8 @@ export function ProductDetailModal({
                     style={{
                       transform: `translate(${zoomOffset.x}px, ${zoomOffset.y}px) scale(${zoomLevel})`,
                     }}
-                    className={`h-full w-full object-contain transition-transform duration-200 ${
-                      zoomLevel === 1 ? 'cursor-zoom-in group-hover:scale-[1.02]' : ''
+                    className={`h-full w-full transition-transform duration-200 ${
+                      zoomLevel === 1 ? 'object-cover cursor-zoom-in group-hover:scale-[1.02]' : 'object-contain'
                     }`}
                   />
                 ) : (
@@ -929,7 +975,9 @@ export function ProductDetailModal({
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-[#111111]">{t.colors}:</span>
-                    <span className="font-medium text-[#52525B]">{selectedColor || ''}</span>
+                    <span className="font-medium text-[#52525B]">
+                      {getLocalizedColor(product, selectedColor, language) || (language === 'en' ? 'Select' : 'ይምረጡ')}
+                    </span>
                   </div>
                   <span className="text-[11px] text-[#71717A]">
                     {colorOptionsForSize(selectedSize).length}{' '}
@@ -945,6 +993,7 @@ export function ProductDetailModal({
                     const active = selectedColor === color;
                     const imgIndex = resolveImageIndexForColor(product, color);
                     const thumbImg = product.images?.[imgIndex] ?? product.images?.[0];
+                    const localizedColor = getLocalizedColor(product, color, language);
 
                     return (
                       <button
@@ -966,7 +1015,7 @@ export function ProductDetailModal({
                         {thumbImg ? (
                           <img
                             src={thumbImg}
-                            alt={color}
+                            alt={localizedColor}
                             className="h-9 w-8 rounded-[2px] border border-[#E5E7EB] object-cover"
                           />
                         ) : (
@@ -976,7 +1025,7 @@ export function ProductDetailModal({
                           />
                         )}
                         <div className="pr-1 text-left">
-                          <p className="text-xs font-semibold text-[#111111]">{color}</p>
+                          <p className="text-xs font-semibold text-[#111111]">{localizedColor}</p>
                           <span
                             className="inline-block h-2 w-2 rounded-full border border-black/15"
                             style={{ backgroundColor: hex }}
@@ -994,7 +1043,7 @@ export function ProductDetailModal({
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-[#111111]">{t.chooseSize}:</span>
                     <span className="text-xs font-medium text-[#52525B]">
-                      {selectedSize || 'Select'}
+                      {getLocalizedSize(selectedSize, language) || (language === 'en' ? 'Select' : 'ይምረጡ')}
                     </span>
                   </div>
                   <button
@@ -1041,14 +1090,14 @@ export function ProductDetailModal({
                               : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
                         }`}
                       >
-                        <div>{size}</div>
+                        <div>{getLocalizedSize(size, language)}</div>
                         {isLowStock && (
                           <span
                             className={`block text-[9px] font-bold uppercase tracking-tight ${
                               active ? 'text-[#FED7AA]' : 'text-[#C2410C]'
                             }`}
                           >
-                            {stock} left
+                            {language === 'en' ? `${stock} left` : `${stock} ቀሪ`}
                           </span>
                         )}
                       </button>
@@ -1057,16 +1106,19 @@ export function ProductDetailModal({
                 </div>
               </div>
 
-              {/* Quantity Stepper & Stock Counter */}
+              {/* Quantity Stepper & Active Variant SKU / Stock */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#111111]">Quantity:</span>
+                  <span className="text-xs font-bold text-[#111111]">
+                    {language === 'en' ? 'Quantity:' : 'ብዛት:'}
+                  </span>
                   <div className="inline-flex items-center rounded-[2px] border border-[#E5E7EB] bg-white">
                     <button
                       type="button"
+                      disabled={detailQty <= 1}
                       onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                      aria-label="Decrease quantity"
-                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA]"
+                      aria-label={language === 'en' ? 'Decrease quantity' : 'ብዛት ቀንስ'}
+                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA] disabled:opacity-40"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
@@ -1075,13 +1127,14 @@ export function ProductDetailModal({
                     </span>
                     <button
                       type="button"
+                      disabled={!selectedVariant || detailQty >= selectedVariant.stock}
                       onClick={() =>
                         setDetailQty((q) =>
                           selectedVariant ? Math.min(selectedVariant.stock, q + 1) : q + 1,
                         )
                       }
-                      aria-label="Increase quantity"
-                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA]"
+                      aria-label={language === 'en' ? 'Increase quantity' : 'ብዛት ጨምር'}
+                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-[#FAFAFA] disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -1089,11 +1142,21 @@ export function ProductDetailModal({
                 </div>
 
                 <p className="text-xs font-medium text-[#52525B] tabular-nums">
-                  {selectedVariant
-                    ? selectedVariant.stock > 0
-                      ? `${selectedVariant.stock} ${t.remaining}`
-                      : t.outOfStock
-                    : t.chooseVariant}
+                  {selectedVariant ? (
+                    <span>
+                      <span className="font-mono text-[11px] text-[#71717A]">
+                        SKU: {selectedVariant.id.toUpperCase()}
+                      </span>
+                      <span className="mx-1.5 text-[#D4D4D8]">·</span>
+                      <span className={selectedVariant.stock > 0 ? 'font-semibold text-[#166534]' : 'font-semibold text-[#DC2626]'}>
+                        {selectedVariant.stock > 0
+                          ? `${selectedVariant.stock} ${t.remaining}`
+                          : t.outOfStock}
+                      </span>
+                    </span>
+                  ) : (
+                    t.chooseVariant
+                  )}
                 </p>
               </div>
 
@@ -1135,28 +1198,14 @@ export function ProductDetailModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
-                        onClose();
-                        onOpenBagDrawer();
-                      } else {
-                        setDetailError(t.stockError);
-                      }
-                    }}
+                    onClick={() => validateAndAddToCart(true, false)}
                     className="h-12 flex-1 rounded-[2px] border border-[#111111] bg-white px-4 text-xs font-bold uppercase tracking-[0.06em] text-[#111111] transition-colors hover:bg-[#FAFAFA]"
                   >
                     {t.addToCart}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
-                        onClose();
-                        onGoToCheckout();
-                      } else {
-                        setDetailError(t.stockError);
-                      }
-                    }}
+                    onClick={() => validateAndAddToCart(false, true)}
                     className="h-12 flex-1 rounded-[2px] bg-[#111111] px-4 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#EA580C]"
                   >
                     {t.buyNow}
@@ -1170,9 +1219,9 @@ export function ProductDetailModal({
                   <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" />
                   <span>
                     <strong className="block font-bold text-[#111111]">
-                      {language === 'en' ? 'Fast Addis Delivery' : 'ፈጣን የአዲስ አበባ ማድረስ'}
+                      {language === 'en' ? 'Addis Ababa Delivery' : 'የአዲስ አበባ ማድረስ'}
                     </strong>
-                    {language === 'en' ? 'Within 2-4 Hours across Addis' : 'ከ2-4 ሰዓት ውስጥ በሙሉ አዲስ አበባ'}
+                    {language === 'en' ? 'Free delivery ETB 5,000+ · 2–4 hrs' : 'ከ5,000 ብር በላይ ነጻ · ከ2–4 ሰዓት'}
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
@@ -1649,28 +1698,14 @@ export function ProductDetailModal({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
-                    onClose();
-                    onOpenBagDrawer();
-                  } else {
-                    setDetailError(t.stockError);
-                  }
-                }}
+                onClick={() => validateAndAddToCart(true, false)}
                 className="h-11 flex-1 rounded-[2px] border border-[#111111] bg-white text-xs font-bold uppercase tracking-[0.04em] text-[#111111] transition-colors hover:bg-[#FAFAFA]"
               >
                 {t.addToCart}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (onAddToCart(product, selectedSize, selectedColor, detailQty, '')) {
-                    onClose();
-                    onGoToCheckout();
-                  } else {
-                    setDetailError(t.stockError);
-                  }
-                }}
+                onClick={() => validateAndAddToCart(false, true)}
                 className="h-11 flex-1 rounded-[2px] bg-[#111111] text-xs font-bold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#EA580C]"
               >
                 <span className="flex items-center justify-center gap-1.5">

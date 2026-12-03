@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Belika Shop — Ethiopian Fashion Boutique</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --paper: #FFFFFF;
+      --ink: #111111;
+      --muted: #52525B;
+      --subtle: #71717A;
+      --border: #E5E7EB;
+      --orange: #F97316;
+      --orange-dark: #EA580C;
+      --amber: #C2410C;
+      --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --font-display: "Cormorant Garamond", Georgia, serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--bg); color: var(--ink); font-family: var(--font-sans); scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+    body { background: var(--bg); color: var(--ink); min-height: 100vh; }
+    button, input, select { font-family: inherit; }
+    button { cursor: pointer; background: none; border: none; color: inherit; }
+    a { color: inherit; text-decoration: none; }
+    .tabular { font-variant-numeric: tabular-nums lining-nums; }
+    .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    .scrollbar-none::-webkit-scrollbar { display: none; }
+
+    /* Top Promo Bar */
+    .promo-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 32px; background: var(--ink); color: #fff; padding: 4px 12px; font-size: 11px; font-weight: 500;
+    }
+    .promo-bar-inner { margin: 0 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .promo-copy-desktop { display: none; }
+    .promo-chip {
+      flex-shrink: 0; background: var(--orange); color: #fff; border-radius: 2px;
+      padding: 2px 8px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+    }
+    .promo-chip:hover { background: var(--orange-dark); }
+    .promo-close { flex-shrink: 0; color: rgba(255,255,255,.7); padding: 2px 4px; font-size: 14px; line-height: 1; }
+
+    /* Sticky Header + Top Department Bar (Mobile & Desktop) */
+    .site-header {
+      position: sticky; top: 0; z-index: 40;
+      border-bottom: 1px solid var(--border); background: rgba(255,255,255,.96); backdrop-filter: blur(6px);
+    }
+    .header-inner {
+      max-width: 1440px; margin: 0 auto; height: 48px; padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .brand-btn { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .brand-wordmark { font-family: var(--font-display); font-size: 23px; font-weight: 700; letter-spacing: .08em; color: var(--ink); line-height: 1; }
+    .brand-dot { color: var(--orange); }
+    .brand-sub { display: none; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+    .brand-divider { width: 1px; height: 14px; background: var(--border); }
+    .desktop-nav { display: none; align-items: center; gap: 28px; }
+    .nav-link { position: relative; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .nav-link.active { color: var(--ink); }
+    .nav-link.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: var(--orange); }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .lang-btn {
+      height: 32px; border: 1px solid var(--border); background: var(--paper); padding: 0 10px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .lang-btn:hover { border-color: var(--ink); }
+    .account-btn { display: none; height: 36px; border: 1px solid var(--border); background: var(--paper); padding: 0 12px; font-size: 12px; font-weight: 600; align-items: center; gap: 6px; }
+    .bag-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+      background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .bag-btn:hover { background: var(--orange); }
+
+    /* Mobile Top Department Tabs */
+    .mobile-dept-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid #F4F4F5; background: var(--paper); padding: 0 8px;
+    }
+    .m-dept-tab {
+      position: relative; height: 36px; display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap;
+    }
+    .m-dept-tab.active { color: var(--ink); }
+    .m-dept-tab.active::after {
+      content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--orange);
+    }
+
+    /* Container */
+    .main-wrap { max-width: 1440px; margin: 0 auto; padding: 12px 16px 24px; }
+
+    /* Search & Clean Quick-Filter Pill Row */
+    .discovery-section { margin-bottom: 16px; }
+    .search-row { display: flex; align-items: center; gap: 8px; }
+    .search-box { position: relative; flex: 1; }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .search-input {
+      width: 100%; height: 40px; border: 1px solid var(--border); background: var(--paper);
+      padding: 0 72px 0 36px; font-size: 12px; color: var(--ink); outline: none;
+    }
+    .search-input:focus { border-color: var(--ink); }
+    .search-input::placeholder { color: var(--subtle); }
+    .search-right { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px; }
+    .clear-search-btn { width: 28px; height: 28px; display: none; align-items: center; justify-content: center; color: var(--muted); }
+    .clear-search-btn.visible { display: flex; }
+    .cam-mobile-btn { width: 32px; height: 28px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; }
+    .cam-desktop-btn { display: none; height: 44px; padding: 0 16px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; align-items: center; gap: 8px; white-space: nowrap; }
+    .filters-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px;
+      border: 1px solid var(--border); background: var(--paper); font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .filters-btn:hover { border-color: var(--ink); }
+    .filter-badge { background: var(--orange); color: #fff; padding: 1px 6px; font-size: 10px; font-weight: 700; display: none; }
+    .filter-badge.visible { display: inline-block; }
+
+    .quick-pills {
+      display: flex; align-items: center; gap: 8px; overflow-x: auto;
+      margin: 10px -16px 0; padding: 2px 16px;
+    }
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 34px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--paper);
+      padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; transition: .15s;
+    }
+    .pill-btn:hover { border-color: var(--ink); }
+    .pill-btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .pill-btn.active-orange { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .pill-spacer { width: 8px; flex-shrink: 0; }
+
+    /* Active Filter Status Indicator */
+    .filter-status {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--paper); padding: 6px 12px; font-size: 12px;
+    }
+    .filter-status.visible { display: flex; }
+    .filter-tags-scroll { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; overflow-x: auto; }
+    .status-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--orange); flex-shrink: 0; }
+    .status-count { font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .status-chip { background: var(--bg); color: var(--muted); border-radius: 2px; padding: 2px 6px; font-size: 11px; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+    .reset-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--amber); white-space: nowrap; flex-shrink: 0; }
+    .reset-btn:hover { text-decoration: underline; }
+
+    /* Compact Hero + 3:4 Photo + Trust Strip */
+    .hero-wrap { margin-bottom: 20px; }
+    .hero-wrap.hidden { display: none; }
+    .hero-card {
+      display: grid; grid-template-columns: 7fr 5fr; align-items: stretch;
+      overflow: hidden; border-radius: 4px; border: 1px solid var(--border); background: var(--paper);
+    }
+    .hero-copy { display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
+    .hero-copy.centered { justify-content: center; }
+    .hero-kicker { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+    .hero-title {
+      margin-top: 6px; font-family: var(--font-display); font-size: 18px; line-height: 1.15; font-weight: 600;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .hero-sub {
+      margin-top: 6px; font-size: 11px; line-height: 1.35; color: var(--muted);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .hero-cta-wrap { margin-top: 12px; }
+    .hero-cta {
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; border-radius: 2px;
+      background: var(--ink); color: #fff; padding: 0 14px; font-size: 11px; font-weight: 700;
+      letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+    }
+    .hero-cta:hover { background: var(--orange); }
+    .hero-controls {
+      margin-top: 12px; padding-top: 8px; border-top: 1px solid #F4F4F5;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .hero-controls.hidden { display: none; }
+    .hero-dots { display: flex; align-items: center; gap: 4px; }
+    .hero-dot-btn { display: flex; align-items: center; height: 20px; padding: 0 2px; }
+    .hero-dot-line { display: block; height: 2px; width: 10px; background: var(--border); transition: width .2s; }
+    .hero-dot-line.active { width: 20px; background: var(--orange); }
+    .hero-count { margin-left: 4px; font-size: 10px; font-weight: 600; color: var(--muted); }
+    .hero-arrows { display: flex; align-items: center; gap: 4px; }
+    .hero-arrow { width: 24px; height: 24px; border: 1px solid var(--border); background: var(--bg); display: flex; align-items: center; justify-content: center; }
+    .hero-media { aspect-ratio: 3/4; border-left: 1px solid var(--border); background: var(--bg); overflow: hidden; cursor: pointer; }
+    .hero-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .trust-strip {
+      display: flex; align-items: center; gap: 16px; overflow-x: auto;
+      margin: 8px -16px 0; padding: 8px 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      background: var(--paper); font-size: 11px; font-weight: 500; color: var(--muted);
+    }
+    .trust-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+
+    /* Horizontal Swipe Shelves (Uniform 3:4 Ratio) */
+    .shelf-section { margin-bottom: 20px; }
+    .shelf-section.hidden { display: none; }
+    .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .shelf-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .shelf-title { font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+    .countdown-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 2px; background: var(--ink); color: #fff; padding: 2px 8px; font-size: 10px; font-weight: 700; }
+    .see-all-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--amber); white-space: nowrap; }
+    .see-all-btn:hover { text-decoration: underline; }
+    .shelf-rail {
+      display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory;
+      margin: 0 -16px; padding: 0 16px 4px;
+    }
+    .mini-card {
+      width: 34vw; min-width: 126px; max-width: 154px; flex-shrink: 0; scroll-snap-align: start;
+      display: flex; flex-direction: column; overflow: hidden; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--paper); text-align: left;
+    }
+    .mini-card:hover { border-color: var(--ink); }
+    .mini-media { position: relative; aspect-ratio: 3/4; width: 100%; background: #F4F4F5; overflow: hidden; }
+    .mini-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mini-badge { position: absolute; top: 6px; left: 6px; border-radius: 2px; padding: 2px 6px; font-size: 9px; font-weight: 700; color: #fff; }
+    .mini-badge.dark { background: rgba(17,17,17,.85); text-transform: uppercase; letter-spacing: .05em; }
+    .mini-badge.deal { background: var(--orange-dark); }
+    .mini-body { padding: 8px; display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+    .mini-name { font-size: 11px; font-weight: 500; line-height: 1.35; min-height: 2.7em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mini-prices { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+    .mini-price { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .mini-price.deal { color: var(--amber); }
+    .mini-old { font-size: 10px; color: var(--subtle); text-decoration: line-through; white-space: nowrap; }
+
+    /* Category Strip */
+    .cat-section { margin-bottom: 24px; }
+    .cat-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .cat-heading { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .cat-rail { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; }
+    .cat-item { width: 82px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+    .cat-bubble { width: 56px; height: 56px; border-radius: 999px; border: 2px solid var(--border); background: var(--paper); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .cat-item.active .cat-bubble { border-color: var(--orange); box-shadow: 0 0 0 2px rgba(249,115,22,.25); }
+    .cat-item.all-active .cat-bubble { border-color: var(--ink); background: var(--ink); color: var(--orange); }
+    .cat-bubble img { width: 100%; height: 100%; object-fit: cover; }
+    .cat-label { font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+    .cat-item.active .cat-label { color: var(--amber); }
+
+    /* Balanced 2-Column Catalog Grid (Uniform 3:4 Ratio) */
+    .catalog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .catalog-title { font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.15; }
+    .catalog-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+    .sort-select { height: 36px; border: 1px solid var(--border); background: var(--paper); padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--ink); }
+
+    .catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .product-card {
+      display: flex; flex-direction: column; overflow: hidden; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--paper);
+    }
+    .product-card:hover { border-color: var(--ink); }
+    .card-media { position: relative; aspect-ratio: 3/4; background: var(--bg); overflow: hidden; }
+    .card-img-btn { display: block; width: 100%; height: 100%; }
+    .card-img-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .card-badge {
+      position: absolute; top: 8px; left: 8px; border-radius: 2px; padding: 2px 8px;
+      font-size: 10px; font-weight: 600; letter-spacing: .05em; color: #fff; pointer-events: none;
+    }
+    .card-badge.deal { background: var(--orange-dark); font-weight: 700; }
+    .card-badge.std { background: rgba(17,17,17,.85); }
+    .wish-btn {
+      position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(255,255,255,.95);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-body { display: flex; flex-direction: column; justify-content: space-between; flex: 1; padding: 12px; }
+    .card-title {
+      font-size: 13px; font-weight: 500; line-height: 1.35; min-height: 2.45em; text-align: left;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .card-footer { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .card-prices { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+    .card-price { font-size: 14px; font-weight: 700; white-space: nowrap; }
+    .card-price.deal { color: var(--amber); }
+    .card-old { font-size: 11px; color: var(--subtle); text-decoration: line-through; white-space: nowrap; }
+    .card-cta {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; width: 100%;
+      border-radius: 2px; border: 1px solid var(--border); background: var(--bg);
+      padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap;
+    }
+    .card-cta:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+    /* Browse All Companion Card */
+    .browse-all-card {
+      display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+      border-radius: 4px; border: 1px dashed #D4D4D8; background: var(--paper); padding: 12px; text-align: center;
+    }
+    .browse-all-inner {
+      aspect-ratio: 3/4; background: var(--bg); border-radius: 2px; padding: 16px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .browse-all-icon { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--border); background: var(--paper); display: flex; align-items: center; justify-content: center; }
+    .browse-all-btn {
+      margin-top: 8px; height: 32px; width: 100%; border-radius: 2px; background: var(--ink); color: #fff;
+      font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+
+    /* Recently Viewed (Gated) */
+    .recent-section { margin-top: 32px; border-top: 1px solid var(--border); padding-top: 24px; display: none; }
+    .recent-section.visible { display: block; }
+    .recent-rail { display: flex; gap: 12px; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 4px; }
+    .recent-card {
+      width: 220px; flex-shrink: 0; display: flex; align-items: center; gap: 12px;
+      border-radius: 4px; border: 1px solid var(--border); background: var(--paper); padding: 10px; text-align: left;
+    }
+    .recent-thumb { width: 48px; height: 64px; flex-shrink: 0; background: var(--bg); overflow: hidden; }
+    .recent-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* Untouched Dark Footer */
+    .site-footer { border-top: 1px solid #27272A; background: #111111; color: #fff; padding: 24px 16px 80px; }
+    .footer-inner { max-width: 1440px; margin: 0 auto; }
+    .footer-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid rgba(255,255,255,.1); padding-bottom: 14px; }
+    .footer-hours-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); padding: 4px 10px; font-size: 11px; font-weight: 600; color: #FED7AA; }
+    .footer-mid { display: grid; gap: 16px; border-bottom: 1px solid rgba(255,255,255,.1); padding: 16px 0; }
+    .footer-btn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
+    .footer-social-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; border-radius: 12px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); font-size: 12px; font-weight: 600; color: #fff; }
+    .footer-branch-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); padding: 12px 14px; }
+    .footer-pay-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; font-size: 11px; color: #A1A1AA; }
+    .pay-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .pay-pill { border-radius: 999px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); padding: 3px 10px; font-size: 10px; font-weight: 600; color: #fff; }
+
+    /* Mobile Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: 56px;
+      display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--border); background: #fff;
+    }
+    .bnav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; font-weight: 600; color: var(--subtle); }
+    .bnav-btn.active { color: var(--ink); }
+    .bnav-btn.cam { color: var(--amber); }
+
+    /* Product Detail & Variant Modal */
+    .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(17,17,17,.65); display: none; align-items: flex-end; justify-content: center; }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet { width: 100%; max-width: 480px; background: #fff; border-top-left-radius: 12px; border-top-right-radius: 12px; padding: 16px; max-height: 90vh; overflow-y: auto; }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .var-chip { border: 1px solid var(--border); padding: 6px 12px; font-size: 12px; font-weight: 600; border-radius: 2px; }
+    .var-chip.selected { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .toast {
+      position: fixed; top: 88px; left: 50%; transform: translateX(-50%); z-index: 70;
+      background: rgba(17,17,17,.95); color: #fff; border-radius: 999px; padding: 8px 18px;
+      font-size: 12px; font-weight: 600; display: none; white-space: nowrap; box-shadow: 0 10px 25px rgba(0,0,0,.25);
+    }
+    .toast.visible { display: flex; align-items: center; gap: 8px; }
+
+    @media (min-width: 640px) {
+      .promo-copy-mobile { display: none; }
+      .promo-copy-desktop { display: inline; }
+      .header-inner { height: 56px; padding: 0 24px; }
+      .brand-sub { display: inline-flex; }
+      .account-btn { display: inline-flex; }
+      .bag-btn { height: 36px; padding: 0 14px; }
+      .main-wrap { padding: 16px 24px 32px; }
+      .quick-pills, .shelf-rail, .cat-rail, .recent-rail { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+      .pill-spacer { display: none; }
+      .hero-copy { padding: 24px; }
+      .hero-title { font-size: 30px; }
+      .hero-sub { font-size: 14px; }
+      .hero-cta { height: 40px; padding: 0 20px; font-size: 12px; }
+      .hero-media { aspect-ratio: auto; min-height: 240px; }
+      .trust-strip { margin: 0; justify-content: space-between; border-left: 1px solid var(--border); border-right: 1px solid var(--border); border-top: none; padding: 10px 20px; }
+      .mini-card { width: 172px; max-width: none; }
+      .catalog-grid { gap: 20px; }
+    }
+    @media (min-width: 768px) {
+      .mobile-dept-bar { display: none; }
+      .desktop-nav { display: flex; }
+      .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .browse-all-card { display: none; }
+      .footer-mid { grid-template-columns: repeat(2, 1fr); }
+      .site-footer { padding-bottom: 24px; }
+      .bottom-nav { display: none; }
+      .modal-backdrop { align-items: center; padding: 16px; }
+      .modal-sheet { border-radius: 6px; }
+    }
+    @media (min-width: 1024px) {
+      .cam-mobile-btn { display: none; }
+      .cam-desktop-btn { display: inline-flex; }
+      .hero-card { grid-template-columns: 1fr 1fr; }
+      .hero-media { min-height: 280px; }
+      .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Slim Dismissible Top Promo Bar -->
+  <div id="promoBar" class="promo-bar">
+    <div class="promo-bar-inner">
+      <span id="promoMobile" class="promo-copy-mobile">Free Addis delivery 5,000+ · 10% off</span>
+      <span id="promoDesktop" class="promo-copy-desktop">Free Addis Ababa delivery on orders ETB 5,000+ · Use code BELIKA10 for 10% off</span>
+      <button type="button" id="applyPromoBtn" class="promo-chip">BELIKA10</button>
+    </div>
+    <button type="button" id="dismissPromoBtn" class="promo-close" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <!-- Sticky Header with Top Department Bar (Mobile & Desktop) -->
+  <header class="site-header">
+    <div class="header-inner">
+      <button type="button" class="brand-btn" onclick="resetFilters()">
+        <span class="brand-wordmark">BELIKA<span class="brand-dot">.</span></span>
+        <span class="brand-sub"><span class="brand-divider"></span><span id="onlineStoreLabel">ONLINE STORE</span></span>
+      </button>
+
+      <nav id="desktopDeptNav" class="desktop-nav" aria-label="Store departments">
+        <button type="button" class="nav-link active" data-dept="All" onclick="setDept('All')">Shop All</button>
+        <button type="button" class="nav-link" data-dept="Women" onclick="setDept('Women')">Women</button>
+        <button type="button" class="nav-link" data-dept="Men" onclick="setDept('Men')">Men</button>
+        <button type="button" class="nav-link" data-dept="Kids" onclick="setDept('Kids')">Kids</button>
+        <button type="button" class="nav-link" id="navWishlist" onclick="toggleWishlistView()"><span id="navWishLabel">Wishlist</span> (<span id="navWishCount">0</span>)</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="langBtn" class="lang-btn" onclick="toggleLanguage()">አማ</button>
+        <button type="button" class="account-btn" onclick="showToastMsg(state.lang==='en'?'Account Hub · Orders & Wishlist':'መለያ · ትዕዛዞች እና የምወዳቸው')">
+          <span id="accountLabel">Account</span>
+        </button>
+        <button type="button" class="bag-btn" onclick="showToastMsg(state.lang==='en'?'Bag ready · Use code BELIKA10':'ጋሪው ዝግጁ ነው · ኮድ BELIKA10')">
+          <span id="bagLabel">Bag</span> (<span id="bagCount" class="tabular">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Top Department Bar -->
+    <nav id="mobileDeptBar" class="mobile-dept-bar" aria-label="Mobile departments">
+      <button type="button" class="m-dept-tab active" data-dept="All" onclick="setDept('All')">Shop All</button>
+      <button type="button" class="m-dept-tab" data-dept="Women" onclick="setDept('Women')">Women</button>
+      <button type="button" class="m-dept-tab" data-dept="Men" onclick="setDept('Men')">Men</button>
+      <button type="button" class="m-dept-tab" data-dept="Kids" onclick="setDept('Kids')">Kids</button>
+    </nav>
+  </header>
+
+  <main class="main-wrap">
+    <!-- Search, Filters & Clean Quick-Filter Pill Strip -->
+    <section class="discovery-section">
+      <div class="search-row">
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="searchInput" class="search-input" placeholder="Search outfits, Kemis, colors, brands, or Amharic…" oninput="handleSearch(this.value)" />
+          <div class="search-right">
+            <button type="button" id="clearSearchBtn" class="clear-search-btn" onclick="clearSearch()">&times;</button>
+            <button type="button" class="cam-mobile-btn" aria-label="Camera Search" onclick="showToastMsg(state.lang==='en'?'Visual Outfit Search ready':'በካሜራ መፈለጊያ ዝግጁ ነው')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="cam-desktop-btn" onclick="showToastMsg(state.lang==='en'?'Visual Outfit Search ready':'በካሜራ መፈለጊያ ዝግጁ ነው')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          <span id="camSearchText">Camera Search</span>
+        </button>
+        <button type="button" class="filters-btn" onclick="activatePill('under5k')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="3" y2="3"/><line x1="12" x2="12" y1="8" y2="16"/></svg>
+          <span id="filtersLabel">Filters</span>
+          <span id="filterBadge" class="filter-badge tabular">0</span>
+        </button>
+      </div>
+
+      <!-- Clean Quick-Filter Row: New Arrivals, Trending, Flash Deals, Under 5,000 ETB -->
+      <div id="quickPills" class="quick-pills scrollbar-none"></div>
+
+      <!-- Active Filter Status Bar -->
+      <div id="filterStatus" class="filter-status">
+        <div id="filterTagsScroll" class="filter-tags-scroll scrollbar-none"></div>
+        <button type="button" class="reset-btn" onclick="resetFilters()">&#x21bb; <span id="resetText">Reset</span></button>
+      </div>
+    </section>
+
+    <!-- Compact Hero / Promotion Banner -->
+    <section id="heroWrap" class="hero-wrap">
+      <div class="hero-card">
+        <div id="heroCopy" class="hero-copy">
+          <div>
+            <p id="heroKicker" class="hero-kicker"></p>
+            <h1 id="heroTitle" class="hero-title"></h1>
+            <p id="heroSub" class="hero-sub"></p>
+            <div class="hero-cta-wrap">
+              <button type="button" class="hero-cta" onclick="openHeroItem()">
+                <span id="heroCtaText">Shop Look</span> &rarr;
+              </button>
+            </div>
+          </div>
+          <div id="heroControls" class="hero-controls">
+            <div id="heroDots" class="hero-dots"></div>
+            <div class="hero-arrows">
+              <button type="button" class="hero-arrow" aria-label="Previous slide" onclick="stepHero(-1)">&lsaquo;</button>
+              <button type="button" class="hero-arrow" aria-label="Next slide" onclick="stepHero(1)">&rsaquo;</button>
+            </div>
+          </div>
+        </div>
+        <div class="hero-media" onclick="openHeroItem()">
+          <img id="heroImg" alt="Featured Belika outfit" />
+        </div>
+      </div>
+
+      <div class="trust-strip scrollbar-none" id="trustStrip">
+        <span class="trust-item">&#128666; <span id="trustDelivery">Free Addis Delivery ETB 5,000+</span></span>
+        <span class="trust-item">&#10024; <span id="trustPromo">BELIKA10 · 10% Off</span></span>
+        <span class="trust-item">&#8635; <span id="trustExchange">7-Day Exchange</span></span>
+        <span class="trust-item">&#128737; Telebirr · BOA · Chapa · COD</span>
+        <span class="pill-spacer"></span>
+      </div>
+    </section>
+
+    <!-- Shelf 1: New Arrivals -->
+    <section id="newArrivalsShelf" class="shelf-section">
+      <div class="shelf-head">
+        <div class="shelf-title-wrap">
+          <span style="color:var(--orange)">&#10024;</span>
+          <h2 id="newArrivalsTitle" class="shelf-title">New Arrivals</h2>
+        </div>
+        <button type="button" class="see-all-btn" onclick="activatePill('new')"><span id="seeAllNewText">See All</span> &rarr;</button>
+      </div>
+      <div id="newArrivalsRail" class="shelf-rail scrollbar-none"></div>
+    </section>
+
+    <!-- Shelf 2: Flash Deals -->
+    <section id="flashDealsShelf" class="shelf-section">
+      <div class="shelf-head">
+        <div class="shelf-title-wrap">
+          <h2 id="flashDealsTitle" class="shelf-title">Flash Deals</h2>
+          <span id="countdownPill" class="countdown-pill tabular">02:48:15</span>
+        </div>
+        <button type="button" class="see-all-btn" onclick="activatePill('deals')"><span id="seeAllDealsText">See All</span> &rarr;</button>
+      </div>
+      <div id="flashDealsRail" class="shelf-rail scrollbar-none"></div>
+    </section>
+
+    <!-- Visual Category Strip -->
+    <section class="cat-section">
+      <div class="cat-head">
+        <h2 id="categoriesHeading" class="cat-heading">Categories</h2>
+      </div>
+      <div id="catRail" class="cat-rail scrollbar-none"></div>
+    </section>
+
+    <!-- Balanced 2-Column Catalog Grid -->
+    <section id="catalogSection">
+      <div class="catalog-head">
+        <div>
+          <h2 id="catalogTitle" class="catalog-title">Curated Boutique Feed</h2>
+          <p id="catalogSub" class="catalog-sub tabular"></p>
+        </div>
+        <select id="sortSelect" class="sort-select" onchange="setSort(this.value)">
+          <option value="featured">Featured</option>
+          <option value="newest">Newest Drops</option>
+          <option value="price-asc">Price: Low–High</option>
+          <option value="price-desc">Price: High–Low</option>
+        </select>
+      </div>
+      <div id="catalogGrid" class="catalog-grid"></div>
+    </section>
+
+    <!-- Recently Viewed (Hidden until user inspects at least 1 item) -->
+    <section id="recentSection" class="recent-section">
+      <h2 id="recentTitle" class="shelf-title">Recently Viewed</h2>
+      <div id="recentRail" class="recent-rail scrollbar-none"></div>
+    </section>
+  </main>
+
+  <!-- Untouched Dark Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <span style="font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;">BELIKA ONLINE STORE</span>
+        <span class="footer-hours-pill">WE'RE OPEN · Mon–Sun · 9 AM–9 PM</span>
+      </div>
+      <div class="footer-mid">
+        <div>
+          <p style="font-size:11px;color:#A1A1AA;">Follow drops &amp; arrivals (Women, Men &amp; Kids)</p>
+          <div class="footer-btn-row">
+            <a href="#tiktok" class="footer-social-btn" onclick="event.preventDefault();showToastMsg('TikTok: Women · Men · Kids')">TikTok</a>
+            <a href="#telegram" class="footer-social-btn" style="border-color:rgba(56,189,248,.3);background:rgba(0,136,204,.2);color:#38BDF8;" onclick="event.preventDefault();showToastMsg('Telegram: Women · Men · Kids')">Telegram</a>
+          </div>
+        </div>
+        <div>
+          <div class="footer-branch-card">
+            <div>
+              <div style="font-size:12px;font-weight:700;">Megenagna Branch <span style="font-size:10px;color:#FED7AA;margin-left:6px;">2 Branches</span></div>
+              <div style="font-size:11px;color:#A1A1AA;margin-top:2px;">Genet Commercial Center · Addis Ababa</div>
+            </div>
+            <button type="button" class="promo-chip" style="padding:6px 12px;font-size:11px;border-radius:8px;" onclick="showToastMsg('Branches: Megenagna & Bole')">Branches &rsaquo;</button>
+          </div>
+          <div class="footer-btn-row">
+            <a href="tel:+251911000000" class="footer-social-btn" style="background:#fff;color:#111;">Call Store</a>
+            <button type="button" class="footer-social-btn" onclick="showToastMsg('Customer Support · Addis Ababa')">Customer Support</button>
+          </div>
+        </div>
+      </div>
+      <div class="footer-pay-row">
+        <div class="pay-badges">
+          <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">WE ACCEPT</span>
+          <span class="pay-pill">Telebirr</span>
+          <span class="pay-pill">Chapa</span>
+          <span class="pay-pill">BOA</span>
+          <span class="pay-pill">COD</span>
+        </div>
+        <span>&copy; 2026 Belika Online Store · Same-Day Addis Ababa Delivery</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="Mobile quick navigation">
+    <button type="button" class="bnav-btn active" onclick="resetFilters()"><span id="bShop">Shop</span></button>
+    <button type="button" class="bnav-btn" onclick="document.getElementById('catRail').scrollIntoView({behavior:'smooth'})"><span id="bCat">Categories</span></button>
+    <button type="button" class="bnav-btn cam" onclick="showToastMsg(state.lang==='en'?'Visual Outfit Search':'በካሜራ ፈልግ')"><span id="bVisual">Visual</span></button>
+    <button type="button" class="bnav-btn" onclick="toggleWishlistView()"><span><span id="bWishLabel">Wishlist</span> (<span id="bWishCount">0</span>)</span></button>
+    <button type="button" class="bnav-btn" onclick="showToastMsg(state.lang==='en'?'Account · Orders & Saved':'መለያ · ትዕዛዞች')"><span id="bAccount">Account</span></button>
+  </nav>
+
+  <!-- Product Detail & Variant Modal (Fully Localized EN / አማ) -->
+  <div id="detailModal" class="modal-backdrop" onclick="closeDetail()">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+        <span id="modalDept" style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--amber);"></span>
+        <button type="button" onclick="closeDetail()" style="font-size:20px;line-height:1;">&times;</button>
+      </div>
+      <div style="display:flex;gap:12px;">
+        <img id="modalImg" style="width:96px;height:128px;object-fit:cover;border-radius:4px;border:1px solid var(--border);" alt="" />
+        <div style="flex:1;min-width:0;">
+          <h3 id="modalTitle" style="font-size:16px;font-weight:700;"></h3>
+          <p id="modalPrice" class="tabular" style="font-size:16px;font-weight:700;color:var(--amber);margin-top:4px;"></p>
+          <p id="modalStock" style="font-size:11px;color:#166534;font-weight:600;margin-top:4px;"></p>
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <div id="modalSizeHeading" style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);">Select Size</div>
+        <div id="modalSizes" class="chip-group"></div>
+      </div>
+      <div style="margin-top:12px;">
+        <div id="modalColorHeading" style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);">Select Color</div>
+        <div id="modalColors" class="chip-group"></div>
+      </div>
+      <button type="button" id="modalAddBtn" onclick="addSelectedToBag()" style="margin-top:16px;width:100%;height:42px;background:var(--ink);color:#fff;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Add to Bag</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"><span style="width:6px;height:6px;border-radius:999px;background:var(--orange);"></span><span id="toastText"></span></div>
+
+  <script>
+    function art(title, bg, fg, accent) {
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">' +
+        '<rect width="300" height="400" fill="' + bg + '"/>' +
+        '<circle cx="240" cy="70" r="65" fill="' + accent + '" opacity="0.16"/>' +
+        '<rect x="75" y="75" width="150" height="210" rx="18" fill="' + fg + '" opacity="0.12" stroke="' + fg + '" stroke-width="2"/>' +
+        '<path d="M115 95 L150 120 L185 95 L205 145 L185 270 L115 270 L95 145 Z" fill="' + fg + '" opacity="0.88"/>' +
+        '<line x1="115" y1="248" x2="185" y2="248" stroke="' + accent + '" stroke-width="5"/>' +
+        '<text x="150" y="340" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="' + fg + '">' + title.replace(/&/g, '&amp;') + '</text>' +
+        '</svg>';
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    var PRODUCTS = [
+      { id:'kemis', dept:'Women', cat:'Dresses & Kemis', catAm:'ቀሚሶች እና ባህላዊ', name:'Handwoven Tibeb Kemis Dress', nameAm:'ዘመናዊ ጥበብ ቀሚስ', price:1800, old:2400, badge:'Handmade', badgeAm:'በእጅ የተሰራ', sold:142, sizes:['Free size'], colors:['Ivory Cream','Terracotta'], colorsAm:['ነጭ ክሬም','ሸክላ ቀይ'], created:'2026-11-24', img:art('TIBEB KEMIS','#F4EFE4','#2C241E','#F97316') },
+      { id:'womens-linen-jumpsuit', dept:'Women', cat:'Jumpsuits & Sets', catAm:'ጃምፕሱት እና ሰቶች', name:'Belted Terracotta Linen Jumpsuit', nameAm:'የተጠቀለለ ሊነን ጃምፕሱት', price:4200, old:4950, badge:'New', badgeAm:'አዲስ', sold:64, sizes:['M','L','XL','XXL'], colors:['Terracotta','Ivory Cream'], colorsAm:['ሸክላ ቀይ','ነጭ ክሬም'], created:'2026-11-25', img:art('LINEN JUMPSUIT','#EFE3D8','#9E3B2B','#111111') },
+      { id:'womens-ribbed-coord', dept:'Women', cat:'Jumpsuits & Sets', catAm:'ጃምፕሱት እና ሰቶች', name:'Ribbed Knit Crop & Wide-Leg Set', nameAm:'ባለ ሁለት ክፍል ክሮፕ እና ሱሪ', price:3900, old:4600, badge:'Trending', badgeAm:'ተወዳጅ', sold:164, sizes:['M','L','XL','XXL'], colors:['Cream','Terracotta'], colorsAm:['ክሬም','ሸክላ ቀይ'], created:'2026-11-25T16', img:art('CO-ORD SET','#F4F1EA','#3F3A34','#EA580C') },
+      { id:'womens-pleated-skirt', dept:'Women', cat:'Skirts & Tights', catAm:'ቀሚሶች እና ታይት', name:'Satin Knife-Pleat Midi Skirt', nameAm:'ፕሊትድ ሳቲን ሚዲ ቀሚስ', price:2650, old:3300, badge:'Trending', badgeAm:'ተወዳጅ', sold:129, sizes:['M','L','XL','XXL'], colors:['Olive Charcoal','Ivory Cream'], colorsAm:['ወይራ ጥቁር','ነጭ ክሬም'], created:'2026-11-25T11', img:art('PLEATED SKIRT','#EAEAE6','#43463B','#F97316') },
+      { id:'comfort-flats', dept:'Women', cat:'Women Shoes', catAm:'የሴቶች ጫማዎች', name:'Buckle Leather Comfort Flats', nameAm:'ምቹ የቆዳ ጫማ', price:3200, old:3750, badge:'Staple', badgeAm:'መደበኛ', sold:118, sizes:['36','37','38','39','40'], colors:['Tan','Black'], colorsAm:['ቡናማ','ጥቁር'], created:'2026-11-22', img:art('LEATHER FLATS','#EFE6DE','#8A5A36','#111111') },
+      { id:'polo', dept:'Men', cat:'Tops & Polos', catAm:'ፖሎ እና ቲሸርት', name:'Boutique Knit Polo T-shirt', nameAm:'ፖሎ ቲሸርት', price:3200, old:3800, badge:'Trending', badgeAm:'ተወዳጅ', sold:185, sizes:['M','L','XL','XXL'], colors:['Tan','White','Pale grey'], colorsAm:['ቡናማ','ነጭ','ፈዛዛ ግራጫ'], created:'2026-11-23', img:art('KNIT POLO','#EFEAE1','#5C4938','#F97316') },
+      { id:'mens-tailored-suit', dept:'Men', cat:'Suits & Sets', catAm:'ሱት እና ሰቶች', name:'Modern Charcoal Two-Piece Suit', nameAm:'ዘመናዊ ባለ ሁለት ክፍል ሱት', price:11500, old:13200, badge:'Staple', badgeAm:'መደበኛ', sold:41, sizes:['L','XL','XXL'], colors:['Charcoal','Navy'], colorsAm:['ከሰል ግራጫ','ጥቁር ሰማያዊ'], created:'2026-11-24T15', img:art('CHARCOAL SUIT','#E5E7E6','#2B2E2D','#F97316') },
+      { id:'diplomat-jacket', dept:'Men', cat:'Jackets & Outerwear', catAm:'ጃኬቶች እና ኮቶች', name:'Structured Diplomat Jacket', nameAm:'ዲፕሎማት ጃኬት', price:7500, old:8600, badge:'Staple', badgeAm:'መደበኛ', sold:73, sizes:['L','XL','XXL'], colors:['Charcoal','Navy'], colorsAm:['ከሰል ግራጫ','ጥቁር ሰማያዊ'], created:'2026-11-20', img:art('DIPLOMAT JACKET','#E7E4DD','#24364D','#F97316') },
+      { id:'cotton-tee', dept:'Men', cat:'Tops & Polos', catAm:'ፖሎ እና ቲሸርት', name:'Heavyweight Combed Cotton Tee', nameAm:'ወፍራም የጥጥ ቲሸርት', price:2200, old:2800, badge:'Staple', badgeAm:'መደበኛ', sold:210, sizes:['M','L','XL','XXL'], colors:['Ivory','Black','Forest Green'], colorsAm:['ነጭ','ጥቁር','አረንጓዴ'], created:'2026-11-15', img:art('COTTON TEE','#ECE7DF','#2E5A44','#111111') },
+      { id:'cargo', dept:'Men', cat:'Trousers & Denim', catAm:'ሱሪዎች እና ጂንስ', name:'Utility Ripstop Cargo Trousers', nameAm:'ካርጎ ሱሪ', price:4500, old:5100, badge:'Trending', badgeAm:'ተወዳጅ', sold:96, sizes:['M','L','XL','XXL'], colors:['Olive Green','Sand Khaki','Black'], colorsAm:['ወይራ አረንጓዴ','ካኪ','ጥቁር'], created:'2026-11-19', img:art('CARGO TROUSERS','#E5E7DF','#4B5943','#F97316') },
+      { id:'jeans-shirt', dept:'Men', cat:'Jackets & Outerwear', catAm:'ጃኬቶች እና ኮቶች', name:'Washed Denim Shirt Jacket', nameAm:'የጂንስ ሸሚዝ ጃኬት', price:4800, old:null, badge:'New', badgeAm:'አዲስ', sold:52, sizes:['M','L','XL','XXL'], colors:['Indigo Denim','Slate Grey'], colorsAm:['ሰማያዊ ጂንስ','ግራጫ'], created:'2026-11-21', img:art('DENIM OVERSHIRT','#E6E9EB','#2E4A6B','#F97316') },
+      { id:'kids-tracksuit-set', dept:'Kids', cat:'Kids Dresses & Sets', catAm:'የልጆች ቀሚስ እና ሰቶች', name:'Kids Colorblock Hoodie & Jogger Set', nameAm:'የልጆች ባለ ሁለት ክፍል ሁዲ እና ሱሪ', price:2950, old:3500, badge:'New', badgeAm:'አዲስ', sold:74, sizes:['4Y','6Y','8Y','10Y','12Y'], colors:['Sand & Forest','White'], colorsAm:['ካኪ እና አረንጓዴ','ነጭ'], created:'2026-11-25T13', img:art('KIDS TRACKSUIT','#F0ECE4','#2E5A44','#F97316') },
+      { id:'kids-sneakers-sample', dept:'Kids', cat:'Kids Shoes', catAm:'የልጆች ጫማዎች', name:'Kids Everyday Court Sneakers', nameAm:'የልጆች ስኒከር ጫማ', price:2800, old:3200, badge:'New', badgeAm:'አዲስ', sold:87, sizes:['28','30','32','34'], colors:['White','Navy'], colorsAm:['ነጭ','ሰማያዊ'], created:'2026-11-24T09', img:art('KIDS SNEAKERS','#E6EEEA','#24364D','#F97316') }
+    ];
+
+    var state = {
+      lang: 'en', dept: 'All', cat: 'All', pill: 'all', query: '', sort: 'featured',
+      priceUnder5k: false, wishView: false, favorites: [], recentIds: [], bagCount: 0, heroIdx: 0, activeModal: null
+    };
+
+    var HERO_SLIDES = [
+      { dept:'Women', id:'womens-linen-jumpsuit', kickerEn:'BELIKA WOMEN · NEW EDIT', kickerAm:'ቤሊካ ሴቶች · አዲስ', titleEn:'Belted Terracotta Linen Jumpsuit', titleAm:'የተጠቀለለ ሊነን ጃምፕሱት', subEn:'ETB 4,200 · Save 15% · Code BELIKA10', subAm:'ETB 4,200 · 15% ቅናሽ · ኮድ BELIKA10', ctaEn:'Shop Look', ctaAm:'አሁን ይግዙ' },
+      { dept:'Men', id:'mens-tailored-suit', kickerEn:'BELIKA MAN · NEW EDIT', kickerAm:'ቤሊካ ወንዶች · አዲስ', titleEn:'Modern Charcoal Two-Piece Suit', titleAm:'ዘመናዊ ባለ ሁለት ክፍል ሱት', subEn:'ETB 11,500 · Free Addis delivery 5,000+', subAm:'ETB 11,500 · ከ5,000 ብር በላይ ነጻ ማድረስ', ctaEn:'Shop Look', ctaAm:'አሁን ይግዙ' },
+      { dept:'Kids', id:'kids-tracksuit-set', kickerEn:'BELIKA KIDS · NEW DROP', kickerAm:'ቤሊካ ልጆች · አዲስ', titleEn:'Kids Colorblock Hoodie & Jogger Set', titleAm:'የልጆች ባለ ሁለት ክፍል ሁዲ እና ሱሪ', subEn:'ETB 2,950 · Save 16% · Code BELIKA10', subAm:'ETB 2,950 · 16% ቅናሽ · ኮድ BELIKA10', ctaEn:'Shop Look', ctaAm:'አሁን ይግዙ' },
+      { dept:'All', id:'kemis', kickerEn:'BELIKA EDIT · SEASONAL PICKS', kickerAm:'ቤሊካ · ልዩ ስብስብ', titleEn:'Handwoven Tibeb Kemis Dress', titleAm:'ዘመናዊ ጥበብ ቀሚስ', subEn:'ETB 1,800 · Save 25% · Code BELIKA10', subAm:'ETB 1,800 · 25% ቅናሽ · ኮድ BELIKA10', ctaEn:'Shop Look', ctaAm:'አሁን ይግዙ' }
+    ];
+
+    function deptLabel(d) {
+      if (state.lang === 'en') return d === 'All' ? 'Shop All' : d;
+      return d === 'All' ? 'ሁሉም' : d === 'Women' ? 'ሴቶች' : d === 'Men' ? 'ወንዶች' : 'ልጆች';
+    }
+    function pName(p) { return state.lang === 'en' ? p.name : p.nameAm; }
+    function cName(p) { return state.lang === 'en' ? p.cat : p.catAm; }
+    function disc(p) { return p.old && p.old > p.price ? Math.round(((p.old - p.price) / p.old) * 100) : null; }
+    function showToastMsg(msg) {
+      var el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      el.classList.add('visible');
+      clearTimeout(window.__tTimer);
+      window.__tTimer = setTimeout(function() { el.classList.remove('visible'); }, 2400);
+    }
+
+    function getFiltered() {
+      var q = state.query.trim().toLowerCase();
+      var list = PRODUCTS.filter(function(p) {
+        if (state.dept !== 'All' && p.dept !== state.dept) return false;
+        if (state.cat !== 'All' && p.cat !== state.cat) return false;
+        if (state.pill === 'deals' && !disc(p)) return false;
+        if (state.pill === 'trending' && p.badge !== 'Trending' && p.sold < 85) return false;
+        if (state.priceUnder5k && p.price >= 5000) return false;
+        if (state.wishView && state.favorites.indexOf(p.id) === -1) return false;
+        if (q && p.name.toLowerCase().indexOf(q) === -1 && p.nameAm.indexOf(q) === -1 && p.cat.toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      if (state.sort === 'price-asc') list.sort(function(a,b){ return a.price - b.price; });
+      else if (state.sort === 'price-desc') list.sort(function(a,b){ return b.price - a.price; });
+      else if (state.sort === 'newest' || state.pill === 'new') list.sort(function(a,b){ return b.created.localeCompare(a.created); });
+      else if (state.pill === 'trending') list.sort(function(a,b){ return b.sold - a.sold; });
+      return list;
+    }
+
+    function getDistinctShelves() {
+      var pool = PRODUCTS.filter(function(p){ return state.dept === 'All' || p.dept === state.dept; });
+      var slide = state.dept === 'All' ? HERO_SLIDES[state.heroIdx] : HERO_SLIDES.find(function(s){ return s.dept === state.dept; }) || HERO_SLIDES[0];
+      var heroId = slide.id;
+      var newest = pool.slice().sort(function(a,b){ return b.created.localeCompare(a.created); }).filter(function(p){ return pool.length <= 4 || p.id !== heroId; }).slice(0, 4);
+      var newIds = newest.map(function(p){ return p.id; });
+      var deals = pool.filter(function(p){ return disc(p) && p.id !== heroId && newIds.indexOf(p.id) === -1; })
+        .sort(function(a,b){ return (disc(b)||0) - (disc(a)||0); }).slice(0, 4);
+      var spot = [heroId].concat(newIds).concat(deals.map(function(p){ return p.id; }));
+      return { slide: slide, newest: newest, deals: deals, spot: spot };
+    }
+
+    function render() {
+      var en = state.lang === 'en';
+      document.documentElement.lang = en ? 'en' : 'am';
+      document.getElementById('langBtn').textContent = en ? 'አማ' : 'EN';
+      document.getElementById('promoMobile').textContent = en ? 'Free Addis delivery 5,000+ · 10% off' : 'ከ5,000 ብር ነጻ ማድረስ · 10% ቅናሽ';
+      document.getElementById('promoDesktop').textContent = en ? 'Free Addis Ababa delivery on orders ETB 5,000+ · Use code BELIKA10 for 10% off' : 'ከ5,000 ብር በላይ ነጻ የአዲስ አበባ ማድረስ · በBELIKA10 10% ቅናሽ ያግኙ';
+      document.getElementById('onlineStoreLabel').textContent = en ? 'ONLINE STORE' : 'ኦንላይን መደብር';
+      document.getElementById('accountLabel').textContent = en ? 'Account' : 'መለያ';
+      document.getElementById('bagLabel').textContent = en ? 'Bag' : 'ጋሪ';
+      document.getElementById('bagCount').textContent = state.bagCount;
+      document.getElementById('navWishLabel').textContent = en ? 'Wishlist' : 'የምወዳቸው';
+      document.getElementById('navWishCount').textContent = state.favorites.length;
+      document.getElementById('bWishCount').textContent = state.favorites.length;
+      document.getElementById('bShop').textContent = en ? 'Shop' : 'መደብር';
+      document.getElementById('bCat').textContent = en ? 'Categories' : 'ምድቦች';
+      document.getElementById('bVisual').textContent = en ? 'Visual' : 'ካሜራ';
+      document.getElementById('bWishLabel').textContent = en ? 'Wishlist' : 'የምወዳቸው';
+      document.getElementById('bAccount').textContent = en ? 'Account' : 'መለያ';
+      document.getElementById('searchInput').placeholder = en ? 'Search outfits, Kemis, colors, brands, or Amharic…' : 'ልብሶችን፣ ቀሚስን፣ ቀለምን ይፈልጉ…';
+      document.getElementById('camSearchText').textContent = en ? 'Camera Search' : 'በካሜራ ፈልግ';
+      document.getElementById('filtersLabel').textContent = en ? 'Filters' : 'ማጣሪያ';
+      document.getElementById('resetText').textContent = en ? 'Reset' : 'አጽዳ';
+      document.getElementById('trustDelivery').textContent = en ? 'Free Addis Delivery ETB 5,000+' : 'ከ5,000 ብር በላይ ነጻ ማድረስ';
+      document.getElementById('trustPromo').textContent = en ? 'BELIKA10 · 10% Off' : 'ኮድ BELIKA10 · 10% ቅናሽ';
+      document.getElementById('trustExchange').textContent = en ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ';
+      document.getElementById('newArrivalsTitle').textContent = en ? 'New Arrivals' : 'አዲስ የገቡ';
+      document.getElementById('flashDealsTitle').textContent = en ? 'Flash Deals' : 'ልዩ ቅናሾች';
+      document.getElementById('seeAllNewText').textContent = en ? 'See All' : 'ሁሉንም እይ';
+      document.getElementById('seeAllDealsText').textContent = en ? 'See All' : 'ሁሉንም እይ';
+      document.getElementById('categoriesHeading').textContent = en ? 'Categories' : 'ምድቦች';
+      document.getElementById('recentTitle').textContent = en ? 'Recently Viewed' : 'በቅርብ የታዩ';
+
+      var sortEl = document.getElementById('sortSelect');
+      sortEl.options[0].text = en ? 'Featured' : 'የተመረጡ';
+      sortEl.options[1].text = en ? 'Newest Drops' : 'አዲስ የገቡ';
+      sortEl.options[2].text = en ? 'Price: Low–High' : 'ዋጋ፡ ዝቅ–ከፍ';
+      sortEl.options[3].text = en ? 'Price: High–Low' : 'ዋጋ፡ ከፍ–ዝቅ';
+
+      // Top Department Bar (Desktop + Mobile)
+      document.querySelectorAll('#desktopDeptNav .nav-link[data-dept]').forEach(function(btn) {
+        var d = btn.getAttribute('data-dept');
+        btn.textContent = deptLabel(d);
+        btn.classList.toggle('active', !state.wishView && d === state.dept);
+      });
+      document.querySelectorAll('#mobileDeptBar .m-dept-tab').forEach(function(btn) {
+        var d = btn.getAttribute('data-dept');
+        btn.textContent = deptLabel(d);
+        btn.classList.toggle('active', !state.wishView && d === state.dept);
+      });
+
+      var shelves = getDistinctShelves();
+      var filtered = getFiltered();
+      var hasFilter = state.dept !== 'All' || state.cat !== 'All' || state.pill !== 'all' || state.query.trim() !== '' || state.priceUnder5k || state.sort !== 'featured' || state.wishView;
+
+      // Clean Quick-Filter Row (NO Women/Men/Kids, NO Kemis)
+      var pills = [
+        { id:'new', label: en ? 'New Arrivals' : 'አዲስ የገቡ', active: state.pill === 'new' },
+        { id:'trending', label: en ? 'Trending' : 'ተወዳጅ', active: state.pill === 'trending' },
+        { id:'deals', label: en ? 'Flash Deals' : 'ቅናሾች', active: state.pill === 'deals', orange: true },
+        { id:'under5k', label: en ? 'Under 5,000 ETB' : 'ከ5,000 ብር በታች', active: state.priceUnder5k }
+      ];
+      document.getElementById('quickPills').innerHTML = pills.map(function(p) {
+        var cls = 'pill-btn' + (p.active ? (p.orange ? ' active-orange' : ' active') : '');
+        return '<button type="button" class="' + cls + '" onclick="activatePill(\'' + p.id + '\')">' + (p.id === 'deals' ? '&#128293; ' : '') + p.label + '</button>';
+      }).join('') + '<span class="pill-spacer"></span>';
+
+      // Active Filter Status Bar
+      var filterBadge = document.getElementById('filterBadge');
+      var activeExtras = (state.priceUnder5k ? 1 : 0) + (state.pill !== 'all' ? 1 : 0) + (state.sort !== 'featured' ? 1 : 0);
+      filterBadge.textContent = activeExtras;
+      filterBadge.classList.toggle('visible', activeExtras > 0);
+      var statusEl = document.getElementById('filterStatus');
+      statusEl.classList.toggle('visible', hasFilter);
+      if (hasFilter) {
+        var tags = [];
+        if (state.wishView) tags.push(en ? 'Wishlist' : 'የምወዳቸው');
+        if (state.dept !== 'All') tags.push(deptLabel(state.dept));
+        if (state.cat !== 'All') {
+          var catSample = PRODUCTS.find(function(x){ return x.cat === state.cat; });
+          tags.push(catSample ? cName(catSample) : state.cat);
+        }
+        if (state.pill === 'new') tags.push(en ? 'New Arrivals' : 'አዲስ የገቡ');
+        if (state.pill === 'trending') tags.push(en ? 'Trending' : 'ተወዳጅ');
+        if (state.pill === 'deals') tags.push(en ? 'Flash Deals' : 'ቅናሾች');
+        if (state.priceUnder5k) tags.push(en ? 'Under 5,000 ETB' : 'ከ5,000 ብር በታች');
+        if (state.query.trim()) tags.push('“' + state.query.trim() + '”');
+        document.getElementById('filterTagsScroll').innerHTML =
+          '<span class="status-dot"></span><span class="status-count tabular">' + filtered.length + ' ' + (en ? (filtered.length === 1 ? 'item' : 'items') : 'ምርቶች') + '</span>' +
+          tags.map(function(t){ return '<span class="status-chip">' + t + '</span>'; }).join('');
+      }
+
+      // Hero visibility & content
+      var showHomeEditorial = !state.wishView && state.cat === 'All' && state.pill === 'all' && !state.query.trim() && !state.priceUnder5k && state.sort === 'featured';
+      document.getElementById('heroWrap').classList.toggle('hidden', !showHomeEditorial);
+      if (showHomeEditorial) {
+        var heroProd = PRODUCTS.find(function(p){ return p.id === shelves.slide.id; }) || PRODUCTS[0];
+        document.getElementById('heroKicker').textContent = en ? shelves.slide.kickerEn : shelves.slide.kickerAm;
+        document.getElementById('heroTitle').textContent = en ? shelves.slide.titleEn : shelves.slide.titleAm;
+        document.getElementById('heroSub').textContent = en ? shelves.slide.subEn : shelves.slide.subAm;
+        document.getElementById('heroCtaText').textContent = en ? shelves.slide.ctaEn : shelves.slide.ctaAm;
+        document.getElementById('heroImg').src = heroProd.img;
+        document.getElementById('heroCopy').classList.toggle('centered', state.dept !== 'All');
+        document.getElementById('heroControls').classList.toggle('hidden', state.dept !== 'All');
+        document.getElementById('heroDots').innerHTML = HERO_SLIDES.map(function(_, idx) {
+          return '<button type="button" class="hero-dot-btn" onclick="setHero(' + idx + ')"><span class="hero-dot-line ' + (idx === state.heroIdx ? 'active' : '') + '"></span></button>';
+        }).join('') + '<span class="hero-count tabular">0' + (state.heroIdx + 1) + '/04</span>';
+      }
+
+      // Swipe Shelves
+      document.getElementById('newArrivalsShelf').classList.toggle('hidden', !showHomeEditorial || shelves.newest.length === 0);
+      document.getElementById('flashDealsShelf').classList.toggle('hidden', !showHomeEditorial || shelves.deals.length === 0);
+      function renderMini(p, isDealShelf) {
+        var pct = disc(p);
+        var badge = isDealShelf && pct ? '<span class="mini-badge deal">&minus;' + pct + '%</span>' : '<span class="mini-badge dark">' + (pct ? '&minus;' + pct + '%' : (en ? 'New' : 'አዲስ')) + '</span>';
+        return '<button type="button" class="mini-card" onclick="openDetail(\'' + p.id + '\')">' +
+          '<div class="mini-media"><img src="' + p.img + '" alt="' + pName(p) + '">' + badge + '</div>' +
+          '<div class="mini-body"><div class="mini-name">' + pName(p) + '</div>' +
+          '<div class="mini-prices"><span class="mini-price tabular ' + (pct ? 'deal' : '') + '">ETB ' + p.price.toLocaleString() + '</span>' +
+          (p.old ? '<span class="mini-old tabular">ETB ' + p.old.toLocaleString() + '</span>' : '') + '</div></div></button>';
+      }
+      document.getElementById('newArrivalsRail').innerHTML = shelves.newest.map(function(p){ return renderMini(p, false); }).join('') + '<span class="pill-spacer"></span>';
+      document.getElementById('flashDealsRail').innerHTML = shelves.deals.map(function(p){ return renderMini(p, true); }).join('') + '<span class="pill-spacer"></span>';
+
+      // Category Strip
+      var cats = [];
+      PRODUCTS.filter(function(p){ return state.dept === 'All' || p.dept === state.dept; }).forEach(function(p) {
+        if (!cats.some(function(c){ return c.name === p.cat; })) cats.push({ name: p.cat, label: cName(p), img: p.img });
+      });
+      document.getElementById('catRail').innerHTML =
+        '<button type="button" class="cat-item ' + (state.cat === 'All' ? 'all-active' : '') + '" onclick="setCat(\'All\')">' +
+        '<div class="cat-bubble">&#9638;</div><span class="cat-label">' + (en ? 'All Styles' : 'ሁሉም') + '</span></button>' +
+        cats.map(function(c) {
+          return '<button type="button" class="cat-item ' + (state.cat === c.name ? 'active' : '') + '" onclick="setCat(\'' + c.name + '\')">' +
+            '<div class="cat-bubble"><img src="' + c.img + '" alt="' + c.label + '"></div><span class="cat-label">' + c.label + '</span></button>';
+        }).join('') + '<span class="pill-spacer"></span>';
+
+      // Sort non-spotlight products first on unfiltered view
+      var gridItems = filtered.slice();
+      if (!hasFilter) {
+        gridItems.sort(function(a, b) {
+          return (shelves.spot.indexOf(a.id) !== -1 ? 1 : 0) - (shelves.spot.indexOf(b.id) !== -1 ? 1 : 0);
+        });
+      }
+      document.getElementById('catalogTitle').textContent = state.wishView
+        ? (en ? 'Wishlist Collection' : 'የተመረጡ')
+        : state.pill === 'trending'
+          ? (en ? 'Trending Picks' : 'ተወዳጅ ምርቶች')
+          : state.pill === 'deals'
+            ? (en ? 'Flash Deals' : 'ልዩ ቅናሾች')
+            : state.pill === 'new'
+              ? (en ? 'New Arrivals' : 'አዲስ የገቡ')
+              : (en ? 'Curated Boutique Feed' : 'የተመረጡ ምርቶች');
+      document.getElementById('catalogSub').textContent = gridItems.length + ' ' + (en ? 'pieces curated' : 'ምርቶች');
+
+      var html = gridItems.map(function(p) {
+        var pct = disc(p);
+        var saved = state.favorites.indexOf(p.id) !== -1;
+        var badgeLabel = en ? p.badge : p.badgeAm;
+        var badgeHtml = pct ? '<span class="card-badge deal">&minus;' + pct + '%</span>' : (badgeLabel ? '<span class="card-badge std">' + badgeLabel + '</span>' : '');
+        return '<article class="product-card"><div class="card-media"><button type="button" class="card-img-btn" onclick="openDetail(\'' + p.id + '\')"><img src="' + p.img + '" alt="' + pName(p) + '"></button>' +
+          badgeHtml + '<button type="button" class="wish-btn" aria-label="Wishlist" onclick="toggleWish(\'' + p.id + '\')">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="' + (saved ? '#F97316' : 'none') + '" stroke="' + (saved ? '#F97316' : '#111111') + '" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></button></div>' +
+          '<div class="card-body"><button type="button" class="card-title" onclick="openDetail(\'' + p.id + '\')">' + pName(p) + '</button>' +
+          '<div class="card-footer"><div class="card-prices"><span class="card-price tabular ' + (pct ? 'deal' : '') + '">ETB ' + p.price.toLocaleString() + '</span>' +
+          (p.old ? '<span class="card-old tabular">ETB ' + p.old.toLocaleString() + '</span>' : '') + '</div>' +
+          '<button type="button" class="card-cta" onclick="openDetail(\'' + p.id + '\')"><span>' + (en ? 'Select Options' : 'መጠን ይምረጡ') + '</span> &rarr;</button></div></div></article>';
+      }).join('');
+
+      if (gridItems.length % 2 === 1) {
+        html += '<button type="button" class="browse-all-card" onclick="resetFilters()"><div class="browse-all-inner"><div class="browse-all-icon">&#9638;</div><p style="margin-top:12px;font-size:12px;font-weight:600;">' + (en ? 'Explore All Styles' : 'ሁሉንም ምድቦች ይዩ') + '</p><p style="margin-top:4px;font-size:11px;color:var(--muted);">' + (en ? 'Women, Men & Kids' : 'የሴቶች፣ የወንዶች እና የልጆች') + '</p></div><span class="browse-all-btn">' + (en ? 'Browse All' : 'ሁሉንም ይዩ') + ' &rarr;</span></button>';
+      }
+      var emptyMsg = state.wishView
+        ? (en ? 'Your wishlist is empty. Tap the heart on any item to save it here.' : 'የምወዳቸው ዝርዝር ባዶ ነው። ለማስቀመጥ የልብ ምልክቱን ይንኩ።')
+        : (en ? 'No matching items found.' : 'በተመረጡት ማጣሪያዎች የሚዛመድ ምርት አልተገኘም።');
+      document.getElementById('catalogGrid').innerHTML = html || '<div style="grid-column:1/-1;background:#fff;border:1px solid var(--border);padding:32px;text-align:center;font-size:13px;color:var(--muted);">' + emptyMsg + ' <button type="button" style="color:var(--amber);font-weight:700;text-decoration:underline;margin-left:6px;" onclick="resetFilters()">' + (en ? 'Reset' : 'አጽዳ') + '</button></div>';
+
+      // Recently Viewed (strictly gated)
+      var recentSec = document.getElementById('recentSection');
+      var recentItems = state.recentIds.map(function(id){ return PRODUCTS.find(function(p){ return p.id === id; }); }).filter(Boolean);
+      recentSec.classList.toggle('visible', recentItems.length > 0);
+      document.getElementById('recentRail').innerHTML = recentItems.map(function(p) {
+        return '<button type="button" class="recent-card" onclick="openDetail(\'' + p.id + '\')"><div class="recent-thumb"><img src="' + p.img + '" alt=""></div><div style="min-width:0;flex:1;"><p style="font-size:12px;font-weight:600;line-height:1.3;">' + pName(p) + '</p><p class="tabular" style="font-size:12px;font-weight:700;margin-top:4px;">ETB ' + p.price.toLocaleString() + '</p></div></button>';
+      }).join('') + '<span class="pill-spacer"></span>';
+
+      // Refresh open modal labels if language toggled while open
+      if (state.activeModal && document.getElementById('detailModal').classList.contains('open')) {
+        syncModalText(state.activeModal);
+      }
+    }
+
+    function syncModalText(p) {
+      var en = state.lang === 'en';
+      document.getElementById('modalDept').textContent = deptLabel(p.dept) + ' · ' + cName(p);
+      document.getElementById('modalTitle').textContent = pName(p);
+      document.getElementById('modalPrice').textContent = 'ETB ' + p.price.toLocaleString();
+      document.getElementById('modalStock').textContent = en ? 'In stock · 7-day Addis exchange' : 'በክምችት አለ · የ7 ቀን መቀየሪያ';
+      document.getElementById('modalSizeHeading').textContent = en ? 'Select Size' : 'መጠን ይምረጡ';
+      document.getElementById('modalColorHeading').textContent = en ? 'Select Color' : 'ቀለም ይምረጡ';
+      document.getElementById('modalAddBtn').textContent = en ? 'Add to Bag' : 'ወደ ጋሪ ጨምር';
+      var colorsList = en ? p.colors : p.colorsAm;
+      document.getElementById('modalSizes').innerHTML = p.sizes.map(function(s, i){ return '<button type="button" class="var-chip ' + (i===0?'selected':'') + '" onclick="pickChip(this)">' + s + '</button>'; }).join('');
+      document.getElementById('modalColors').innerHTML = colorsList.map(function(c, i){ return '<button type="button" class="var-chip ' + (i===0?'selected':'') + '" onclick="pickChip(this)">' + c + '</button>'; }).join('');
+    }
+
+    function setDept(d) { state.dept = d; state.cat = 'All'; state.wishView = false; render(); }
+    function setCat(c) { state.cat = (state.cat === c ? 'All' : c); state.wishView = false; render(); }
+    function setSort(v) { state.sort = v; render(); }
+    function handleSearch(val) { state.query = val; document.getElementById('clearSearchBtn').classList.toggle('visible', !!val); render(); }
+    function clearSearch() { document.getElementById('searchInput').value = ''; handleSearch(''); }
+    function toggleLanguage() { state.lang = state.lang === 'en' ? 'am' : 'en'; render(); }
+    function toggleWishlistView() { state.wishView = !state.wishView; render(); }
+    function toggleWish(id) {
+      var idx = state.favorites.indexOf(id);
+      if (idx === -1) { state.favorites.push(id); showToastMsg(state.lang==='en'?'Saved to Wishlist':'ወደ የምወዳቸው ተቀምጧል'); }
+      else { state.favorites.splice(idx, 1); }
+      render();
+    }
+    function activatePill(id) {
+      state.wishView = false;
+      if (id === 'under5k') { state.priceUnder5k = !state.priceUnder5k; }
+      else { state.pill = (state.pill === id ? 'all' : id); }
+      render();
+    }
+    function resetFilters() {
+      state.dept = 'All'; state.cat = 'All'; state.pill = 'all'; state.query = '';
+      state.priceUnder5k = false; state.sort = 'featured'; state.wishView = false;
+      document.getElementById('searchInput').value = '';
+      document.getElementById('sortSelect').value = 'featured';
+      document.getElementById('clearSearchBtn').classList.remove('visible');
+      render();
+    }
+    function setHero(i) { state.heroIdx = i; render(); }
+    function stepHero(dir) { state.heroIdx = (state.heroIdx + dir + HERO_SLIDES.length) % HERO_SLIDES.length; render(); }
+    function openHeroItem() {
+      var s = state.dept === 'All' ? HERO_SLIDES[state.heroIdx] : HERO_SLIDES.find(function(x){ return x.dept === state.dept; }) || HERO_SLIDES[0];
+      openDetail(s.id);
+    }
+    function openDetail(id) {
+      var p = PRODUCTS.find(function(x){ return x.id === id; }); if (!p) return;
+      state.recentIds = [id].concat(state.recentIds.filter(function(x){ return x !== id; })).slice(0, 4);
+      state.activeModal = p;
+      document.getElementById('modalImg').src = p.img;
+      syncModalText(p);
+      document.getElementById('detailModal').classList.add('open');
+      render();
+    }
+    function pickChip(btn) {
+      btn.parentNode.querySelectorAll('.var-chip').forEach(function(b){ b.classList.remove('selected'); });
+      btn.classList.add('selected');
+    }
+    function closeDetail() { document.getElementById('detailModal').classList.remove('open'); }
+    function addSelectedToBag() {
+      state.bagCount += 1;
+      closeDetail();
+      showToastMsg((state.lang === 'en' ? 'Added to bag: ' : 'ወደ ጋሪ ታክሏል፦ ') + (state.activeModal ? pName(state.activeModal) : ''));
+      render();
+    }
+
+    document.getElementById('dismissPromoBtn').onclick = function() { document.getElementById('promoBar').style.display = 'none'; };
+    document.getElementById('applyPromoBtn').onclick = function() { showToastMsg(state.lang==='en'?'Promo code BELIKA10 applied (10% off)':'የቅናሽ ኮድ BELIKA10 ተግብሯል (10% ቅናሽ)'); };
+
+    var secs = 2 * 3600 + 48 * 60 + 15;
+    setInterval(function() {
+      secs = secs > 0 ? secs - 1 : 3600 * 3;
+      var h = String(Math.floor(secs / 3600)).padStart(2, '0');
+      var m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+      var s = String(secs % 60).padStart(2, '0');
+      document.getElementById('countdownPill').textContent = h + ':' + m + ':' + s;
+    }, 1000);
+
+    render();
+  </script>
+</body>
+</html>

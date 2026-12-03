@@ -240,6 +240,7 @@ export function FilterDrawer({
                 [
                   { id: 'all', label: t.all },
                   { id: 'under-2500', label: '< ETB 2,500' },
+                  { id: 'under-5000', label: language === 'en' ? '< ETB 5,000' : '< 5,000 ብር' },
                   { id: '2500-5000', label: 'ETB 2.5k – 5k' },
                   { id: 'over-5000', label: 'ETB 5,000+' },
                 ] as const

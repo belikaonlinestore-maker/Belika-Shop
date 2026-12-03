@@ -280,10 +280,18 @@ export function BagDrawer({
                       </div>
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#52525B]">
                         <span className="rounded-[2px] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]">
-                          Size {item.size}
+                          {language === 'en' ? 'Size' : 'መጠን'}{' '}
+                          {language === 'am' && item.size.toLowerCase() === 'free size' ? 'ነጻ መጠን' : item.size}
                         </span>
                         {item.color && (
-                          <span className="font-medium text-[#52525B]">· {item.color}</span>
+                          <span className="font-medium text-[#52525B]">
+                            ·{' '}
+                            {language === 'en'
+                              ? item.color
+                              : product.colorSwatches?.find((s) => s.name.toLowerCase() === item.color.toLowerCase())?.nameAm ||
+                                product.imageLabelsAm?.[product.imageLabels?.findIndex((l) => l.toLowerCase() === item.color.toLowerCase()) ?? -1] ||
+                                item.color}
+                          </span>
                         )}
                       </div>
 
@@ -428,23 +436,31 @@ export function BagDrawer({
               </div>
               {promoDiscountAmount > 0 && activePromo && (
                 <div className="flex justify-between font-semibold text-[#166534]">
-                  <span>Discount ({activePromo.code})</span>
+                  <span>
+                    {language === 'en' ? `Discount (${activePromo.code})` : `ቅናሽ (${activePromo.code})`}
+                  </span>
                   <span className="tabular-nums">
                     −ETB {promoDiscountAmount.toLocaleString('en-US')}
                   </span>
                 </div>
               )}
               <div className="flex justify-between text-[#52525B]">
-                <span>Delivery (Addis Ababa)</span>
+                <span>{language === 'en' ? 'Delivery (Addis Ababa)' : 'ማድረሻ (አዲስ አበባ)'}</span>
                 <span className={`font-semibold tabular-nums ${qualifiesFreeDelivery ? 'text-[#166534]' : 'text-[#111111]'}`}>
-                  {qualifiesFreeDelivery ? 'FREE' : 'Calculated at checkout'}
+                  {qualifiesFreeDelivery
+                    ? language === 'en' ? 'FREE' : 'ነጻ'
+                    : language === 'en' ? 'Calculated at checkout' : 'በክፍያ ላይ ይሰላል'}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] font-medium text-[#52525B]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#166534]" />
-              <span>Cash on Delivery & Bank / Telebirr proof supported</span>
+              <span>
+                {language === 'en'
+                  ? 'Cash on Delivery & Bank / Telebirr proof supported'
+                  : 'COD፣ ቴሌብር፣ ቻፓ እና የባንክ ደረሰኝ ይቀበላል'}
+              </span>
             </div>
 
             <button
