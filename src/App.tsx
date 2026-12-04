@@ -17,7 +17,6 @@ import {
   RefreshCw,
   Scale,
   Search,
-  Send,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
@@ -30,7 +29,6 @@ import {
 import expoAppSource from '../expo/App.tsx?raw';
 import handoffGuideSource from '../HANDOFF_SETUP.md?raw';
 import {
-  ADDIS_SUBCITIES,
   AppNotification,
   AuthUser,
   BELIKA_SHOP_COORDS,
@@ -107,7 +105,6 @@ import { TelegramIcon, TikTokIcon } from './components/BrandIcons';
 
 type CustomerView = 'shop' | 'wishlist' | 'cart';
 
-const CATALOG_SEED_FLAG = 'belika:v8:catalog-seeded';
 const BRANCHES_MIGRATION_FLAG = 'belika:v7:branches-step1-sync';
 const CACHE_KEYS = {
   branches: 'belika:v5:branches',
@@ -1050,7 +1047,13 @@ export default function App() {
   const downloadZipFromApi = async (endpoint: string, filename: string) => {
     const triggerDirectTicketDownload = async (): Promise<boolean> => {
       try {
-        const kind = endpoint.includes('export-expo') ? 'expo' : 'project';
+        const kind = endpoint.includes('export-expo')
+          ? 'expo'
+          : endpoint.includes('audit-report.md')
+            ? 'audit-md'
+            : endpoint.includes('audit-report.pdf')
+              ? 'audit-pdf'
+              : 'project';
         const ticketRes = await fetch('/api/export/ticket', {
           method: 'POST',
           credentials: 'include',
@@ -2414,15 +2417,22 @@ export default function App() {
       headers: buildAuthHeaders(),
     }).catch(() => {});
     setAuthToken('');
-    try {
-      window.sessionStorage.removeItem('belika_session_token_v1');
-    } catch {
-      // ignore storage errors
-    }
     setCurrentUser(null);
     setNotifications([]);
     setUnreadNotificationCount(0);
     setShopSales([]);
+    setOrders([]);
+    setSupportMessages([]);
+    setMovements([]);
+    try {
+      window.sessionStorage.removeItem('belika_session_token_v1');
+      window.localStorage.removeItem(CACHE_KEYS.orders);
+      window.localStorage.removeItem(CACHE_KEYS.supportMessages);
+      window.localStorage.removeItem(CACHE_KEYS.movements);
+      window.localStorage.removeItem(CACHE_KEYS.shopSales);
+    } catch {
+      // ignore storage errors
+    }
     fetch('/api/products')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {

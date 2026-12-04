@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bell, Heart, Store } from 'lucide-react';
 import { Language, Product } from '../data/belikaCatalog';
 

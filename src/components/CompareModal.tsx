@@ -1,4 +1,3 @@
-import React from 'react';
 import { Store, X } from 'lucide-react';
 import { COPY, Department, Language, Product } from '../data/belikaCatalog';
 

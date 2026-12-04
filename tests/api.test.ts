@@ -1113,5 +1113,345 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       }
     }
   });
+
+  it('restricts Project Audit & Upgrade Center strictly to Owner and generates valid Markdown and PDF reports', async () => {
+    const ownerToken = await claimOwner();
+    const { token: customerToken } = await registerCustomer('customer-audit@belika.et');
+
+    const staffCreate = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Branch Merchant',
+        identifier: 'merchant-audit@belika.et',
+        password: 'merchant-password-123',
+        role: 'merchant',
+        assignedBranch: 'Women',
+        department: 'Operations',
+      });
+    expect(staffCreate.status).toBe(201);
+
+    const merchantLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'merchant-audit@belika.et',
+        password: 'merchant-password-123',
+      });
+    expect(merchantLogin.status).toBe(200);
+    const merchantToken = merchantLogin.body.token as string;
+
+    // Guest, Customer, and Branch Merchant are all strictly blocked (403)
+    for (const token of [null, customerToken, merchantToken]) {
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      expect((await request(ctx.app).get('/api/admin/audit-report').set(headers)).status).toBe(403);
+      expect((await request(ctx.app).get('/api/admin/audit-report.md').set(headers)).status).toBe(403);
+      expect((await request(ctx.app).get('/api/admin/audit-report.pdf').set(headers)).status).toBe(403);
+      expect(
+        (
+          await request(ctx.app)
+            .post('/api/export/ticket')
+            .set({ ...headers, 'X-Requested-With': 'XMLHttpRequest' })
+            .send({ kind: 'audit-pdf' })
+        ).status,
+      ).toBe(403);
+    }
+
+    // Authenticated Owner retrieves complete structured audit report
+    const jsonRes = await request(ctx.app)
+      .get('/api/admin/audit-report')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-04');
+    expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
+    expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(6);
+
+    // Owner downloads Markdown report via one-time ticket
+    const mdTicketRes = await request(ctx.app)
+      .post('/api/export/ticket')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ kind: 'audit-md' });
+    expect(mdTicketRes.status).toBe(200);
+    const mdRes = await request(ctx.app).get(
+      `/api/admin/audit-report.md?ticket=${encodeURIComponent(mdTicketRes.body.ticket)}`,
+    );
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers['content-type']).toContain('text/markdown');
+    expect(mdRes.text).toContain('# BELIKA — PROJECT AUDIT & UPGRADE CENTER');
+    expect(mdRes.text).toContain('## 9. Prioritized Master Upgrade Roadmap');
+
+    // Single-use ticket cannot be reused
+    const mdReuse = await request(ctx.app).get(
+      `/api/admin/audit-report.md?ticket=${encodeURIComponent(mdTicketRes.body.ticket)}`,
+    );
+    expect(mdReuse.status).toBe(403);
+
+    // Owner downloads PDF report directly with valid PDF 1.4 binary framing
+    const binaryParser = (
+      res: request.Response,
+      callback: (err: Error | null, body: Buffer) => void,
+    ) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer | string) =>
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)),
+      );
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+      res.on('error', (err: Error) => callback(err, Buffer.alloc(0)));
+    };
+
+    const pdfRes = await request(ctx.app)
+      .get('/api/admin/audit-report.pdf')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toContain('application/pdf');
+    const pdfText = (pdfRes.body as Buffer).toString('latin1');
+    expect(pdfText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfText).toContain('PROJECT AUDIT & UPGRADE CENTER');
+    expect(pdfText.trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+
+  it('enforces secure order tracking with high-entropy tokens, minimal guest data, and granular staff RBAC', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0966666666', 'Token Tracking Customer');
+
+    // 1. Customer places an order and gets high-entropy tracking token
+    const orderRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Token Tracking Customer',
+        customerPhone: '0966666666',
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        deliveryAddress: 'Bole Medhanialem Mall, Floor 2',
+        paymentMethod: 'telebirr',
+        paymentReference: 'FT999888777666',
+        promoCode: 'BELIKA10',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.order.id as string;
+    const trackingToken = orderRes.body.order.trackingToken as string;
+    expect(trackingToken).toBeTruthy();
+    expect(trackingToken.length).toBeGreaterThanOrEqual(32);
+
+    // 2. Querying with tracking token returns order with minimal guest info
+    const trackWithToken = await request(ctx.app)
+      .get(`/api/orders/track?orderId=${orderId}&token=${trackingToken}`);
+    expect(trackWithToken.status).toBe(200);
+    const trackedOrder = trackWithToken.body.order;
+    expect(trackedOrder.id).toBe(orderId);
+    expect(trackedOrder.status).toBe('requested');
+    expect(trackedOrder.total).toBeGreaterThan(0);
+    // Minimal privacy: sensitive fields must NOT leak to guest tracking
+    expect(trackedOrder.customerPhone).toBeUndefined();
+    expect(trackedOrder.paymentReference).toBeUndefined();
+    expect(trackedOrder.promoCode).toBeUndefined();
+    expect(trackedOrder.paymentProofImage).toBeUndefined();
+
+    // 3. Querying with wrong token is rejected
+    const badTokenTrack = await request(ctx.app)
+      .get(`/api/orders/track?orderId=${orderId}&token=completely-wrong-token-12345`);
+    expect(badTokenTrack.status).toBe(404);
+
+    // 4. Create Support Staff (has manage_orders: true, verify_payments: false, adjust_stock: false, manage_staff: false)
+    const createSupport = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Hana Support',
+        identifier: 'support_hana@belika.et',
+        pin: '123456',
+        assignedBranch: 'All',
+        department: 'Support',
+      });
+    expect(createSupport.status).toBe(201);
+
+    const supportLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'support_hana@belika.et', password: '123456' });
+    expect(supportLogin.status).toBe(200);
+    const supportToken = supportLogin.body.token as string;
+
+    // Support staff CANNOT verify payments (needs verify_payments)
+    const supportVerifyAttempt = await request(ctx.app)
+      .post(`/api/orders/${orderId}/payment-decision`)
+      .set('Authorization', `Bearer ${supportToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'verified' });
+    expect(supportVerifyAttempt.status).toBe(403);
+
+    // Support staff CANNOT adjust stock (needs adjust_stock)
+    const supportStockAttempt = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${supportToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', difference: 1 });
+    expect(supportStockAttempt.status).toBe(403);
+
+    // Support staff CANNOT invite staff (needs manage_staff)
+    const supportInviteAttempt = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${supportToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Sneaky Staff', identifier: 'sneaky@belika.et', pin: '123456' });
+    expect(supportInviteAttempt.status).toBe(403);
+
+    // 5. Create Finance Staff (has verify_payments: true, manage_orders: true, manage_promos: true)
+    const createFinance = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Kidus Finance',
+        identifier: 'finance_kidus@belika.et',
+        pin: '123456',
+        assignedBranch: 'All',
+        department: 'Finance',
+      });
+    expect(createFinance.status).toBe(201);
+
+    const financeLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'finance_kidus@belika.et', password: '123456' });
+    expect(financeLogin.status).toBe(200);
+    const financeToken = financeLogin.body.token as string;
+
+    // Finance staff CAN verify payment
+    const financeVerifyRes = await request(ctx.app)
+      .post(`/api/orders/${orderId}/payment-decision`)
+      .set('Authorization', `Bearer ${financeToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'verified' });
+    expect(financeVerifyRes.status).toBe(200);
+    expect(financeVerifyRes.body.order.paymentStatus).toBe('merchant_verified');
+
+    // Finance staff CANNOT adjust stock
+    const financeStockAttempt = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${financeToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', difference: 1 });
+    expect(financeStockAttempt.status).toBe(403);
+
+    // 6. Customer Order Ownership & Support Isolation
+    const cust2 = await registerCustomer('0977777777', 'Other Customer');
+    
+    // Customer 2 cannot see Customer 1's order in GET /api/orders
+    const cust2Orders = await request(ctx.app)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${cust2.token}`);
+    expect(cust2Orders.status).toBe(200);
+    expect(cust2Orders.body.orders.some((o: any) => o.id === orderId)).toBe(false);
+
+    // Customer 2 cannot cancel Customer 1's order
+    const cust2CancelAttempt = await request(ctx.app)
+      .post(`/api/orders/${orderId}/cancel`)
+      .set('Authorization', `Bearer ${cust2.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ reason: 'Malicious cancel' });
+    expect(cust2CancelAttempt.status).toBe(403);
+
+    // Customer 1 sends a support request
+    const supRes = await request(ctx.app)
+      .post('/api/support')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Token Tracking Customer',
+        contact: '0966666666',
+        topic: 'Order Support',
+        message: 'Where is my order?',
+        orderId,
+      });
+    expect(supRes.status).toBe(201);
+    const supId = supRes.body.supportMessage.id;
+
+    // Customer 2 cannot see Customer 1's support messages
+    const cust2Support = await request(ctx.app)
+      .get('/api/support')
+      .set('Authorization', `Bearer ${cust2.token}`);
+    expect(cust2Support.status).toBe(200);
+    expect(cust2Support.body.messages.some((m: any) => m.id === supId)).toBe(false);
+
+    // Customer 1 CAN see their own support message
+    const cust1Support = await request(ctx.app)
+      .get('/api/support')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(cust1Support.status).toBe(200);
+    expect(cust1Support.body.messages.some((m: any) => m.id === supId)).toBe(true);
+
+    // 7. Staff Privilege Boundaries: anti-escalation & owner protection
+    const createHR = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'HR Lead',
+        identifier: 'hr_lead@belika.et',
+        pin: '123456',
+        assignedBranch: 'All',
+        department: 'Operations',
+        permissions: { manage_staff: true, adjust_stock: false, verify_payments: false },
+      });
+    expect(createHR.status).toBe(201);
+
+    const hrLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'hr_lead@belika.et', password: '123456' });
+    expect(hrLogin.status).toBe(200);
+    const hrToken = hrLogin.body.token as string;
+
+    // HR staff cannot grant adjust_stock permission (privilege escalation prevention)
+    const hrEscalateAttempt = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Escalated Stock Staff',
+        identifier: 'escalated_stock@belika.et',
+        pin: '123456',
+        permissions: { adjust_stock: true },
+      });
+    expect(hrEscalateAttempt.status).toBe(403);
+
+    // HR staff cannot grant owner role
+    const hrPromoteOwnerAttempt = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Rogue Owner',
+        identifier: 'rogue_owner@belika.et',
+        pin: '123456',
+        role: 'owner',
+      });
+    expect(hrPromoteOwnerAttempt.status).toBe(403);
+
+    // HR staff cannot modify an Owner account
+    const ownerAccId = ctx.db.getAllAccounts().find((a) => a.role === 'owner')!.id;
+    const hrTamperOwnerAttempt = await request(ctx.app)
+      .patch(`/api/admin/staff/${ownerAccId}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Tampered Owner' });
+    expect(hrTamperOwnerAttempt.status).toBe(403);
+
+    // HR staff cannot delete an Owner account
+    const hrDeleteOwnerAttempt = await request(ctx.app)
+      .delete(`/api/admin/staff/${ownerAccId}`)
+      .set('Authorization', `Bearer ${hrToken}`);
+    expect(hrDeleteOwnerAttempt.status).toBe(403);
+  });
 });
 

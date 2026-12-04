@@ -1,4 +1,3 @@
-import React from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { COPY, Department, Language, PriceBand, SortOption } from '../data/belikaCatalog';
 

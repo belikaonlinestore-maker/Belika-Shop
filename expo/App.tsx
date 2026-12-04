@@ -39,6 +39,7 @@ type StaffSection =
   | 'customers'
   | 'staff'
   | 'store'
+  | 'audit'
   | 'profile';
 type StaffDepartment = 'Operations' | 'Customer Support' | 'Inventory' | 'Finance' | 'Marketing';
 const STAFF_DEPARTMENTS: StaffDepartment[] = ['Operations', 'Customer Support', 'Inventory', 'Finance', 'Marketing'];
@@ -636,8 +637,8 @@ type VisualSearchResult = {
 };
 
 const PUBLISHED_API_BASE = 'https://belikaonlinestore.ai.studio';
-const SHARED_API_BASE = 'https://ais-pre-dkvfvgwaswgvvpt4g56bjq-521443798475.europe-west2.run.app';
-const DEV_API_BASE = 'https://ais-dev-dkvfvgwaswgvvpt4g56bjq-521443798475.europe-west2.run.app';
+const SHARED_API_BASE = 'https://ais-pre-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
+const DEV_API_BASE = 'https://ais-dev-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
 const DEFAULT_API_BASE = process.env.EXPO_PUBLIC_API_URL || PUBLISHED_API_BASE;
 const INSTAGRAM_URL = 'https://www.instagram.com/belika.store/';
 const BELIKA_SHOP_COORDS: DeliveryCoordinates = { lat: 9.0205, lng: 38.8022 };
@@ -3348,6 +3349,28 @@ export default function App() {
   const [newAreaRate, setNewAreaRate] = useState('');
   const [systemCapacity, setSystemCapacity] = useState<SystemCapacityPayload | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<string | null>(null);
+  const [auditReportData, setAuditReportData] = useState<{
+    reportTitle: string;
+    version: string;
+    auditDate: string;
+    maturityStage: string;
+    overallScore: number;
+    executiveSummary: string;
+    scorecard: Array<{ id: string; category: string; score: number; status: string; evidence: string; unverifiedNotes?: string }>;
+    missingAndGapReport: Array<{ id: string; domain: string; severity: string; title: string; currentState: string; impact: string; recommendedFix: string }>;
+    customerProfileSpec: { summary: string; capabilities: Array<{ capability: string; currentState: string; releaseTarget: string; specification: string }> };
+    discoveredFeatures: Array<{ id: string; title: string; tier: string; priority: string; problemSolved: string; whyBelikaNeedsIt: string }>;
+    webVsExpoComparison: { summary: string; architectureRecommendation: string; rows: Array<{ area: string; parityStatus: string; webState: string; expoState: string; recommendation: string }> };
+    technicalFindings: Array<{ id: string; category: string; severity: string; title: string; location: string; rootCause: string; remediation: string }>;
+    upgradeRoadmap: Array<{ phaseNumber: number; title: string; priority: string; layers: string[]; objective: string; problemsSolved: string[]; dependencies: string; acceptanceCriteria: string[] }>;
+    testResultsAndLimitations: { verifiedCommands: Array<{ command: string; result: string }>; unverifiableAreas: string[] };
+  } | null>(null);
+  const [auditReportLoading, setAuditReportLoading] = useState(false);
+  const [auditReportError, setAuditReportError] = useState<string | null>(null);
+  const [auditSubTab, setAuditSubTab] = useState<
+    'scorecard' | 'gaps' | 'customer' | 'parity' | 'security' | 'roadmap'
+  >('scorecard');
+  const [auditDownloading, setAuditDownloading] = useState<'md' | 'pdf' | null>(null);
 
   const [profileName, setProfileName] = useState('');
   const [profileJobTitle, setProfileJobTitle] = useState('');
@@ -5208,6 +5231,68 @@ export default function App() {
     }
   };
 
+  const loadAuditReport = async (tokenOverride?: string | null) => {
+    const t = tokenOverride ?? authToken;
+    if (!t || currentUser?.role !== 'owner') return;
+    setAuditReportLoading(true);
+    setAuditReportError(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ report?: typeof auditReportData; error?: string }>(
+        `${base}/api/admin/audit-report`,
+        {
+          headers: { Authorization: `Bearer ${t}` },
+        },
+      );
+      if (data?.report) {
+        setAuditReportData(data.report);
+      } else {
+        setAuditReportError(data?.error || 'Could not load Project Audit & Upgrade Center.');
+      }
+    } catch (err) {
+      setAuditReportError(err instanceof Error ? err.message : 'Network error loading audit report.');
+    } finally {
+      setAuditReportLoading(false);
+    }
+  };
+
+  const downloadAuditReport = async (format: 'md' | 'pdf') => {
+    if (!authToken || currentUser?.role !== 'owner') {
+      Alert.alert('Owner Admin Only', 'Owner authentication is required to download audit reports.');
+      return;
+    }
+    setAuditDownloading(format);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const kind = format === 'md' ? 'audit-md' : 'audit-pdf';
+      const ticketRes = await proxyFetch(`${base}/api/export/ticket`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ kind }),
+      });
+      const ticketData = (await ticketRes.json().catch(() => null)) as { ticket?: string; error?: string } | null;
+      if (!ticketRes.ok || !ticketData?.ticket) {
+        throw new Error(ticketData?.error || `Could not authorize download (${ticketRes.status})`);
+      }
+      const downloadUrl = `${base}/api/admin/audit-report.${format}?ticket=${encodeURIComponent(ticketData.ticket)}`;
+      await openExternalUrl(
+        downloadUrl,
+        format === 'md' ? 'Audit Report (.md)' : 'Audit Report (.pdf)',
+      );
+    } catch (err) {
+      Alert.alert(
+        'Audit Download Error',
+        err instanceof Error ? err.message : 'Could not download audit report.',
+      );
+    } finally {
+      setAuditDownloading(null);
+    }
+  };
+
   const loadOwnerDirectory = async (token?: string | null) => {
     const t = token ?? authToken;
     if (!t) return;
@@ -5645,7 +5730,16 @@ export default function App() {
     setNotifications([]);
     setUnreadNotificationCount(0);
     setShopSales([]);
+    setOrders([]);
+    setSupportMessages([]);
+    setMovements([]);
     setShowStaff(false);
+    void AsyncStorage.multiRemove([
+      STORAGE_KEYS.orders,
+      STORAGE_KEYS.supportMessages,
+      STORAGE_KEYS.movements,
+      STORAGE_KEYS.shopSales,
+    ]).catch(() => {});
     const base = apiBaseUrl.replace(/\/+$/, '');
     void proxyFetch(`${base}/api/products`)
       .then((res) => (res.ok ? (res.json() as Promise<{ products?: Product[] }>) : null))
@@ -13769,6 +13863,7 @@ export default function App() {
                         ? [
                             { id: 'staff' as const, label: language === 'en' ? 'STAFF' : 'ሰራተኞች', count: staffAccounts.length },
                             { id: 'store' as const, label: language === 'en' ? 'STORE' : 'መደብር', count: undefined },
+                            { id: 'audit' as const, label: language === 'en' ? 'AUDIT' : 'ኦዲት', count: undefined },
                           ]
                         : []),
                       { id: 'profile', label: language === 'en' ? 'PROFILE' : 'መገለጫ', count: undefined },
@@ -13784,6 +13879,7 @@ export default function App() {
                           if (tab.id === 'workspace') void loadWorkspaceOverview();
                           if (tab.id === 'staff') void loadOwnerDirectory();
                           if (tab.id === 'store') void loadSystemCapacity();
+                          if (tab.id === 'audit') void loadAuditReport();
                         }}
                         style={[styles.studioUnderlineTab, isActive && styles.studioUnderlineTabActive]}
                       >
@@ -16409,12 +16505,271 @@ export default function App() {
                           <TouchableOpacity style={[styles.primarySmallButton, { borderRadius: 6 }]} onPress={() => void testServerConnection()}>
                             <Text style={styles.primarySmallButtonText}>Test API Connection</Text>
                           </TouchableOpacity>
+                          {isOwnerUser && (
+                            <TouchableOpacity
+                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#F97316', backgroundColor: '#FFF7ED' }]}
+                              onPress={() => {
+                                setStaffSection('audit');
+                                void loadAuditReport();
+                              }}
+                            >
+                              <Text style={[styles.secondarySmallButtonText, { color: '#C2410C' }]}>
+                                Project Audit &amp; Upgrade Center
+                              </Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                         {serverTestMsg ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{serverTestMsg}</Text> : null}
                       </View>
                     </View>
                   )}
                 </>
+              )}
+
+              {isOwnerUser && staffSection === 'audit' && (
+                <View style={{ gap: 12 }}>
+                  <View style={styles.adminSectionCard}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C', letterSpacing: 0.6 }}>
+                        OWNER-ONLY CONFIDENTIAL
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                        onPress={() => void loadAuditReport()}
+                      >
+                        <Text style={styles.secondarySmallButtonText}>↻ Sync</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.adminCardTitle}>PROJECT AUDIT &amp; UPGRADE CENTER</Text>
+                    {auditReportData ? (
+                      <>
+                        <Text style={[styles.kpiSub, { marginTop: 4 }]}>
+                          {auditReportData.version} · {auditReportData.auditDate} · Stage: {auditReportData.maturityStage} · Score: {auditReportData.overallScore}/100
+                        </Text>
+                        <Text style={[styles.staffMeta, { marginTop: 8, lineHeight: 18 }]}>
+                          {auditReportData.executiveSummary}
+                        </Text>
+                        <View style={[styles.staffActions, { marginTop: 12 }]}>
+                          <TouchableOpacity
+                            disabled={auditDownloading !== null}
+                            style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => void downloadAuditReport('md')}
+                          >
+                            <Text style={styles.secondarySmallButtonText}>
+                              {auditDownloading === 'md' ? 'Preparing…' : '↓ Download .md'}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            disabled={auditDownloading !== null}
+                            style={[styles.primarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => void downloadAuditReport('pdf')}
+                          >
+                            <Text style={styles.primarySmallButtonText}>
+                              {auditDownloading === 'pdf' ? 'Building PDF…' : '↓ Download .pdf'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    ) : auditReportLoading ? (
+                      <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                        <ActivityIndicator color="#F97316" />
+                        <Text style={[styles.staffMeta, { marginTop: 6 }]}>Loading Owner audit report…</Text>
+                      </View>
+                    ) : (
+                      <View style={{ marginTop: 8, gap: 8 }}>
+                        <Text style={styles.staffMeta}>
+                          {auditReportError || 'Tap Sync to fetch the latest Project Audit & Upgrade Center report from the server.'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {auditReportData && (
+                    <>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          {(
+                            [
+                              { id: 'scorecard', label: 'Scorecard' },
+                              { id: 'gaps', label: 'Gaps' },
+                              { id: 'customer', label: 'Customer Profile' },
+                              { id: 'parity', label: 'Web vs Expo' },
+                              { id: 'security', label: 'Security & Tech' },
+                              { id: 'roadmap', label: 'Roadmap' },
+                            ] as const
+                          ).map((pill) => {
+                            const active = auditSubTab === pill.id;
+                            return (
+                              <TouchableOpacity
+                                key={pill.id}
+                                onPress={() => setAuditSubTab(pill.id)}
+                                style={[
+                                  styles.miniChip,
+                                  { borderRadius: 8 },
+                                  active && styles.miniChipActive,
+                                ]}
+                              >
+                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>
+                                  {pill.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </ScrollView>
+
+                      {auditSubTab === 'scorecard' && (
+                        <View style={{ gap: 8 }}>
+                          {auditReportData.scorecard.map((row) => (
+                            <View key={row.id} style={styles.adminSectionCard}>
+                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <Text style={[styles.staffCardTitle, { flex: 1 }]}>{row.category}</Text>
+                                <Text style={{ fontWeight: '800', fontSize: 13, color: row.score >= 75 ? '#166534' : row.score >= 55 ? '#C2410C' : '#DC2626' }}>
+                                  {row.score}/100
+                                </Text>
+                              </View>
+                              <Text style={[styles.kpiSub, { marginTop: 2 }]}>{row.status}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 6, lineHeight: 17 }]}>{row.evidence}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {auditSubTab === 'gaps' && (
+                        <View style={{ gap: 8 }}>
+                          {auditReportData.missingAndGapReport.map((gap) => (
+                            <View key={gap.id} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#DC2626' }}>
+                                [{gap.severity.toUpperCase()}] {gap.domain}
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{gap.title}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                                State: {gap.currentState}
+                              </Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                                Fix: {gap.recommendedFix}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {auditSubTab === 'customer' && (
+                        <View style={{ gap: 8 }}>
+                          <View style={styles.adminSectionCard}>
+                            <Text style={styles.adminCardTitle}>Customer Profile Gap Summary</Text>
+                            <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                              {auditReportData.customerProfileSpec.summary}
+                            </Text>
+                          </View>
+                          {auditReportData.customerProfileSpec.capabilities.map((cap, idx) => (
+                            <View key={`aud-cp-${idx}`} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                                {cap.releaseTarget} · {cap.currentState}
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{cap.capability}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                                {cap.specification}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {auditSubTab === 'parity' && (
+                        <View style={{ gap: 8 }}>
+                          <View style={styles.adminSectionCard}>
+                            <Text style={styles.adminCardTitle}>Cross-Platform Architecture</Text>
+                            <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                              {auditReportData.webVsExpoComparison.architectureRecommendation}
+                            </Text>
+                          </View>
+                          {auditReportData.webVsExpoComparison.rows.map((row) => (
+                            <View key={row.area} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>
+                                {row.parityStatus}
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{row.area}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4 }]}>Web: {row.webState}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 2 }]}>Expo: {row.expoState}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, color: '#111111' }]}>
+                                Action: {row.recommendation}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {auditSubTab === 'security' && (
+                        <View style={{ gap: 8 }}>
+                          {auditReportData.technicalFindings.map((tf) => (
+                            <View key={tf.id} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#DC2626' }}>
+                                [{tf.severity.toUpperCase()}] {tf.category}
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{tf.title}</Text>
+                              <Text style={[styles.kpiSub, { marginTop: 2 }]}>{tf.location}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                                Cause: {tf.rootCause}
+                              </Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                                Fix: {tf.remediation}
+                              </Text>
+                            </View>
+                          ))}
+                          {auditReportData.discoveredFeatures.map((df) => (
+                            <View key={df.id} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                                DISCOVERED · {df.tier.toUpperCase()} ({df.priority})
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{df.title}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
+                                {df.problemSolved}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {auditSubTab === 'roadmap' && (
+                        <View style={{ gap: 8 }}>
+                          {auditReportData.upgradeRoadmap.map((ph) => (
+                            <View key={ph.phaseNumber} style={styles.adminSectionCard}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                                PHASE {ph.phaseNumber} · {ph.priority.toUpperCase()} · {ph.layers.join(', ')}
+                              </Text>
+                              <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{ph.title}</Text>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                                {ph.objective}
+                              </Text>
+                              <Text style={[styles.kpiSub, { marginTop: 4 }]}>
+                                Dependencies: {ph.dependencies}
+                              </Text>
+                              {ph.acceptanceCriteria.map((ac, idx) => (
+                                <Text key={`ph-ac-${ph.phaseNumber}-${idx}`} style={[styles.staffMeta, { marginTop: 3 }]}>
+                                  • {ac}
+                                </Text>
+                              ))}
+                            </View>
+                          ))}
+                          <View style={styles.adminSectionCard}>
+                            <Text style={styles.adminCardTitle}>Test Results &amp; Unverified Areas</Text>
+                            {auditReportData.testResultsAndLimitations.verifiedCommands.map((vc, idx) => (
+                              <Text key={`vc-${idx}`} style={[styles.staffMeta, { marginTop: 4, color: '#166534' }]}>
+                                ✓ {vc.command}: {vc.result}
+                              </Text>
+                            ))}
+                            {auditReportData.testResultsAndLimitations.unverifiableAreas.map((ua, idx) => (
+                              <Text key={`ua-${idx}`} style={[styles.staffMeta, { marginTop: 4 }]}>
+                                ⚠ {ua}
+                              </Text>
+                            ))}
+                          </View>
+                        </View>
+                      )}
+                    </>
+                  )}
+                </View>
               )}
 
               {staffSection === 'profile' && (

@@ -1,0 +1,767 @@
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileText,
+  Layers,
+  ShieldAlert,
+  Smartphone,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react';
+import { AuthUser, Language } from '../../data/belikaCatalog';
+import {
+  BELIKA_AUDIT_REPORT,
+  FeatureImplementationStatus,
+  generateAuditMarkdownReport,
+  generateAuditPdfBytes,
+} from '../../../shared/belikaAuditReport';
+
+export interface ProjectAuditCenterModuleProps {
+  language: Language;
+  currentUser: AuthUser;
+  authToken: string | null;
+  onToast: (type: 'info' | 'error', text: string) => void;
+}
+
+type AuditSectionTab =
+  | 'scorecard'
+  | 'inventory'
+  | 'gaps'
+  | 'customer'
+  | 'parity'
+  | 'technical'
+  | 'discovered'
+  | 'roadmap'
+  | 'testing';
+
+export function ProjectAuditCenterModule({
+  language,
+  currentUser,
+  authToken,
+  onToast,
+}: ProjectAuditCenterModuleProps) {
+  // Strict Owner-only guard: never render audit telemetry or upgrade center to non-owners
+  if (currentUser.role !== 'owner') {
+    return null;
+  }
+
+  const report = BELIKA_AUDIT_REPORT;
+  const [section, setSection] = useState<AuditSectionTab>('scorecard');
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | FeatureImplementationStatus>('all');
+  const [expandedPhases, setExpandedPhases] = useState<Record<number, boolean>>({ 1: true, 2: true });
+  const [downloadingFormat, setDownloadingFormat] = useState<'md' | 'pdf' | null>(null);
+
+  const togglePhase = (phaseNumber: number) => {
+    setExpandedPhases((prev) => ({ ...prev, [phaseNumber]: !prev[phaseNumber] }));
+  };
+
+  const triggerDownload = async (format: 'md' | 'pdf') => {
+    setDownloadingFormat(format);
+    const filename =
+      format === 'md'
+        ? 'belika-project-audit-upgrade-report.md'
+        : 'belika-project-audit-upgrade-report.pdf';
+    const endpoint =
+      format === 'md' ? '/api/admin/audit-report.md' : '/api/admin/audit-report.pdf';
+
+    try {
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+      const res = await fetch(endpoint, {
+        credentials: 'include',
+        cache: 'no-store',
+        headers,
+      });
+
+      let blob: Blob;
+      if (res.ok) {
+        blob = await res.blob();
+      } else if (res.status === 403) {
+        onToast('error', 'Owner Admin authentication is required to download this report.');
+        return;
+      } else {
+        // Fallback to canonical client generator when preview proxy blocks binary/text streaming
+        blob =
+          format === 'md'
+            ? new Blob([generateAuditMarkdownReport(report)], {
+                type: 'text/markdown;charset=utf-8',
+              })
+            : new Blob([generateAuditPdfBytes(report).buffer as ArrayBuffer], {
+                type: 'application/pdf',
+              });
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      onToast(
+        'info',
+        language === 'en'
+          ? `Downloaded ${filename}`
+          : `${filename} በተሳካ ሁኔታ ወርዷል።`,
+      );
+    } catch {
+      const fallbackBlob =
+        format === 'md'
+          ? new Blob([generateAuditMarkdownReport(report)], {
+              type: 'text/markdown;charset=utf-8',
+            })
+          : new Blob([generateAuditPdfBytes(report).buffer as ArrayBuffer], {
+              type: 'application/pdf',
+            });
+      const url = URL.createObjectURL(fallbackBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      onToast('info', `Downloaded ${filename}`);
+    } finally {
+      setDownloadingFormat(null);
+    }
+  };
+
+  const severityBadgeClass = (severity: 'Critical' | 'High' | 'Medium' | 'Low') => {
+    switch (severity) {
+      case 'Critical':
+        return 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]';
+      case 'High':
+        return 'border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]';
+      case 'Medium':
+        return 'border-[#FDE68A] bg-[#FEFCE8] text-[#A16207]';
+      default:
+        return 'border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B]';
+    }
+  };
+
+  const scoreToneClass = (score: number) => {
+    if (score >= 78) return 'bg-[#DCFCE7] text-[#166534]';
+    if (score >= 60) return 'bg-[#FFF7ED] text-[#C2410C]';
+    return 'bg-[#FEF2F2] text-[#DC2626]';
+  };
+
+  const statusBadgeClass = (status: FeatureImplementationStatus) => {
+    switch (status) {
+      case 'Fully implemented and verified':
+        return 'bg-[#DCFCE7] text-[#166534]';
+      case 'Partially implemented':
+        return 'bg-[#FEF3C7] text-[#92400E]';
+      case 'UI present but functionality incomplete':
+        return 'bg-[#FFF7ED] text-[#C2410C]';
+      case 'Missing entirely':
+        return 'bg-[#FEF2F2] text-[#DC2626]';
+      default:
+        return 'bg-[#F4F4F5] text-[#52525B]';
+    }
+  };
+
+  const filteredInventory =
+    inventoryFilter === 'all'
+      ? report.featureInventory
+      : report.featureInventory.filter((item) => item.status === inventoryFilter);
+
+  const navTabs: Array<{ id: AuditSectionTab; label: string; count?: number }> = [
+    { id: 'scorecard', label: 'Scorecard', count: report.scorecard.length },
+    { id: 'inventory', label: 'Feature Inventory', count: report.featureInventory.length },
+    { id: 'gaps', label: 'Missing & Gaps', count: report.missingAndGapReport.length },
+    { id: 'customer', label: 'Customer Profile Spec', count: report.customerProfileSpec.capabilities.length },
+    { id: 'parity', label: 'Web vs Expo', count: report.webVsExpoComparison.rows.length },
+    { id: 'technical', label: 'Security & Tech', count: report.technicalFindings.length },
+    { id: 'discovered', label: 'Discovered Features', count: report.discoveredFeatures.length },
+    { id: 'roadmap', label: 'Upgrade Roadmap', count: report.upgradeRoadmap.length },
+    { id: 'testing', label: 'Tests & Limits' },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      {/* Header Card */}
+      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#111111] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                <ShieldAlert className="h-3 w-3 text-[#F97316]" />
+                Owner-Only Confidential
+              </span>
+              <span className="rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
+                {report.version} · {report.auditDate}
+              </span>
+              <span className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#C2410C]">
+                Stage: {report.maturityStage}
+              </span>
+            </div>
+            <h1 className="mt-2 font-display text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl">
+              {report.reportTitle}
+            </h1>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] sm:text-sm">
+              {report.executiveSummary}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-end gap-2.5">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-2.5 text-right">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                Overall Readiness Score
+              </p>
+              <p className="font-mono text-2xl font-extrabold text-[#111111] tabular-nums">
+                {report.overallScore}
+                <span className="text-sm font-semibold text-[#71717A]">/100</span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={downloadingFormat !== null}
+                onClick={() => void triggerDownload('md')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] disabled:opacity-50"
+              >
+                <FileText className="h-3.5 w-3.5 text-[#F97316]" />
+                <span>{downloadingFormat === 'md' ? 'Preparing…' : 'Download .md'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={downloadingFormat !== null}
+                onClick={() => void triggerDownload('pdf')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#111111] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{downloadingFormat === 'pdf' ? 'Building PDF…' : 'Download .pdf'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Section Tabs */}
+        <div className="scrollbar-none -mx-1 mt-5 flex gap-1.5 overflow-x-auto border-t border-[#E5E7EB] px-1 pt-3.5">
+          {navTabs.map((tab) => {
+            const active = section === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSection(tab.id)}
+                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#F97316] text-white'
+                    : 'border border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#111111]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 1. Scorecard */}
+      {section === 'scorecard' && (
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {report.scorecard.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[#111111]">{item.category}</h2>
+                  <span className="mt-1 inline-block rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
+                    {item.status}
+                  </span>
+                </div>
+                <span
+                  className={`rounded-xl px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums ${scoreToneClass(
+                    item.score,
+                  )}`}
+                >
+                  {item.score}/100
+                </span>
+              </div>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
+                <div
+                  className="h-full rounded-full bg-[#F97316]"
+                  style={{ width: `${item.score}%` }}
+                />
+              </div>
+              <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">{item.evidence}</p>
+              {item.unverifiedNotes && (
+                <p className="mt-2 rounded-lg border border-[#FDE68A] bg-[#FEFCE8] px-2.5 py-1.5 text-[11px] text-[#854D0E]">
+                  <strong>Unverified scope:</strong> {item.unverifiedNotes}
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* 2. Feature Inventory */}
+      {section === 'inventory' && (
+        <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+            <h2 className="text-sm font-bold text-[#111111]">
+              Complete Existing Feature Inventory
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  'all',
+                  'Fully implemented and verified',
+                  'Partially implemented',
+                  'UI present but functionality incomplete',
+                  'Missing entirely',
+                  'Not verifiable from available code/environment',
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setInventoryFilter(st)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                    inventoryFilter === st
+                      ? 'bg-[#111111] text-white'
+                      : 'border border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B]'
+                  }`}
+                >
+                  {st === 'all' ? 'All' : st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {filteredInventory.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusBadgeClass(
+                        item.status,
+                      )}`}
+                    >
+                      {item.status}
+                    </span>
+                    <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#111111]">
+                      {item.area}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[10px] font-semibold text-[#71717A]">
+                    {item.platforms}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs font-bold text-[#111111]">{item.feature}</p>
+                <p className="mt-1 font-mono text-[11px] text-[#52525B]">
+                  Evidence: {item.evidence}
+                </p>
+                {item.gapNote && (
+                  <p className="mt-1 text-[11px] font-medium text-[#C2410C]">
+                    Note: {item.gapNote}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3. Missing & Gap Report */}
+      {section === 'gaps' && (
+        <section className="space-y-3">
+          {report.missingAndGapReport.map((gap) => (
+            <div
+              key={gap.id}
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${severityBadgeClass(
+                    gap.severity,
+                  )}`}
+                >
+                  {gap.severity}
+                </span>
+                <span className="text-xs font-semibold text-[#71717A]">{gap.domain}</span>
+              </div>
+              <h2 className="mt-2 text-sm font-bold text-[#111111]">{gap.title}</h2>
+              <div className="mt-3 grid grid-cols-1 gap-3 text-xs md:grid-cols-3">
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                    Observed State
+                  </p>
+                  <p className="mt-1 leading-relaxed text-[#52525B]">{gap.currentState}</p>
+                </div>
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                    Business / Risk Impact
+                  </p>
+                  <p className="mt-1 leading-relaxed text-[#52525B]">{gap.impact}</p>
+                </div>
+                <div className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#C2410C]">
+                    Recommended Fix
+                  </p>
+                  <p className="mt-1 leading-relaxed text-[#111111]">{gap.recommendedFix}</p>
+                </div>
+              </div>
+              <p className="mt-2.5 font-mono text-[11px] text-[#71717A]">
+                Affected files: {gap.files.join(', ')}
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* 4. Customer Profile Specification */}
+      {section === 'customer' && (
+        <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex items-start gap-3 border-b border-[#E5E7EB] pb-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+              <UserCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#111111]">
+                Customer Profile Completeness & Release Split
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                {report.customerProfileSpec.summary}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {report.customerProfileSpec.capabilities.map((cap, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#111111] sm:text-sm">
+                    {cap.capability}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-[#111111] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                      {cap.releaseTarget}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(
+                        cap.currentState,
+                      )}`}
+                    >
+                      {cap.currentState}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                  {cap.specification}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[#71717A]">
+                  <span>
+                    Value: <strong className="text-[#111111]">{cap.businessValue}</strong>
+                  </span>
+                  <span>
+                    Cost: <strong className="text-[#111111]">{cap.implementationCost}</strong>
+                  </span>
+                  <span>Dependencies: {cap.dependencies}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 5. Web vs Expo Comparison */}
+      {section === 'parity' && (
+        <section className="space-y-4">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                <Smartphone className="h-4 w-4" />
+              </div>
+              <div className="space-y-2 text-xs leading-relaxed text-[#52525B]">
+                <h2 className="text-sm font-bold text-[#111111]">
+                  Web vs Expo Comparison & Maintainable Architecture
+                </h2>
+                <p>{report.webVsExpoComparison.summary}</p>
+                <p>
+                  <strong className="text-[#111111]">Shared Logic Reality: </strong>
+                  {report.webVsExpoComparison.sharedLogicAnalysis}
+                </p>
+                <p className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3 text-[#111111]">
+                  <strong>Recommended Cross-Platform Architecture: </strong>
+                  {report.webVsExpoComparison.architectureRecommendation}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {report.webVsExpoComparison.rows.map((row) => (
+              <div
+                key={row.area}
+                className="rounded-2xl border border-[#E5E7EB] bg-white p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#111111] sm:text-sm">{row.area}</h3>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      row.parityStatus === 'Matched'
+                        ? 'bg-[#DCFCE7] text-[#166534]'
+                        : row.parityStatus === 'Expo Ahead'
+                          ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                          : 'bg-[#FFF7ED] text-[#C2410C]'
+                    }`}
+                  >
+                    {row.parityStatus}
+                  </span>
+                </div>
+                <div className="mt-2.5 grid grid-cols-1 gap-2.5 text-xs md:grid-cols-3">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
+                    <p className="text-[10px] font-bold uppercase text-[#71717A]">Web</p>
+                    <p className="mt-1 text-[#52525B]">{row.webState}</p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
+                    <p className="text-[10px] font-bold uppercase text-[#71717A]">Expo Mobile</p>
+                    <p className="mt-1 text-[#52525B]">{row.expoState}</p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
+                    <p className="text-[10px] font-bold uppercase text-[#71717A]">Recommendation</p>
+                    <p className="mt-1 text-[#111111]">{row.recommendation}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 6. Technical, Security & Performance Findings */}
+      {section === 'technical' && (
+        <section className="space-y-3">
+          {report.technicalFindings.map((tf) => (
+            <div
+              key={tf.id}
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${severityBadgeClass(
+                    tf.severity,
+                  )}`}
+                >
+                  {tf.severity}
+                </span>
+                <span className="rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-0.5 text-[10px] font-semibold text-[#52525B]">
+                  {tf.category}
+                </span>
+                <span className="font-mono text-[11px] text-[#71717A]">{tf.location}</span>
+              </div>
+              <h2 className="mt-2 text-sm font-bold text-[#111111]">{tf.title}</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                <strong className="text-[#111111]">Root Cause:</strong> {tf.rootCause}
+              </p>
+              <p className="mt-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs leading-relaxed text-[#111111]">
+                <strong>Remediation:</strong> {tf.remediation}
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* 7. Discovered Additional Features */}
+      {section === 'discovered' && (
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {report.discoveredFeatures.map((df) => (
+            <div
+              key={df.id}
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#C2410C]">
+                  <Sparkles className="h-3 w-3" />
+                  {df.tier}
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${severityBadgeClass(
+                    df.priority,
+                  )}`}
+                >
+                  Priority: {df.priority}
+                </span>
+              </div>
+              <h2 className="mt-2 text-sm font-bold text-[#111111]">{df.title}</h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
+                <strong className="text-[#111111]">Problem Solved:</strong> {df.problemSolved}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                <strong className="text-[#111111]">Why BELIKA Needs It:</strong> {df.whyBelikaNeedsIt}
+              </p>
+              <p className="mt-2 font-mono text-[11px] text-[#71717A]">
+                Dependencies: {df.dependencies}
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* 8. Master Phased Upgrade Roadmap */}
+      {section === 'roadmap' && (
+        <section className="space-y-3">
+          {report.upgradeRoadmap.map((phase) => {
+            const expanded = Boolean(expandedPhases[phase.phaseNumber]);
+            return (
+              <div
+                key={phase.phaseNumber}
+                className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white"
+              >
+                <button
+                  type="button"
+                  onClick={() => togglePhase(phase.phaseNumber)}
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#FAFAFA]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-[#111111] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                        Phase {phase.phaseNumber}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${severityBadgeClass(
+                          phase.priority,
+                        )}`}
+                      >
+                        {phase.priority}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#71717A]">
+                        <Layers className="h-3 w-3" />
+                        {phase.layers.join(' · ')}
+                      </span>
+                    </div>
+                    <h2 className="mt-1.5 text-sm font-bold text-[#111111] sm:text-base">
+                      {phase.title}
+                    </h2>
+                  </div>
+                  {expanded ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-[#71717A]" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-[#71717A]" />
+                  )}
+                </button>
+
+                {expanded && (
+                  <div className="space-y-3 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 text-xs">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                        Objective
+                      </p>
+                      <p className="mt-1 leading-relaxed text-[#111111]">{phase.objective}</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="rounded-xl border border-[#E5E7EB] bg-white p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                          Problems Solved
+                        </p>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#52525B]">
+                          {phase.problemsSolved.map((p, idx) => (
+                            <li key={idx}>{p}</li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="rounded-xl border border-[#E5E7EB] bg-white p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                          Testable Acceptance Criteria
+                        </p>
+                        <ul className="mt-1.5 space-y-1 text-[#111111]">
+                          {phase.acceptanceCriteria.map((ac, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5">
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534]" />
+                              <span>{ac}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 text-[11px] text-[#52525B]">
+                      <span>
+                        <strong className="text-[#111111]">Dependencies:</strong>{' '}
+                        {phase.dependencies}
+                      </span>
+                      <span>
+                        <strong className="text-[#111111]">Affected Modules:</strong>{' '}
+                        <span className="font-mono">{phase.affectedModules.join(', ')}</span>
+                      </span>
+                    </div>
+                    <p className="rounded-xl border border-[#FDE68A] bg-[#FEFCE8] px-3 py-2 text-[11px] text-[#854D0E]">
+                      <strong>Risks & Compatibility:</strong> {phase.risksAndCompatibility}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {/* 9. Tests & Inspection Limitations */}
+      {section === 'testing' && (
+        <section className="space-y-4">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <h2 className="text-sm font-bold text-[#111111]">
+              Executed Commands & Verified Checks
+            </h2>
+            <div className="mt-3 space-y-2">
+              {report.testResultsAndLimitations.verifiedCommands.map((vc, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-3 text-xs"
+                >
+                  <p className="font-mono font-bold text-[#166534]">{vc.command}</p>
+                  <p className="mt-0.5 font-semibold text-[#111111]">{vc.result}</p>
+                  <p className="mt-0.5 text-[#52525B]">{vc.scope}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-[#C2410C]" />
+              <h2 className="text-sm font-bold text-[#111111]">
+                Not Verifiable From Available Environment
+              </h2>
+            </div>
+            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-[#52525B]">
+              {report.testResultsAndLimitations.unverifiableAreas.map((area, idx) => (
+                <li key={idx}>{area}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

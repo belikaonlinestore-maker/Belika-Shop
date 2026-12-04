@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, LayoutGrid, Search, Store, X } from 'lucide-react';
 import {
   CATEGORY_THUMBNAILS,

@@ -8,22 +8,16 @@ import {
   Lock,
   MapPin,
   MessageCircle,
-  Minus,
-  Plus,
   Search,
   ShoppingBag,
   ShieldCheck,
   Store,
   Tag,
-  Trash2,
   Truck,
 } from 'lucide-react';
 import {
-  ADDIS_SUBCITIES,
   AuthUser,
-  BELIKA_SHOP_COORDS,
   BranchInfo,
-  calculateDeliveryFee,
   calculateDeliveryFeeDetail,
   CartItem,
   computeDistanceKm,
@@ -31,7 +25,6 @@ import {
   DELIVERY_PROVIDERS,
   DeliveryCoordinates,
   DeliveryProvider,
-  ETHIOPIA_REGIONAL_CITIES,
   FREE_DELIVERY_THRESHOLD,
   getActivePaymentMethods,
   Language,
@@ -622,14 +615,6 @@ export function CheckoutView({
       setIsVerifyingPayment(false);
     }
   };
-
-  const regionalPreviewFee = calculateDeliveryFee({
-    fulfillment,
-    deliveryCity,
-    deliverySubcity,
-    deliveryDistanceKm,
-    discountedSubtotal,
-  });
 
   return (
     <main className="mx-auto max-w-[1280px] px-4 py-6 pb-8 sm:px-6 md:pb-10 lg:px-8">

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Briefcase,
+  ClipboardCheck,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -49,6 +50,7 @@ import {
   StoreSettingsModule,
 } from './admin/StoreSettingsModule';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
+import { ProjectAuditCenterModule } from './admin/ProjectAuditCenterModule';
 
 interface StaffConsoleProps {
   language: Language;
@@ -340,6 +342,16 @@ export function StaffConsole({
       count: promos.filter((p) => p.active).length || null,
       icon: <Store className="h-4 w-4 shrink-0" />,
     },
+    ...(isOwner
+      ? [
+          {
+            id: 'audit' as AdminModuleTab,
+            label: language === 'en' ? 'Audit & Upgrades' : 'ኦዲት እና ማሻሻያ',
+            count: null,
+            icon: <ClipboardCheck className="h-4 w-4 shrink-0" />,
+          },
+        ]
+      : []),
     {
       id: 'profile',
       label: language === 'en' ? 'My Profile' : 'የግል መገለጫ',
@@ -700,11 +712,22 @@ export function StaffConsole({
               onDownloadCsvReport={handleDownloadCsvReport}
               exportingCsvType={exportingCsvType}
               onOpenDownloads={onOpenDownloads}
+              onOpenAuditCenter={isOwner ? () => setStaffTab('audit') : undefined}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
 
-          {/* 7. My Profile & Security */}
+          {/* 7. Owner-Only Project Audit & Upgrade Center */}
+          {isOwner && staffTab === 'audit' && (
+            <ProjectAuditCenterModule
+              language={language}
+              currentUser={currentUser}
+              authToken={authToken}
+              onToast={(type, text) => setFeedback({ type, text })}
+            />
+          )}
+
+          {/* 8. My Profile & Security */}
           {staffTab === 'profile' && (
             <ProfileSettingsModule
               language={language}

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Bell,
-  Calendar,
   Check,
   ChevronRight,
   Copy,
@@ -14,7 +13,6 @@ import {
   Heart,
   LogOut,
   Mail,
-  MapPin,
   PackageSearch,
   Phone,
   RotateCcw,
@@ -2116,6 +2114,42 @@ export function ExpoExportModal({
               ? 'Preparing Full Project...'
               : 'Download Full Project (.zip)'}
           </button>
+          {isOwner && (
+            <>
+              <button
+                type="button"
+                disabled={downloadingZip !== null}
+                onClick={() =>
+                  onDownloadZip(
+                    '/api/admin/audit-report.md',
+                    'belika-project-audit-upgrade-report.md',
+                  )
+                }
+                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2 text-xs font-bold text-[#C2410C] hover:border-[#F97316] disabled:opacity-50"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                {downloadingZip === 'belika-project-audit-upgrade-report.md'
+                  ? 'Preparing Audit .md...'
+                  : 'Download Audit (.md)'}
+              </button>
+              <button
+                type="button"
+                disabled={downloadingZip !== null}
+                onClick={() =>
+                  onDownloadZip(
+                    '/api/admin/audit-report.pdf',
+                    'belika-project-audit-upgrade-report.pdf',
+                  )
+                }
+                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#111111] px-4 py-2 text-xs font-bold text-white hover:bg-[#EA580C] disabled:opacity-50"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                {downloadingZip === 'belika-project-audit-upgrade-report.pdf'
+                  ? 'Building Audit .pdf...'
+                  : 'Download Audit (.pdf)'}
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => {

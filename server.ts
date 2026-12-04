@@ -32,7 +32,7 @@ import {
   calculateDeliveryFee,
   createDefaultBankAccounts,
   DEFAULT_BRANCHES,
-  ETHIOPIAN_BANKS,
+  DEFAULT_DEPARTMENT_PERMISSIONS,
   isProductPubliclyApproved,
   isValidPaymentMethod,
   normalizeStoreLocations,
@@ -53,6 +53,11 @@ import {
   type WorkspaceTaskPriority,
   type WorkspaceTaskStatus,
 } from './shared/belikaDomain.ts';
+import {
+  BELIKA_AUDIT_REPORT,
+  generateAuditMarkdownReport,
+  generateAuditPdfBytes,
+} from './shared/belikaAuditReport.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -237,6 +242,21 @@ export async function createApp(options: CreateAppOptions = {}) {
         ownerAcc.passwordHash = hash;
         db.upsertAccount(ownerAcc);
       }
+    } else if (!db.hasActiveOwner()) {
+      const { salt, hash } = await hashSecret(envOwnerPassword);
+      const created: StoredAccount = {
+        id: `usr-${Date.now()}`,
+        name: 'Belika Owner',
+        identifier: envOwnerEmail || 'owner@belika.et',
+        email: envOwnerEmail.includes('@') ? envOwnerEmail : 'owner@belika.et',
+        role: 'owner',
+        assignedBranch: 'All',
+        active: true,
+        salt,
+        passwordHash: hash,
+        createdAt: new Date().toISOString(),
+      };
+      db.upsertAccount(created);
     }
   }
 
@@ -272,6 +292,23 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
     return Object.keys(out).length > 0 ? out : undefined;
+  }
+
+  function requireStaffPermission(acc: StoredAccount, permission: StaffPermissionKey): boolean {
+    if (acc.role === 'owner') return true;
+    if (acc.role !== 'merchant') return false;
+    const explicit = acc.permissions?.[permission];
+    if (explicit !== undefined) return explicit;
+    const dept = acc.department || 'Operations';
+    try {
+      const dbPerms = db.getDepartmentPermissions();
+      if (dbPerms?.[dept]?.[permission] !== undefined) {
+        return dbPerms[dept][permission];
+      }
+    } catch {
+      // fallback
+    }
+    return DEFAULT_DEPARTMENT_PERMISSIONS[dept]?.[permission] ?? false;
   }
 
   function toPublicUser(acc: StoredAccount) {
@@ -739,8 +776,12 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.post('/api/auth/reset-owner-admin', async (req, res) => {
     const adminPasscode = getAdminPasscode();
+    if (!adminPasscode) {
+      res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
+      return;
+    }
     const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
-    if (adminPasscode && !verifyPasscodeMatch(provided, adminPasscode)) {
+    if (!verifyPasscodeMatch(provided, adminPasscode)) {
       res.status(403).json({ error: 'Valid admin setup passcode is required to reset owner admin.' });
       return;
     }
@@ -804,12 +845,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const adminPasscode = getAdminPasscode();
-    if (adminPasscode) {
-      const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
-      if (!verifyPasscodeMatch(provided, adminPasscode)) {
-        res.status(403).json({ error: 'Valid admin setup passcode is required to activate Owner Admin.' });
-        return;
-      }
+    if (!adminPasscode) {
+      res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
+      return;
+    }
+    const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
+    if (!verifyPasscodeMatch(provided, adminPasscode)) {
+      res.status(403).json({ error: 'Valid admin setup passcode is required to activate Owner Admin.' });
+      return;
     }
     const name = String(req.body?.name ?? '').trim();
     const identifier = normalizeIdentifier(req.body?.identifier);
@@ -915,17 +958,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const existing = db.findAccountByIdentifierOrEmail(email);
     if (existing) {
-      const wantsOwner = Boolean(req.body?.isOwner);
-      if (wantsOwner) {
-        if (existing.role === 'owner') {
-          res.status(409).json({ error: 'An Owner Admin account already exists. Please sign in.' });
-          return;
-        }
-        db.deleteAccount(existing.id);
-      } else {
-        res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
-        return;
-      }
+      res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      return;
     }
     const wantsOwner = Boolean(req.body?.isOwner);
     const adminPasscode = getAdminPasscode();
@@ -966,7 +1000,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         ? 'Verification code sent to your email inbox.'
         : 'Verification code ready (demo mode — add GMAIL_SMTP_APP_PASSWORD, BREVO_API_KEY, or RESEND_API_KEY for inbox delivery).',
     };
-    if (allowDemoOtp() && !emailRes.sent) {
+    if (!IS_PRODUCTION && allowDemoOtp() && !emailRes.sent) {
       responseBody.devCode = code;
       console.log(`[BELIKA OTP for ${email}]: ${code}`);
     }
@@ -1293,8 +1327,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/admin/staff', (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
+    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
+      res.status(403).json({ error: 'Staff management permission required.' });
       return;
     }
     const staff = db
@@ -1319,8 +1353,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.post('/api/admin/staff', async (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
+    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
+      res.status(403).json({ error: 'Staff management permission required.' });
       return;
     }
     const name = String(req.body?.name ?? '').trim();
@@ -1337,12 +1371,30 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Merchant name, login phone/email, and PIN (4+ digits/chars) are required.' });
       return;
     }
+    if (acc.role !== 'owner' && req.body?.role === 'owner') {
+      res.status(403).json({ error: 'Only Owner Admin can grant the Owner role.' });
+      return;
+    }
+    if (permissionsPatch && acc.role !== 'owner') {
+      for (const [k, v] of Object.entries(permissionsPatch)) {
+        if (v === true && !requireStaffPermission(acc, k as StaffPermissionKey)) {
+          res.status(403).json({ error: `Cannot grant permission "${k}" without possessing it.` });
+          return;
+        }
+      }
+    }
     const existing = db.findAccountByIdentifierOrEmail(identifier);
     const { salt, hash } = await hashSecret(pin);
     if (existing) {
-      if (existing.role === 'owner' && existing.id !== acc.id) {
-        res.status(409).json({ error: 'Cannot overwrite another Owner account.' });
-        return;
+      if (existing.role === 'owner') {
+        if (acc.role !== 'owner') {
+          res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
+          return;
+        }
+        if (existing.id !== acc.id) {
+          res.status(409).json({ error: 'Cannot overwrite another Owner account.' });
+          return;
+        }
       }
       existing.name = name;
       existing.role = existing.role === 'owner' ? 'owner' : 'merchant';
@@ -1399,13 +1451,21 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.patch('/api/admin/staff/:id', async (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
+    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
+      res.status(403).json({ error: 'Staff management permission required.' });
       return;
     }
     const target = db.findAccountById(req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Staff account not found.' });
+      return;
+    }
+    if (target.role === 'owner' && acc.role !== 'owner') {
+      res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
+      return;
+    }
+    if (acc.role !== 'owner' && req.body?.role === 'owner') {
+      res.status(403).json({ error: 'Only Owner Admin can grant the Owner role.' });
       return;
     }
     if (typeof req.body?.name === 'string' && req.body.name.trim()) {
@@ -1438,6 +1498,14 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const permissionsPatch = sanitizePermissionsPatch(req.body?.permissions);
     if (permissionsPatch) {
+      if (acc.role !== 'owner') {
+        for (const [k, v] of Object.entries(permissionsPatch)) {
+          if (v === true && !requireStaffPermission(acc, k as StaffPermissionKey)) {
+            res.status(403).json({ error: `Cannot grant permission "${k}" without possessing it.` });
+            return;
+          }
+        }
+      }
       target.permissions = { ...(target.permissions ?? {}), ...permissionsPatch };
     }
     if (typeof req.body?.pin === 'string' && req.body.pin.trim().length >= 4) {
@@ -1462,8 +1530,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.delete('/api/admin/staff/:id', (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
+    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
+      res.status(403).json({ error: 'Staff management permission required.' });
       return;
     }
     if (req.params.id === acc.id) {
@@ -1471,6 +1539,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const existing = db.findAccountById(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Staff account not found.' });
+      return;
+    }
+    if (existing.role === 'owner') {
+      res.status(403).json({ error: 'Cannot delete an Owner account.' });
+      return;
+    }
     db.deleteAccount(req.params.id);
     if (existing) {
       db.addWorkspaceAudit({
@@ -1986,6 +2062,14 @@ export async function createApp(options: CreateAppOptions = {}) {
     const decision = req.body?.decision;
     if (decision !== undefined && decision !== 'verified' && decision !== 'rejected') {
       res.status(400).json({ error: 'Decision must be "verified" or "rejected".' });
+      return;
+    }
+    if (decision && !requireStaffPermission(acc, 'verify_payments')) {
+      res.status(403).json({ error: 'Payment verification permission required.' });
+      return;
+    }
+    if (!decision && req.body?.reply && !requireStaffPermission(acc, 'reply_support')) {
+      res.status(403).json({ error: 'Support reply permission required.' });
       return;
     }
 
@@ -2946,6 +3030,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireStaffPermission(acc, 'adjust_stock')) {
+      res.status(403).json({ error: 'Stock adjustment permission required.' });
+      return;
+    }
     const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
     const variantId = String(req.body?.variantId ?? '').trim().slice(0, 80);
     const difference = Math.round(Number(req.body?.difference ?? 0));
@@ -3150,6 +3238,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireStaffPermission(acc, 'manage_promos')) {
+      res.status(403).json({ error: 'Promo management permission required.' });
       return;
     }
     const incoming = req.body?.promos;
@@ -3372,10 +3464,12 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
 
+    const trackingToken = crypto.randomBytes(24).toString('hex');
     const created: StoredOrder = {
       id: orderId,
       userId: acc.id,
       idempotencyKey: idempotencyKeyRaw || undefined,
+      trackingToken,
       customerName,
       customerPhone,
       customerEmail,
@@ -4226,6 +4320,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireStaffPermission(acc, 'verify_payments')) {
+      res.status(403).json({ error: 'Payment verification permission required.' });
+      return;
+    }
     const order = db.getOrderById(req.params.id);
     if (!order) {
       res.status(404).json({ error: 'Order not found.' });
@@ -4305,6 +4403,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireStaffPermission(acc, 'manage_orders')) {
+      res.status(403).json({ error: 'Order management permission required.' });
       return;
     }
     const nextStatus = req.body?.status;
@@ -4544,6 +4646,18 @@ export async function createApp(options: CreateAppOptions = {}) {
       if (!isStaff && !ownsOrder) {
         return { ok: false as const, errorStatus: 403, error: 'You do not have permission to cancel this order.' };
       }
+      if (isStaff) {
+        if (!requireStaffPermission(acc, 'manage_orders')) {
+          return { ok: false as const, errorStatus: 403, error: 'Order management permission required.' };
+        }
+        if (!merchantCanAccessOrder(acc, order)) {
+          return {
+            ok: false as const,
+            errorStatus: 403,
+            error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.`,
+          };
+        }
+      }
       if (order.status === 'completed' || order.status === 'out-for-delivery' || order.status === 'cancelled') {
         return { ok: false as const, errorStatus: 400, error: `Cannot cancel an order that is already ${order.status}.` };
       }
@@ -4651,42 +4765,39 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/orders/track', (req, res) => {
     const ip = getClientIp(req);
-    if (!checkRateLimit(`track:${ip}`, 30, 15 * 60 * 1000)) {
+    if (!checkRateLimit(`track:${ip}`, 20, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many tracking lookups. Please wait a few minutes.' });
       return;
     }
     const orderId = String(req.query.orderId ?? '').trim().toUpperCase();
-    const phoneDigits = normalizePhoneDigits(req.query.phone);
-    if (!orderId || phoneDigits.length < 7) {
-      res.status(400).json({ error: 'Order ID and customer phone number are required.' });
+    const trackingToken = String(req.query.trackingToken ?? req.query.token ?? '').trim();
+    const phone = String(req.query.phone ?? '').trim();
+    const phoneDigits = normalizePhoneDigits(phone);
+
+    if (!orderId || (!trackingToken && phoneDigits.length < 7)) {
+      res.status(400).json({ error: 'Order ID and tracking token or customer phone number are required.' });
       return;
     }
-    const order = db.getOrderForTracking(orderId, phoneDigits);
+
+    const order = db.getOrderForTracking(orderId, trackingToken || phoneDigits);
     if (!order) {
-      res.status(404).json({ error: 'No matching order found for that Order ID and phone number.' });
+      res.status(404).json({ error: 'Order not found or invalid tracking credentials.' });
       return;
     }
+
     res.json({
       order: {
         id: order.id,
         customerName: order.customerName,
-        customerPhone: order.customerPhone,
         fulfillment: order.fulfillment,
-        deliveryProvider: order.deliveryProvider,
         deliveryCity: order.deliveryCity,
         deliverySubcity: order.deliverySubcity,
         deliveryAddress: order.deliveryAddress,
         deliveryRiderName: order.deliveryRiderName,
         deliveryRiderPhone: order.deliveryRiderPhone,
-        cancellationReason: order.cancellationReason,
         paymentMethod: order.paymentMethod,
-        paymentReference: order.paymentReference,
         paymentStatus: order.paymentStatus,
-        promoCode: order.promoCode,
-        discountAmount: order.discountAmount,
-        estimatedDeliveryFee: order.estimatedDeliveryFee,
         items: order.items,
-        subtotal: order.subtotal,
         total: order.total,
         status: order.status,
         statusUpdatedAt: order.statusUpdatedAt,
@@ -4695,12 +4806,14 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  type ExportTicketKind = 'project' | 'expo' | 'audit-md' | 'audit-pdf';
+
   const exportTickets = new Map<
     string,
-    { accountId: string; kind: 'project' | 'expo'; expiresAt: number }
+    { accountId: string; kind: ExportTicketKind; expiresAt: number }
   >();
 
-  function issueExportTicket(accountId: string, kind: 'project' | 'expo'): string {
+  function issueExportTicket(accountId: string, kind: ExportTicketKind): string {
     const now = Date.now();
     for (const [key, entry] of exportTickets.entries()) {
       if (entry.expiresAt <= now) {
@@ -4718,7 +4831,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   function resolveExportOwner(
     req: express.Request,
-    kind: 'project' | 'expo',
+    kind: ExportTicketKind,
   ): StoredAccount | null {
     const directAcc = getAuthAccount(req);
     if (directAcc && directAcc.role === 'owner') {
@@ -4737,16 +4850,20 @@ export async function createApp(options: CreateAppOptions = {}) {
   }
 
   app.post('/api/export/ticket', (req, res) => {
-    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
+    const rawKind = req.body?.kind;
+    const kind: ExportTicketKind =
+      rawKind === 'expo' || rawKind === 'audit-md' || rawKind === 'audit-pdf'
+        ? rawKind
+        : 'project';
+    if ((kind === 'project' || kind === 'expo') && process.env.ALLOW_SOURCE_EXPORT === 'false') {
       res.status(403).json({ error: 'Project source export is disabled on this server.' });
       return;
     }
     const acc = getAuthAccount(req);
     if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
+      res.status(403).json({ error: 'Owner Admin authentication is required for this export.' });
       return;
     }
-    const kind = req.body?.kind === 'expo' ? 'expo' : 'project';
     const ticket = issueExportTicket(acc.id, kind);
     res.json({ ticket, kind, expiresInMs: 120000 });
   });
@@ -4776,6 +4893,9 @@ export async function createApp(options: CreateAppOptions = {}) {
         '.vite',
         '.aistudio',
         '.cache',
+        'belika-backups',
+        '.belika-backups',
+        '.belika-keys',
       ]);
       const EXCLUDED_FILES = new Set([
         '.env',
@@ -4788,8 +4908,10 @@ export async function createApp(options: CreateAppOptions = {}) {
         '.belika_store.sqlite',
         '.belika_store.sqlite-wal',
         '.belika_store.sqlite-shm',
+        'belika.db',
         'belika.db-wal',
         'belika.db-shm',
+        'backup-audit.log',
       ]);
 
       const addDirectoryToZip = (currentDir: string, relPrefix: string) => {
@@ -4810,6 +4932,12 @@ export async function createApp(options: CreateAppOptions = {}) {
               entry.name.endsWith('.zip') ||
               entry.name.endsWith('-wal') ||
               entry.name.endsWith('-shm') ||
+              entry.name.endsWith('.sqlite') ||
+              entry.name.endsWith('.sqlite.enc') ||
+              entry.name.endsWith('.enc') ||
+              entry.name.endsWith('.key') ||
+              entry.name.endsWith('.db') ||
+              entry.name.endsWith('.meta.json') ||
               (entry.name.startsWith('.env.') && entry.name !== '.env.example')
             ) {
               continue;
@@ -4941,6 +5069,51 @@ export async function createApp(options: CreateAppOptions = {}) {
         res.end();
       }
     }
+  });
+
+  // Owner-only Project Audit & Upgrade Center API + downloadable Markdown & PDF reports
+  app.get('/api/admin/audit-report', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin authentication is required to view the project audit center.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ report: BELIKA_AUDIT_REPORT });
+  });
+
+  app.get('/api/admin/audit-report.md', (req, res) => {
+    const acc = resolveExportOwner(req, 'audit-md');
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin authentication is required to download the audit Markdown report.' });
+      return;
+    }
+    const markdown = generateAuditMarkdownReport();
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="belika-project-audit-upgrade-report.md"',
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(markdown);
+  });
+
+  app.get('/api/admin/audit-report.pdf', (req, res) => {
+    const acc = resolveExportOwner(req, 'audit-pdf');
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin authentication is required to download the audit PDF report.' });
+      return;
+    }
+    const pdfBuffer = Buffer.from(generateAuditPdfBytes());
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="belika-project-audit-upgrade-report.pdf"',
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(pdfBuffer);
   });
 
   // Direct plain text endpoints for Expo App.tsx (used by Termux curl / direct download)

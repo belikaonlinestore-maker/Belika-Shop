@@ -6,14 +6,11 @@ import {
   CreditCard,
   Database,
   Download,
-  FolderClosed,
-  FolderOpen,
   ImagePlus,
   MapPin,
   Phone,
   Plus,
   RotateCcw,
-  Send,
   Shield,
   Sparkles,
   Tag,
@@ -28,7 +25,6 @@ import {
   createDefaultBankAccounts,
   DEFAULT_DELIVERY_PRICING,
   DEFAULT_MEGENAGNA_STORE_LOCATION,
-  ETHIOPIAN_BANKS,
   EthiopianBankId,
   formatFooterBranchLines,
   getPaymentAccountName,
@@ -63,6 +59,7 @@ export interface StoreSettingsModuleProps {
   onDownloadCsvReport: (reportType: 'sales' | 'inventory') => Promise<void>;
   exportingCsvType: 'sales' | 'inventory' | null;
   onOpenDownloads?: () => void;
+  onOpenAuditCenter?: () => void;
   onToast: (type: 'info' | 'error', text: string) => void;
 }
 
@@ -91,6 +88,7 @@ export function StoreSettingsModule({
   onDownloadCsvReport,
   exportingCsvType,
   onOpenDownloads,
+  onOpenAuditCenter,
   onToast,
 }: StoreSettingsModuleProps) {
   const isOwner = currentUser.role === 'owner';
@@ -99,7 +97,6 @@ export function StoreSettingsModule({
   const [editingBranchTab, setEditingBranchTab] = useState<BranchDepartment>('Women');
   const [branchDrafts, setBranchDrafts] = useState<Record<BranchDepartment, BranchInfo>>(branches);
   const [savingBranches, setSavingBranches] = useState(false);
-  const [banksFolderOpen, setBanksFolderOpen] = useState(false);
   const [expandedBranchIdx, setExpandedBranchIdx] = useState<number | null>(null);
   const [activatedMapDraft, setActivatedMapDraft] = useState<StoreBranchLocation | null>(null);
   const [showLegacyDeptDetails, setShowLegacyDeptDetails] = useState(false);
@@ -108,7 +105,7 @@ export function StoreSettingsModule({
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoType, setPromoType] = useState<'percent' | 'fixed'>('percent');
   const [promoValue, setPromoValue] = useState('10');
-  const [promoMinSubtotal, setPromoMinSubtotal] = useState('1500');
+  const [promoMinSubtotal] = useState('1500');
   const [promoLabel, setPromoLabel] = useState('');
 
   // System capacity
@@ -151,32 +148,6 @@ export function StoreSettingsModule({
       ...prev,
       [editingBranchTab]: { ...prev[editingBranchTab], ...patch },
     }));
-  };
-
-  const setBankAccount = (bankId: EthiopianBankId, value: string) => {
-    setBranchDrafts((prev) => {
-      const current = prev[editingBranchTab];
-      const nextBanks = {
-        ...createDefaultBankAccounts(),
-        ...(current.bankAccounts ?? {}),
-        [bankId]: value,
-      };
-      return {
-        ...prev,
-        [editingBranchTab]: {
-          ...current,
-          bankAccounts: nextBanks,
-          cbeAccount: bankId === 'cbe' ? value : nextBanks.cbe ?? '',
-        },
-      };
-    });
-  };
-
-  const getBankVal = (bankId: EthiopianBankId): string => {
-    const val = b.bankAccounts?.[bankId];
-    if (val !== undefined) return val;
-    if (bankId === 'cbe') return b.cbeAccount ?? '';
-    return '';
   };
 
   // Delivery pricing state & helpers
@@ -1945,6 +1916,16 @@ export function StoreSettingsModule({
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Expo / Project ZIP</span>
+                    </button>
+                  )}
+                  {onOpenAuditCenter && (
+                    <button
+                      type="button"
+                      onClick={onOpenAuditCenter}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 text-xs font-bold text-[#C2410C] hover:border-[#F97316]"
+                    >
+                      <Shield className="h-3.5 w-3.5" />
+                      <span>Project Audit &amp; Upgrade Center</span>
                     </button>
                   )}
                 </div>

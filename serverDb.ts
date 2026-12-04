@@ -103,6 +103,7 @@ export type StoredOrder = {
   id: string;
   userId?: string;
   idempotencyKey?: string;
+  trackingToken?: string;
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
@@ -360,6 +361,30 @@ export class BelikaStoreDatabase {
 
       CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account_id);
 
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        key TEXT PRIMARY KEY,
+        hits_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS auth_lockouts (
+        identifier TEXT PRIMARY KEY,
+        failed_attempts INTEGER NOT NULL DEFAULT 0,
+        locked_until INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS change_journal (
+        id TEXT PRIMARY KEY,
+        action TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        payload_json TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_change_journal_created ON change_journal(created_at DESC);
+
       CREATE TABLE IF NOT EXISTS pending_otps (
         email TEXT NOT NULL,
         purpose TEXT NOT NULL,
@@ -376,6 +401,7 @@ export class BelikaStoreDatabase {
         id TEXT PRIMARY KEY,
         user_id TEXT,
         idempotency_key TEXT,
+        tracking_token TEXT,
         customer_name TEXT NOT NULL,
         customer_phone TEXT NOT NULL,
         status TEXT NOT NULL,
@@ -594,6 +620,11 @@ export class BelikaStoreDatabase {
 
     try {
       this.db.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT;');
+    } catch {
+      // Column already exists on fresh DBs
+    }
+    try {
+      this.db.exec('ALTER TABLE orders ADD COLUMN tracking_token TEXT;');
     } catch {
       // Column already exists on fresh DBs
     }
@@ -833,9 +864,10 @@ export class BelikaStoreDatabase {
     this.db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
   }
 
-  // Sessions (persistent across restarts, 30-day rolling expiration)
+  // Sessions (hash-only storage with dual-lookup legacy migration)
   createSession(accountId: string, ttlDays = 30): string {
-    const token = crypto.randomBytes(32).toString('hex');
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = Date.now() + ttlDays * 24 * 60 * 60 * 1000;
     const nowIso = new Date().toISOString();
     this.liveLastSeenMap.set(accountId, nowIso);
@@ -844,15 +876,34 @@ export class BelikaStoreDatabase {
       .run(nowIso, accountId);
     this.db
       .prepare('INSERT INTO sessions (token, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
-      .run(token, accountId, expiresAt, nowIso);
+      .run(tokenHash, accountId, expiresAt, nowIso);
     this.checkpointWal();
-    return token;
+    return rawToken;
   }
 
   getAccountBySessionToken(token: string): StoredAccount | null {
-    const row = this.db
+    if (!token) return null;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let row = this.db
       .prepare('SELECT account_id, expires_at FROM sessions WHERE token = ?')
-      .get(token) as { account_id?: string; expires_at?: number } | undefined;
+      .get(tokenHash) as { account_id?: string; expires_at?: number } | undefined;
+
+    if (!row?.account_id) {
+      const legacyRow = this.db
+        .prepare('SELECT account_id, expires_at FROM sessions WHERE token = ?')
+        .get(token) as { account_id?: string; expires_at?: number } | undefined;
+      if (legacyRow?.account_id) {
+        row = legacyRow;
+        try {
+          this.db
+            .prepare('UPDATE sessions SET token = ? WHERE token = ?')
+            .run(tokenHash, token);
+        } catch {
+          // Ignore unique constraint if hash exists
+        }
+      }
+    }
+
     if (!row?.account_id) return null;
     if (Number(row.expires_at ?? 0) < Date.now()) {
       this.deleteSession(token);
@@ -864,7 +915,9 @@ export class BelikaStoreDatabase {
   }
 
   deleteSession(token: string) {
-    this.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    if (!token) return;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    this.db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
   }
 
   deleteAllSessionsForAccount(accountId: string) {
@@ -1592,16 +1645,29 @@ export class BelikaStoreDatabase {
     }
   }
 
-  getOrderForTracking(orderId: string, phoneDigits: string): StoredOrder | null {
+  getOrderForTracking(orderId: string, trackingTokenOrPhone: string): StoredOrder | null {
+    const cleanId = orderId.trim();
+    const queryTerm = trackingTokenOrPhone.trim();
     const row = this.db
-      .prepare('SELECT data_json FROM orders WHERE upper(id) = upper(?) LIMIT 1')
-      .get(orderId.trim()) as { data_json?: string } | undefined;
+      .prepare('SELECT data_json, tracking_token FROM orders WHERE upper(id) = upper(?) LIMIT 1')
+      .get(cleanId) as { data_json?: string; tracking_token?: string } | undefined;
     if (!row?.data_json) return null;
     try {
       const order = JSON.parse(row.data_json) as StoredOrder;
-      const digits = String(order.customerPhone ?? '').replace(/\D/g, '');
-      const normalized = digits.length >= 9 ? digits.slice(-9) : digits;
-      return normalized === phoneDigits ? order : null;
+      if (order.trackingToken && queryTerm === order.trackingToken) {
+        return order;
+      }
+      if (row.tracking_token && queryTerm === row.tracking_token) {
+        return order;
+      }
+      const phoneDigits = queryTerm.replace(/\D/g, '');
+      const normalizedQueryPhone = phoneDigits.length >= 9 ? phoneDigits.slice(-9) : phoneDigits;
+      const orderDigits = String(order.customerPhone ?? '').replace(/\D/g, '');
+      const normalizedOrderPhone = orderDigits.length >= 9 ? orderDigits.slice(-9) : orderDigits;
+      if (normalizedQueryPhone.length >= 7 && normalizedQueryPhone === normalizedOrderPhone) {
+        return order;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -1610,11 +1676,12 @@ export class BelikaStoreDatabase {
   upsertOrder(order: StoredOrder) {
     this.db
       .prepare(
-        `INSERT INTO orders (id, user_id, idempotency_key, customer_name, customer_phone, status, created_at, data_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO orders (id, user_id, idempotency_key, tracking_token, customer_name, customer_phone, status, created_at, data_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            user_id = COALESCE(excluded.user_id, orders.user_id),
            idempotency_key = COALESCE(excluded.idempotency_key, orders.idempotency_key),
+           tracking_token = COALESCE(excluded.tracking_token, orders.tracking_token),
            customer_name = excluded.customer_name,
            customer_phone = excluded.customer_phone,
            status = excluded.status,
@@ -1624,6 +1691,7 @@ export class BelikaStoreDatabase {
         order.id,
         order.userId ?? null,
         order.idempotencyKey ?? null,
+        order.trackingToken ?? null,
         order.customerName,
         order.customerPhone,
         order.status,
@@ -2301,6 +2369,37 @@ export class BelikaStoreDatabase {
     this.setKv('department_permissions', next);
   }
 
+  getAllTableCounts() {
+    const countOf = (table: string) => {
+      const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
+        | { cnt?: number }
+        | undefined;
+      return Number(row?.cnt ?? 0);
+    };
+    return {
+      accounts: countOf('accounts'),
+      sessions: countOf('sessions'),
+      pendingOtps: countOf('pending_otps'),
+      orders: countOf('orders'),
+      paymentVerifications: countOf('payment_verifications'),
+      waitlist: countOf('waitlist'),
+      supportMessages: countOf('support_messages'),
+      notifications: countOf('notifications'),
+      storeKv: countOf('store_kv'),
+      categories: countOf('categories'),
+      stockMovements: countOf('stock_movements'),
+      productReviews: countOf('product_reviews'),
+      shopSales: countOf('shop_sales'),
+      products: countOf('products'),
+      productVariants: countOf('product_variants'),
+      workspaceTasks: countOf('workspace_tasks'),
+      workspaceAudit: countOf('workspace_audit'),
+      rateLimits: countOf('rate_limits'),
+      authLockouts: countOf('auth_lockouts'),
+      changeJournal: countOf('change_journal'),
+    };
+  }
+
   getStorageStats() {
     let dbBytes = 0;
     try {
@@ -2310,32 +2409,11 @@ export class BelikaStoreDatabase {
     } catch {
       dbBytes = 0;
     }
-    const countOf = (table: string) => {
-      const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
-        | { cnt?: number }
-        | undefined;
-      return Number(row?.cnt ?? 0);
-    };
     return {
       engine: 'Node 22 Built-in SQLite (WAL)',
       dbSizeBytes: dbBytes,
       dbSizeKb: Math.round((dbBytes / 1024) * 10) / 10,
-      counts: {
-        accounts: countOf('accounts'),
-        sessions: countOf('sessions'),
-        products: countOf('products'),
-        productVariants: countOf('product_variants'),
-        orders: countOf('orders'),
-        shopSales: countOf('shop_sales'),
-        waitlist: countOf('waitlist'),
-        supportMessages: countOf('support_messages'),
-        notifications: countOf('notifications'),
-        categories: countOf('categories'),
-        stockMovements: countOf('stock_movements'),
-        productReviews: countOf('product_reviews'),
-        workspaceTasks: countOf('workspace_tasks'),
-        workspaceAudit: countOf('workspace_audit'),
-      },
+      counts: this.getAllTableCounts(),
     };
   }
 }

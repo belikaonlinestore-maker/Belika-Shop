@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -59,6 +59,7 @@ export type AdminModuleTab =
   | 'inventory'
   | 'staff'
   | 'store'
+  | 'audit'
   | 'profile';
 
 export interface AdminDashboardModuleProps {
@@ -1882,6 +1883,26 @@ export function AdminDashboardModule({
                       <p className="text-xs font-bold text-[#111111]">Manage Staff & Departments</p>
                       <p className="text-[11px] text-[#71717A]">
                         Invite merchants, reassign branches & edit permissions
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-[#71717A]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickActionSheet(false);
+                      onNavigateTab('audit');
+                    }}
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                  >
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-[#F97316]">
+                      <ShieldCheck className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#111111]">Project Audit &amp; Upgrade Center</p>
+                      <p className="text-[11px] text-[#71717A]">
+                        Full scorecard, security gaps, roadmap &amp; Markdown/PDF reports
                       </p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-[#71717A]" />
