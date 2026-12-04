@@ -11,6 +11,8 @@ import {
   sanitizePaymentLogosMap,
   type AppNotification,
   type BranchDepartment,
+  type CustomerAddress,
+  type CustomerWishlistItem,
   type Department,
   type PaymentMethod,
   type ProductReview,
@@ -36,7 +38,9 @@ export type StoredAccount = {
   department?: StaffDepartment;
   jobTitle?: string;
   avatarUrl?: string;
+  emailVerified?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
+  lastLoginAt?: string;
   lastSeenAt?: string;
   active: boolean;
   salt: string;
@@ -601,6 +605,39 @@ export class BelikaStoreDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_workspace_audit_created ON workspace_audit(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS customer_addresses (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        recipient_name TEXT,
+        recipient_phone TEXT,
+        city TEXT NOT NULL,
+        subcity TEXT,
+        address TEXT NOT NULL,
+        landmark TEXT,
+        zone TEXT,
+        coords_json TEXT,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_customer_addresses_user ON customer_addresses(user_id, is_default DESC, updated_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_addresses_single_default ON customer_addresses(user_id) WHERE is_default = 1;
+
+      CREATE TABLE IF NOT EXISTS customer_wishlist (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(user_id, product_id, variant_id),
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_customer_wishlist_user ON customer_wishlist(user_id, created_at DESC);
     `);
 
     const accountMigrations = [
@@ -609,6 +646,8 @@ export class BelikaStoreDatabase {
       'ALTER TABLE accounts ADD COLUMN avatar_url TEXT;',
       'ALTER TABLE accounts ADD COLUMN permissions_json TEXT;',
       'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
+      'ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE accounts ADD COLUMN last_login_at TEXT;',
     ];
     for (const stmt of accountMigrations) {
       try {
@@ -765,7 +804,9 @@ export class BelikaStoreDatabase {
       department,
       jobTitle: row.job_title ? String(row.job_title) : undefined,
       avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
+      emailVerified: Boolean(row.email_verified),
       permissions: parsedPermissions,
+      lastLoginAt: row.last_login_at ? String(row.last_login_at) : undefined,
       lastSeenAt: liveLastSeen ?? dbLastSeen,
       active: Boolean(row.active),
       salt: String(row.salt),
@@ -808,8 +849,8 @@ export class BelikaStoreDatabase {
   upsertAccount(acc: StoredAccount) {
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, permissions_json, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, permissions_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -820,7 +861,9 @@ export class BelikaStoreDatabase {
            department = excluded.department,
            job_title = excluded.job_title,
            avatar_url = excluded.avatar_url,
+           email_verified = excluded.email_verified,
            permissions_json = excluded.permissions_json,
+           last_login_at = COALESCE(excluded.last_login_at, accounts.last_login_at),
            last_seen_at = COALESCE(excluded.last_seen_at, accounts.last_seen_at),
            active = excluded.active,
            salt = excluded.salt,
@@ -838,7 +881,9 @@ export class BelikaStoreDatabase {
         acc.department ?? null,
         acc.jobTitle ?? null,
         acc.avatarUrl ?? null,
+        acc.emailVerified ? 1 : 0,
         acc.permissions ? JSON.stringify(acc.permissions) : null,
+        acc.lastLoginAt ?? null,
         acc.lastSeenAt ?? null,
         acc.active ? 1 : 0,
         acc.salt,
@@ -847,6 +892,15 @@ export class BelikaStoreDatabase {
         acc.createdAt,
       );
     this.checkpointWal();
+  }
+
+  recordAccountLogin(accountId: string): string {
+    const now = new Date().toISOString();
+    this.db
+      .prepare('UPDATE accounts SET last_login_at = ?, last_seen_at = ? WHERE id = ?')
+      .run(now, now, accountId);
+    this.liveLastSeenMap.set(accountId, now);
+    return now;
   }
 
   touchAccountLastSeen(accountId: string) {
@@ -861,6 +915,8 @@ export class BelikaStoreDatabase {
 
   deleteAccount(accountId: string) {
     this.db.prepare('DELETE FROM sessions WHERE account_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM customer_addresses WHERE user_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM customer_wishlist WHERE user_id = ?').run(accountId);
     this.db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
   }
 
@@ -2369,6 +2425,324 @@ export class BelikaStoreDatabase {
     this.setKv('department_permissions', next);
   }
 
+  // Customer Saved Addresses (Phase 2 — transactional default enforcement)
+  private rowToCustomerAddress(row: Record<string, unknown> | undefined): CustomerAddress | null {
+    if (!row) return null;
+    let coords: { lat: number; lng: number } | undefined;
+    if (typeof row.coords_json === 'string' && row.coords_json.trim()) {
+      try {
+        const parsed = JSON.parse(row.coords_json) as { lat?: unknown; lng?: unknown };
+        if (
+          typeof parsed.lat === 'number' &&
+          typeof parsed.lng === 'number' &&
+          Number.isFinite(parsed.lat) &&
+          Number.isFinite(parsed.lng)
+        ) {
+          coords = { lat: parsed.lat, lng: parsed.lng };
+        }
+      } catch {
+        coords = undefined;
+      }
+    }
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      label: String(row.label),
+      recipientName: row.recipient_name ? String(row.recipient_name) : undefined,
+      recipientPhone: row.recipient_phone ? String(row.recipient_phone) : undefined,
+      city: String(row.city),
+      subcity: row.subcity ? String(row.subcity) : undefined,
+      address: String(row.address),
+      landmark: row.landmark ? String(row.landmark) : undefined,
+      zone: row.zone ? String(row.zone) : undefined,
+      coords,
+      isDefault: Boolean(row.is_default),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  getCustomerAddresses(userId: string): CustomerAddress[] {
+    const rows = this.db
+      .prepare(
+        'SELECT * FROM customer_addresses WHERE user_id = ? ORDER BY is_default DESC, updated_at DESC, created_at DESC',
+      )
+      .all(userId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToCustomerAddress(r)!).filter(Boolean);
+  }
+
+  getCustomerAddressById(id: string): CustomerAddress | null {
+    const row = this.db
+      .prepare('SELECT * FROM customer_addresses WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return this.rowToCustomerAddress(row);
+  }
+
+  createCustomerAddress(input: {
+    userId: string;
+    label: string;
+    recipientName?: string;
+    recipientPhone?: string;
+    city: string;
+    subcity?: string;
+    address: string;
+    landmark?: string;
+    zone?: string;
+    coords?: { lat: number; lng: number };
+    isDefault?: boolean;
+  }): CustomerAddress {
+    return this.runInTransaction(() => {
+      const now = new Date().toISOString();
+      const countRow = this.db
+        .prepare('SELECT COUNT(1) as cnt FROM customer_addresses WHERE user_id = ?')
+        .get(input.userId) as { cnt?: number } | undefined;
+      const existingCount = Number(countRow?.cnt ?? 0);
+      const shouldBeDefault = Boolean(input.isDefault) || existingCount === 0;
+
+      if (shouldBeDefault) {
+        this.db
+          .prepare('UPDATE customer_addresses SET is_default = 0 WHERE user_id = ? AND is_default = 1')
+          .run(input.userId);
+      }
+
+      const id = `addr-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      this.db
+        .prepare(
+          `INSERT INTO customer_addresses (
+             id, user_id, label, recipient_name, recipient_phone,
+             city, subcity, address, landmark, zone, coords_json,
+             is_default, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          input.userId,
+          input.label,
+          input.recipientName ?? null,
+          input.recipientPhone ?? null,
+          input.city,
+          input.subcity ?? null,
+          input.address,
+          input.landmark ?? null,
+          input.zone ?? null,
+          input.coords ? JSON.stringify(input.coords) : null,
+          shouldBeDefault ? 1 : 0,
+          now,
+          now,
+        );
+
+      return this.getCustomerAddressById(id)!;
+    });
+  }
+
+  updateCustomerAddress(
+    id: string,
+    userId: string,
+    patch: {
+      label?: string;
+      recipientName?: string | null;
+      recipientPhone?: string | null;
+      city?: string;
+      subcity?: string | null;
+      address?: string;
+      landmark?: string | null;
+      zone?: string | null;
+      coords?: { lat: number; lng: number } | null;
+      isDefault?: boolean;
+    },
+  ): { status: 'ok'; address: CustomerAddress } | { status: 'not_found' } | { status: 'forbidden' } {
+    return this.runInTransaction(() => {
+      const existing = this.getCustomerAddressById(id);
+      if (!existing) return { status: 'not_found' };
+      if (existing.userId !== userId) return { status: 'forbidden' };
+
+      const now = new Date().toISOString();
+      let nextIsDefault = existing.isDefault;
+
+      if (patch.isDefault === true) {
+        this.db
+          .prepare('UPDATE customer_addresses SET is_default = 0 WHERE user_id = ? AND id != ? AND is_default = 1')
+          .run(userId, id);
+        nextIsDefault = true;
+      } else if (patch.isDefault === false && existing.isDefault) {
+        const replacement = this.db
+          .prepare(
+            'SELECT id FROM customer_addresses WHERE user_id = ? AND id != ? ORDER BY updated_at DESC, created_at DESC LIMIT 1',
+          )
+          .get(userId, id) as { id?: string } | undefined;
+        if (replacement?.id) {
+          this.db
+            .prepare('UPDATE customer_addresses SET is_default = 0 WHERE id = ? AND user_id = ?')
+            .run(id, userId);
+          this.db
+            .prepare('UPDATE customer_addresses SET is_default = 1, updated_at = ? WHERE id = ? AND user_id = ?')
+            .run(now, replacement.id, userId);
+          nextIsDefault = false;
+        } else {
+          // Keep the only remaining address as default
+          nextIsDefault = true;
+        }
+      }
+
+      const nextCoords =
+        patch.coords === undefined ? existing.coords : patch.coords === null ? undefined : patch.coords;
+
+      this.db
+        .prepare(
+          `UPDATE customer_addresses SET
+             label = ?,
+             recipient_name = ?,
+             recipient_phone = ?,
+             city = ?,
+             subcity = ?,
+             address = ?,
+             landmark = ?,
+             zone = ?,
+             coords_json = ?,
+             is_default = ?,
+             updated_at = ?
+           WHERE id = ? AND user_id = ?`,
+        )
+        .run(
+          patch.label !== undefined ? patch.label : existing.label,
+          patch.recipientName !== undefined ? patch.recipientName : (existing.recipientName ?? null),
+          patch.recipientPhone !== undefined ? patch.recipientPhone : (existing.recipientPhone ?? null),
+          patch.city !== undefined ? patch.city : existing.city,
+          patch.subcity !== undefined ? patch.subcity : (existing.subcity ?? null),
+          patch.address !== undefined ? patch.address : existing.address,
+          patch.landmark !== undefined ? patch.landmark : (existing.landmark ?? null),
+          patch.zone !== undefined ? patch.zone : (existing.zone ?? null),
+          nextCoords ? JSON.stringify(nextCoords) : null,
+          nextIsDefault ? 1 : 0,
+          now,
+          id,
+          userId,
+        );
+
+      return { status: 'ok', address: this.getCustomerAddressById(id)! };
+    });
+  }
+
+  deleteCustomerAddress(
+    id: string,
+    userId: string,
+  ): { status: 'ok'; promotedDefaultId?: string } | { status: 'not_found' } | { status: 'forbidden' } {
+    return this.runInTransaction(() => {
+      const existing = this.getCustomerAddressById(id);
+      if (!existing) return { status: 'not_found' };
+      if (existing.userId !== userId) return { status: 'forbidden' };
+
+      this.db.prepare('DELETE FROM customer_addresses WHERE id = ? AND user_id = ?').run(id, userId);
+
+      let promotedDefaultId: string | undefined;
+      if (existing.isDefault) {
+        const nextRow = this.db
+          .prepare(
+            'SELECT id FROM customer_addresses WHERE user_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1',
+          )
+          .get(userId) as { id?: string } | undefined;
+        if (nextRow?.id) {
+          this.db
+            .prepare('UPDATE customer_addresses SET is_default = 1, updated_at = ? WHERE id = ? AND user_id = ?')
+            .run(new Date().toISOString(), nextRow.id, userId);
+          promotedDefaultId = nextRow.id;
+        }
+      }
+
+      return { status: 'ok', promotedDefaultId };
+    });
+  }
+
+  // Customer Wishlist (Phase 2 — server-synchronized & idempotent)
+  private rowToWishlistItem(row: Record<string, unknown> | undefined): CustomerWishlistItem | null {
+    if (!row) return null;
+    const rawVariant = String(row.variant_id ?? '').trim();
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      productId: String(row.product_id),
+      variantId: rawVariant || undefined,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  getCustomerWishlist(userId: string): CustomerWishlistItem[] {
+    const rows = this.db
+      .prepare('SELECT * FROM customer_wishlist WHERE user_id = ? ORDER BY created_at DESC, rowid DESC')
+      .all(userId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToWishlistItem(r)!).filter(Boolean);
+  }
+
+  getWishlistItemById(id: string): CustomerWishlistItem | null {
+    const row = this.db
+      .prepare('SELECT * FROM customer_wishlist WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return this.rowToWishlistItem(row);
+  }
+
+  addCustomerWishlistItem(
+    userId: string,
+    productId: string,
+    variantId?: string,
+  ): { item: CustomerWishlistItem; created: boolean } {
+    return this.runInTransaction(() => {
+      const normVariant = (variantId ?? '').trim();
+      const existing = this.db
+        .prepare(
+          'SELECT * FROM customer_wishlist WHERE user_id = ? AND product_id = ? AND variant_id = ?',
+        )
+        .get(userId, productId, normVariant) as Record<string, unknown> | undefined;
+      if (existing) {
+        return { item: this.rowToWishlistItem(existing)!, created: false };
+      }
+
+      const id = `wish-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      const now = new Date().toISOString();
+      this.db
+        .prepare(
+          `INSERT INTO customer_wishlist (id, user_id, product_id, variant_id, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run(id, userId, productId, normVariant, now);
+
+      return { item: this.getWishlistItemById(id)!, created: true };
+    });
+  }
+
+  removeCustomerWishlistById(
+    id: string,
+    userId: string,
+  ): 'ok' | 'not_found' | 'forbidden' {
+    return this.runInTransaction(() => {
+      const existing = this.getWishlistItemById(id);
+      if (!existing) return 'not_found';
+      if (existing.userId !== userId) return 'forbidden';
+      this.db.prepare('DELETE FROM customer_wishlist WHERE id = ? AND user_id = ?').run(id, userId);
+      return 'ok';
+    });
+  }
+
+  removeCustomerWishlistByProduct(
+    userId: string,
+    productId: string,
+    variantId?: string,
+  ): number {
+    return this.runInTransaction(() => {
+      if (variantId !== undefined) {
+        const res = this.db
+          .prepare(
+            'DELETE FROM customer_wishlist WHERE user_id = ? AND product_id = ? AND variant_id = ?',
+          )
+          .run(userId, productId, variantId.trim());
+        return Number(res.changes ?? 0);
+      }
+      const res = this.db
+        .prepare('DELETE FROM customer_wishlist WHERE user_id = ? AND product_id = ?')
+        .run(userId, productId);
+      return Number(res.changes ?? 0);
+    });
+  }
+
   getAllTableCounts() {
     const countOf = (table: string) => {
       const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
@@ -2397,6 +2771,8 @@ export class BelikaStoreDatabase {
       rateLimits: countOf('rate_limits'),
       authLockouts: countOf('auth_lockouts'),
       changeJournal: countOf('change_journal'),
+      customerAddresses: countOf('customer_addresses'),
+      customerWishlist: countOf('customer_wishlist'),
     };
   }
 

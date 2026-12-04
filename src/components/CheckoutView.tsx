@@ -22,6 +22,7 @@ import {
   CartItem,
   computeDistanceKm,
   COPY,
+  CustomerAddress,
   DELIVERY_PROVIDERS,
   DeliveryCoordinates,
   DeliveryProvider,
@@ -51,6 +52,7 @@ interface CheckoutViewProps {
   products: Product[];
   promos: PromoCode[];
   orders?: StoreOrder[];
+  savedAddresses?: CustomerAddress[];
   activeBranchInfo: BranchInfo;
   activePromo: PromoCode | null;
   promoDiscountAmount: number;
@@ -129,6 +131,7 @@ export function CheckoutView({
   cartSubtotal,
   products,
   promos,
+  savedAddresses = [],
   activeBranchInfo,
   activePromo,
   promoDiscountAmount,
@@ -921,6 +924,71 @@ export function CheckoutView({
 
                 {fulfillment === 'delivery' && (
                   <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                    {currentUser && savedAddresses.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
+                          {language === 'en' ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {savedAddresses.map((addr) => {
+                            const isSelected =
+                              deliveryAddress.trim() === addr.address.trim() &&
+                              deliveryCity.trim() === addr.city.trim();
+                            return (
+                              <button
+                                key={addr.id}
+                                type="button"
+                                onClick={() => {
+                                  if (addr.recipientName) onSetCustomerName(addr.recipientName);
+                                  if (addr.recipientPhone) onSetCustomerPhone(addr.recipientPhone);
+                                  onSetDeliveryCity(addr.city);
+                                  onSetDeliverySubcity(addr.subcity || '');
+                                  onSetDeliveryAddress(addr.address);
+                                  onSetDeliveryLandmark(addr.landmark || '');
+                                  if (addr.coords) {
+                                    onSetDeliveryCoords(addr.coords);
+                                    const dist = computeDistanceKm(activeBranchInfo.coords, addr.coords);
+                                    onSetDeliveryDistanceKm(dist);
+                                  }
+                                  setLocationSearchInput(addr.address);
+                                  setShowSuggestions(false);
+                                  const detail = calculateDeliveryFeeDetail({
+                                    fulfillment: 'delivery',
+                                    deliveryCity: addr.city,
+                                    deliverySubcity: addr.subcity,
+                                    deliveryAddress: addr.address,
+                                    deliveryDistanceKm: addr.coords
+                                      ? computeDistanceKm(activeBranchInfo.coords, addr.coords)
+                                      : undefined,
+                                    discountedSubtotal,
+                                    branch: activeBranchInfo,
+                                  });
+                                  onSetEstimatedDeliveryFee(detail.fee);
+                                  setConfirmedLocationInfo({
+                                    area: `${addr.label} · ${addr.subcity || addr.city}`,
+                                    fee: detail.fee,
+                                    isExact: detail.isExact,
+                                  });
+                                }}
+                                className={`border px-2.5 py-1.5 text-left text-[11px] transition ${
+                                  isSelected
+                                    ? 'border-[#111111] bg-[#111111] text-white'
+                                    : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
+                                }`}
+                              >
+                                <span className="font-bold">
+                                  {addr.label}
+                                  {addr.isDefault ? ' ★' : ''}
+                                </span>
+                                <span className={`ml-1.5 ${isSelected ? 'text-[#E5E7EB]' : 'text-[#52525B]'}`}>
+                                  {addr.subcity || addr.city}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {/* Hidden-Map Location Search Bar & GPS */}
                     <div className="relative">
                       <label className="mb-1 block text-xs font-semibold text-[#111111]">

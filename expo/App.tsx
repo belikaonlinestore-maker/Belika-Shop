@@ -318,6 +318,8 @@ type AuthUser = {
   department?: StaffDepartment;
   jobTitle?: string;
   avatarUrl?: string;
+  emailVerified?: boolean;
+  lastLoginAt?: string;
   lastSeenAt?: string;
   permissions?: Partial<Record<string, boolean>>;
   active: boolean;
@@ -548,6 +550,23 @@ type PromoCode = {
   label: string;
   labelAm: string;
   active: boolean;
+};
+
+type CustomerAddress = {
+  id: string;
+  userId: string;
+  label: string;
+  recipientName?: string;
+  recipientPhone?: string;
+  city: string;
+  subcity?: string;
+  address: string;
+  landmark?: string;
+  zone?: string;
+  coords?: DeliveryCoordinates;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type CustomerProfile = {
@@ -2692,6 +2711,227 @@ function BoutiqueUploadIcon({ color = COLORS.ink }: { color?: string }) {
   );
 }
 
+const HUB_COLORS = {
+  wine: COLORS.ink, // '#111111' obsidian primary structural dark (header & primary CTAs)
+  wineDark: COLORS.forestSoft, // '#18181B'
+  wineDeep: '#09090B',
+  accent: '#C2410C', // WCAG AA burnt tangerine text/icon accent on light surfaces
+  accentBright: COLORS.gold, // '#F97316' signature BELIKA brand accent
+  pinkSoft: COLORS.goldSoft, // '#FFF7ED' warm apricot tint for identity card & unread alerts
+  pinkBand: COLORS.goldSoft, // '#FFF7ED' Quick Access header band
+  pinkBorder: COLORS.goldBorder, // '#FED7AA' warm hairline border
+  canvas: COLORS.sand, // '#FAFAFA'
+  card: COLORS.white, // '#FFFFFF'
+  border: COLORS.line, // '#E5E7EB'
+  surfaceSubtle: COLORS.surfaceAlt, // '#F4F4F5'
+  ink: COLORS.ink, // '#111111'
+  body: COLORS.muted, // '#52525B'
+  muted: COLORS.subtle, // '#71717A'
+  mintBg: '#ECFDF5',
+  mintBorder: '#BBF7D0',
+  green: COLORS.emerald, // '#166534'
+  greenBright: '#16A34A',
+  badgeRed: '#C2410C', // AA-compliant badge matching BELIKA tangerine palette
+  danger: '#B91C1C',
+  amber: '#C2410C',
+} as const;
+
+function hubGetInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'B';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function hubFormatShortDate(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function hubFormatDateTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const datePart = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const timePart = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${datePart} · ${timePart}`;
+}
+
+function hubFormatAddressTitle(addr: CustomerAddress): string {
+  if (addr.subcity && addr.subcity.trim()) {
+    const cleanSub = addr.subcity.trim().replace(/\s*subcity$/i, '');
+    return `${addr.city}, ${cleanSub}`;
+  }
+  if (addr.label && addr.label.trim().toLowerCase() !== addr.city.trim().toLowerCase()) {
+    return `${addr.city}, ${addr.label}`;
+  }
+  return addr.city;
+}
+
+/** Pure React Native two-tone interlocking geometric BELIKA mark matching public/icon.svg. */
+function HubDressEmblem({ color = '#FFFFFF' }: { color?: string }) {
+  return (
+    <View style={{ width: 32, height: 32, position: 'relative' }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: 2,
+          left: 2,
+          width: 18,
+          height: 18,
+          borderTopWidth: 4,
+          borderLeftWidth: 4,
+          borderColor: color,
+          borderRadius: 1,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: 6,
+          top: 15,
+          width: 10,
+          height: 4,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 2,
+          right: 2,
+          width: 18,
+          height: 18,
+          borderBottomWidth: 4,
+          borderRightWidth: 4,
+          borderColor: HUB_COLORS.accentBright,
+          borderRadius: 1,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          right: 6,
+          bottom: 15,
+          width: 10,
+          height: 4,
+          backgroundColor: HUB_COLORS.accentBright,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+function HubShieldCheckIcon({ size = 24, color = HUB_COLORS.wine }: { size?: number; color?: string }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: Math.round(size * 1.12),
+        backgroundColor: color,
+        borderTopLeftRadius: 4,
+        borderTopRightRadius: 4,
+        borderBottomLeftRadius: size * 0.52,
+        borderBottomRightRadius: size * 0.52,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={{ color: '#FFFFFF', fontSize: Math.round(size * 0.54), fontWeight: '900' }}>✓</Text>
+    </View>
+  );
+}
+
+function HubLockIcon({ color = HUB_COLORS.wine }: { color?: string }) {
+  return (
+    <View style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 11,
+          height: 8,
+          borderWidth: 2.2,
+          borderBottomWidth: 0,
+          borderColor: color,
+          borderTopLeftRadius: 6,
+          borderTopRightRadius: 6,
+          marginBottom: -1,
+        }}
+      />
+      <View
+        style={{
+          width: 16,
+          height: 12,
+          backgroundColor: color,
+          borderRadius: 3,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: 3, height: 5, backgroundColor: '#FFFFFF', borderRadius: 1.5 }} />
+      </View>
+    </View>
+  );
+}
+
+function HubBellIcon({ color = '#FFFFFF', filled = false }: { color?: string; filled?: boolean }) {
+  return (
+    <View style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 4, height: 3, backgroundColor: color, borderRadius: 2, marginBottom: -1 }} />
+      <View
+        style={{
+          width: 15,
+          height: 12,
+          backgroundColor: filled ? color : 'transparent',
+          borderWidth: filled ? 0 : 1.9,
+          borderColor: color,
+          borderTopLeftRadius: 8,
+          borderTopRightRadius: 8,
+          borderBottomLeftRadius: 2,
+          borderBottomRightRadius: 2,
+        }}
+      />
+      <View style={{ width: 18, height: 2, backgroundColor: color, borderRadius: 1, marginTop: -0.5 }} />
+      <View style={{ width: 4, height: 2.5, backgroundColor: color, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, marginTop: 1 }} />
+    </View>
+  );
+}
+
+function HubSolidBagIcon({ color = HUB_COLORS.wine, size = 22 }: { color?: string; size?: number }) {
+  const handleW = Math.round(size * 0.45);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: handleW,
+          height: Math.round(size * 0.3),
+          borderWidth: 2,
+          borderBottomWidth: 0,
+          borderColor: color,
+          borderTopLeftRadius: handleW / 2,
+          borderTopRightRadius: handleW / 2,
+          marginBottom: -1,
+        }}
+      />
+      <View
+        style={{
+          width: Math.round(size * 0.82),
+          height: Math.round(size * 0.62),
+          backgroundColor: color,
+          borderRadius: 4,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: Math.round(size * 0.34), height: 2, backgroundColor: '#FFFFFF', borderRadius: 1, marginTop: -3 }} />
+      </View>
+    </View>
+  );
+}
+
 function TibebStrip() {
   return (
     <View style={styles.tibebStrip}>
@@ -3382,6 +3622,35 @@ export default function App() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
 
+  // Phase 2 Customer Profile Hub (Persistent Addresses & Server-Synced Wishlist)
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
+  const [customerHubTab, setCustomerHubTab] = useState<
+    'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile'
+  >('overview');
+  const [hubWishlistNotice, setHubWishlistNotice] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [addrLabel, setAddrLabel] = useState('Home');
+  const [addrRecipientName, setAddrRecipientName] = useState('');
+  const [addrRecipientPhone, setAddrRecipientPhone] = useState('');
+  const [addrCity, setAddrCity] = useState('Addis Ababa');
+  const [addrSubcity, setAddrSubcity] = useState('Bole Subcity');
+  const [addrLine, setAddrLine] = useState('');
+  const [addrLandmark, setAddrLandmark] = useState('');
+  const [addrLat, setAddrLat] = useState('');
+  const [addrLng, setAddrLng] = useState('');
+  const [addrIsDefault, setAddrIsDefault] = useState(false);
+  const [addrSaving, setAddrSaving] = useState(false);
+  const [addrFeedback, setAddrFeedback] = useState<string | null>(null);
+  const [showCustomerPwForm, setShowCustomerPwForm] = useState(false);
+  const favoritesRef = useRef<string[]>([]);
+  const syncedWishlistUserIdRef = useRef<string | null>(null);
+  const hubScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    favoritesRef.current = favorites;
+  }, [favorites]);
+
   const mainScrollRef = useRef<React.ComponentRef<typeof FlatList<Product>>>(null);
   const staffScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const galleryScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -3779,15 +4048,57 @@ export default function App() {
       .then((res) => (res.ok ? (res.json() as Promise<any>) : null))
       .then((data: any) => {
         if (active && Array.isArray(data?.orders)) {
-          const serverOrders = data.orders as StoreOrder[];
-          const serverIds = new Set(serverOrders.map((o) => o.id));
-          setOrders((prev) => [
-            ...serverOrders,
-            ...prev.filter((o) => !serverIds.has(o.id)),
-          ]);
+          setOrders(data.orders as StoreOrder[]);
         }
       })
       .catch(() => {});
+
+    proxyFetch(`${base}/api/customer/addresses`, {
+      headers: authHeaders,
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<any>) : null))
+      .then((data: any) => {
+        if (!active || !Array.isArray(data?.addresses)) return;
+        const list = data.addresses as CustomerAddress[];
+        setSavedAddresses(list);
+        const def = list.find((a) => a.isDefault) || list[0];
+        if (def) {
+          setDeliveryAddress((prev) => {
+            if (prev.trim()) return prev;
+            if (def.city) setDeliveryCity(def.city);
+            if (def.subcity) setDeliverySubcity(def.subcity);
+            if (def.landmark) setDeliveryLandmark(def.landmark);
+            if (def.coords) setDeliveryCoords(def.coords);
+            return def.address;
+          });
+        }
+      })
+      .catch(() => {});
+
+    if (currentUser?.id && syncedWishlistUserIdRef.current !== currentUser.id) {
+      const uid = currentUser.id;
+      const guestFavs = favoritesRef.current;
+      const wishlistReq =
+        guestFavs.length > 0
+          ? proxyFetch(`${base}/api/customer/wishlist/sync`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...authHeaders },
+              body: JSON.stringify({ productIds: guestFavs.slice(0, 50) }),
+            })
+          : proxyFetch(`${base}/api/customer/wishlist`, {
+              headers: authHeaders,
+            });
+      wishlistReq
+        .then((res) => (res.ok ? (res.json() as Promise<any>) : null))
+        .then((data: any) => {
+          if (!active || !data) return;
+          if (Array.isArray(data.productIds)) {
+            setFavorites(data.productIds as string[]);
+            syncedWishlistUserIdRef.current = uid;
+          }
+        })
+        .catch(() => {});
+    }
 
     if (currentUser?.role === 'merchant' || currentUser?.role === 'owner') {
       proxyFetch(`${base}/api/admin/products`, {
@@ -3855,7 +4166,9 @@ export default function App() {
     if (currentUser) {
       setProfileName(currentUser.name || '');
       setProfileJobTitle(
-        currentUser.jobTitle || (currentUser.role === 'owner' ? 'Store Owner' : 'Branch Merchant'),
+        currentUser.role === 'customer'
+          ? ''
+          : currentUser.jobTitle || (currentUser.role === 'owner' ? 'Store Owner' : 'Branch Merchant'),
       );
       setProfileEmail(currentUser.email ?? '');
       setProfilePhone(currentUser.phone ?? '');
@@ -5731,11 +6044,27 @@ export default function App() {
     setUnreadNotificationCount(0);
     setShopSales([]);
     setOrders([]);
+    setSavedAddresses([]);
+    setFavorites([]);
+    setCustomerProfile(null);
+    setDeliveryAddress('');
+    setDeliveryLandmark('');
+    setDeliveryCoords(undefined);
+    setShowAddressForm(false);
+    setEditingAddressId(null);
+    setAddrFeedback(null);
+    setProfileFeedback(null);
+    setShowCustomerPwForm(false);
+    setHubWishlistNotice(null);
+    setCustomerHubTab('overview');
+    syncedWishlistUserIdRef.current = null;
     setSupportMessages([]);
     setMovements([]);
     setShowStaff(false);
     void AsyncStorage.multiRemove([
       STORAGE_KEYS.orders,
+      STORAGE_KEYS.favorites,
+      STORAGE_KEYS.profile,
       STORAGE_KEYS.supportMessages,
       STORAGE_KEYS.movements,
       STORAGE_KEYS.shopSales,
@@ -6176,7 +6505,7 @@ export default function App() {
         },
         body: JSON.stringify({
           name: profileName.trim(),
-          jobTitle: profileJobTitle.trim() || undefined,
+          jobTitle: currentUser?.role === 'customer' ? undefined : profileJobTitle.trim() || undefined,
           email: profileEmail.trim() || undefined,
           phone: profilePhone.trim() || undefined,
         }),
@@ -6194,8 +6523,13 @@ export default function App() {
 
   const changeProfilePassword = async () => {
     if (!authToken) return;
-    if (!profileCurrentPw || profileNewPw.length < 4) {
-      setProfileFeedback('Enter current password and new password/PIN (4+ characters).');
+    const minLen = currentUser?.role === 'customer' ? 6 : 4;
+    if (!profileCurrentPw || profileNewPw.length < minLen) {
+      setProfileFeedback(
+        currentUser?.role === 'customer'
+          ? 'Enter current password and new password (6+ characters).'
+          : 'Enter current password and new password/PIN (4+ characters).',
+      );
       return;
     }
     if (profileNewPw !== profileConfirmPw) {
@@ -6220,12 +6554,368 @@ export default function App() {
       setProfileCurrentPw('');
       setProfileNewPw('');
       setProfileConfirmPw('');
-      setProfileFeedback('Password / PIN updated successfully.');
+      setProfileFeedback(
+        language === 'en' ? 'Password updated successfully.' : 'የይለፍ ቃል በተሳካ ሁኔታ ተቀይሯል።',
+      );
     } catch (err) {
       setProfileFeedback(err instanceof Error ? err.message : 'Failed to update password.');
     } finally {
       setProfileSaving(false);
     }
+  };
+
+  const resetAddressForm = () => {
+    setEditingAddressId(null);
+    setAddrLabel('Home');
+    setAddrRecipientName(currentUser?.name || '');
+    setAddrRecipientPhone(currentUser?.phone || '');
+    setAddrCity('Addis Ababa');
+    setAddrSubcity('Bole Subcity');
+    setAddrLine('');
+    setAddrLandmark('');
+    setAddrLat('');
+    setAddrLng('');
+    setAddrIsDefault(savedAddresses.length === 0);
+    setAddrFeedback(null);
+  };
+
+  const openEditAddressForm = (addr: CustomerAddress) => {
+    setEditingAddressId(addr.id);
+    setAddrLabel(addr.label || 'Home');
+    setAddrRecipientName(addr.recipientName || '');
+    setAddrRecipientPhone(addr.recipientPhone || '');
+    setAddrCity(addr.city || 'Addis Ababa');
+    setAddrSubcity(addr.subcity || '');
+    setAddrLine(addr.address || '');
+    setAddrLandmark(addr.landmark || '');
+    setAddrLat(addr.coords ? String(addr.coords.lat) : '');
+    setAddrLng(addr.coords ? String(addr.coords.lng) : '');
+    setAddrIsDefault(addr.isDefault);
+    setAddrFeedback(null);
+    setShowAddressForm(true);
+  };
+
+  const saveCustomerAddress = async () => {
+    if (!authToken) return;
+    if (!addrCity.trim() || !addrLine.trim()) {
+      setAddrFeedback(
+        language === 'en' ? 'City and street/area address are required.' : 'ከተማ እና አድራሻ ያስፈልጋሉ።',
+      );
+      return;
+    }
+    const latStr = addrLat.trim();
+    const lngStr = addrLng.trim();
+    let coordsPayload: DeliveryCoordinates | null | undefined = undefined;
+    if (latStr || lngStr) {
+      const latNum = Number(latStr);
+      const lngNum = Number(lngStr);
+      if (
+        !latStr ||
+        !lngStr ||
+        !Number.isFinite(latNum) ||
+        !Number.isFinite(lngNum) ||
+        latNum < -90 ||
+        latNum > 90 ||
+        lngNum < -180 ||
+        lngNum > 180
+      ) {
+        setAddrFeedback(
+          language === 'en'
+            ? 'Optional GPS requires both valid latitude (-90 to 90) and longitude (-180 to 180).'
+            : 'ትክክለኛ የGPS ላቲቲዩድ እና ሎንጊቲዩድ ያስገቡ ወይም ባዶ ይተዉት።',
+        );
+        return;
+      }
+      coordsPayload = { lat: latNum, lng: lngNum };
+    } else if (editingAddressId) {
+      coordsPayload = null;
+    }
+
+    setAddrSaving(true);
+    setAddrFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const url = editingAddressId
+        ? `${base}/api/customer/addresses/${encodeURIComponent(editingAddressId)}`
+        : `${base}/api/customer/addresses`;
+      const method = editingAddressId ? 'PATCH' : 'POST';
+      const data = await safeFetchJson<{ ok: boolean; addresses?: CustomerAddress[] }>(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          label: addrLabel.trim() || 'Home',
+          recipientName: addrRecipientName.trim() || undefined,
+          recipientPhone: addrRecipientPhone.trim() || undefined,
+          city: addrCity.trim(),
+          subcity: addrSubcity.trim() || undefined,
+          address: addrLine.trim(),
+          landmark: addrLandmark.trim() || undefined,
+          coords: coordsPayload,
+          isDefault: addrIsDefault,
+        }),
+      });
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+      setShowAddressForm(false);
+      setEditingAddressId(null);
+      setAddrFeedback(language === 'en' ? 'Address saved.' : 'አድራሻ ተቀምጧል።');
+    } catch (err) {
+      setAddrFeedback(err instanceof Error ? err.message : 'Failed to save address.');
+    } finally {
+      setAddrSaving(false);
+    }
+  };
+
+  const setDefaultCustomerAddress = async (addressId: string) => {
+    if (!authToken) return;
+    setAddrFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ ok: boolean; addresses?: CustomerAddress[] }>(
+        `${base}/api/customer/addresses/${encodeURIComponent(addressId)}/default`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        },
+      );
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+    } catch (err) {
+      setAddrFeedback(err instanceof Error ? err.message : 'Could not update default address.');
+    }
+  };
+
+  const deleteCustomerAddress = async (addressId: string) => {
+    if (!authToken) return;
+    setAddrFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ ok: boolean; addresses?: CustomerAddress[] }>(
+        `${base}/api/customer/addresses/${encodeURIComponent(addressId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        },
+      );
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+      if (editingAddressId === addressId) {
+        setShowAddressForm(false);
+        setEditingAddressId(null);
+      }
+    } catch (err) {
+      setAddrFeedback(err instanceof Error ? err.message : 'Could not delete address.');
+    }
+  };
+
+  const applySavedAddressToCheckout = (addr: CustomerAddress, openCart = false) => {
+    if (addr.recipientName) setCustomerName(addr.recipientName);
+    if (addr.recipientPhone) setCustomerPhone(addr.recipientPhone);
+    setFulfillment('delivery');
+    const isAddis = addr.city.trim().toLowerCase() === 'addis ababa';
+    setDeliveryCity(addr.city);
+    if (!isAddis) setCustomCityInput(addr.city);
+    if (addr.subcity) setDeliverySubcity(addr.subcity);
+    setDeliveryAddress(addr.address);
+    setDeliveryLandmark(addr.landmark || '');
+    setDeliveryCoords(addr.coords);
+    setLocationSearchInput(addr.address);
+    setShowPlaceSuggestions(false);
+    if (openCart) {
+      setShowAuthModal(false);
+      setActiveTab('cart');
+      setShowOrderRequest(true);
+    }
+  };
+
+  const pickAndSaveCustomerAvatar = async () => {
+    if (!authToken || !currentUser) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setProfileFeedback(
+          language === 'en'
+            ? 'Allow photo library access to upload a profile photo.'
+            : 'የመገለጫ ፎቶ ለመጫን የፎቶ ፈቃድ ይስጡ።',
+        );
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.4,
+        base64: true,
+      });
+      if (result.canceled || !result.assets?.[0]?.base64) return;
+      const asset = result.assets[0];
+      const mime = asset.mimeType && /^image\/(png|jpe?g|webp)$/i.test(asset.mimeType)
+        ? asset.mimeType
+        : 'image/jpeg';
+      const dataUrl = `data:${mime};base64,${asset.base64}`;
+      if (dataUrl.length > 440_000) {
+        setProfileFeedback(
+          language === 'en'
+            ? 'Image is too large. Please pick a smaller photo.'
+            : 'ምስሉ በጣም ትልቅ ነው። አነስተኛ ፎቶ ይምረጡ።',
+        );
+        return;
+      }
+      setAvatarUploading(true);
+      setProfileFeedback(null);
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ ok: boolean; user?: AuthUser }>(`${base}/api/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      if (data.user) setCurrentUser(data.user);
+      setProfileFeedback(language === 'en' ? 'Profile photo updated.' : 'የመገለጫ ፎቶ ተዘምኗል።');
+    } catch (err) {
+      setProfileFeedback(err instanceof Error ? err.message : 'Failed to upload photo.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const removeCustomerAvatar = async () => {
+    if (!authToken || !currentUser) return;
+    setAvatarUploading(true);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ ok: boolean; user?: AuthUser }>(`${base}/api/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ avatarUrl: '' }),
+      });
+      if (data.user) setCurrentUser(data.user);
+      setProfileFeedback(language === 'en' ? 'Profile photo removed.' : 'ፎቶ ተወግዷል።');
+    } catch (err) {
+      setProfileFeedback(err instanceof Error ? err.message : 'Could not remove photo.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const addSingleWishlistToBagExpo = (prod: Product) => {
+    const available = prod.variants?.find((v) => {
+      const existingQty = cartItems
+        .filter((c) => c.productId === prod.id && c.variantId === v.id)
+        .reduce((sum, c) => sum + c.quantity, 0);
+      return v.stock > existingQty;
+    });
+    if (!available) {
+      setHubWishlistNotice(
+        language === 'en' ? `${prod.name} is currently unavailable.` : `${prod.name} ከክምችት አልቋል።`,
+      );
+      setTimeout(() => setHubWishlistNotice(null), 3000);
+      return;
+    }
+    const itemId = `${prod.id}::${available.id}`;
+    setCartItems((current) => {
+      const hit = current.find((c) => c.id === itemId);
+      if (hit) {
+        return current.map((c) => (c.id === itemId ? { ...c, quantity: c.quantity + 1 } : c));
+      }
+      return [
+        ...current,
+        {
+          id: itemId,
+          productId: prod.id,
+          variantId: available.id,
+          size: available.size,
+          color: available.color,
+          quantity: 1,
+        },
+      ];
+    });
+    setHubWishlistNotice(
+      language === 'en' ? `Added ${prod.name} to bag.` : `${prod.name} ወደ ቦርሳ ገብቷል።`,
+    );
+    setTimeout(() => setHubWishlistNotice(null), 3000);
+  };
+
+  const addAllWishlistToBagExpo = () => {
+    const saved = products.filter((p) => favorites.includes(p.id));
+    if (saved.length === 0) return;
+    let added = 0;
+    let skipped = 0;
+    const pendingByVariant = new Map<string, number>();
+    const additions: Array<{ product: Product; variantId: string; size: string; color: string }> = [];
+    for (const prod of saved) {
+      const available = prod.variants?.find((v) => {
+        const key = `${prod.id}::${v.id}`;
+        const existingQty = cartItems
+          .filter((c) => c.productId === prod.id && c.variantId === v.id)
+          .reduce((sum, c) => sum + c.quantity, 0);
+        return v.stock > existingQty + (pendingByVariant.get(key) ?? 0);
+      });
+      if (!available) {
+        skipped += 1;
+        continue;
+      }
+      const key = `${prod.id}::${available.id}`;
+      pendingByVariant.set(key, (pendingByVariant.get(key) ?? 0) + 1);
+      additions.push({
+        product: prod,
+        variantId: available.id,
+        size: available.size,
+        color: available.color,
+      });
+      added += 1;
+    }
+    if (additions.length > 0) {
+      setCartItems((current) => {
+        const next = [...current];
+        for (const a of additions) {
+          const itemId = `${a.product.id}::${a.variantId}`;
+          const idx = next.findIndex((c) => c.id === itemId);
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+          } else {
+            next.push({
+              id: itemId,
+              productId: a.product.id,
+              variantId: a.variantId,
+              size: a.size,
+              color: a.color,
+              quantity: 1,
+            });
+          }
+        }
+        return next;
+      });
+    }
+    if (added > 0 && skipped === 0) {
+      setHubWishlistNotice(
+        language === 'en'
+          ? `Added ${added} item${added > 1 ? 's' : ''} to your bag.`
+          : `${added} ዕቃ(ዎች) ወደ ቦርሳዎ ገብተዋል።`,
+      );
+    } else if (added > 0) {
+      setHubWishlistNotice(
+        language === 'en'
+          ? `Added ${added} item${added > 1 ? 's' : ''}; ${skipped} unavailable.`
+          : `${added} ገብተዋል፤ ${skipped} አልተገኙም።`,
+      );
+    } else {
+      setHubWishlistNotice(
+        language === 'en' ? 'Saved items are currently out of stock.' : 'ዕቃዎቹ ከክምችት አልቀዋል።',
+      );
+    }
+    setTimeout(() => setHubWishlistNotice(null), 3500);
   };
 
   const saveBranchesToServer = async () => {
@@ -6300,11 +6990,49 @@ export default function App() {
 
   const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
 
-  const toggleFavorite = useCallback((id: string) => {
-    setFavorites((current) =>
-      current.includes(id) ? current.filter((saved) => saved !== id) : [...current, id],
-    );
-  }, []);
+  const toggleFavorite = useCallback(
+    (id: string, variantId?: string) => {
+      const prev = favoritesRef.current;
+      const wasSaved = prev.includes(id);
+      const next = wasSaved ? prev.filter((saved) => saved !== id) : [...prev, id];
+      setFavorites(next);
+
+      if (authToken && currentUser) {
+        const base = apiBaseUrl.replace(/\/+$/, '');
+        const req = wasSaved
+          ? proxyFetch(
+              `${base}/api/customer/wishlist/${encodeURIComponent(id)}${
+                variantId ? `?variantId=${encodeURIComponent(variantId)}` : ''
+              }`,
+              {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${authToken}` },
+              },
+            )
+          : proxyFetch(`${base}/api/customer/wishlist`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${authToken}`,
+              },
+              body: JSON.stringify({ productId: id, variantId: variantId || undefined }),
+            });
+
+        req
+          .then(async (res) => {
+            if (!res.ok) throw new Error('Wishlist sync failed');
+            const data = (await res.json()) as { productIds?: string[] };
+            if (Array.isArray(data?.productIds)) {
+              setFavorites(data.productIds);
+            }
+          })
+          .catch(() => {
+            setFavorites(prev);
+          });
+      }
+    },
+    [authToken, currentUser, apiBaseUrl],
+  );
 
   const openProductDetails = useCallback((product: Product, preferredColor?: string) => {
     const sizes = sizeOptions(product);
@@ -11996,6 +12724,59 @@ export default function App() {
 
                   {fulfillment === 'delivery' && (
                     <View style={styles.deliveryBox}>
+                      {savedAddresses.length > 0 && (
+                        <View style={{ marginBottom: 10 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.ink, marginBottom: 6 }}>
+                            {language === 'en' ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'}
+                          </Text>
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              {savedAddresses.map((addr) => {
+                                const isActive =
+                                  deliveryAddress.trim().toLowerCase() === addr.address.trim().toLowerCase() &&
+                                  deliveryCity.trim().toLowerCase() === addr.city.trim().toLowerCase();
+                                return (
+                                  <TouchableOpacity
+                                    key={addr.id}
+                                    onPress={() => applySavedAddressToCheckout(addr, false)}
+                                    style={{
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 8,
+                                      backgroundColor: isActive ? COLORS.ink : COLORS.white,
+                                      borderWidth: 1,
+                                      borderColor: isActive ? COLORS.ink : COLORS.line,
+                                      maxWidth: 210,
+                                    }}
+                                  >
+                                    <Text
+                                      numberOfLines={1}
+                                      style={{
+                                        fontSize: 11,
+                                        fontWeight: '800',
+                                        color: isActive ? COLORS.white : COLORS.ink,
+                                      }}
+                                    >
+                                      {addr.label}
+                                      {addr.isDefault ? (language === 'en' ? ' · Default' : ' · ዋና') : ''}
+                                    </Text>
+                                    <Text
+                                      numberOfLines={1}
+                                      style={{
+                                        fontSize: 10,
+                                        color: isActive ? '#E4E4E7' : COLORS.muted,
+                                        marginTop: 2,
+                                      }}
+                                    >
+                                      {addr.city}
+                                      {addr.subcity ? `, ${addr.subcity}` : ''} — {addr.address}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          </ScrollView>
+                        </View>
+                      )}
                       {/* Hidden-Map Location Search Bar + Use GPS */}
                       <Text style={styles.guidanceTitle}>
                         {language === 'en'
@@ -12712,6 +13493,2206 @@ export default function App() {
           animationType="slide"
           onRequestClose={() => setShowAuthModal(false)}
         >
+          {currentUser ? (() => {
+            const isEn = language === 'en';
+            const topInset = Platform.OS === 'ios' ? 48 : (StatusBar.currentHeight || 24) + 8;
+            const userPhoneDigits = (currentUser.phone || currentUser.identifier)
+              .replace(/\D/g, '')
+              .slice(-9);
+            const hubOrders = (
+              isStaffUser
+                ? orders
+                : orders.filter((o) => {
+                    if (o.userId && o.userId === currentUser.id) return true;
+                    if (userPhoneDigits.length >= 9) {
+                      const ordDigits = (o.customerPhone || '').replace(/\D/g, '').slice(-9);
+                      if (ordDigits.length >= 9 && ordDigits === userPhoneDigits) return true;
+                    }
+                    return false;
+                  })
+            )
+              .slice()
+              .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+            const latestHubOrder = hubOrders[0] ?? null;
+            const sortedHubAddresses = savedAddresses
+              .slice()
+              .sort((a, b) => {
+                if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+                return (
+                  new Date(b.updatedAt || b.createdAt).getTime() -
+                  new Date(a.updatedAt || a.createdAt).getTime()
+                );
+              });
+            const hubWishlistProducts = products.filter((p) => favorites.includes(p.id));
+            const securitySub = currentUser.lastLoginAt
+              ? `${isEn ? 'Last login' : 'የመጨረሻ ግቢ'}: ${hubFormatDateTime(currentUser.lastLoginAt)}`
+              : currentUser.lastSeenAt
+                ? `${isEn ? 'Last active' : 'የመጨረሻ እንቅስቃሴ'}: ${hubFormatDateTime(currentUser.lastSeenAt)}`
+                : currentUser.createdAt
+                  ? `${isEn ? 'Member since' : 'አባል ከ'}: ${hubFormatShortDate(currentUser.createdAt)}`
+                  : isEn
+                    ? 'Manage your password and session'
+                    : 'የይለፍ ቃልዎን ያስተዳድሩ';
+            const goHubTab = (
+              next: 'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile',
+            ) => {
+              setCustomerHubTab(next);
+              hubScrollRef.current?.scrollTo({ y: 0, animated: true });
+            };
+            const tabTitle =
+              customerHubTab === 'orders'
+                ? isEn ? 'Order History' : 'የትዕዛዝ ታሪክ'
+                : customerHubTab === 'addresses'
+                  ? isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'
+                  : customerHubTab === 'wishlist'
+                    ? isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች'
+                    : customerHubTab === 'security'
+                      ? isEn ? 'Account Security' : 'የመለያ ደህንነት'
+                      : customerHubTab === 'inbox'
+                        ? isEn ? 'Notifications' : 'ማሳወቂያዎች'
+                        : isEn ? 'Edit Profile' : 'መገለጫ አርትዕ';
+
+            const renderHubOrderStatus = (status: OrderStatus) => {
+              if (status === 'completed') {
+                return (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 8,
+                        backgroundColor: HUB_COLORS.greenBright,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>✓</Text>
+                    </View>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.green }}>
+                      {isEn ? 'Delivered' : 'ደርሷል'}
+                    </Text>
+                  </View>
+                );
+              }
+              if (status === 'cancelled') {
+                return (
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.danger }}>
+                    ✕ {isEn ? 'Cancelled' : 'ተሰርዟል'}
+                  </Text>
+                );
+              }
+              if (status === 'out-for-delivery') {
+                return (
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.wine }}>
+                    ● {isEn ? 'Out for Delivery' : 'በመድረስ ላይ'}
+                  </Text>
+                );
+              }
+              if (status === 'confirmed') {
+                return (
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.green }}>
+                    ✓ {isEn ? 'Confirmed' : 'ተረጋግጧል'}
+                  </Text>
+                );
+              }
+              return (
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.amber }}>
+                  ◷ {isEn ? 'Pending Review' : 'በመጠባበቅ ላይ'}
+                </Text>
+              );
+            };
+
+            return (
+              <View style={{ flex: 1, backgroundColor: HUB_COLORS.canvas }}>
+                {/* Obsidian Brand Header with Signature BELIKA Orange Accent Hairline */}
+                <View
+                  style={{
+                    backgroundColor: HUB_COLORS.wine,
+                    borderBottomWidth: 2,
+                    borderBottomColor: HUB_COLORS.accentBright,
+                    paddingTop: topInset,
+                    paddingBottom: 13,
+                    paddingHorizontal: 16,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  {customerHubTab === 'overview' ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <HubDressEmblem color="#FFFFFF" />
+                      <View>
+                        <Text
+                          style={{
+                            color: '#FFFFFF',
+                            fontSize: 25,
+                            fontWeight: '800',
+                            letterSpacing: 1.8,
+                            fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                            lineHeight: 28,
+                          }}
+                        >
+                          BELIKA
+                        </Text>
+                        <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 11, marginTop: 1 }}>
+                          {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowAddressForm(false);
+                          goHubTab('overview');
+                        }}
+                        style={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: 19,
+                          backgroundColor: 'rgba(255,255,255,0.14)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>←</Text>
+                      </TouchableOpacity>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }}>
+                          {tabTitle}
+                        </Text>
+                        <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11 }}>
+                          {currentUser.name}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <TouchableOpacity
+                      onPress={() => goHubTab('inbox')}
+                      accessibilityLabel="Notifications"
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor:
+                          customerHubTab === 'inbox' ? 'rgba(255,255,255,0.18)' : 'transparent',
+                      }}
+                    >
+                      <HubBellIcon color="#FFFFFF" />
+                      {unreadNotificationCount > 0 && (
+                        <View
+                          style={{
+                            position: 'absolute',
+                            top: 4,
+                            right: 4,
+                            minWidth: 17,
+                            height: 17,
+                            borderRadius: 9,
+                            backgroundColor: HUB_COLORS.badgeRed,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            paddingHorizontal: 3,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' }}>
+                            {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => goHubTab('profile')}
+                      accessibilityLabel="Account settings"
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor:
+                          customerHubTab === 'profile' ? 'rgba(255,255,255,0.18)' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 21, lineHeight: 23 }}>⚙</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Staff Admin Studio Strip (preserves Owner Admin / Merchant access untouched) */}
+                {isStaffUser && (
+                  <View
+                    style={{
+                      backgroundColor: HUB_COLORS.pinkSoft,
+                      borderBottomWidth: 1,
+                      borderBottomColor: HUB_COLORS.pinkBorder,
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: HUB_COLORS.wine }}>
+                      {currentUser.role === 'owner'
+                        ? isEn ? 'Owner Admin Account' : 'የባለቤት መለያ'
+                        : `${isEn ? 'Merchant' : 'ነጋዴ'} · ${currentUser.assignedBranch}`}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setShowAuthModal(false);
+                        setShowStaff(true);
+                      }}
+                      style={{
+                        backgroundColor: HUB_COLORS.wine,
+                        paddingHorizontal: 12,
+                        paddingVertical: 5,
+                        borderRadius: 14,
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                        {isEn ? 'Admin Studio →' : 'ስቱዲዮ →'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Scrollable Hub Content */}
+                <ScrollView
+                  ref={hubScrollRef}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ padding: 14, gap: 13, paddingBottom: 26 }}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
+                  {customerHubTab === 'overview' && (
+                    <>
+                      {/* 1. Soft Pink Customer Identity Card */}
+                      <TouchableOpacity
+                        activeOpacity={0.88}
+                        onPress={() => goHubTab('profile')}
+                        style={{
+                          backgroundColor: HUB_COLORS.pinkSoft,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.pinkBorder,
+                          borderRadius: 14,
+                          padding: 15,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 13,
+                        }}
+                      >
+                        <View style={{ width: 78, height: 78, position: 'relative' }}>
+                          {currentUser.avatarUrl ? (
+                            <Image
+                              source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
+                              style={{
+                                width: 78,
+                                height: 78,
+                                borderRadius: 39,
+                                borderWidth: 2,
+                                borderColor: '#FFFFFF',
+                              }}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View
+                              style={{
+                                width: 78,
+                                height: 78,
+                                borderRadius: 39,
+                                backgroundColor: HUB_COLORS.wine,
+                                borderWidth: 2,
+                                borderColor: '#FFFFFF',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  color: '#FFFFFF',
+                                  fontSize: 26,
+                                  fontWeight: '800',
+                                  fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                                }}
+                              >
+                                {hubGetInitials(currentUser.name)}
+                              </Text>
+                            </View>
+                          )}
+                          <TouchableOpacity
+                            onPress={() => void pickAndSaveCustomerAvatar()}
+                            disabled={avatarUploading}
+                            style={{
+                              position: 'absolute',
+                              right: -2,
+                              bottom: -2,
+                              width: 28,
+                              height: 28,
+                              borderRadius: 14,
+                              backgroundColor: '#FFFFFF',
+                              borderWidth: 1,
+                              borderColor: '#E5E7EB',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              elevation: 2,
+                            }}
+                          >
+                            <BoutiqueCameraIcon color={HUB_COLORS.ink} />
+                          </TouchableOpacity>
+                        </View>
+
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 19, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {currentUser.name}
+                          </Text>
+                          {/* Honest verification status — NEVER fabricated */}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                            {currentUser.emailVerified ? (
+                              <>
+                                <View
+                                  style={{
+                                    width: 15,
+                                    height: 15,
+                                    borderRadius: 8,
+                                    backgroundColor: HUB_COLORS.greenBright,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' }}>✓</Text>
+                                </View>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: HUB_COLORS.green }}>
+                                  {isEn ? 'Verified Customer' : 'የተረጋገጠ ደንበኛ'}
+                                </Text>
+                              </>
+                            ) : isStaffUser ? (
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: HUB_COLORS.wine }}>
+                                {currentUser.role === 'owner'
+                                  ? isEn ? 'Store Owner' : 'የሱቅ ባለቤት'
+                                  : isEn ? 'Branch Merchant' : 'የቅርንጫፍ ነጋዴ'}
+                              </Text>
+                            ) : (
+                              <Text style={{ fontSize: 11.5, fontWeight: '600', color: HUB_COLORS.muted }}>
+                                {currentUser.email
+                                  ? isEn ? 'Customer Account · Email unverified' : 'የደንበኛ መለያ'
+                                  : isEn ? 'Customer Account' : 'የደንበኛ መለያ'}
+                              </Text>
+                            )}
+                          </View>
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                            <BoutiquePhoneIcon color={HUB_COLORS.body} />
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontSize: 12,
+                                color: currentUser.phone ? HUB_COLORS.body : HUB_COLORS.muted,
+                              }}
+                            >
+                              {currentUser.phone || (isEn ? 'Add phone number' : 'ስልክ ያክሉ')}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                            <Text style={{ fontSize: 12, color: HUB_COLORS.body }}>✉</Text>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontSize: 12,
+                                color: currentUser.email ? HUB_COLORS.body : HUB_COLORS.muted,
+                                flex: 1,
+                              }}
+                            >
+                              {currentUser.email || (isEn ? 'Add email address' : 'ኢሜይል ያክሉ')}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={{ fontSize: 22, color: HUB_COLORS.body, fontWeight: '400' }}>›</Text>
+                      </TouchableOpacity>
+
+                      {/* 2. Four Quick-Access Tiles */}
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TouchableOpacity
+                          onPress={() => goHubTab('orders')}
+                          style={{
+                            flex: 1,
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            paddingHorizontal: 4,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            minHeight: 86,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              backgroundColor: HUB_COLORS.pinkSoft,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <HubSolidBagIcon color={HUB_COLORS.accent} size={18} />
+                          </View>
+                          <Text
+                            numberOfLines={2}
+                            style={{ fontSize: 10.5, fontWeight: '700', color: HUB_COLORS.ink, textAlign: 'center' }}
+                          >
+                            {isEn ? `Orders\n(${hubOrders.length})` : `ትዕዛዞች\n(${hubOrders.length})`}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          onPress={() => goHubTab('wishlist')}
+                          style={{
+                            flex: 1,
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            paddingHorizontal: 4,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            minHeight: 86,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              backgroundColor: HUB_COLORS.pinkSoft,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 18, color: HUB_COLORS.accent, lineHeight: 20 }}>♥</Text>
+                          </View>
+                          <Text
+                            numberOfLines={2}
+                            style={{ fontSize: 10.5, fontWeight: '700', color: HUB_COLORS.ink, textAlign: 'center' }}
+                          >
+                            {isEn ? `Wishlist\n(${hubWishlistProducts.length})` : `ምወዳቸው\n(${hubWishlistProducts.length})`}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          onPress={() => goHubTab('addresses')}
+                          style={{
+                            flex: 1,
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            paddingHorizontal: 4,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            minHeight: 86,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              backgroundColor: HUB_COLORS.pinkSoft,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <BoutiquePinIcon color={HUB_COLORS.accent} />
+                          </View>
+                          <Text
+                            numberOfLines={2}
+                            style={{ fontSize: 10.5, fontWeight: '700', color: HUB_COLORS.ink, textAlign: 'center' }}
+                          >
+                            {isEn ? `Addresses\n(${sortedHubAddresses.length})` : `አድራሻዎች\n(${sortedHubAddresses.length})`}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          onPress={() => goHubTab('security')}
+                          style={{
+                            flex: 1,
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            paddingHorizontal: 4,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            minHeight: 86,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              backgroundColor: HUB_COLORS.pinkSoft,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <HubShieldCheckIcon size={18} color={HUB_COLORS.accent} />
+                          </View>
+                          <Text
+                            numberOfLines={2}
+                            style={{ fontSize: 10.5, fontWeight: '700', color: HUB_COLORS.ink, textAlign: 'center' }}
+                          >
+                            {isEn ? 'Security\nActive' : 'ደህንነት\nንቁ'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* 3. Quick Access List Card with Soft Pink Header */}
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.pinkBand,
+                            borderBottomWidth: 1,
+                            borderBottomColor: HUB_COLORS.pinkBorder,
+                            paddingHorizontal: 15,
+                            paddingVertical: 10,
+                          }}
+                        >
+                          <Text style={{ fontSize: 14.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {isEn ? 'Quick Access' : 'ፈጣን መዳረሻ'}
+                          </Text>
+                        </View>
+                        {[
+                          {
+                            key: 'orders' as const,
+                            title: isEn ? 'Order History & Tracking' : 'የትዕዛዝ ታሪክ እና ክትትል',
+                            sub: isEn ? 'View your past and current orders' : 'ያለፉ እና የአሁን ትዕዛዞችዎን ይመልከቱ',
+                            icon: <BoutiquePackageIcon color={HUB_COLORS.wine} />,
+                          },
+                          {
+                            key: 'addresses' as const,
+                            title: isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች',
+                            sub: isEn ? 'Manage your delivery addresses' : 'የማድረስ አድራሻዎችዎን ያስተዳድሩ',
+                            icon: <BoutiquePinIcon color={HUB_COLORS.wine} />,
+                          },
+                          {
+                            key: 'wishlist' as const,
+                            title: isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች',
+                            sub: isEn ? 'Your favorite products' : 'የወደዷቸው ምርቶች',
+                            icon: <Text style={{ fontSize: 21, color: HUB_COLORS.wine }}>♥</Text>,
+                          },
+                          {
+                            key: 'security' as const,
+                            title: isEn ? 'Account Security' : 'የመለያ ደህንነት',
+                            sub: isEn ? 'Change password and settings' : 'የይለፍ ቃል እና ቅንብሮችን ይቀይሩ',
+                            icon: <HubLockIcon color={HUB_COLORS.wine} />,
+                          },
+                          {
+                            key: 'inbox' as const,
+                            title: isEn ? 'Notifications' : 'ማሳወቂያዎች',
+                            sub:
+                              unreadNotificationCount > 0
+                                ? isEn
+                                  ? `${unreadNotificationCount} unread notification${unreadNotificationCount > 1 ? 's' : ''}`
+                                  : `${unreadNotificationCount} ያልተነበቡ`
+                                : isEn
+                                  ? 'View your notifications'
+                                  : 'ማሳወቂያዎችዎን ይመልከቱ',
+                            icon: <HubBellIcon color={HUB_COLORS.wine} filled />,
+                          },
+                        ].map((row, idx) => (
+                          <TouchableOpacity
+                            key={row.key}
+                            onPress={() => goHubTab(row.key)}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 13,
+                              paddingHorizontal: 15,
+                              paddingVertical: 13,
+                              borderTopWidth: idx === 0 ? 0 : 1,
+                              borderTopColor: '#F4F4F5',
+                            }}
+                          >
+                            <View style={{ width: 26, alignItems: 'center', justifyContent: 'center' }}>
+                              {row.icon}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: 13.5, fontWeight: '700', color: HUB_COLORS.ink }}>
+                                {row.title}
+                              </Text>
+                              <Text style={{ fontSize: 11.5, color: HUB_COLORS.muted, marginTop: 1 }}>
+                                {row.sub}
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 20, color: HUB_COLORS.body }}>›</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      {/* 4. Promo Banner ("Shop Smart with BELIKA") */}
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.wine,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          minHeight: 138,
+                          justifyContent: 'center',
+                          position: 'relative',
+                        }}
+                      >
+                        <Image
+                          source={HERO_PREVIEW_PHOTO}
+                          style={{
+                            position: 'absolute',
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: '56%',
+                            height: '100%',
+                            opacity: 0.72,
+                          }}
+                          resizeMode="cover"
+                        />
+                        <View
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: '68%',
+                            backgroundColor: 'rgba(17, 17, 17, 0.90)',
+                          }}
+                        />
+                        <View style={{ padding: 18, maxWidth: '72%' }}>
+                          <View
+                            style={{
+                              width: 28,
+                              height: 2,
+                              backgroundColor: HUB_COLORS.accentBright,
+                              marginBottom: 8,
+                            }}
+                          />
+                          <Text
+                            style={{
+                              color: '#FFFFFF',
+                              fontSize: 21,
+                              fontWeight: '800',
+                              lineHeight: 24,
+                              fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                            }}
+                          >
+                            {isEn ? 'Shop Smart\nwith BELIKA' : 'በበሊካ በብልሃት ይግዙ'}
+                          </Text>
+                          <Text style={{ color: 'rgba(255,255,255,0.82)', fontSize: 11, marginTop: 5 }}>
+                            {isEn ? 'Fashion · Quality · Better Life' : 'ፋሽን · ጥራት · የተሻለ ሕይወት'}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setShowAuthModal(false);
+                              setActiveTab('shop');
+                            }}
+                            style={{
+                              marginTop: 12,
+                              backgroundColor: '#FFFFFF',
+                              borderRadius: 8,
+                              paddingHorizontal: 14,
+                              paddingVertical: 8,
+                              alignSelf: 'flex-start',
+                            }}
+                          >
+                            <Text style={{ color: HUB_COLORS.ink, fontSize: 11.5, fontWeight: '800' }}>
+                              {isEn ? 'Browse Store  →' : 'ሱቁን ይጎብኙ  →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      {/* 5. Order History Preview Card */}
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 12,
+                          padding: 15,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <HubSolidBagIcon color={HUB_COLORS.accent} size={19} />
+                            <Text style={{ fontSize: 15.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                              {isEn ? 'Order History' : 'የትዕዛዝ ታሪክ'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity onPress={() => goHubTab('orders')}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.accent }}>
+                              {isEn ? 'View All →' : 'ሁሉንም ይዩ →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {latestHubOrder ? (() => {
+                          const firstIt = latestHubOrder.items[0];
+                          const matchedP = firstIt ? products.find((p) => p.id === firstIt.productId) : undefined;
+                          const thumbUri = matchedP?.images?.[0];
+                          return (
+                            <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, alignItems: 'center' }}>
+                              <View
+                                style={{
+                                  width: 82,
+                                  height: 98,
+                                  borderRadius: 14,
+                                  backgroundColor: '#F4F4F5',
+                                  overflow: 'hidden',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {thumbUri ? (
+                                  <Image
+                                    source={resolveImageSource(thumbUri, apiBaseUrl)}
+                                    style={{ width: '100%', height: '100%' }}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <HubSolidBagIcon color="#A1A1AA" size={28} />
+                                )}
+                              </View>
+                              <View style={{ flex: 1, gap: 4 }}>
+                                <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                                  {isEn ? 'Order' : 'ትዕዛዝ'} #{latestHubOrder.id}
+                                </Text>
+                                {renderHubOrderStatus(latestHubOrder.status)}
+                                <Text style={{ fontSize: 12, color: HUB_COLORS.body }}>
+                                  {hubFormatShortDate(latestHubOrder.createdAt)} • ETB{' '}
+                                  {latestHubOrder.total.toLocaleString('en-US', {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </Text>
+                                <TouchableOpacity
+                                  onPress={() => {
+                                    setShowAuthModal(false);
+                                    setTrackingOrder(latestHubOrder);
+                                  }}
+                                  style={{
+                                    marginTop: 5,
+                                    alignSelf: 'flex-start',
+                                    borderWidth: 1.2,
+                                    borderColor: HUB_COLORS.wine,
+                                    borderRadius: 10,
+                                    paddingHorizontal: 18,
+                                    paddingVertical: 7,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 12, fontWeight: '700', color: HUB_COLORS.wine }}>
+                                    {isEn ? 'Track Order' : 'ትዕዛዝ ተከታተል'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        })() : (
+                          <View
+                            style={{
+                              marginTop: 12,
+                              backgroundColor: '#FAFAFA',
+                              borderWidth: 1,
+                              borderStyle: 'dashed',
+                              borderColor: '#E5E7EB',
+                              borderRadius: 14,
+                              padding: 14,
+                              alignItems: 'center',
+                              gap: 6,
+                            }}
+                          >
+                            <Text style={{ fontSize: 12.5, fontWeight: '600', color: HUB_COLORS.body }}>
+                              {isEn ? 'No orders placed yet.' : 'እስካሁን ትዕዛዝ አላደረጉም።'}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => {
+                                setShowAuthModal(false);
+                                setTrackLookupResult(null);
+                                setTrackLookupError(null);
+                                setShowTrackLookupModal(true);
+                              }}
+                              style={{
+                                borderWidth: 1,
+                                borderColor: HUB_COLORS.wine,
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                              }}
+                            >
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: HUB_COLORS.wine }}>
+                                {isEn ? 'Track by Order ID + Phone' : 'በመለያ ተከታተል'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                      </View>
+
+                      {/* 6. Saved Addresses Preview Card */}
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 12,
+                          padding: 15,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <BoutiquePinIcon color={HUB_COLORS.accent} />
+                            <Text style={{ fontSize: 15.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                              {isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity onPress={() => goHubTab('addresses')}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.accent }}>
+                              {isEn ? 'View All →' : 'ሁሉንም ይዩ →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {sortedHubAddresses.length > 0 ? (
+                          <View
+                            style={{
+                              marginTop: 12,
+                              borderWidth: 1,
+                              borderColor: HUB_COLORS.border,
+                              borderRadius: 14,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {sortedHubAddresses.slice(0, 2).map((addr, idx) => (
+                              <View
+                                key={addr.id}
+                                style={{
+                                  padding: 12,
+                                  borderTopWidth: idx === 0 ? 0 : 1,
+                                  borderTopColor: HUB_COLORS.border,
+                                  flexDirection: 'row',
+                                  alignItems: 'flex-start',
+                                  gap: 8,
+                                }}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    {addr.isDefault && (
+                                      <View
+                                        style={{
+                                          backgroundColor: HUB_COLORS.wine,
+                                          borderRadius: 12,
+                                          paddingHorizontal: 9,
+                                          paddingVertical: 2.5,
+                                        }}
+                                      >
+                                        <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>
+                                          {isEn ? 'Default' : 'ዋና'}
+                                        </Text>
+                                      </View>
+                                    )}
+                                    <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                                      {hubFormatAddressTitle(addr)}
+                                    </Text>
+                                  </View>
+                                  <Text numberOfLines={1} style={{ fontSize: 12, color: HUB_COLORS.body, marginTop: 3 }}>
+                                    {addr.address}
+                                    {addr.landmark ? `, ${addr.landmark}` : ''}
+                                  </Text>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                                    <Text style={{ fontSize: 11, color: HUB_COLORS.body }}>📍</Text>
+                                    <Text style={{ fontSize: 11.5, color: HUB_COLORS.muted }}>{addr.city}</Text>
+                                  </View>
+                                </View>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      openEditAddressForm(addr);
+                                      goHubTab('addresses');
+                                    }}
+                                    style={{ padding: 5 }}
+                                  >
+                                    <Text style={{ fontSize: 15, color: HUB_COLORS.wine }}>✎</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    onPress={() => void deleteCustomerAddress(addr.id)}
+                                    style={{ padding: 5 }}
+                                  >
+                                    <Text style={{ fontSize: 14, color: HUB_COLORS.wine }}>🗑</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        ) : (
+                          <View
+                            style={{
+                              marginTop: 12,
+                              backgroundColor: '#FAFAFA',
+                              borderWidth: 1,
+                              borderStyle: 'dashed',
+                              borderColor: '#E5E7EB',
+                              borderRadius: 14,
+                              padding: 13,
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, color: HUB_COLORS.muted, textAlign: 'center' }}>
+                              {isEn
+                                ? 'No saved addresses yet. Coordinates are optional.'
+                                : 'ምንም የተቀመጠ አድራሻ የለም።'}
+                            </Text>
+                          </View>
+                        )}
+
+                        <TouchableOpacity
+                          onPress={() => {
+                            resetAddressForm();
+                            setShowAddressForm(true);
+                            goHubTab('addresses');
+                          }}
+                          style={{
+                            marginTop: 12,
+                            backgroundColor: HUB_COLORS.wine,
+                            borderRadius: 12,
+                            paddingVertical: 12,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                            +  {isEn ? 'Add New Address' : 'አዲስ አድራሻ ጨምር'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* 7. My Wishlist Product Grid Card */}
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 12,
+                          padding: 15,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                            <Text style={{ fontSize: 18, color: HUB_COLORS.accent }}>♥</Text>
+                            <Text style={{ fontSize: 15.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                              {isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity onPress={() => goHubTab('wishlist')}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: HUB_COLORS.accent }}>
+                              {isEn ? 'View All →' : 'ሁሉንም ይዩ →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {hubWishlistNotice ? (
+                          <View
+                            style={{
+                              marginTop: 8,
+                              backgroundColor: HUB_COLORS.pinkSoft,
+                              borderRadius: 10,
+                              paddingVertical: 6,
+                              paddingHorizontal: 10,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: HUB_COLORS.wine, textAlign: 'center' }}>
+                              {hubWishlistNotice}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {hubWishlistProducts.length > 0 ? (
+                          <>
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                              {hubWishlistProducts.slice(0, 4).map((prod) => (
+                                <View key={prod.id} style={{ flex: 1, alignItems: 'center' }}>
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setShowAuthModal(false);
+                                      openProductDetails(prod);
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      aspectRatio: 0.78,
+                                      borderRadius: 12,
+                                      backgroundColor: '#F4F4F5',
+                                      overflow: 'hidden',
+                                      position: 'relative',
+                                    }}
+                                  >
+                                    {prod.images?.[0] ? (
+                                      <Image
+                                        source={resolveImageSource(prod.images[0], apiBaseUrl)}
+                                        style={{ width: '100%', height: '100%' }}
+                                        resizeMode="cover"
+                                      />
+                                    ) : null}
+                                    <TouchableOpacity
+                                      onPress={() => toggleFavorite(prod.id)}
+                                      style={{
+                                        position: 'absolute',
+                                        top: 4,
+                                        right: 4,
+                                        width: 21,
+                                        height: 21,
+                                        borderRadius: 11,
+                                        backgroundColor: 'rgba(255,255,255,0.95)',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 11, color: HUB_COLORS.ink }}>♥</Text>
+                                    </TouchableOpacity>
+                                  </TouchableOpacity>
+                                  <Text
+                                    numberOfLines={1}
+                                    style={{ fontSize: 10.5, fontWeight: '800', color: HUB_COLORS.ink, marginTop: 5 }}
+                                  >
+                                    ETB {prod.price.toLocaleString('en-US')}
+                                  </Text>
+                                </View>
+                              ))}
+                              {hubWishlistProducts.length < 4 &&
+                                Array.from({ length: 4 - hubWishlistProducts.length }).map((_, fillerIdx) => (
+                                  <View key={`filler-${fillerIdx}`} style={{ flex: 1 }} />
+                                ))}
+                            </View>
+
+                            <TouchableOpacity
+                              onPress={addAllWishlistToBagExpo}
+                              style={{
+                                marginTop: 12,
+                                borderWidth: 1.2,
+                                borderColor: HUB_COLORS.wine,
+                                borderRadius: 12,
+                                paddingVertical: 10,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 7,
+                              }}
+                            >
+                              <HubSolidBagIcon color={HUB_COLORS.wine} size={17} />
+                              <Text style={{ color: HUB_COLORS.wine, fontSize: 12.5, fontWeight: '700' }}>
+                                {isEn ? 'Add All to Bag' : 'ሁሉንም ወደ ቦርሳ ጨምር'}
+                              </Text>
+                            </TouchableOpacity>
+                          </>
+                        ) : (
+                          <View
+                            style={{
+                              marginTop: 12,
+                              backgroundColor: '#FAFAFA',
+                              borderWidth: 1,
+                              borderStyle: 'dashed',
+                              borderColor: '#E5E7EB',
+                              borderRadius: 14,
+                              padding: 13,
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, color: HUB_COLORS.muted, textAlign: 'center' }}>
+                              {isEn
+                                ? 'Your wishlist is empty. Tap ♥ on any item to save it here.'
+                                : 'የተቀመጠ ዕቃ የለም።'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {/* 8. Soft Mint Security Status Panel — Real Data Only */}
+                      <TouchableOpacity
+                        onPress={() => goHubTab('security')}
+                        style={{
+                          backgroundColor: HUB_COLORS.mintBg,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.mintBorder,
+                          borderRadius: 12,
+                          padding: 14,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                        }}
+                      >
+                        <HubShieldCheckIcon size={28} color={HUB_COLORS.green} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {currentUser.emailVerified
+                              ? isEn ? 'Your account is secure' : 'መለያዎ ደህንነቱ የተጠበቀ ነው'
+                              : isEn ? 'Account security active' : 'የመለያ ደህንነት'}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '600', color: HUB_COLORS.green, marginTop: 2 }}>
+                            {securitySub}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 20, color: HUB_COLORS.green }}>›</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+
+                  {/* SUB-VIEW: ORDERS */}
+                  {customerHubTab === 'orders' && (
+                    <View style={{ gap: 10 }}>
+                      {hubOrders.length === 0 ? (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            padding: 24,
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <HubSolidBagIcon color="#A1A1AA" size={32} />
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {isEn ? 'No orders yet' : 'ምንም ትዕዛዝ የለም'}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: HUB_COLORS.muted, textAlign: 'center' }}>
+                            {isEn
+                              ? 'Orders placed on this account appear here automatically.'
+                              : 'በዚህ መለያ ያደረጓቸው ትዕዛዞች እዚህ ይታያሉ።'}
+                          </Text>
+                        </View>
+                      ) : (
+                        hubOrders.slice(0, 20).map((ord) => {
+                          const firstP = ord.items[0] ? products.find((p) => p.id === ord.items[0].productId) : undefined;
+                          return (
+                            <TouchableOpacity
+                              key={ord.id}
+                              onPress={() => {
+                                setShowAuthModal(false);
+                                setTrackingOrder(ord);
+                              }}
+                              style={{
+                                backgroundColor: HUB_COLORS.card,
+                                borderWidth: 1,
+                                borderColor: HUB_COLORS.border,
+                                borderRadius: 16,
+                                padding: 13,
+                                flexDirection: 'row',
+                                gap: 12,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <View
+                                style={{
+                                  width: 60,
+                                  height: 74,
+                                  borderRadius: 10,
+                                  backgroundColor: '#F4F4F5',
+                                  overflow: 'hidden',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {firstP?.images?.[0] ? (
+                                  <Image
+                                    source={resolveImageSource(firstP.images[0], apiBaseUrl)}
+                                    style={{ width: '100%', height: '100%' }}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <HubSolidBagIcon color="#A1A1AA" size={22} />
+                                )}
+                              </View>
+                              <View style={{ flex: 1, gap: 3 }}>
+                                <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '800', color: HUB_COLORS.ink }}>
+                                  {isEn ? 'Order' : 'ትዕዛዝ'} #{ord.id}
+                                </Text>
+                                {renderHubOrderStatus(ord.status)}
+                                <Text style={{ fontSize: 11.5, color: HUB_COLORS.body }}>
+                                  {hubFormatShortDate(ord.createdAt)} • {ord.items.length}{' '}
+                                  {isEn ? 'item(s)' : 'ዕቃ'} • ETB {ord.total.toLocaleString('en-US')}
+                                </Text>
+                              </View>
+                              <Text style={{ fontSize: 18, color: HUB_COLORS.wine }}>›</Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowAuthModal(false);
+                          setTrackLookupResult(null);
+                          setTrackLookupError(null);
+                          setShowTrackLookupModal(true);
+                        }}
+                        style={{
+                          borderWidth: 1.2,
+                          borderColor: HUB_COLORS.wine,
+                          backgroundColor: HUB_COLORS.card,
+                          borderRadius: 12,
+                          paddingVertical: 11,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: HUB_COLORS.wine, fontSize: 12.5, fontWeight: '700' }}>
+                          {isEn ? 'Track Order by ID + Phone' : 'በመለያ ተከታተል'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* SUB-VIEW: SAVED ADDRESSES */}
+                  {customerHubTab === 'addresses' && (
+                    <View style={{ gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (showAddressForm) {
+                            setShowAddressForm(false);
+                            setEditingAddressId(null);
+                          } else {
+                            resetAddressForm();
+                            setShowAddressForm(true);
+                          }
+                        }}
+                        style={{
+                          backgroundColor: HUB_COLORS.wine,
+                          borderRadius: 12,
+                          paddingVertical: 12,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                          {showAddressForm
+                            ? isEn ? 'Close Form' : 'ዝጋ'
+                            : isEn ? '+  Add New Address' : '+  አዲስ አድራሻ ጨምር'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {addrFeedback ? (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.pinkSoft,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.pinkBorder,
+                            borderRadius: 12,
+                            padding: 10,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '600', color: HUB_COLORS.wine }}>
+                            {addrFeedback}
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      {showAddressForm && (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.pinkBorder,
+                            borderRadius: 16,
+                            padding: 14,
+                            gap: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {editingAddressId
+                              ? isEn ? 'Edit Delivery Address' : 'አድራሻ አርትዕ'
+                              : isEn ? 'New Delivery Address' : 'አዲስ አድራሻ'}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            {(['Home', 'Office', 'Other'] as const).map((preset) => (
+                              <TouchableOpacity
+                                key={preset}
+                                onPress={() => setAddrLabel(preset)}
+                                style={{
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 5,
+                                  borderRadius: 14,
+                                  backgroundColor: addrLabel === preset ? HUB_COLORS.wine : '#FAFAFA',
+                                  borderWidth: 1,
+                                  borderColor: addrLabel === preset ? HUB_COLORS.wine : HUB_COLORS.border,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: '700',
+                                    color: addrLabel === preset ? '#FFFFFF' : HUB_COLORS.body,
+                                  }}
+                                >
+                                  {preset}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          <TextInput
+                            value={addrLabel}
+                            onChangeText={setAddrLabel}
+                            placeholder={isEn ? 'Label (Home, Office)' : 'ስያሜ'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrRecipientName}
+                            onChangeText={setAddrRecipientName}
+                            placeholder={isEn ? 'Recipient Name (optional)' : 'የተቀባይ ስም'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrRecipientPhone}
+                            onChangeText={setAddrRecipientPhone}
+                            placeholder={isEn ? 'Recipient Phone (optional)' : 'የተቀባይ ስልክ'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            keyboardType="phone-pad"
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrCity}
+                            onChangeText={setAddrCity}
+                            placeholder={isEn ? 'City * (e.g. Addis Ababa)' : 'ከተማ *'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrSubcity}
+                            onChangeText={setAddrSubcity}
+                            placeholder={isEn ? 'Subcity / Area (optional)' : 'ክፍለ ከተማ'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrLine}
+                            onChangeText={setAddrLine}
+                            placeholder={isEn ? 'Street / Building / Neighborhood *' : 'ዝርዝር አድራሻ *'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <TextInput
+                            value={addrLandmark}
+                            onChangeText={setAddrLandmark}
+                            placeholder={isEn ? 'Nearby Landmark (optional)' : 'መለያ ምልክት'}
+                            placeholderTextColor={HUB_COLORS.muted}
+                            style={[styles.formInput, { borderRadius: 10 }]}
+                          />
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <TextInput
+                              value={addrLat}
+                              onChangeText={setAddrLat}
+                              placeholder="Lat (optional)"
+                              placeholderTextColor={HUB_COLORS.muted}
+                              keyboardType="numeric"
+                              style={[styles.formInput, { flex: 1, borderRadius: 10 }]}
+                            />
+                            <TextInput
+                              value={addrLng}
+                              onChangeText={setAddrLng}
+                              placeholder="Lng (optional)"
+                              placeholderTextColor={HUB_COLORS.muted}
+                              keyboardType="numeric"
+                              style={[styles.formInput, { flex: 1, borderRadius: 10 }]}
+                            />
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => setAddrIsDefault((v) => !v)}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                          >
+                            <View
+                              style={{
+                                width: 18,
+                                height: 18,
+                                borderRadius: 4,
+                                borderWidth: 1.5,
+                                borderColor: HUB_COLORS.wine,
+                                backgroundColor: addrIsDefault ? HUB_COLORS.wine : '#FFFFFF',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {addrIsDefault ? (
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>✓</Text>
+                              ) : null}
+                            </View>
+                            <Text style={{ fontSize: 12, color: HUB_COLORS.ink, fontWeight: '600' }}>
+                              {isEn ? 'Set as default delivery address' : 'ዋና አድራሻ አድርግ'}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            disabled={addrSaving}
+                            onPress={() => void saveCustomerAddress()}
+                            style={{
+                              backgroundColor: HUB_COLORS.wine,
+                              borderRadius: 12,
+                              paddingVertical: 12,
+                              alignItems: 'center',
+                              opacity: addrSaving ? 0.6 : 1,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                              {addrSaving
+                                ? isEn ? 'Saving…' : 'በማስቀመጥ ላይ…'
+                                : isEn ? 'Save Address' : 'አድራሻ አስቀምጥ'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+
+                      {sortedHubAddresses.map((addr) => (
+                        <View
+                          key={addr.id}
+                          style={{
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: addr.isDefault ? HUB_COLORS.wine : HUB_COLORS.border,
+                            borderRadius: 16,
+                            padding: 14,
+                            gap: 4,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                              {addr.isDefault && (
+                                <View
+                                  style={{
+                                    backgroundColor: HUB_COLORS.wine,
+                                    borderRadius: 12,
+                                    paddingHorizontal: 9,
+                                    paddingVertical: 2.5,
+                                  }}
+                                >
+                                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>
+                                    {isEn ? 'Default' : 'ዋና'}
+                                  </Text>
+                                </View>
+                              )}
+                              <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                                {hubFormatAddressTitle(addr)}
+                              </Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <TouchableOpacity onPress={() => openEditAddressForm(addr)}>
+                                <Text style={{ fontSize: 16, color: HUB_COLORS.wine }}>✎</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity onPress={() => void deleteCustomerAddress(addr.id)}>
+                                <Text style={{ fontSize: 15, color: HUB_COLORS.wine }}>🗑</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                          <Text style={{ fontSize: 12.5, color: HUB_COLORS.body }}>
+                            {addr.address}
+                            {addr.landmark ? `, ${addr.landmark}` : ''}
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: HUB_COLORS.muted }}>
+                            📍 {addr.city}
+                            {addr.coords ? ` · GPS ${addr.coords.lat.toFixed(4)}, ${addr.coords.lng.toFixed(4)}` : ''}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                            <TouchableOpacity
+                              onPress={() => applySavedAddressToCheckout(addr, true)}
+                              style={{
+                                backgroundColor: HUB_COLORS.wine,
+                                borderRadius: 10,
+                                paddingHorizontal: 12,
+                                paddingVertical: 7,
+                              }}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                {isEn ? 'Use for Delivery' : 'ለማድረስ ተጠቀም'}
+                              </Text>
+                            </TouchableOpacity>
+                            {!addr.isDefault && (
+                              <TouchableOpacity
+                                onPress={() => void setDefaultCustomerAddress(addr.id)}
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: HUB_COLORS.wine,
+                                  borderRadius: 10,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 7,
+                                }}
+                              >
+                                <Text style={{ color: HUB_COLORS.wine, fontSize: 11, fontWeight: '700' }}>
+                                  {isEn ? 'Set Default' : 'ዋና አድርግ'}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {/* SUB-VIEW: FULL WISHLIST */}
+                  {customerHubTab === 'wishlist' && (
+                    <View style={{ gap: 10 }}>
+                      {hubWishlistNotice ? (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.pinkSoft,
+                            borderRadius: 12,
+                            padding: 9,
+                          }}
+                        >
+                          <Text style={{ color: HUB_COLORS.wine, fontSize: 11.5, fontWeight: '700', textAlign: 'center' }}>
+                            {hubWishlistNotice}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {hubWishlistProducts.length > 0 && (
+                        <TouchableOpacity
+                          onPress={addAllWishlistToBagExpo}
+                          style={{
+                            borderWidth: 1.2,
+                            borderColor: HUB_COLORS.wine,
+                            backgroundColor: HUB_COLORS.card,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 7,
+                          }}
+                        >
+                          <HubSolidBagIcon color={HUB_COLORS.wine} size={17} />
+                          <Text style={{ color: HUB_COLORS.wine, fontSize: 12.5, fontWeight: '700' }}>
+                            {isEn ? `Add All to Bag (${hubWishlistProducts.length})` : `ሁሉንም ወደ ቦርሳ ጨምር`}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {hubWishlistProducts.length === 0 ? (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            padding: 24,
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: 28, color: '#A1A1AA' }}>♥</Text>
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {isEn ? 'Your wishlist is empty' : 'የተቀመጠ ዕቃ የለም'}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setShowAuthModal(false);
+                              setActiveTab('shop');
+                            }}
+                            style={{
+                              backgroundColor: HUB_COLORS.wine,
+                              borderRadius: 12,
+                              paddingHorizontal: 18,
+                              paddingVertical: 10,
+                              marginTop: 4,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+                              {isEn ? 'Browse Store' : 'ሱቁን ይጎብኙ'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                          {hubWishlistProducts.map((prod) => (
+                            <View
+                              key={prod.id}
+                              style={{
+                                width: '48.3%',
+                                backgroundColor: HUB_COLORS.card,
+                                borderWidth: 1,
+                                borderColor: HUB_COLORS.border,
+                                borderRadius: 16,
+                                padding: 8,
+                              }}
+                            >
+                              <TouchableOpacity
+                                onPress={() => {
+                                  setShowAuthModal(false);
+                                  openProductDetails(prod);
+                                }}
+                                style={{
+                                  width: '100%',
+                                  aspectRatio: 0.8,
+                                  borderRadius: 12,
+                                  backgroundColor: '#F4F4F5',
+                                  overflow: 'hidden',
+                                  position: 'relative',
+                                }}
+                              >
+                                {prod.images?.[0] ? (
+                                  <Image
+                                    source={resolveImageSource(prod.images[0], apiBaseUrl)}
+                                    style={{ width: '100%', height: '100%' }}
+                                    resizeMode="cover"
+                                  />
+                                ) : null}
+                                <TouchableOpacity
+                                  onPress={() => toggleFavorite(prod.id)}
+                                  style={{
+                                    position: 'absolute',
+                                    top: 6,
+                                    right: 6,
+                                    width: 26,
+                                    height: 26,
+                                    borderRadius: 13,
+                                    backgroundColor: '#FFFFFF',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 13, color: HUB_COLORS.wine }}>♥</Text>
+                                </TouchableOpacity>
+                              </TouchableOpacity>
+                              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: HUB_COLORS.ink, marginTop: 7 }}>
+                                {isEn ? prod.name : prod.nameAm || prod.name}
+                              </Text>
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: HUB_COLORS.wine, marginTop: 2 }}>
+                                ETB {prod.price.toLocaleString('en-US')}
+                              </Text>
+                              <TouchableOpacity
+                                onPress={() => addSingleWishlistToBagExpo(prod)}
+                                style={{
+                                  marginTop: 7,
+                                  backgroundColor: HUB_COLORS.wine,
+                                  borderRadius: 9,
+                                  paddingVertical: 7,
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                  {isEn ? 'Add to Bag' : 'ወደ ቦርሳ ጨምር'}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {/* SUB-VIEW: SECURITY */}
+                  {customerHubTab === 'security' && (
+                    <View style={{ gap: 11 }}>
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.mintBg,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.mintBorder,
+                          borderRadius: 16,
+                          padding: 14,
+                          flexDirection: 'row',
+                          gap: 12,
+                          alignItems: 'flex-start',
+                        }}
+                      >
+                        <HubShieldCheckIcon size={28} color={HUB_COLORS.green} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {currentUser.emailVerified
+                              ? isEn ? 'Your account is secure' : 'መለያዎ ደህንነቱ የተጠበቀ ነው'
+                              : isEn ? 'Session & Account Status' : 'የመለያ ሁኔታ'}
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: HUB_COLORS.green }}>{securitySub}</Text>
+                          <Text style={{ fontSize: 11.5, color: HUB_COLORS.green }}>
+                            {isEn ? 'Email status: ' : 'ኢሜይል: '}
+                            {currentUser.emailVerified
+                              ? isEn ? 'Verified' : 'ተረጋግጧል'
+                              : currentUser.email
+                                ? isEn ? 'Not verified' : 'አልተረጋገጠም'
+                                : isEn ? 'Not provided' : 'አልተጨመረም'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 16,
+                          padding: 15,
+                          gap: 9,
+                        }}
+                      >
+                        <Text style={{ fontSize: 14.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                          {isEn ? 'Change Password' : 'የይለፍ ቃል ቀይር'}
+                        </Text>
+                        {profileFeedback ? (
+                          <View style={{ backgroundColor: HUB_COLORS.pinkSoft, borderRadius: 10, padding: 9 }}>
+                            <Text style={{ fontSize: 11.5, color: HUB_COLORS.wine, fontWeight: '600' }}>
+                              {profileFeedback}
+                            </Text>
+                          </View>
+                        ) : null}
+                        <TextInput
+                          value={profileCurrentPw}
+                          onChangeText={setProfileCurrentPw}
+                          placeholder={isEn ? 'Current Password' : 'የአሁኑ የይለፍ ቃል'}
+                          placeholderTextColor={HUB_COLORS.muted}
+                          secureTextEntry
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TextInput
+                          value={profileNewPw}
+                          onChangeText={setProfileNewPw}
+                          placeholder={
+                            currentUser.role === 'customer'
+                              ? isEn ? 'New Password (6+ characters)' : 'አዲስ የይለፍ ቃል (6+)'
+                              : 'New Password / PIN (4+ characters)'
+                          }
+                          placeholderTextColor={HUB_COLORS.muted}
+                          secureTextEntry
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TextInput
+                          value={profileConfirmPw}
+                          onChangeText={setProfileConfirmPw}
+                          placeholder={isEn ? 'Confirm New Password' : 'ያረጋግጡ'}
+                          placeholderTextColor={HUB_COLORS.muted}
+                          secureTextEntry
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TouchableOpacity
+                          disabled={profileSaving}
+                          onPress={() => void changeProfilePassword()}
+                          style={{
+                            backgroundColor: HUB_COLORS.wine,
+                            borderRadius: 12,
+                            paddingVertical: 12,
+                            alignItems: 'center',
+                            opacity: profileSaving ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                            {profileSaving
+                              ? isEn ? 'Updating…' : 'በማዘመን ላይ…'
+                              : isEn ? 'Update Password' : 'የይለፍ ቃል አዘምን'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={handleLogout}
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: '#FECACA',
+                          borderRadius: 14,
+                          paddingVertical: 12,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: HUB_COLORS.danger, fontSize: 13, fontWeight: '700' }}>
+                          {isEn ? 'Sign Out of This Device' : 'ከመለያ ውጣ'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* SUB-VIEW: INBOX / NOTIFICATIONS */}
+                  {customerHubTab === 'inbox' && (
+                    <View style={{ gap: 9 }}>
+                      {unreadNotificationCount > 0 && (
+                        <TouchableOpacity
+                          onPress={() => void markNotificationsRead()}
+                          style={{ alignSelf: 'flex-end', paddingVertical: 4 }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: HUB_COLORS.wine }}>
+                            {isEn ? 'Mark all read' : 'ሁሉንም አንብብ'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {notifications.length === 0 ? (
+                        <View
+                          style={{
+                            backgroundColor: HUB_COLORS.card,
+                            borderWidth: 1,
+                            borderColor: HUB_COLORS.border,
+                            borderRadius: 12,
+                            padding: 24,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12.5, color: HUB_COLORS.muted, textAlign: 'center' }}>
+                            {isEn
+                              ? 'Order updates, support replies & restock alerts appear here.'
+                              : 'የትዕዛዝ ሁኔታ እና የድጋፍ መልሶች እዚህ ይታያሉ።'}
+                          </Text>
+                        </View>
+                      ) : (
+                        notifications.slice(0, 20).map((item) => (
+                          <TouchableOpacity
+                            key={item.id}
+                            onPress={() => handleCustomerNotificationPress(item)}
+                            style={{
+                              backgroundColor: item.isRead ? HUB_COLORS.card : HUB_COLORS.pinkSoft,
+                              borderWidth: 1,
+                              borderColor: item.isRead ? HUB_COLORS.border : HUB_COLORS.pinkBorder,
+                              borderRadius: 14,
+                              padding: 12,
+                              flexDirection: 'row',
+                              gap: 10,
+                              alignItems: 'center',
+                            }}
+                          >
+                            {item.itemSummary?.thumbnail ? (
+                              <Image
+                                source={resolveImageSource(item.itemSummary.thumbnail, apiBaseUrl)}
+                                style={{ width: 44, height: 44, borderRadius: 8 }}
+                                resizeMode="cover"
+                              />
+                            ) : null}
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                                {isEn ? item.title : item.titleAm}
+                              </Text>
+                              <Text style={{ fontSize: 11.5, color: HUB_COLORS.body, marginTop: 2 }}>
+                                {isEn ? item.body : item.bodyAm}
+                              </Text>
+                              {item.createdAt ? (
+                                <Text style={{ fontSize: 10, color: HUB_COLORS.muted, marginTop: 4 }}>
+                                  {hubFormatDateTime(item.createdAt)}
+                                </Text>
+                              ) : null}
+                            </View>
+                            {(item.orderId || item.productId) ? (
+                              <Text style={{ fontSize: 18, color: HUB_COLORS.accent }}>›</Text>
+                            ) : null}
+                          </TouchableOpacity>
+                        ))
+                      )}
+                    </View>
+                  )}
+
+                  {/* SUB-VIEW: EDIT PROFILE */}
+                  {customerHubTab === 'profile' && (
+                    <View style={{ gap: 11 }}>
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.pinkSoft,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.pinkBorder,
+                          borderRadius: 12,
+                          padding: 14,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 13,
+                        }}
+                      >
+                        {currentUser.avatarUrl ? (
+                          <Image
+                            source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
+                            style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: '#FFFFFF' }}
+                          />
+                        ) : (
+                          <View
+                            style={{
+                              width: 64,
+                              height: 64,
+                              borderRadius: 32,
+                              backgroundColor: HUB_COLORS.wine,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800' }}>
+                              {hubGetInitials(currentUser.name)}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1, gap: 6 }}>
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                            {isEn ? 'Profile Photo' : 'የመገለጫ ፎቶ'}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <TouchableOpacity
+                              disabled={avatarUploading}
+                              onPress={() => void pickAndSaveCustomerAvatar()}
+                              style={{
+                                backgroundColor: HUB_COLORS.wine,
+                                borderRadius: 10,
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                              }}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                {avatarUploading
+                                  ? isEn ? 'Uploading…' : 'በመጫን ላይ…'
+                                  : isEn ? 'Upload Photo' : 'ፎቶ ጫን'}
+                              </Text>
+                            </TouchableOpacity>
+                            {currentUser.avatarUrl ? (
+                              <TouchableOpacity
+                                disabled={avatarUploading}
+                                onPress={() => void removeCustomerAvatar()}
+                                style={{
+                                  backgroundColor: '#FFFFFF',
+                                  borderWidth: 1,
+                                  borderColor: HUB_COLORS.pinkBorder,
+                                  borderRadius: 10,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                }}
+                              >
+                                <Text style={{ color: HUB_COLORS.wine, fontSize: 11, fontWeight: '700' }}>
+                                  {isEn ? 'Remove' : 'አስወግድ'}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+
+                      <View
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: HUB_COLORS.border,
+                          borderRadius: 12,
+                          padding: 15,
+                          gap: 9,
+                        }}
+                      >
+                        <Text style={{ fontSize: 14.5, fontWeight: '800', color: HUB_COLORS.ink }}>
+                          {isEn ? 'Personal Information' : 'የግል መረጃ'}
+                        </Text>
+                        {profileFeedback ? (
+                          <View style={{ backgroundColor: HUB_COLORS.pinkSoft, borderRadius: 10, padding: 9 }}>
+                            <Text style={{ fontSize: 11.5, color: HUB_COLORS.wine, fontWeight: '600' }}>
+                              {profileFeedback}
+                            </Text>
+                          </View>
+                        ) : null}
+                        <TextInput
+                          value={profileName}
+                          onChangeText={setProfileName}
+                          placeholder={isEn ? 'Full Name' : 'ሙሉ ስም'}
+                          placeholderTextColor={HUB_COLORS.muted}
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TextInput
+                          value={profilePhone}
+                          onChangeText={setProfilePhone}
+                          placeholder={isEn ? 'Phone Number' : 'ስልክ ቁጥር'}
+                          placeholderTextColor={HUB_COLORS.muted}
+                          keyboardType="phone-pad"
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TextInput
+                          value={profileEmail}
+                          onChangeText={setProfileEmail}
+                          placeholder={isEn ? 'Email Address' : 'ኢሜይል'}
+                          placeholderTextColor={HUB_COLORS.muted}
+                          keyboardType="email-address"
+                          autoCapitalize="none"
+                          style={[styles.formInput, { borderRadius: 10 }]}
+                        />
+                        <TouchableOpacity
+                          disabled={profileSaving}
+                          onPress={() => void saveProfileDetails()}
+                          style={{
+                            backgroundColor: HUB_COLORS.wine,
+                            borderRadius: 12,
+                            paddingVertical: 12,
+                            alignItems: 'center',
+                            opacity: profileSaving ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                            {profileSaving
+                              ? isEn ? 'Saving…' : 'በማስቀመጥ ላይ…'
+                              : isEn ? 'Save Changes' : 'ለውጦችን አስቀምጥ'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={handleLogout}
+                        style={{
+                          backgroundColor: HUB_COLORS.card,
+                          borderWidth: 1,
+                          borderColor: '#FECACA',
+                          borderRadius: 14,
+                          paddingVertical: 12,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: HUB_COLORS.danger, fontSize: 13, fontWeight: '700' }}>
+                          {isEn ? 'Sign Out' : 'ውጣ'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </ScrollView>
+
+                {/* Fixed 5-Item Bottom Navigation Bar */}
+                <View
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    borderTopWidth: 1,
+                    borderTopColor: HUB_COLORS.border,
+                    flexDirection: 'row',
+                    paddingTop: 8,
+                    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowAuthModal(false);
+                      setActiveTab('shop');
+                    }}
+                    style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+                  >
+                    <BoutiqueHomeIcon color={HUB_COLORS.body} />
+                    <Text style={{ fontSize: 10, fontWeight: '600', color: HUB_COLORS.body }}>
+                      {isEn ? 'Home' : 'መነሻ'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowAuthModal(false);
+                      setActiveTab('shop');
+                      setShowCategoryDrawer(true);
+                    }}
+                    style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+                  >
+                    <BoutiqueCategoriesIcon color={HUB_COLORS.body} />
+                    <Text style={{ fontSize: 10, fontWeight: '600', color: HUB_COLORS.body }}>
+                      {isEn ? 'Categories' : 'ምድቦች'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowAuthModal(false);
+                      setActiveTab('shop');
+                      mainScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
+                    }}
+                    style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+                  >
+                    <BoutiqueSearchIcon color={HUB_COLORS.body} />
+                    <Text style={{ fontSize: 10, fontWeight: '600', color: HUB_COLORS.body }}>
+                      {isEn ? 'Search' : 'ፈልግ'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => goHubTab('wishlist')}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 1,
+                      borderTopWidth: 2,
+                      borderTopColor:
+                        customerHubTab === 'wishlist' ? HUB_COLORS.accentBright : 'transparent',
+                      marginTop: -8,
+                      paddingTop: 6,
+                    }}
+                  >
+                    <View style={{ position: 'relative' }}>
+                      <Text
+                        style={{
+                          fontSize: 19,
+                          lineHeight: 21,
+                          color:
+                            customerHubTab === 'wishlist' ? HUB_COLORS.accent : HUB_COLORS.body,
+                        }}
+                      >
+                        {customerHubTab === 'wishlist' ? '♥' : '♡'}
+                      </Text>
+                      {hubWishlistProducts.length > 0 && (
+                        <View
+                          style={{
+                            position: 'absolute',
+                            top: -4,
+                            right: -10,
+                            minWidth: 16,
+                            height: 16,
+                            borderRadius: 8,
+                            backgroundColor: HUB_COLORS.badgeRed,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            paddingHorizontal: 3,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 8.5, fontWeight: '800' }}>
+                            {hubWishlistProducts.length > 99 ? '99+' : hubWishlistProducts.length}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: customerHubTab === 'wishlist' ? '800' : '600',
+                        color: customerHubTab === 'wishlist' ? HUB_COLORS.ink : HUB_COLORS.body,
+                      }}
+                    >
+                      {isEn ? 'Wishlist' : 'ምወዳቸው'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => goHubTab('overview')}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 3,
+                      borderTopWidth: 2,
+                      borderTopColor:
+                        customerHubTab !== 'wishlist' ? HUB_COLORS.accentBright : 'transparent',
+                      marginTop: -8,
+                      paddingTop: 6,
+                    }}
+                  >
+                    <BoutiqueUserIcon
+                      color={customerHubTab !== 'wishlist' ? HUB_COLORS.ink : HUB_COLORS.body}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: customerHubTab !== 'wishlist' ? '800' : '600',
+                        color: customerHubTab !== 'wishlist' ? HUB_COLORS.ink : HUB_COLORS.body,
+                      }}
+                    >
+                      {isEn ? 'Profile' : 'መገለጫ'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })() : (
           <View style={styles.sheetOverlay}>
             <View style={styles.cameraSheetCard}>
               <View style={styles.cameraSheetHeader}>
@@ -12844,214 +15825,7 @@ export default function App() {
                 </>
               )}
 
-              {currentUser ? (
-                <View style={{ gap: 10 }}>
-                  {/* Identity Header Card matching Web Customer Dashboard */}
-                  <View
-                    style={{
-                      backgroundColor: COLORS.sand,
-                      borderWidth: 1,
-                      borderColor: COLORS.line,
-                      padding: 14,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.detailName}>{currentUser.name}</Text>
-                      <Text style={styles.staffMeta}>{currentUser.identifier}</Text>
-                    </View>
-                    <View style={{ backgroundColor: COLORS.ink, paddingHorizontal: 10, paddingVertical: 5 }}>
-                      <Text style={{ color: COLORS.white, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 }}>
-                        {currentUser.role === 'owner' ? 'OWNER ADMIN' : currentUser.role.toUpperCase()}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Store & Delivery Policy Card */}
-                  <View style={styles.guidanceCard}>
-                    <Text style={styles.guidanceTitle}>
-                      {language === 'en' ? 'Store & Delivery Policy' : 'የማድረስ መመሪያ'}
-                    </Text>
-                    <Text style={styles.detailNote}>
-                      • <Text style={{ fontWeight: '800', color: COLORS.ink }}>Addis Ababa:</Text> Flat 300 ETB store delivery fee. Delivered directly to your home or office.
-                    </Text>
-                    <Text style={styles.detailNote}>
-                      • <Text style={{ fontWeight: '800', color: COLORS.ink }}>Regional (Hawassa, Bahir Dar, etc.):</Text> Dispatched safely via regional bus/cargo service with tracking.
-                    </Text>
-                  </View>
-
-                  {/* 2-Column Wishlist & Merchant Portal Grid */}
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity
-                      style={{
-                        flex: 1,
-                        backgroundColor: COLORS.white,
-                        borderWidth: 1,
-                        borderColor: COLORS.line,
-                        padding: 12,
-                      }}
-                      onPress={() => {
-                        setShowAuthModal(false);
-                        setActiveTab('wishlist');
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, color: COLORS.muted }}>{t.wishlist}</Text>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.ink, marginTop: 4 }}>
-                        {favorites.length} {language === 'en' ? 'items' : 'ዕቃዎች'}
-                      </Text>
-                    </TouchableOpacity>
-                    {isStaffUser ? (
-                      <TouchableOpacity
-                        style={{
-                          flex: 1,
-                          backgroundColor: COLORS.ink,
-                          padding: 12,
-                        }}
-                        onPress={() => {
-                          setShowAuthModal(false);
-                          setShowStaff(true);
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, color: '#A1A1AA' }}>Merchant Portal</Text>
-                        <Text style={{ fontSize: 15, fontWeight: '800', color: COLORS.white, marginTop: 4 }}>
-                          Studio →
-                        </Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <TouchableOpacity
-                        style={{
-                          flex: 1,
-                          backgroundColor: COLORS.white,
-                          borderWidth: 1,
-                          borderColor: COLORS.line,
-                          padding: 12,
-                        }}
-                        onPress={() => {
-                          setShowAuthModal(false);
-                          setActiveTab('cart');
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, color: COLORS.muted }}>{t.bag}</Text>
-                        <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.ink, marginTop: 4 }}>
-                          {cartCount} {language === 'en' ? 'items' : 'ዕቃዎች'}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-
-                  {/* In-App Notifications Feed */}
-                  <View
-                    style={{
-                      backgroundColor: COLORS.sand,
-                      borderWidth: 1,
-                      borderColor: COLORS.line,
-                      borderRadius: 4,
-                      padding: 12,
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink }}>
-                        {language === 'en' ? 'Notifications' : 'ማሳወቂያዎች'}
-                        {unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
-                      </Text>
-                      {unreadNotificationCount > 0 && (
-                        <TouchableOpacity onPress={() => void markNotificationsRead()}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#C2410C', textDecorationLine: 'underline' }}>
-                            {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                    {notifications.length === 0 ? (
-                      <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 6 }}>
-                        {language === 'en'
-                          ? 'Order updates, support replies & restock alerts appear here.'
-                          : 'የትዕዛዝ ሁኔታ እና የድጋፍ መልሶች እዚህ ይታያሉ።'}
-                      </Text>
-                    ) : (
-                      notifications.slice(0, 8).map((item) => (
-                        <TouchableOpacity
-                          key={item.id}
-                          onPress={() => handleCustomerNotificationPress(item)}
-                          style={{
-                            marginTop: 8,
-                            padding: 9,
-                            backgroundColor: item.isRead ? '#FFFFFF' : '#FFF7ED',
-                            borderWidth: 1,
-                            borderColor: item.isRead ? COLORS.line : '#FED7AA',
-                            borderRadius: 4,
-                            flexDirection: 'row',
-                            gap: 10,
-                            alignItems: 'center',
-                          }}
-                        >
-                          {item.itemSummary?.thumbnail ? (
-                            <Image
-                              source={resolveImageSource(item.itemSummary.thumbnail, apiBaseUrl)}
-                              style={{ width: 42, height: 42, borderRadius: 2 }}
-                              resizeMode="cover"
-                            />
-                          ) : null}
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink }}>
-                              {!item.isRead ? '● ' : ''}
-                              {language === 'en' ? item.title : item.titleAm}
-                            </Text>
-                            <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 2 }}>
-                              {language === 'en' ? item.body : item.bodyAm}
-                            </Text>
-                            {item.itemSummary ? (
-                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.ink, marginTop: 3 }}>
-                                {item.itemSummary.productName}
-                                {item.itemSummary.color ? ` · ${item.itemSummary.color}` : ''}
-                                {item.itemSummary.size ? ` · ${item.itemSummary.size}` : ''}
-                                {item.itemSummary.quantity ? ` ×${item.itemSummary.quantity}` : ''}
-                                {item.itemSummary.price ? ` · ETB ${item.itemSummary.price.toLocaleString('en-US')}` : ''}
-                              </Text>
-                            ) : null}
-                            {(item.orderId || item.productId) ? (
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.gold, marginTop: 3 }}>
-                                {item.orderId
-                                  ? language === 'en'
-                                    ? `Open Order ${item.orderId} ›`
-                                    : `ትዕዛዝ ${item.orderId} ክፈት ›`
-                                  : language === 'en'
-                                    ? 'View Item ›'
-                                    : 'እቃውን ይመልከቱ ›'}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </TouchableOpacity>
-                      ))
-                    )}
-                  </View>
-
-                  <TouchableOpacity
-                    style={[styles.secondarySmallButton, { minHeight: 42, borderColor: COLORS.crimsonBorder }]}
-                    onPress={handleLogout}
-                  >
-                    <Text style={[styles.secondarySmallButtonText, { color: COLORS.crimson }]}>
-                      {language === 'en' ? '↪ Sign Out' : '↪ ውጣ'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.secondarySmallButton, { minHeight: 42 }]}
-                    onPress={() => {
-                      setShowAuthModal(false);
-                      setTrackLookupResult(null);
-                      setTrackLookupError(null);
-                      setShowTrackLookupModal(true);
-                    }}
-                  >
-                    <Text style={styles.secondarySmallButtonText}>
-                      📦 {language === 'en' ? 'Track an Order (Order ID + Phone)' : 'ትዕዛዝ ተከታተል'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : resetStep === 'request' ? (
+              {resetStep === 'request' ? (
                 <View style={{ gap: 12, marginTop: 10 }}>
                   {authError ? (
                     <View style={styles.errorBannerBox}>
@@ -13558,6 +16332,7 @@ export default function App() {
             </ScrollView>
             </View>
           </View>
+          )}
         </Modal>
         )}
 

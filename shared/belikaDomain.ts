@@ -176,6 +176,31 @@ export type DeliveryCoordinates = {
   lng: number;
 };
 
+export type CustomerAddress = {
+  id: string;
+  userId: string;
+  label: string;
+  recipientName?: string;
+  recipientPhone?: string;
+  city: string;
+  subcity?: string;
+  address: string;
+  landmark?: string;
+  zone?: string;
+  coords?: DeliveryCoordinates;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomerWishlistItem = {
+  id: string;
+  userId: string;
+  productId: string;
+  variantId?: string;
+  createdAt: string;
+};
+
 export type StoreBranchLocation = {
   id: string;
   name: string;
@@ -635,7 +660,9 @@ export type AuthUser = {
   department?: StaffDepartment;
   jobTitle?: string;
   avatarUrl?: string;
+  emailVerified?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
+  lastLoginAt?: string;
   lastSeenAt?: string;
   active: boolean;
   createdAt: string;

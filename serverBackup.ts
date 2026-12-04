@@ -31,6 +31,8 @@ export const ALL_BELIKA_TABLES = [
   'rate_limits',
   'auth_lockouts',
   'change_journal',
+  'customer_addresses',
+  'customer_wishlist',
 ] as const;
 
 export type BelikaTableName = (typeof ALL_BELIKA_TABLES)[number];

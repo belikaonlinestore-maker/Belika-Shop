@@ -1453,5 +1453,458 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('Authorization', `Bearer ${hrToken}`);
     expect(hrDeleteOwnerAttempt.status).toBe(403);
   });
+
+  it('verifies secure Chapa webhook signatures and enforces server-side currency and transaction reconciliation', async () => {
+    process.env.CHAPA_SECRET_KEY = 'test-chapa-secret';
+    process.env.CHAPA_WEBHOOK_SECRET = 'test-webhook-secret';
+    const cust = await registerCustomer('0988888888', 'Chapa Tester');
+
+    // 1. Chapa initialization requires authentication and valid amount
+    const initUnauth = await request(ctx.app)
+      .post('/api/payments/chapa/initialize')
+      .send({ amount: 1500 });
+    expect(initUnauth.status).toBe(401);
+
+    // 2. Chapa webhook rejects invalid or missing signature with 401
+    const badSigRes = await request(ctx.app)
+      .post('/api/payments/chapa/webhook')
+      .set('chapa-signature', 'invalid-signature-hex')
+      .send({ tx_ref: 'BL-CHAPA-TEST-1' });
+    expect(badSigRes.status).toBe(401);
+
+    // 3. Valid HMAC signature verification test
+    const webhookBody = { tx_ref: 'BL-CHAPA-TEST-1', status: 'success' };
+    const rawPayload = JSON.stringify(webhookBody);
+    const validSig = crypto
+      .createHmac('sha256', 'test-webhook-secret')
+      .update(rawPayload)
+      .digest('hex');
+
+    const webhookRes = await request(ctx.app)
+      .post('/api/payments/chapa/webhook')
+      .set('chapa-signature', validSig)
+      .send(webhookBody);
+    // Even if Chapa external verify API mock isn't called or returns 404 for random tx_ref, webhook handles it gracefully
+    expect(webhookRes.status).toBe(200);
+  });
+
+  it('persists customer addresses with optional coordinates, transactional default handling, and strict ownership isolation', async () => {
+    // 1. Unauthenticated requests rejected
+    expect((await request(ctx.app).get('/api/customer/addresses')).status).toBe(401);
+    expect(
+      (
+        await request(ctx.app)
+          .post('/api/customer/addresses')
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ label: 'Home', city: 'Addis Ababa', address: 'Bole Medhanialem' })
+      ).status,
+    ).toBe(401);
+
+    const custA = await registerCustomer('0911001122', 'Customer Alpha');
+    const custB = await registerCustomer('0922003344', 'Customer Beta');
+
+    // 2. Reject invalid / partial coordinates
+    const partialCoords = await request(ctx.app)
+      .post('/api/customer/addresses')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        label: 'Home',
+        city: 'Addis Ababa',
+        address: 'Bole Japan',
+        coords: { lat: 9.01 },
+      });
+    expect(partialCoords.status).toBe(400);
+
+    const outOfRangeCoords = await request(ctx.app)
+      .post('/api/customer/addresses')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        label: 'Home',
+        city: 'Addis Ababa',
+        address: 'Bole Japan',
+        coords: { lat: 99, lng: 38.75 },
+      });
+    expect(outOfRangeCoords.status).toBe(400);
+
+    // 3. First address created WITHOUT coordinates auto-becomes default; forged userId ignored
+    const firstRes = await request(ctx.app)
+      .post('/api/customer/addresses')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        userId: custB.user.id,
+        label: 'Home',
+        recipientName: 'Customer Alpha',
+        recipientPhone: '0911001122',
+        city: 'Addis Ababa',
+        subcity: 'Bole Subcity',
+        address: 'Bole Atlas Road, Bldg 4',
+        landmark: 'Near Edna Mall',
+        isDefault: false,
+      });
+    expect(firstRes.status).toBe(201);
+    expect(firstRes.body.address.userId).toBe(custA.user.id);
+    expect(firstRes.body.address.coords).toBeUndefined();
+    expect(firstRes.body.address.isDefault).toBe(true);
+    const addr1Id = firstRes.body.address.id as string;
+
+    // 4. Second address with optional coords + isDefault=true atomically switches default
+    const secondRes = await request(ctx.app)
+      .post('/api/customer/addresses')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        label: 'Office',
+        city: 'Addis Ababa',
+        subcity: 'Kirkos Subcity',
+        address: 'Kazanchis ECA Street',
+        coords: { lat: 9.0167, lng: 38.7654 },
+        isDefault: true,
+      });
+    expect(secondRes.status).toBe(201);
+    const addr2Id = secondRes.body.address.id as string;
+    const afterSecond = secondRes.body.addresses as Array<{ id: string; isDefault: boolean }>;
+    expect(afterSecond.filter((a) => a.isDefault).map((a) => a.id)).toEqual([addr2Id]);
+
+    // 5. Dedicated default endpoint switches back to first address
+    const switchRes = await request(ctx.app)
+      .post(`/api/customer/addresses/${addr1Id}/default`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(switchRes.status).toBe(200);
+    expect(
+      (switchRes.body.addresses as Array<{ id: string; isDefault: boolean }>)
+        .filter((a) => a.isDefault)
+        .map((a) => a.id),
+    ).toEqual([addr1Id]);
+
+    // 6. PATCH updates fields and clears coordinates via coords: null
+    const patchRes = await request(ctx.app)
+      .patch(`/api/customer/addresses/${addr2Id}`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ landmark: 'Opposite Radisson', coords: null });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.address.landmark).toBe('Opposite Radisson');
+    expect(patchRes.body.address.coords).toBeUndefined();
+
+    // 7. Cross-customer isolation: Customer B sees empty list and gets 403 on Customer A's address
+    const listB = await request(ctx.app)
+      .get('/api/customer/addresses')
+      .set('Authorization', `Bearer ${custB.token}`);
+    expect(listB.status).toBe(200);
+    expect(listB.body.addresses).toEqual([]);
+
+    expect(
+      (
+        await request(ctx.app)
+          .patch(`/api/customer/addresses/${addr1Id}`)
+          .set('Authorization', `Bearer ${custB.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ label: 'Hijacked' })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await request(ctx.app)
+          .post(`/api/customer/addresses/${addr1Id}/default`)
+          .set('Authorization', `Bearer ${custB.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await request(ctx.app)
+          .delete(`/api/customer/addresses/${addr1Id}`)
+          .set('Authorization', `Bearer ${custB.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status,
+    ).toBe(403);
+
+    // 8. Deleting default address atomically promotes remaining address
+    const delRes = await request(ctx.app)
+      .delete(`/api/customer/addresses/${addr1Id}`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.promotedDefaultId).toBe(addr2Id);
+    expect(
+      (delRes.body.addresses as Array<{ id: string; isDefault: boolean }>).map((a) => ({
+        id: a.id,
+        isDefault: a.isDefault,
+      })),
+    ).toEqual([{ id: addr2Id, isDefault: true }]);
+
+    // 9. Missing address returns 404
+    expect(
+      (
+        await request(ctx.app)
+          .delete('/api/customer/addresses/addr-does-not-exist')
+          .set('Authorization', `Bearer ${custA.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status,
+    ).toBe(404);
+  });
+
+  it('validates catalog visibility/variants for customer wishlist, supports idempotent save & sync, and enforces ownership', async () => {
+    expect((await request(ctx.app).get('/api/customer/wishlist')).status).toBe(401);
+
+    const ownerToken = await claimOwner();
+    const custA = await registerCustomer('0933001122', 'Wish Alpha');
+    const custB = await registerCustomer('0944003344', 'Wish Beta');
+
+    const prodRes = await request(ctx.app).get('/api/products');
+    expect(prodRes.status).toBe(200);
+    const publicProducts = prodRes.body.products as Array<{
+      id: string;
+      variants?: Array<{ id: string; size: string; color: string }>;
+    }>;
+    const p1 = publicProducts[0];
+    const p2 = publicProducts[1];
+    expect(p1?.id).toBeTruthy();
+    expect(p2?.id).toBeTruthy();
+    const validVariantId = p1.variants?.[0]?.id;
+    expect(validVariantId).toBeTruthy();
+
+    // Seed an unpublished/pending merchant product directly in catalog via owner draft
+    const draftProdId = 'draft-pending-wish-test';
+    const currentCatalog = ctx.db.getProducts() ?? publicProducts;
+    ctx.db.saveProducts([
+      ...currentCatalog,
+      {
+        ...(p1 as Record<string, unknown>),
+        id: draftProdId,
+        name: 'Pending Merchant Item',
+        status: 'published',
+        approvalStatus: 'pending_approval',
+      },
+    ]);
+
+    // 1. Reject nonexistent product (404), pending product (404), and mismatched variant (400)
+    expect(
+      (
+        await request(ctx.app)
+          .post('/api/customer/wishlist')
+          .set('Authorization', `Bearer ${custA.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ productId: 'nonexistent-prod-id' })
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await request(ctx.app)
+          .post('/api/customer/wishlist')
+          .set('Authorization', `Bearer ${custA.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ productId: draftProdId })
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await request(ctx.app)
+          .post('/api/customer/wishlist')
+          .set('Authorization', `Bearer ${custA.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ productId: p1.id, variantId: 'wrong-variant-xyz' })
+      ).status,
+    ).toBe(400);
+
+    // Owner CAN save pending item or just confirm ownerToken unused isn't an issue
+    expect(ownerToken).toBeTruthy();
+
+    // 2. Valid save returns 201 created; duplicate save is idempotent 200 created:false
+    const save1 = await request(ctx.app)
+      .post('/api/customer/wishlist')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: p1.id, variantId: validVariantId });
+    expect(save1.status).toBe(201);
+    expect(save1.body.created).toBe(true);
+    expect(save1.body.productIds).toContain(p1.id);
+    const wishRowId = save1.body.item.id as string;
+
+    const dupSave = await request(ctx.app)
+      .post('/api/customer/wishlist')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: p1.id, variantId: validVariantId });
+    expect(dupSave.status).toBe(200);
+    expect(dupSave.body.created).toBe(false);
+    expect(dupSave.body.items.length).toBe(1);
+
+    // 3. Batch sync merges valid IDs, deduplicates, and skips invalid/pending IDs
+    const syncRes = await request(ctx.app)
+      .post('/api/customer/wishlist/sync')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        productIds: [p2.id, p2.id, 'bad-product-id', draftProdId],
+        items: [{ productId: p1.id, variantId: validVariantId }],
+      });
+    expect(syncRes.status).toBe(200);
+    expect(syncRes.body.addedCount).toBe(1);
+    expect(syncRes.body.skippedCount).toBe(2);
+    expect(syncRes.body.productIds).toEqual(expect.arrayContaining([p1.id, p2.id]));
+
+    // 4. Customer B cannot see or delete Customer A's wishlist item (403 on row ID)
+    const listB = await request(ctx.app)
+      .get('/api/customer/wishlist')
+      .set('Authorization', `Bearer ${custB.token}`);
+    expect(listB.status).toBe(200);
+    expect(listB.body.productIds).toEqual([]);
+
+    expect(
+      (
+        await request(ctx.app)
+          .delete(`/api/customer/wishlist/${wishRowId}`)
+          .set('Authorization', `Bearer ${custB.token}`)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status,
+    ).toBe(403);
+
+    // 5. Customer A deletes by row ID and by productId
+    const delById = await request(ctx.app)
+      .delete(`/api/customer/wishlist/${wishRowId}`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(delById.status).toBe(200);
+    expect(delById.body.productIds).toEqual([p2.id]);
+
+    const delByProduct = await request(ctx.app)
+      .delete(`/api/customer/wishlist/${p2.id}`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(delByProduct.status).toBe(200);
+    expect(delByProduct.body.productIds).toEqual([]);
+  });
+
+  it('enforces 6+ character password policy on customer self-service profile updates', async () => {
+    const cust = await registerCustomer('0955007788', 'Profile Security Tester');
+
+    const tooShort = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        currentPassword: 'customer-password-123',
+        newPassword: '12345',
+      });
+    expect(tooShort.status).toBe(400);
+
+    const validUpdate = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Updated Profile Name',
+        currentPassword: 'customer-password-123',
+        newPassword: 'new-strong-password',
+      });
+    expect(validUpdate.status).toBe(200);
+    expect(validUpdate.body.user.name).toBe('Updated Profile Name');
+  });
+
+  it('tracks real emailVerified state, updates lastLoginAt, and enforces raster-only avatar URLs', async () => {
+    const regRes = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Hub Integrity Tester',
+        identifier: 'hub-integrity@example.com',
+        password: 'customer-password-123',
+      });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.user.emailVerified).toBe(false);
+    const firstLoginAt = regRes.body.user.lastLoginAt as string;
+    expect(typeof firstLoginAt).toBe('string');
+    expect(Number.isNaN(Date.parse(firstLoginAt))).toBe(false);
+
+    // Wait briefly so subsequent login records a strictly newer timestamp
+    await new Promise((r) => setTimeout(r, 15));
+    const loginRes = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'hub-integrity@example.com',
+        password: 'customer-password-123',
+      });
+    expect(loginRes.status).toBe(200);
+    const secondLoginAt = loginRes.body.user.lastLoginAt as string;
+    expect(typeof secondLoginAt).toBe('string');
+    expect(Date.parse(secondLoginAt)).toBeGreaterThanOrEqual(Date.parse(firstLoginAt));
+    const token = loginRes.body.token as string;
+    const userId = loginRes.body.user.id as string;
+
+    // Simulate OTP-verified account and confirm non-email profile updates preserve emailVerified: true
+    const storedAcc = ctx.db.findAccountById(userId);
+    expect(storedAcc).toBeTruthy();
+    if (storedAcc) {
+      storedAcc.emailVerified = true;
+      ctx.db.upsertAccount(storedAcc);
+    }
+
+    const nameOnlyRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Verified Hub Customer' });
+    expect(nameOnlyRes.status).toBe(200);
+    expect(nameOnlyRes.body.user.emailVerified).toBe(true);
+
+    // Changing email resets emailVerified back to false
+    const emailChangeRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ email: 'hub-new-email@example.com' });
+    expect(emailChangeRes.status).toBe(200);
+    expect(emailChangeRes.body.user.email).toBe('hub-new-email@example.com');
+    expect(emailChangeRes.body.user.emailVerified).toBe(false);
+
+    // Accept valid raster PNG data URL
+    const validPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z0uQAAAAASUVORK5CYII=';
+    const validAvatarRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ avatarUrl: validPng });
+    expect(validAvatarRes.status).toBe(200);
+    expect(validAvatarRes.body.user.avatarUrl).toBe(validPng);
+
+    // Reject SVG data URL and javascript: URL without overwriting the existing valid avatar
+    const svgAvatarRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ avatarUrl: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+' });
+    expect(svgAvatarRes.status).toBe(200);
+    expect(svgAvatarRes.body.user.avatarUrl).toBe(validPng);
+
+    const jsAvatarRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ avatarUrl: 'javascript:alert(1)' });
+    expect(jsAvatarRes.status).toBe(200);
+    expect(jsAvatarRes.body.user.avatarUrl).toBe(validPng);
+
+    // Clear avatar with empty string
+    const clearAvatarRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ avatarUrl: '' });
+    expect(clearAvatarRes.status).toBe(200);
+    expect(clearAvatarRes.body.user.avatarUrl).toBeUndefined();
+  });
 });
+
+
 

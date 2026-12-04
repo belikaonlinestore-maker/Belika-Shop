@@ -13,12 +13,18 @@ import {
   Heart,
   LogOut,
   Mail,
+  MapPin,
   PackageSearch,
+  Pencil,
   Phone,
+  Plus,
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   ShoppingBag,
+  Star,
+  Trash2,
   Truck,
   User,
   X,
@@ -29,6 +35,7 @@ import {
   BranchInfo,
   CartItem,
   COPY,
+  CustomerAddress,
   Department,
   formatPaymentMethodLabel,
   Language,
@@ -39,6 +46,7 @@ import {
 } from '../data/belikaCatalog';
 import { TelegramIcon } from './BrandIcons';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
+import { CustomerProfileHub } from './CustomerProfileHub';
 
 function resolveOrderItemMeta(
   item: StoreOrder['items'][number] & { productName?: string; unitPrice?: number },
@@ -457,6 +465,35 @@ interface AuthAccountModalProps {
   onOpenOrderById?: (orderId: string) => void;
   onOpenProductById?: (productId: string, color?: string, size?: string) => void;
   onOpenDownloads?: () => void;
+  // Phase 2 — Customer Profile Hub props
+  savedAddresses?: CustomerAddress[];
+  onSaveAddress?: (
+    input: {
+      id?: string;
+      label: string;
+      recipientName?: string;
+      recipientPhone?: string;
+      city: string;
+      subcity?: string;
+      address: string;
+      landmark?: string;
+      coords?: { lat: number; lng: number } | null;
+      isDefault?: boolean;
+    },
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteAddress?: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onSetDefaultAddress?: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onUseAddressInCheckout?: (addr: CustomerAddress) => void;
+  favoriteProductIds?: string[];
+  onToggleFavorite?: (productId: string) => void;
+  onUpdateProfile?: (
+    updated: Partial<AuthUser> & { currentPassword?: string; newPassword?: string },
+  ) => Promise<{ ok: boolean; message?: string }>;
+  onNavigateHome?: () => void;
+  onOpenCategories?: () => void;
+  onOpenSearch?: () => void;
+  onAddAllWishlistToBag?: (productIds: string[]) => { added: number; skipped: number };
+  onAddSingleToBag?: (product: Product) => boolean;
 }
 
 export function AuthAccountModal({
@@ -525,46 +562,70 @@ export function AuthAccountModal({
   onOpenOrderById,
   onOpenProductById,
   onOpenDownloads,
+  savedAddresses = [],
+  onSaveAddress,
+  onDeleteAddress,
+  onSetDefaultAddress,
+  onUseAddressInCheckout,
+  favoriteProductIds = [],
+  onToggleFavorite,
+  onUpdateProfile,
+  onNavigateHome,
+  onOpenCategories,
+  onOpenSearch,
+  onAddAllWishlistToBag,
+  onAddSingleToBag,
 }: AuthAccountModalProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showOwnerResetPasscode, setShowOwnerResetPasscode] = useState(false);
-  const [customerTab, setCustomerTab] = useState<'orders' | 'messages' | 'profile'>('orders');
-  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
-  const [cancelReason, setCancelReason] = useState<string>('Changed my mind');
-  const [isCancelling, setIsCancelling] = useState(false);
 
   if (!open) return null;
-  const t = COPY[language];
 
-  // Match orders belonging to this user or fallback to recent store orders
-  const userOrders = orders.filter((o) => {
-    if (!currentUser) return false;
-    const currentDigits = currentUser.identifier.replace(/\D/g, '').slice(-9);
-    const orderPhoneDigits = (o.customerPhone || '').replace(/\D/g, '').slice(-9);
-    if (currentDigits && orderPhoneDigits && currentDigits === orderPhoneDigits) return true;
-    if (
-      o.customerName &&
-      currentUser.name &&
-      o.customerName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
-    ) {
-      return true;
-    }
-    return o.customerPhone === currentUser.identifier;
-  });
-  const displayOrders = userOrders.length > 0 ? userOrders : orders;
-
-  const handleExecuteCancel = async (orderId: string) => {
-    if (!onCancelOrder) return;
-    setIsCancelling(true);
-    try {
-      await onCancelOrder(orderId, cancelReason);
-      setCancellingOrderId(null);
-    } finally {
-      setIsCancelling(false);
-    }
-  };
+  if (currentUser) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs sm:p-4"
+        onClick={onClose}
+      >
+        <CustomerProfileHub
+          language={language}
+          currentUser={currentUser}
+          isStaffUser={isStaffUser}
+          notifications={notifications}
+          unreadNotificationCount={unreadNotificationCount}
+          orders={orders}
+          products={products}
+          savedAddresses={savedAddresses}
+          favoriteProductIds={favoriteProductIds}
+          orderStatusLabel={orderStatusLabel}
+          renderOrderStepper={renderOrderStepper}
+          onClose={onClose}
+          onSignOut={onSignOut}
+          onGoToStaff={onGoToStaff}
+          onOpenTrackOrder={onOpenTrackOrder}
+          onOpenOrderById={onOpenOrderById}
+          onOpenProductById={onOpenProductById}
+          onCancelOrder={onCancelOrder}
+          onMessageSupport={onMessageSupport}
+          onMarkNotificationsRead={onMarkNotificationsRead}
+          onOpenDownloads={onOpenDownloads}
+          onNavigateHome={onNavigateHome}
+          onOpenCategories={onOpenCategories}
+          onOpenSearch={onOpenSearch}
+          onAddAllWishlistToBag={onAddAllWishlistToBag}
+          onAddSingleToBag={onAddSingleToBag}
+          onSaveAddress={onSaveAddress}
+          onDeleteAddress={onDeleteAddress}
+          onSetDefaultAddress={onSetDefaultAddress}
+          onUseAddressInCheckout={onUseAddressInCheckout}
+          onToggleFavorite={onToggleFavorite}
+          onUpdateProfile={onUpdateProfile}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -573,45 +634,37 @@ export function AuthAccountModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`max-h-[92vh] w-full overflow-y-auto border border-[#E5E7EB] bg-white p-5 md:p-6 shadow-2xl ${
-          currentUser ? 'max-w-xl' : 'max-w-md'
-        }`}
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto border border-[#E5E7EB] bg-white p-5 md:p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
             <img src={logoSrc} alt="Belika" className="h-8 w-auto object-contain" />
             <div>
               <h3 className="font-display text-lg font-bold text-[#111111]">
-                {currentUser
+                {resetStep
                   ? language === 'en'
-                    ? 'Customer Dashboard'
-                    : 'የደንበኛ ዳሽቦርድ'
-                  : resetStep
+                    ? 'Reset Password'
+                    : 'የይለፍ ቃል ቀይር'
+                  : showOtpStep
                     ? language === 'en'
-                      ? 'Reset Password'
-                      : 'የይለፍ ቃል ቀይር'
-                    : showOtpStep
+                      ? 'Verify Email Address'
+                      : 'ኢሜይልዎን ያረጋግጡ'
+                    : authMode === 'signup'
                       ? language === 'en'
-                        ? 'Verify Email Address'
-                        : 'ኢሜይልዎን ያረጋግጡ'
-                      : authMode === 'signup'
+                        ? 'Create Customer Account'
+                        : 'የደንበኛ መለያ ይፍጠሩ'
+                      : authMode === 'claim-owner'
                         ? language === 'en'
-                          ? 'Create Customer Account'
-                          : 'የደንበኛ መለያ ይፍጠሩ'
-                        : authMode === 'claim-owner'
-                          ? language === 'en'
-                            ? 'Setup Store Owner Account'
-                            : 'የባለቤት መለያ አዘጋጅ'
-                          : language === 'en'
-                            ? 'Sign In'
-                            : 'ወደ መለያ ይግቡ'}
+                          ? 'Setup Store Owner Account'
+                          : 'የባለቤት መለያ አዘጋጅ'
+                        : language === 'en'
+                          ? 'Sign In'
+                          : 'ወደ መለያ ይግቡ'}
               </h3>
               <p className="text-[11px] text-[#52525B]">
-                {currentUser
-                  ? `${currentUser.name} (${currentUser.identifier})`
-                  : resetStep === 'passcode'
-                    ? language === 'en'
-                      ? 'Reset your Store Owner password using your Admin Setup Passcode'
+                {resetStep === 'passcode'
+                  ? language === 'en'
+                    ? 'Reset your Store Owner password using your Admin Setup Passcode'
                       : 'የባለቤት የይለፍ ቃልዎን በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'
                     : resetStep
                       ? language === 'en'
@@ -637,644 +690,7 @@ export function AuthAccountModal({
           </button>
         </div>
 
-        {currentUser ? (
-          <div className="mt-4 space-y-4">
-            {/* Customer Dashboard Navigation Tabs */}
-            <div className="flex border border-[#E5E7EB] bg-[#FAFAFA] p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setCustomerTab('orders')}
-                className={`flex flex-1 items-center justify-center gap-1.5 py-2 font-semibold transition ${
-                  customerTab === 'orders'
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#52525B] hover:text-[#111111]'
-                }`}
-              >
-                <ShoppingBag className="h-3.5 w-3.5" />
-                <span>
-                  {language === 'en' ? 'My Orders' : 'ትዕዛዞቼ'} <span className="font-sans font-bold tabular-nums lining-nums">({displayOrders.length})</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCustomerTab('messages')}
-                className={`flex flex-1 items-center justify-center gap-1.5 py-2 font-semibold transition ${
-                  customerTab === 'messages'
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#52525B] hover:text-[#111111]'
-                }`}
-              >
-                <Bell className="h-3.5 w-3.5" />
-                <span>{language === 'en' ? 'Messages' : 'መልእክቶች'}</span>
-                {unreadNotificationCount > 0 && (
-                  <span className="rounded-full bg-[#F97316] px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
-                    {unreadNotificationCount}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCustomerTab('profile')}
-                className={`flex flex-1 items-center justify-center gap-1.5 py-2 font-semibold transition ${
-                  customerTab === 'profile'
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#52525B] hover:text-[#111111]'
-                }`}
-              >
-                <User className="h-3.5 w-3.5" />
-                <span>{language === 'en' ? 'Profile' : 'መረጃ'}</span>
-              </button>
-            </div>
-
-            {/* TAB 1: MY ORDERS & DELIVERIES */}
-            {customerTab === 'orders' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#111111]">
-                    {language === 'en' ? 'Active & Past Orders' : 'የትዕዛዝ ታሪክ'}
-                  </span>
-                  <span className="text-[11px] text-[#52525B] tabular-nums">
-                    {displayOrders.length}{' '}
-                    {language === 'en' ? 'orders registered' : 'ትዕዛዞች'}
-                  </span>
-                </div>
-
-                {displayOrders.length === 0 ? (
-                  <div className="border border-dashed border-[#E5E7EB] bg-[#FAFAFA] p-6 text-center text-xs">
-                    <ShoppingBag className="mx-auto h-8 w-8 text-[#A1A1AA]" />
-                    <p className="mt-2 font-semibold text-[#111111]">
-                      {language === 'en' ? 'No orders placed yet' : 'እስካሁን ምንም ትዕዛዝ አልተቀመጠም'}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#52525B]">
-                      {language === 'en'
-                        ? 'Your placed orders, delivery rider assignments, and receipts will appear here.'
-                        : 'የተዘዙ እቃዎች፣ የማድረሻ ሰራተኛ ስልክ እና ደረሰኝ እዚህ ይታያሉ።'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="mt-3 bg-[#111111] px-4 py-2 font-semibold text-white transition-colors hover:bg-[#EA580C]"
-                    >
-                      {language === 'en' ? 'Explore Store Catalog' : 'እቃዎችን ይመልከቱ'}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3.5">
-                    {displayOrders.map((ord) => {
-                      const isCancelable =
-                        ord.status === 'requested' ||
-                        (ord.status === 'confirmed' && ord.paymentMethod === 'cod');
-
-                      return (
-                        <div
-                          key={ord.id}
-                          className="border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs"
-                        >
-                          {/* Order Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
-                            <div>
-                              <span className="font-mono text-sm font-bold text-[#111111] tabular-nums">
-                                #{ord.id}
-                              </span>
-                              <span className="ml-2 text-[10px] text-[#71717A]">
-                                {new Date(ord.createdAt).toLocaleDateString()}
-                              </span>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                ord.status === 'completed'
-                                  ? 'border border-[#166534]/30 bg-[#DCFCE7] text-[#166534]'
-                                  : ord.status === 'out-for-delivery'
-                                    ? 'border border-[#F97316]/35 bg-[#FFF7ED] text-[#C2410C]'
-                                    : ord.status === 'confirmed'
-                                      ? 'border border-[#111111]/20 bg-[#FAFAFA] text-[#111111]'
-                                      : ord.status === 'cancelled'
-                                        ? 'border border-[#DC2626]/30 bg-[#FEF2F2] text-[#DC2626]'
-                                        : 'border border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]'
-                              }`}
-                            >
-                              {orderStatusLabel(ord.status)}
-                            </span>
-                          </div>
-
-                          {/* Stepper Progress */}
-                          {renderOrderStepper && (
-                            <div className="mt-2">{renderOrderStepper(ord.status)}</div>
-                          )}
-
-                          {/* Assigned Delivery Driver Banner */}
-                          {ord.deliveryRiderName && (
-                            <div className="mt-2.5 flex items-center justify-between border border-[#166534]/30 bg-[#DCFCE7] p-2.5 text-xs">
-                              <div className="flex items-center gap-2">
-                                <div className="flex h-7 w-7 items-center justify-center bg-[#166534] text-white">
-                                  <Truck className="h-4 w-4" />
-                                </div>
-                                <div>
-                                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#166534]">
-                                    {language === 'en'
-                                      ? 'Assigned Delivery Driver'
-                                      : 'የተመደበ የማድረስ ሰራተኛ'}
-                                  </span>
-                                  <span className="block font-bold text-[#111111]">
-                                    {ord.deliveryRiderName}
-                                  </span>
-                                </div>
-                              </div>
-                              {ord.deliveryRiderPhone && (
-                                <a
-                                  href={`tel:${ord.deliveryRiderPhone}`}
-                                  className="inline-flex items-center gap-1.5 bg-[#166534] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#111111]"
-                                >
-                                  <Phone className="h-3 w-3" />
-                                  <span>{ord.deliveryRiderPhone}</span>
-                                </a>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Product Confirmation Items */}
-                          <div className="mt-3 border border-[#E5E7EB]">
-                            <div className="bg-[#FAFAFA] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
-                              {language === 'en'
-                                ? `Confirmed Products (${ord.items.length})`
-                                : `የተረጋገጡ እቃዎች (${ord.items.length})`}
-                            </div>
-                            <div className="divide-y divide-[#E5E7EB] bg-white">
-                              {ord.items.map((item) => {
-                                const prod = products.find((p) => p.id === item.productId);
-                                const img = prod?.images?.[0];
-                                return (
-                                  <div
-                                    key={item.id}
-                                    className="flex items-center gap-2.5 p-2 text-xs"
-                                  >
-                                    {img ? (
-                                      <img
-                                        src={img}
-                                        alt={prod?.name || item.productId}
-                                        className="h-10 w-10 border border-[#E5E7EB] object-cover"
-                                      />
-                                    ) : (
-                                      <div className="flex h-10 w-10 items-center justify-center bg-[#FAFAFA] text-[10px] text-[#71717A]">
-                                        IMG
-                                      </div>
-                                    )}
-                                    <div className="min-w-0 flex-1">
-                                      <p className="font-semibold leading-snug text-[#111111]">
-                                        {prod?.name || item.productId}
-                                      </p>
-                                      <p className="text-[11px] text-[#52525B]">
-                                        Size:{' '}
-                                        <strong className="text-[#111111]">{item.size}</strong> ·
-                                        Color:{' '}
-                                        <strong className="text-[#111111]">{item.color}</strong>
-                                      </p>
-                                    </div>
-                                    <div className="text-right tabular-nums">
-                                      <span className="font-bold text-[#111111]">
-                                        × {item.quantity}
-                                      </span>
-                                      {prod?.price ? (
-                                        <p className="text-[10px] text-[#52525B]">
-                                          ETB {(prod.price * item.quantity).toLocaleString('en-US')}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Fulfillment, Address, and Total */}
-                          <div className="mt-2.5 space-y-1 bg-[#FAFAFA] p-2.5 text-xs text-[#52525B]">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-[#111111]">
-                                {ord.fulfillment === 'pickup'
-                                  ? 'Pickup: Belika Store'
-                                  : `Delivery: ${ord.deliveryCity || 'Addis Ababa'}${
-                                      ord.deliverySubcity ? ` (${ord.deliverySubcity})` : ''
-                                    } · ${ord.deliveryAddress || ''}`}
-                              </span>
-                              <span className="shrink-0 font-bold text-[#111111] tabular-nums">
-                                ETB {ord.total.toLocaleString('en-US')}
-                              </span>
-                            </div>
-                            {ord.paymentMethod && (
-                              <p className="text-[11px]">
-                                {language === 'en' ? 'Payment: ' : 'ክፍያ: '}
-                                <span className="font-medium text-[#111111]">
-                                  {formatPaymentMethodLabel(ord.paymentMethod, language)}
-                                </span>
-                                {ord.paymentReference && ` (Ref: ${ord.paymentReference})`}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Cancellation Status & Actions */}
-                          {ord.status === 'cancelled' ? (
-                            <div className="mt-2.5 border border-[#DC2626]/30 bg-[#FEF2F2] p-2 text-xs text-[#DC2626]">
-                              <span className="font-bold">
-                                {language === 'en' ? 'Order Cancelled: ' : 'ትዕዛዝ ተሰርዟል: '}
-                              </span>
-                              <span>{ord.cancellationReason || 'Customer requested'}</span>
-                            </div>
-                          ) : isCancelable ? (
-                            <div className="mt-2.5 border border-[#E5E7EB] bg-[#FAFAFA] p-2">
-                              {cancellingOrderId === ord.id ? (
-                                <div className="space-y-2">
-                                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#DC2626]">
-                                    <AlertCircle className="h-3.5 w-3.5" />
-                                    <span>
-                                      {language === 'en'
-                                        ? 'Are you sure you want to cancel this order?'
-                                        : 'ይህን ትዕዛዝ በእርግጥ መሰረዝ ይፈልጋሉ?'}
-                                    </span>
-                                  </div>
-                                  <select
-                                    value={cancelReason}
-                                    onChange={(e) => setCancelReason(e.target.value)}
-                                    className="min-h-[34px] w-full border border-[#E5E7EB] bg-white px-2 text-xs"
-                                  >
-                                    <option value="Changed my mind">Changed my mind</option>
-                                    <option value="Found better alternative">Found better alternative</option>
-                                    <option value="Incorrect address or phone">Incorrect address or phone</option>
-                                    <option value="Wrong size or color ordered">Wrong size or color ordered</option>
-                                    <option value="Ordered by mistake">Ordered by mistake</option>
-                                  </select>
-                                  <div className="flex gap-2">
-                                    <button
-                                      type="button"
-                                      disabled={isCancelling}
-                                      onClick={() => void handleExecuteCancel(ord.id)}
-                                      className="bg-[#DC2626] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#B91C1C] disabled:opacity-60"
-                                    >
-                                      {isCancelling
-                                        ? 'Cancelling…'
-                                        : language === 'en'
-                                          ? 'Yes, Cancel Order'
-                                          : 'አዎ፣ ትዕዛዙን ሰርዝ'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setCancellingOrderId(null)}
-                                      className="border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111111]"
-                                    >
-                                      {language === 'en' ? 'Keep Order' : 'ይቅር'}
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] text-[#52525B]">
-                                    {ord.paymentMethod === 'cod'
-                                      ? language === 'en'
-                                        ? 'Cash on Delivery order — free cancellation before rider dispatches.'
-                                        : 'የእጅ በእጅ ክፍያ — ከመላኩ በፊት መሰረዝ ይችላሉ።'
-                                      : language === 'en'
-                                        ? 'Pending confirmation — free cancellation.'
-                                        : 'ገና ያልተረጋገጠ — በማንኛውም ጊዜ መሰረዝ ይችላሉ።'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCancellingOrderId(ord.id);
-                                      setCancelReason('Changed my mind');
-                                    }}
-                                    className="shrink-0 border border-[#DC2626]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                                  >
-                                    {language === 'en' ? 'Cancel Order' : 'ትዕዛዝ ሰርዝ'}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          ) : null}
-
-                          {/* Order Actions */}
-                          <div className="mt-2.5 flex justify-end gap-2">
-                            {onMessageSupport && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onMessageSupport(ord.id);
-                                }}
-                                className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
-                              >
-                                {language === 'en' ? 'Message Support' : 'ድጋፍ ጠይቅ'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 2: MESSAGES & ALERTS */}
-            {customerTab === 'messages' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 font-bold text-[#111111]">
-                    <Bell className="h-3.5 w-3.5 text-[#F97316]" />
-                    <span>
-                      {language === 'en'
-                        ? 'Notification & Message Center'
-                        : 'የማሳወቂያ እና የመልእክት ማዕከል'}
-                    </span>
-                  </div>
-                  {unreadNotificationCount > 0 && onMarkNotificationsRead && (
-                    <button
-                      type="button"
-                      onClick={() => onMarkNotificationsRead()}
-                      className="text-[11px] font-semibold text-[#C2410C] underline"
-                    >
-                      {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
-                    </button>
-                  )}
-                </div>
-
-                {notifications.length === 0 ? (
-                  <div className="border border-dashed border-[#E5E7EB] bg-[#FAFAFA] p-6 text-center text-xs">
-                    <Bell className="mx-auto h-7 w-7 text-[#A1A1AA]" />
-                    <p className="mt-2 font-semibold text-[#111111]">
-                      {language === 'en' ? 'No new messages' : 'ምንም አዲስ መልእክት የለም'}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#52525B]">
-                      {language === 'en'
-                        ? 'Payment confirmations, assigned rider dispatch alerts, and store replies appear here instantly.'
-                        : 'የክፍያ ማረጋገጫ፣ የማድረስ ሰራተኛ ስልክ እና መልእክቶች እዚህ ይደርሳሉ።'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                    {notifications.map((item) => {
-                      const linkedOrder = item.orderId ? orders.find((o) => o.id === item.orderId) : null;
-                      const firstLine = linkedOrder?.items?.[0];
-                      const linkedProduct =
-                        (item.productId ? products.find((p) => p.id === item.productId) : null) ||
-                        (firstLine ? products.find((p) => p.id === firstLine.productId) : null);
-                      const summary = item.itemSummary;
-                      const thumb = summary?.thumbnail || linkedProduct?.images?.[0];
-                      const displayProductName =
-                        summary?.productName ||
-                        (linkedProduct
-                          ? language === 'en'
-                            ? linkedProduct.name
-                            : linkedProduct.nameAm || linkedProduct.name
-                          : item.orderId || '');
-                      const variantLine = summary
-                        ? `${summary.color ? `${summary.color} · ` : ''}${summary.size ? `Size ${summary.size} · ` : ''}${summary.quantity ? `×${summary.quantity}` : ''}`
-                        : firstLine
-                          ? `${firstLine.color} · Size ${firstLine.size} · ×${firstLine.quantity}`
-                          : '';
-                      const displayPrice =
-                        summary?.price ?? linkedOrder?.total ?? linkedProduct?.price ?? 0;
-
-                      const handleOpenNotificationRef = () => {
-                        if (!item.isRead && onMarkNotificationsRead) {
-                          onMarkNotificationsRead(item.id);
-                        }
-                        if (item.orderId && onOpenOrderById) {
-                          onOpenOrderById(item.orderId);
-                          return;
-                        }
-                        if (item.productId && onOpenProductById) {
-                          onOpenProductById(item.productId, summary?.color, summary?.size);
-                          return;
-                        }
-                        if (item.orderId) {
-                          setCustomerTab('orders');
-                        }
-                      };
-
-                      const hasRef = Boolean(item.orderId || item.productId || summary);
-
-                      return (
-                        <div
-                          key={item.id}
-                          onClick={hasRef ? handleOpenNotificationRef : undefined}
-                          className={`block w-full border p-3 text-left transition ${
-                            hasRef ? 'cursor-pointer hover:border-[#111111]' : ''
-                          } ${
-                            item.isRead
-                              ? 'border-[#E5E7EB] bg-white text-[#52525B]'
-                              : 'border-[#FED7AA] bg-[#FFF7ED] text-[#111111] shadow-xs'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-xs">
-                              {language === 'en' ? item.title : item.titleAm}
-                            </span>
-                            {!item.isRead && (
-                              <span className="h-2 w-2 shrink-0 rounded-full bg-[#F97316]" />
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs">
-                            {language === 'en' ? item.body : item.bodyAm}
-                          </p>
-
-                          {/* Linked Order / Product Card */}
-                          {hasRef && (
-                            <div className="mt-2.5 flex items-center gap-2.5 border border-[#E5E7EB] bg-[#FAFAFA] p-2">
-                              <div className="relative h-12 w-12 shrink-0 overflow-hidden border border-[#E5E7EB] bg-white">
-                                {thumb ? (
-                                  <img
-                                    src={thumb}
-                                    alt={displayProductName || 'Product'}
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex h-full w-full items-center justify-center bg-[#F4F4F5] text-[9px] font-bold text-[#71717A]">
-                                    BELIKA
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="font-bold leading-snug text-xs text-[#111111]">
-                                  {displayProductName || linkedOrder?.id}
-                                </p>
-                                <p className="mt-0.5 text-[10px] text-[#52525B]">
-                                  {variantLine ? `${variantLine} · ` : ''}
-                                  {displayPrice > 0 && (
-                                    <strong className="text-[#111111] tabular-nums">
-                                      ETB {displayPrice.toLocaleString('en-US')}
-                                    </strong>
-                                  )}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!item.isRead && onMarkNotificationsRead) {
-                                    onMarkNotificationsRead(item.id);
-                                  }
-                                  if (item.orderId && onOpenOrderById) {
-                                    onOpenOrderById(item.orderId);
-                                  } else if (item.productId && onOpenProductById) {
-                                    onOpenProductById(item.productId, summary?.color, summary?.size);
-                                  } else {
-                                    onClose();
-                                    if (onOpenTrackOrder) onOpenTrackOrder();
-                                    else onGoToOrders();
-                                  }
-                                }}
-                                className="inline-flex shrink-0 items-center gap-1 bg-[#111111] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#EA580C]"
-                              >
-                                <span>
-                                  {item.orderId
-                                    ? language === 'en'
-                                      ? 'Open Order'
-                                      : 'ትዕዛዝ ክፈት'
-                                    : language === 'en'
-                                      ? 'View Item'
-                                      : 'ምርት እይ'}
-                                </span>
-                              </button>
-                            </div>
-                          )}
-
-                          <div
-                            className="mt-1.5 flex items-center justify-between text-[10px] text-[#71717A]"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span>
-                              {new Date(item.createdAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                            {!item.isRead && onMarkNotificationsRead && (
-                              <button
-                                type="button"
-                                onClick={() => onMarkNotificationsRead(item.id)}
-                                className="font-semibold text-[#C2410C] underline"
-                              >
-                                {language === 'en' ? 'Mark read' : 'አንብቤዋለሁ'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {onMessageSupport && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onMessageSupport();
-                    }}
-                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 border border-[#111111] bg-white text-xs font-semibold text-[#111111] transition hover:bg-[#FAFAFA]"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>
-                      {language === 'en'
-                        ? 'Send Message to Customer Support'
-                        : 'ለደንበኛ ድጋፍ መልእክት ላክ'}
-                    </span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* TAB 3: PROFILE & DETAILS */}
-            {customerTab === 'profile' && (
-              <div className="space-y-3 text-xs">
-                <div className="border border-[#E5E7EB] bg-[#FAFAFA] p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-base font-bold text-[#111111]">{currentUser.name}</p>
-                      <p className="text-[#52525B]">{currentUser.identifier}</p>
-                    </div>
-                    <span className="shrink-0 bg-[#111111] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                      {currentUser.role === 'owner' ? 'Owner Admin' : currentUser.role}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border border-[#E5E7EB] bg-white p-3 text-xs text-[#52525B]">
-                  <p className="font-bold text-[#111111]">
-                    {language === 'en' ? 'Store & Delivery Policy' : 'የማድረስ መመሪያ'}
-                  </p>
-                  <p className="mt-1">
-                    • <strong>Addis Ababa:</strong> Flat 300 ETB store delivery fee. Delivered directly to your home or office.
-                  </p>
-                  <p className="mt-0.5">
-                    • <strong>Regional (Hawassa, Bahir Dar, etc.):</strong> Dispatched safely via regional bus/cargo service with tracking.
-                  </p>
-                </div>
-
-                <div className={`grid gap-2 ${isStaffUser ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                  <button
-                    type="button"
-                    onClick={onGoToWishlist}
-                    className="group flex items-center justify-between border border-[#FED7AA] bg-[#FFF7ED] p-3.5 pr-4 sm:pr-5 text-left transition-colors hover:border-[#F97316] hover:bg-[#FFEDD5]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#F97316] text-white">
-                        <Heart className="h-4 w-4 fill-white" />
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">
-                          {t.wishlist}
-                        </p>
-                        <p className="mt-0.5 text-base font-bold text-[#111111] tabular-nums lining-nums">
-                          {favoritesCount} {language === 'en' ? 'saved' : 'እቃ'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-white/80 px-2.5 py-1 text-xs font-bold text-[#C2410C] shadow-xs transition-all group-hover:bg-white group-hover:translate-x-0.5">
-                      <span>{language === 'en' ? 'Open' : 'ክፈት'}</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </span>
-                  </button>
-                  {isStaffUser && (
-                    <button
-                      type="button"
-                      onClick={onGoToStaff}
-                      className="flex items-center justify-between border border-[#111111] bg-[#111111] p-3.5 text-left text-white transition-colors hover:bg-[#EA580C] hover:border-[#EA580C]"
-                    >
-                      <div>
-                        <p className="text-[11px] text-[#FED7AA]">Merchant Portal</p>
-                        <p className="mt-0.5 text-sm font-bold">Staff Console →</p>
-                      </div>
-                    </button>
-                  )}
-                </div>
-
-                {currentUser.role === 'owner' && onOpenDownloads && (
-                  <button
-                    type="button"
-                    onClick={onOpenDownloads}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 border border-[#111111] bg-[#111111] px-3 text-xs font-bold text-[#FED7AA] transition hover:bg-[#EA580C] hover:border-[#EA580C] hover:text-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {language === 'en'
-                        ? 'Download Expo Bundle & Full Project (.zip)'
-                        : 'የExpo እና ሙሉ ፕሮጀክት ፋይሎችን አውርድ (.zip)'}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2]"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>{language === 'en' ? 'Sign Out' : 'ውጣ'}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        ) : resetStep === 'request' ? (
+        {resetStep === 'request' ? (
           <form onSubmit={onRequestResetOtp} className="mt-4 space-y-3">
             <p className="text-xs text-[#52525B]">
               {language === 'en'

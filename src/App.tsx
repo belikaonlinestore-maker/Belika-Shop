@@ -42,6 +42,7 @@ import {
   computeDistanceKm,
   COPY,
   createDefaultBankAccounts,
+  CustomerAddress,
   CustomerProfile,
   DEFAULT_BRANCHES,
   DEFAULT_CATEGORIES,
@@ -321,6 +322,10 @@ export default function App() {
   const [favorites, setFavorites] = useState<string[]>(() =>
     safeLoad<string[]>(STORAGE_KEYS.favorites, []),
   );
+  const favoritesRef = useRef<string[]>(favorites);
+  favoritesRef.current = favorites;
+  const syncedWishlistUserIdRef = useRef<string | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
     safeLoad<string[]>(STORAGE_KEYS.recentlyViewed, []),
   );
@@ -799,6 +804,49 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/customer/addresses', { credentials: 'include', headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.addresses)) {
+          const list = data.addresses as CustomerAddress[];
+          setSavedAddresses(list);
+          const defAddr = list.find((a) => a.isDefault) ?? list[0];
+          if (defAddr) {
+            setDeliveryAddress((prev) => {
+              if (prev.trim()) return prev;
+              setDeliveryCity(defAddr.city);
+              if (defAddr.subcity) setDeliverySubcity(defAddr.subcity);
+              if (defAddr.landmark) setDeliveryLandmark(defAddr.landmark);
+              if (defAddr.coords) setDeliveryCoords(defAddr.coords);
+              return defAddr.address;
+            });
+          }
+        }
+      })
+      .catch(() => {});
+
+    if (syncedWishlistUserIdRef.current !== currentUser.id) {
+      syncedWishlistUserIdRef.current = currentUser.id;
+      const localDraftIds = favoritesRef.current.slice(0, 50);
+      const wishlistReq =
+        localDraftIds.length > 0
+          ? fetch('/api/customer/wishlist/sync', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { ...headers, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productIds: localDraftIds }),
+            })
+          : fetch('/api/customer/wishlist', { credentials: 'include', headers });
+      wishlistReq
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.productIds)) {
+            setFavorites(data.productIds as string[]);
+          }
+        })
+        .catch(() => {});
+    }
 
     if (!isStaffUser) return;
     fetch('/api/admin/products', { credentials: 'include', headers })
@@ -1518,9 +1566,161 @@ export default function App() {
   const departmentLabel = (item: Department) =>
     ({ All: t.all, Men: t.men, Women: t.women, Kids: t.kids }[item]);
 
-  const toggleFavorite = (id: string) => {
-    setFavorites((current) =>
-      current.includes(id) ? current.filter((saved) => saved !== id) : [...current, id],
+  const toggleFavorite = (id: string, variantId?: string) => {
+    const wasSaved = favoritesRef.current.includes(id);
+    const optimistic = wasSaved
+      ? favoritesRef.current.filter((saved) => saved !== id)
+      : [...favoritesRef.current, id];
+    setFavorites(optimistic);
+
+    if (!currentUser) return;
+    const req = wasSaved
+      ? fetch(
+          `/api/customer/wishlist/${encodeURIComponent(id)}${
+            variantId ? `?variantId=${encodeURIComponent(variantId)}` : ''
+          }`,
+          {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: buildAuthHeaders(),
+          },
+        )
+      : fetch('/api/customer/wishlist', {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({ productId: id, ...(variantId ? { variantId } : {}) }),
+        });
+
+    void req
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as {
+          productIds?: string[];
+          error?: string;
+        };
+        if (res.ok && Array.isArray(data.productIds)) {
+          setFavorites(data.productIds);
+        } else if (!res.ok) {
+          setFavorites((curr) =>
+            wasSaved ? (curr.includes(id) ? curr : [...curr, id]) : curr.filter((x) => x !== id),
+          );
+          if (data.error) setToast(data.error);
+        }
+      })
+      .catch(() => {
+        // Keep optimistic state if temporarily offline; next sync reconciles
+      });
+  };
+
+  const handleSaveAddress = async (input: {
+    id?: string;
+    label: string;
+    recipientName?: string;
+    recipientPhone?: string;
+    city: string;
+    subcity?: string;
+    address: string;
+    landmark?: string;
+    coords?: { lat: number; lng: number } | null;
+    isDefault?: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
+    try {
+      const isEdit = Boolean(input.id);
+      const url = isEdit
+        ? `/api/customer/addresses/${encodeURIComponent(input.id!)}`
+        : '/api/customer/addresses';
+      const { id: _ignored, ...payload } = input;
+      const res = await fetch(url, {
+        method: isEdit ? 'PATCH' : 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        addresses?: CustomerAddress[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not save address.' };
+      }
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error while saving address.' };
+    }
+  };
+
+  const handleSetDefaultAddress = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
+    try {
+      const res = await fetch(`/api/customer/addresses/${encodeURIComponent(id)}/default`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        addresses?: CustomerAddress[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not update default address.' };
+      }
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error updating default address.' };
+    }
+  };
+
+  const handleDeleteAddress = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
+    try {
+      const res = await fetch(`/api/customer/addresses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        addresses?: CustomerAddress[];
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not delete address.' };
+      }
+      if (Array.isArray(data.addresses)) {
+        setSavedAddresses(data.addresses);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error deleting address.' };
+    }
+  };
+
+  const handleUseAddressInCheckout = (addr: CustomerAddress) => {
+    setFulfillment('delivery');
+    if (addr.recipientName) setCustomerName(addr.recipientName);
+    if (addr.recipientPhone) setCustomerPhone(addr.recipientPhone);
+    setDeliveryCity(addr.city);
+    setDeliverySubcity(addr.subcity || '');
+    setDeliveryAddress(addr.address);
+    setDeliveryLandmark(addr.landmark || '');
+    setDeliveryCoords(addr.coords);
+    setDeliveryZone(addr.zone);
+    setDeliveryDistanceKm(
+      addr.coords ? computeDistanceKm(activeBranchInfo.coords, addr.coords) : undefined,
+    );
+    setShowAuthModal(false);
+    setView('cart');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setToast(
+      language === 'en'
+        ? `Using "${addr.label}" for delivery`
+        : `"${addr.label}" ለማድረሻ ተመርጧል`,
     );
   };
 
@@ -2418,6 +2618,15 @@ export default function App() {
     }).catch(() => {});
     setAuthToken('');
     setCurrentUser(null);
+    syncedWishlistUserIdRef.current = null;
+    setSavedAddresses([]);
+    setFavorites([]);
+    setCustomerProfile({ name: '', phone: '' });
+    setDeliveryAddress('');
+    setDeliveryLandmark('');
+    setDeliveryCoords(undefined);
+    setDeliveryZone(undefined);
+    setDeliveryDistanceKm(undefined);
     setNotifications([]);
     setUnreadNotificationCount(0);
     setShopSales([]);
@@ -2430,6 +2639,8 @@ export default function App() {
       window.localStorage.removeItem(CACHE_KEYS.supportMessages);
       window.localStorage.removeItem(CACHE_KEYS.movements);
       window.localStorage.removeItem(CACHE_KEYS.shopSales);
+      window.localStorage.removeItem(STORAGE_KEYS.favorites);
+      window.localStorage.removeItem(STORAGE_KEYS.profile);
     } catch {
       // ignore storage errors
     }
@@ -4318,6 +4529,7 @@ export default function App() {
           products={products}
           promos={promos}
           orders={orders}
+          savedAddresses={savedAddresses}
           activeBranchInfo={activeBranchInfo}
           activePromo={activePromo}
           promoDiscountAmount={promoDiscountAmount}
@@ -5585,6 +5797,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenTrackOrder={() => {
+          setShowAuthModal(false);
           setTrackLookupOrderId(undefined);
           setShowTrackLookupModal(true);
         }}
@@ -5610,6 +5823,81 @@ export default function App() {
           setDownloadError(null);
           setDownloadTab('expo');
           setShowExpoModal(true);
+        }}
+        savedAddresses={savedAddresses}
+        onSaveAddress={handleSaveAddress}
+        onDeleteAddress={handleDeleteAddress}
+        onSetDefaultAddress={handleSetDefaultAddress}
+        onUseAddressInCheckout={handleUseAddressInCheckout}
+        favoriteProductIds={favorites}
+        onToggleFavorite={toggleFavorite}
+        onUpdateProfile={handleUpdateProfile}
+        onNavigateHome={() => {
+          setShowAuthModal(false);
+          setView('shop');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenCategories={() => {
+          setShowAuthModal(false);
+          setView('shop');
+          setShowCategoryDrawer(true);
+        }}
+        onOpenSearch={() => {
+          setShowAuthModal(false);
+          setView('shop');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.setTimeout(() => {
+            const input = document.querySelector<HTMLInputElement>(
+              'input[aria-label="Search Belika collection"], input[type="search"], input[placeholder*="Search"], input[placeholder*="ፈልግ"]',
+            );
+            input?.focus();
+          }, 120);
+        }}
+        onAddSingleToBag={(prod) => {
+          const available = prod.variants?.find((v) => {
+            const inCart = validCartItems
+              .filter((item) => item.productId === prod.id && item.variantId === v.id)
+              .reduce((sum, item) => sum + item.quantity, 0);
+            return v.stock > inCart;
+          });
+          if (!available) return false;
+          return addToCart(prod, available.size, available.color, 1);
+        }}
+        onAddAllWishlistToBag={(ids) => {
+          let added = 0;
+          let skipped = 0;
+          const pendingByVariant = new Map<string, number>();
+          for (const pid of ids) {
+            const prod = products.find((p) => p.id === pid);
+            const available = prod?.variants?.find((v) => {
+              const key = `${pid}::${v.id}`;
+              const inCart = validCartItems
+                .filter((item) => item.productId === pid && item.variantId === v.id)
+                .reduce((sum, item) => sum + item.quantity, 0);
+              const queued = pendingByVariant.get(key) ?? 0;
+              return v.stock > inCart + queued;
+            });
+            if (!prod || !available) {
+              skipped += 1;
+              continue;
+            }
+            const ok = addToCart(prod, available.size, available.color, 1);
+            if (ok) {
+              const key = `${pid}::${available.id}`;
+              pendingByVariant.set(key, (pendingByVariant.get(key) ?? 0) + 1);
+              added += 1;
+            } else {
+              skipped += 1;
+            }
+          }
+          if (added > 0) {
+            setToast(
+              language === 'en'
+                ? `Added ${added} wishlist item${added > 1 ? 's' : ''} to bag${skipped ? ` (${skipped} unavailable)` : ''}`
+                : `${added} ዕቃ(ዎች) ወደ ጋሪ ተጨምረዋል`,
+            );
+          }
+          return { added, skipped };
         }}
       />
 

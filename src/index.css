@@ -4,13 +4,20 @@
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --color-obsidian: #111111;
+  --color-obsidian-soft: #18181B;
   --color-gold: #F97316;
   --color-gold-hover: #EA580C;
+  --color-accent-soft: #FFF7ED;
+  --color-accent-border: #FED7AA;
   --color-sand: #FAFAFA;
+  --color-surface-subtle: #F4F4F5;
   --color-paper: #FFFFFF;
   --color-charcoal: #52525B;
+  --color-ink-muted: #71717A;
   --color-stone-border: #E5E7EB;
   --color-olive: #166534;
+  --color-emerald-soft: #ECFDF5;
+  --color-emerald-border: #BBF7D0;
   --color-rust: #DC2626;
   --color-amber-warm: #C2410C;
 }
