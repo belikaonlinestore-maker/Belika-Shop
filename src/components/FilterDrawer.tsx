@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { COPY, Department, Language, PriceBand, SortOption } from '../data/belikaCatalog';
 
@@ -50,40 +51,51 @@ export function FilterDrawer({
   onSetInStockOnly,
   onResetAll,
 }: FilterDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   const t = COPY[language];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#242024]/50 backdrop-blur-xs"
+      className="animate-belika-fade fixed inset-0 z-50 flex justify-end bg-[#242024]/50 backdrop-blur-xs"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Catalog filters"
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-sm flex-col border-l border-[#E5E7EB] bg-[#FFFFFF] shadow-2xl"
-        aria-label="Catalog filters"
+        className="animate-belika-drawer-right flex h-full w-full max-w-sm flex-col border-l border-[#E7E1DA] bg-[#FFFFFF] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-[#E7E1DA] px-5 py-4">
+          <div className="flex items-center gap-2.5">
             <SlidersHorizontal className="h-4 w-4 text-[#70243A]" />
             <h2 className="font-display text-xl font-bold text-[#242024]">
-              {t.filters} & {t.sortBy}
+              {t.filters} &amp; {t.sortBy}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close filters"
-            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#242024]"
+            className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">
           {/* Department */}
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
               {t.departments}
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -91,11 +103,12 @@ export function FilterDrawer({
                 <button
                   key={dep}
                   type="button"
+                  aria-pressed={department === dep}
                   onClick={() => onSetDepartment(dep)}
-                  className={`min-h-[38px] rounded-[2px] border px-3 text-xs font-semibold transition-colors ${
+                  className={`min-h-[42px] rounded-[2px] border px-3 text-xs font-semibold transition-colors ${
                     department === dep
-                      ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
+                      ? 'border-[#70243A] bg-[#70243A] text-[#FFFFFF]'
+                      : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                   }`}
                 >
                   {departmentLabel(dep)}
@@ -106,13 +119,17 @@ export function FilterDrawer({
 
           {/* Sort */}
           <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+            <label
+              htmlFor="belika-filter-sort"
+              className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]"
+            >
               {t.sortBy}
             </label>
             <select
+              id="belika-filter-sort"
               value={sortBy}
               onChange={(e) => onSetSortBy(e.target.value as SortOption)}
-              className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
+              className="min-h-[44px] w-full rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
             >
               <option value="featured">
                 {language === 'en' ? 'Featured & Curated' : 'የተመረጡ'}
@@ -136,9 +153,9 @@ export function FilterDrawer({
           </div>
 
           {/* Availability & Deals Toggles */}
-          <div className="space-y-2 border-y border-[#E5E7EB] py-4">
-            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#242024]">
-              <span>{language === 'en' ? 'Markdowns & Offers Only' : 'በቅናሽ ያሉ ብቻ'}</span>
+          <div className="divide-y divide-[#F0EAE2] border-y border-[#E7E1DA]">
+            <label className="flex min-h-[46px] cursor-pointer items-center justify-between py-2 text-xs font-semibold text-[#242024]">
+              <span>{language === 'en' ? 'Seasonal Offers Only' : 'በቅናሽ ያሉ ብቻ'}</span>
               <input
                 type="checkbox"
                 checked={dealsOnly}
@@ -146,30 +163,31 @@ export function FilterDrawer({
                 className="h-4 w-4 accent-[#70243A]"
               />
             </label>
-            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#242024]">
+            <label className="flex min-h-[46px] cursor-pointer items-center justify-between py-2 text-xs font-semibold text-[#242024]">
               <span>{language === 'en' ? 'In-Stock Items Only' : 'በክምችት ያሉ ብቻ'}</span>
               <input
                 type="checkbox"
                 checked={inStockOnly}
                 onChange={(e) => onSetInStockOnly(e.target.checked)}
-                className="h-4 w-4 accent-[#242024]"
+                className="h-4 w-4 accent-[#70243A]"
               />
             </label>
           </div>
 
-          {/* Color Filter */}
+          {/* Color Filter (Preserves authentic garment color swatches) */}
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
               {t.colorFilter}
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                aria-pressed={colorFilter === 'All'}
                 onClick={() => onSetColor('All')}
-                className={`rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
+                className={`min-h-[36px] rounded-[2px] border px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
                   colorFilter === 'All'
-                    ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
-                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
+                    ? 'border-[#70243A] bg-[#70243A] text-[#FFFFFF]'
+                    : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                 }`}
               >
                 {t.all}
@@ -178,15 +196,16 @@ export function FilterDrawer({
                 <button
                   key={sw.name}
                   type="button"
+                  aria-pressed={colorFilter === sw.name}
                   onClick={() => onSetColor(colorFilter === sw.name ? 'All' : sw.name)}
-                  className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-[11px] font-medium ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors ${
                     colorFilter === sw.name
-                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
+                      ? 'border-[#70243A] bg-[#F0E4E7] font-semibold text-[#70243A]'
+                      : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                   }`}
                 >
                   <span
-                    className="h-2.5 w-2.5 rounded-full border border-black/20"
+                    className="h-3 w-3 rounded-full border border-black/20"
                     style={{ backgroundColor: sw.hex }}
                   />
                   <span>{sw.name}</span>
@@ -197,17 +216,18 @@ export function FilterDrawer({
 
           {/* Size Filter */}
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
               {t.sizeFilter}
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                aria-pressed={sizeFilter === 'All'}
                 onClick={() => onSetSize('All')}
-                className={`rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
+                className={`min-h-[38px] rounded-[2px] border px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
                   sizeFilter === 'All'
-                    ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
-                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
+                    ? 'border-[#70243A] bg-[#70243A] text-[#FFFFFF]'
+                    : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                 }`}
               >
                 {t.all}
@@ -216,11 +236,12 @@ export function FilterDrawer({
                 <button
                   key={sz}
                   type="button"
+                  aria-pressed={sizeFilter === sz}
                   onClick={() => onSetSize(sizeFilter === sz ? 'All' : sz)}
-                  className={`min-w-[40px] rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
+                  className={`min-h-[38px] min-w-[44px] rounded-[2px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
                     sizeFilter === sz
-                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
+                      ? 'border-[#70243A] bg-[#70243A] text-[#FFFFFF]'
+                      : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                   }`}
                 >
                   {sz}
@@ -231,7 +252,7 @@ export function FilterDrawer({
 
           {/* Price Band */}
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
               {t.priceFilter}
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -247,11 +268,12 @@ export function FilterDrawer({
                 <button
                   key={band.id}
                   type="button"
+                  aria-pressed={priceBand === band.id}
                   onClick={() => onSetPriceBand(band.id)}
-                  className={`rounded-[2px] border px-3 py-2 text-[11px] font-semibold ${
+                  className={`min-h-[42px] rounded-[2px] border px-3 py-2 text-[11.5px] font-semibold tabular-nums transition-colors ${
                     priceBand === band.id
-                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
+                      ? 'border-[#70243A] bg-[#70243A] text-[#FFFFFF]'
+                      : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                   }`}
                 >
                   {band.label}
@@ -261,20 +283,20 @@ export function FilterDrawer({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 border-t border-[#E5E7EB] p-5">
+        <div className="flex items-center gap-2.5 border-t border-[#E7E1DA] bg-[#FFFFFF] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
           <button
             type="button"
             onClick={onResetAll}
-            className="min-h-[44px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-xs font-semibold text-[#242024] hover:border-[#242024]"
+            className="min-h-[46px] flex-1 rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024]"
           >
             {t.clearFilters}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-[2px] bg-[#70243A] text-xs font-semibold text-[#FFFFFF] hover:bg-[#57192C] tabular-nums"
+            className="min-h-[46px] flex-1 rounded-[2px] bg-[#70243A] text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-[#57192C] tabular-nums"
           >
-            {language === 'en' ? `Show ${resultCount} items` : `${resultCount} ምርቶችን እይ`}
+            {language === 'en' ? `Show ${resultCount} pieces` : `${resultCount} ምርቶችን እይ`}
           </button>
         </div>
       </aside>

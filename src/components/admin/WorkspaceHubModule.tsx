@@ -439,7 +439,7 @@ export function WorkspaceHubModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
         {/* Segmented Task Board Selector */}
-        <section aria-label="Task segments" className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+        <section aria-label="Task segments" className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none sm:grid sm:grid-cols-4">
             {(
               [
@@ -518,7 +518,7 @@ export function WorkspaceHubModule({
                 return (
                   <article
                     key={task.id}
-                    className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
+                    className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
@@ -659,7 +659,7 @@ export function WorkspaceHubModule({
 
           {/* Chronological Staff Activity & Audit Feed */}
           <section className="lg:col-span-5">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
               <button
                 type="button"
                 onClick={() => setAuditOpen((v) => !v)}

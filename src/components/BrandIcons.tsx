@@ -61,3 +61,59 @@ export function GoogleMapsIcon({ className = 'h-4 w-4', size, ...props }: IconPr
     </svg>
   );
 }
+
+/**
+ * Vector BELIKA interlocking geometric emblem in primary burgundy (#70243A)
+ * and sparing champagne gold (#C5A46D), or inverted white + champagne gold on dark headers.
+ */
+export function BelikaLogoMark({
+  className = 'h-7 w-6',
+  variant = 'light',
+}: {
+  className?: string;
+  variant?: 'light' | 'dark';
+}) {
+  const primaryFill = variant === 'dark' ? '#FFFFFF' : '#70243A';
+  return (
+    <svg viewBox="0 0 256 320" aria-hidden="true" className={className}>
+      <path d="M24 64 H156 V100 H60 V208 L112 156 V206 L24 294 Z" fill={primaryFill} />
+      <path
+        d="M232 200 H100 V164 H196 V56 L144 108 V58 L232 -30 Z"
+        transform="translate(0, 48)"
+        fill="#C5A46D"
+      />
+    </svg>
+  );
+}
+
+export function BelikaWordmark({
+  variant = 'light',
+  size = 'md',
+}: {
+  variant?: 'light' | 'dark';
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const markSize =
+    size === 'sm'
+      ? 'h-5 w-4'
+      : size === 'lg'
+        ? 'h-8 w-7'
+        : 'h-6 w-5 sm:h-7 sm:w-6';
+  const textSize =
+    size === 'sm'
+      ? 'text-[18px] tracking-[0.14em]'
+      : size === 'lg'
+        ? 'text-[26px] tracking-[0.12em]'
+        : 'text-[21px] sm:text-[24px] tracking-[0.13em]';
+  const textColor = variant === 'dark' ? 'text-white' : 'text-[#242024]';
+
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 select-none">
+      <BelikaLogoMark className={`${markSize} shrink-0`} variant={variant} />
+      <span className={`font-display leading-none font-bold ${textSize} ${textColor}`}>
+        BELIKA
+      </span>
+    </span>
+  );
+}
+

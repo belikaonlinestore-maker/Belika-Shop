@@ -143,6 +143,7 @@ export function ProductDetailModal({
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(
     initialColor ? resolveImageIndexForColor(product, initialColor) : 0,
   );
+  const [brokenGallerySrcs, setBrokenGallerySrcs] = useState<Record<string, boolean>>({});
 
   // In-card zoom & pan state
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -665,15 +666,15 @@ export function ProductDetailModal({
               type="button"
               onClick={() => onShare(product)}
               aria-label="Share product"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024] hover:text-[#242024]"
+              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#52525B] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
             >
-              <Share2 className="h-3.5 w-3.5" />
+              <Share2 className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close product details"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024] hover:text-[#242024]"
+              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#52525B] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -728,12 +729,19 @@ export function ProductDetailModal({
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-5 h-16 bg-gradient-to-b from-black/15 via-transparent to-transparent" />
 
-                {product.images && product.images.length > 0 ? (
+                {product.images &&
+                product.images.length > 0 &&
+                !brokenGallerySrcs[product.images[selectedImageIndex] ?? product.images[0]] ? (
                   <img
                     src={product.images[selectedImageIndex] ?? product.images[0]}
                     alt={language === 'en' ? product.name : product.nameAm}
                     draggable={false}
                     referrerPolicy="no-referrer"
+                    onError={() => {
+                      const failedSrc = product.images?.[selectedImageIndex] ?? product.images?.[0];
+                      if (!failedSrc) return;
+                      setBrokenGallerySrcs((prev) => ({ ...prev, [failedSrc]: true }));
+                    }}
                     onClick={() => {
                       const now = Date.now();
                       if (now - lastTapTimeRef.current < 320) {
@@ -755,11 +763,13 @@ export function ProductDetailModal({
                       transform: `translate(${zoomOffset.x}px, ${zoomOffset.y}px) scale(${zoomLevel})`,
                     }}
                     className={`h-full w-full transition-transform duration-200 ${
-                      zoomLevel === 1 ? 'object-cover cursor-zoom-in group-hover:scale-[1.02]' : 'object-contain'
+                      zoomLevel === 1
+                        ? 'object-cover object-top cursor-zoom-in group-hover:scale-[1.02]'
+                        : 'object-contain'
                     }`}
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAF7F2] p-6 text-center">
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-[#F4EFE8] p-6 text-center">
                     <Store className="h-12 w-12 text-[#A1A1AA]" />
                     <p className="mt-2 text-sm font-semibold text-[#52525B]">
                       {language === 'en' ? product.name : product.nameAm}
@@ -771,7 +781,7 @@ export function ProductDetailModal({
                 {(discountPct !== null && discountPct > 0) || product.badge ? (
                   <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5">
                     {discountPct !== null && discountPct > 0 ? (
-                      <span className="rounded-[2px] bg-[#DC2626] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white tabular-nums">
+                      <span className="rounded-[2px] bg-[#70243A] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white tabular-nums">
                         −{discountPct}%
                       </span>
                     ) : product.badge ? (
@@ -1666,7 +1676,7 @@ export function ProductDetailModal({
         </div>
 
         {/* Compact Mobile Bottom Buy Bar */}
-        <div className="sticky right-0 bottom-0 left-0 z-20 border-t border-[#E5E7EB] bg-white/95 px-3 py-2.5 backdrop-blur-md sm:hidden">
+        <div className="sticky right-0 bottom-0 left-0 z-20 border-t border-[#E7E1DA] bg-white/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(36,32,36,0.06)] backdrop-blur-md sm:hidden">
           {isOutOfStock ? (
             <WaitlistManager
               mode="variant-notify"

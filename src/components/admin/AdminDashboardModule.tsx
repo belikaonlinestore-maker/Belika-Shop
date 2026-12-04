@@ -470,16 +470,14 @@ export function AdminDashboardModule({
       <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#166534]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#166534]" />
-                {language === 'en' ? 'Live Store' : 'ቀጥታ መደብር'}
-              </span>
-              <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[#70243A]">
+              {language === 'en' ? 'Live Store' : 'ቀጥታ መደብር'}
+              <span className="mx-1.5 text-[#C5A46D]">·</span>
+              <span className="font-medium normal-case tracking-normal text-[#52525B]">
                 {scopedBranch ? `Belika ${scopedBranch}` : 'All Shops (Men · Women · Kids)'}
               </span>
-            </div>
-            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
+            </p>
+            <h1 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-[#242024] sm:text-[1.65rem]">
               {isOwner
                 ? language === 'en'
                   ? 'Owner Command Center'
@@ -521,11 +519,11 @@ export function AdminDashboardModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6">
         {/* 0. Top Owner Profile Summary & Branch Switcher Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-5">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="relative shrink-0">
-                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
+              <div className="shrink-0">
+                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
                   {currentUser.avatarUrl ? (
                     <img
                       src={currentUser.avatarUrl}
@@ -542,7 +540,6 @@ export function AdminDashboardModule({
                       .toUpperCase()
                   )}
                 </div>
-                <span className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#16A34A]" />
               </div>
 
               <div className="min-w-0">
@@ -622,7 +619,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#71717A]">
@@ -646,7 +643,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
@@ -681,7 +678,7 @@ export function AdminDashboardModule({
                 setQueueFilter('payments');
                 setQueueOpen(true);
               }}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
@@ -716,7 +713,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
-              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
@@ -737,7 +734,7 @@ export function AdminDashboardModule({
         </section>
 
         {/* 2. Order Fulfillment Progress Bar Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
           <button
             type="button"
             onClick={() => setFulfillmentOpen((prev) => !prev)}
@@ -875,7 +872,7 @@ export function AdminDashboardModule({
         </section>
 
         {/* 3. Action-Required Queue (Approvals, Payments, Disputes, Flagged / Low Stock) */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
           <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
             <button
               type="button"
@@ -1405,7 +1402,7 @@ export function AdminDashboardModule({
         {/* 4. Folded Quick Management & Exports Folder */}
         <section
           aria-label={language === 'en' ? 'Secondary Tools & Exports' : 'ተጨማሪ መሳሪያዎች'}
-          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
+          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
         >
           <button
             type="button"

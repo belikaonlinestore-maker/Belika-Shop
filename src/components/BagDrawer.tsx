@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Check,
   Heart,
@@ -5,7 +6,6 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Store,
   Tag,
   Trash2,
@@ -72,6 +72,17 @@ export function BagDrawer({
   onQuickAddRecommendation,
   onProceedToCheckout,
 }: BagDrawerProps) {
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const t = COPY[language];
@@ -81,21 +92,23 @@ export function BagDrawer({
     .slice(0, cartItems.length === 0 ? 4 : 3);
 
   const finalTotal = Math.max(0, cartSubtotal - promoDiscountAmount);
+  const markBroken = (key: string) =>
+    setBrokenImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#242024]/55 backdrop-blur-xs transition-opacity"
+      className="animate-belika-fade fixed inset-0 z-50 flex justify-end bg-[#242024]/55 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col overflow-hidden border-l border-[#E5E7EB] bg-[#FFFFFF] shadow-2xl"
+        className="animate-belika-drawer-right flex h-full w-full max-w-md flex-col overflow-hidden border-l border-[#E7E1DA] bg-[#FFFFFF] shadow-2xl"
         aria-label="Shopping bag drawer"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-[#FFFFFF] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E7E1DA] bg-[#FFFFFF] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#70243A] text-[#FFFFFF]">
               <ShoppingBag className="h-4 w-4 text-white" />
@@ -115,7 +128,7 @@ export function BagDrawer({
               <button
                 type="button"
                 onClick={onViewOrders}
-                className="rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-semibold text-[#242024] hover:border-[#70243A] tabular-nums"
+                className="min-h-[40px] rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#242024] transition-colors hover:border-[#70243A] tabular-nums"
               >
                 {language === 'en' ? `Orders (${ordersCount})` : `ትዕዛዞች (${ordersCount})`}
               </button>
@@ -124,7 +137,7 @@ export function BagDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close shopping bag"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#242024]"
+              className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -132,13 +145,13 @@ export function BagDrawer({
         </div>
 
         {/* Free Delivery Progress Bar */}
-        <div className="border-b border-[#E5E7EB] bg-[#FAF7F2] px-5 py-3">
+        <div className="border-b border-[#E7E1DA] bg-[#FAF7F2] px-5 py-3">
           <div className="flex items-center justify-between text-xs font-semibold text-[#242024]">
             <span className="inline-flex items-center gap-1.5">
               <Truck className="h-4 w-4 text-[#70243A]" />
               {qualifiesFreeDelivery ? (
                 <span className="flex items-center gap-1 font-semibold text-[#166534]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#166534]" />
+                  <Check className="h-3.5 w-3.5 text-[#166534]" />
                   {language === 'en' ? 'Complimentary Addis Delivery Unlocked' : 'ነጻ የአዲስ አበባ ማድረስ ተከፍቷል'}
                 </span>
               ) : language === 'en' ? (
@@ -198,43 +211,54 @@ export function BagDrawer({
               </div>
 
               {recommendations.length > 0 && (
-                <div className="border-t border-[#E5E7EB] pt-5">
-                  <p className="mb-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#70243A]" />
+                <div className="border-t border-[#E7E1DA] pt-5">
+                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#52525B]">
                     {language === 'en' ? 'Curated Recommendations' : 'የተመረጡ ምርቶች'}
                   </p>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {recommendations.map((rec) => (
-                      <div
-                        key={`empty-rec-${rec.id}`}
-                        className="flex flex-col justify-between rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] p-2.5"
-                      >
-                        <div>
-                          <div className="aspect-[3/4] w-full overflow-hidden bg-[#FAF7F2]">
-                            {rec.images?.[0] && (
-                              <img
-                                src={rec.images[0]}
-                                alt={rec.name}
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                          </div>
-                          <p className="mt-2 line-clamp-1 text-[11px] font-semibold text-[#242024]">
-                            {language === 'en' ? rec.name : rec.nameAm}
-                          </p>
-                          <p className="text-xs font-bold text-[#242024] tabular-nums">
-                            ETB {rec.price.toLocaleString('en-US')}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onQuickAddRecommendation(rec)}
-                          className="mt-2 w-full rounded-[2px] bg-[#70243A] py-1.5 text-[10px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#57192C]"
+                    {recommendations.map((rec) => {
+                      const recSrc = rec.images?.[0];
+                      const recKey = `empty-${rec.id}`;
+                      return (
+                        <div
+                          key={`empty-rec-${rec.id}`}
+                          className="flex flex-col justify-between rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] p-2.5"
                         >
-                          + {language === 'en' ? 'Add to Bag' : 'ጨምር'}
-                        </button>
-                      </div>
-                    ))}
+                          <div>
+                            <div className="aspect-[3/4] w-full overflow-hidden bg-[#F4EFE8]">
+                              {recSrc && !brokenImages[recKey] ? (
+                                <img
+                                  src={recSrc}
+                                  alt={language === 'en' ? rec.name : rec.nameAm}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  onError={() => markBroken(recKey)}
+                                  className="h-full w-full object-cover object-top"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <Store className="h-5 w-5 text-[#A1A1AA]" />
+                                </div>
+                              )}
+                            </div>
+                            <p className="mt-2 line-clamp-1 text-[11px] font-semibold text-[#242024]">
+                              {language === 'en' ? rec.name : rec.nameAm}
+                            </p>
+                            <p className="text-xs font-bold text-[#242024] tabular-nums">
+                              ETB {rec.price.toLocaleString('en-US')}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAddRecommendation(rec)}
+                            className="mt-2 min-h-[36px] w-full rounded-[2px] bg-[#70243A] py-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-[#57192C]"
+                          >
+                            + {language === 'en' ? 'Add to Bag' : 'ጨምር'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -247,19 +271,20 @@ export function BagDrawer({
                 return (
                   <div
                     key={`drawer-${item.id}`}
-                    className="flex gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] p-3"
+                    className="flex gap-3 rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] p-3"
                   >
-                    <div className="h-20 w-16 shrink-0 overflow-hidden border border-[#E5E7EB] bg-[#FAF7F2]">
-                      {product.images?.[0] ? (
+                    <div className="h-24 w-[72px] shrink-0 overflow-hidden border border-[#E7E1DA] bg-[#F4EFE8]">
+                      {product.images?.[0] && !brokenImages[`line-${item.id}`] ? (
                         <img
                           src={product.images[0]}
                           alt={language === 'en' ? product.name : product.nameAm}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
+                          onError={() => markBroken(`line-${item.id}`)}
+                          className="h-full w-full object-cover object-top"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Store className="h-4 w-4 text-[#52525B]" />
+                          <Store className="h-4 w-4 text-[#A1A1AA]" />
                         </div>
                       )}
                     </div>
@@ -272,7 +297,7 @@ export function BagDrawer({
                           type="button"
                           onClick={() => onRemoveItem(item.id)}
                           aria-label="Remove item"
-                          className="shrink-0 text-[#71717A] transition-colors hover:text-[#DC2626]"
+                          className="-mt-1.5 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] text-[#71717A] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -295,34 +320,34 @@ export function BagDrawer({
                       </div>
 
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="inline-flex items-center rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2]">
+                        <div className="inline-flex items-center rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2]">
                           <button
                             type="button"
                             onClick={() => onChangeQty(item.id, -1)}
                             aria-label="Decrease"
-                            className="flex h-7 w-7 items-center justify-center text-[#242024] hover:bg-[#F4F4F5]"
+                            className="flex h-8 w-8 items-center justify-center text-[#242024] transition-colors hover:bg-[#F0E4E7] hover:text-[#70243A]"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="min-w-[26px] text-center text-xs font-bold text-[#242024] tabular-nums">
+                          <span className="min-w-[28px] text-center text-xs font-bold text-[#242024] tabular-nums">
                             {item.quantity}
                           </span>
                           <button
                             type="button"
                             onClick={() => onChangeQty(item.id, 1)}
                             aria-label="Increase"
-                            className="flex h-7 w-7 items-center justify-center text-[#242024] hover:bg-[#F4F4F5]"
+                            className="flex h-8 w-8 items-center justify-center text-[#242024] transition-colors hover:bg-[#F0E4E7] hover:text-[#70243A]"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onMoveToWishlist(item)}
                             title={language === 'en' ? 'Save for later' : 'ለኋላ አስቀምጥ'}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#52525B] hover:text-[#57192C]"
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-[2px] px-1.5 text-[11px] font-medium text-[#52525B] transition-colors hover:bg-[#F0E4E7]/60 hover:text-[#57192C]"
                           >
                             <Heart className="h-3 w-3" />
                             <span>{language === 'en' ? 'Save' : 'አስቀምጥ'}</span>
@@ -339,44 +364,56 @@ export function BagDrawer({
 
               {/* Recommended Pair With Your Bag */}
               {recommendations.length > 0 && (
-                <div className="border-t border-[#E5E7EB] pt-4">
-                  <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
+                <div className="border-t border-[#E7E1DA] pt-4">
+                  <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#52525B]">
                     {language === 'en' ? 'Complete Your Look' : 'ከዚህ ጋር የሚሄዱ'}
                   </p>
                   <div className="space-y-2">
-                    {recommendations.map((rec) => (
-                      <div
-                        key={`bag-rec-${rec.id}`}
-                        className="flex items-center justify-between gap-2.5 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="h-11 w-9 shrink-0 overflow-hidden border border-[#E5E7EB] bg-[#FFFFFF]">
-                            {rec.images?.[0] && (
-                              <img
-                                src={rec.images[0]}
-                                alt={rec.name}
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="line-clamp-1 text-xs font-semibold text-[#242024]">
-                              {language === 'en' ? rec.name : rec.nameAm}
-                            </p>
-                            <p className="text-[11px] font-bold text-[#52525B] tabular-nums">
-                              ETB {rec.price.toLocaleString('en-US')}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onQuickAddRecommendation(rec)}
-                          className="shrink-0 rounded-[2px] bg-[#70243A] px-2.5 py-1 text-[10px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#57192C]"
+                    {recommendations.map((rec) => {
+                      const recSrc = rec.images?.[0];
+                      const recKey = `bag-${rec.id}`;
+                      return (
+                        <div
+                          key={`bag-rec-${rec.id}`}
+                          className="flex items-center justify-between gap-2.5 rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] p-2"
                         >
-                          + {language === 'en' ? 'Add' : 'ጨምር'}
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="h-12 w-9 shrink-0 overflow-hidden border border-[#E7E1DA] bg-[#F4EFE8]">
+                              {recSrc && !brokenImages[recKey] ? (
+                                <img
+                                  src={recSrc}
+                                  alt={language === 'en' ? rec.name : rec.nameAm}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  onError={() => markBroken(recKey)}
+                                  className="h-full w-full object-cover object-top"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <Store className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="line-clamp-1 text-xs font-semibold text-[#242024]">
+                                {language === 'en' ? rec.name : rec.nameAm}
+                              </p>
+                              <p className="text-[11px] font-bold text-[#52525B] tabular-nums">
+                                ETB {rec.price.toLocaleString('en-US')}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAddRecommendation(rec)}
+                            className="min-h-[34px] shrink-0 rounded-[2px] bg-[#70243A] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-[#57192C]"
+                          >
+                            + {language === 'en' ? 'Add' : 'ጨምር'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -386,7 +423,7 @@ export function BagDrawer({
 
         {/* Footer with Coupon Bar & Checkout CTA */}
         {cartItems.length > 0 && (
-          <div className="space-y-3 border-t border-[#E5E7EB] bg-[#FFFFFF] p-4 sm:p-5">
+          <div className="space-y-3 border-t border-[#E7E1DA] bg-[#FFFFFF] px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-5">
             <div>
               <div className="flex gap-2">
                 <input

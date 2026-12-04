@@ -528,7 +528,7 @@ export function StaffDepartmentModule({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by name, phone/email, role, or branch…"
-              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36, 32, 36,0.03)] focus:border-[#70243A] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36,32,36,0.03)] focus:border-[#70243A] focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -567,7 +567,7 @@ export function StaffDepartmentModule({
                 return (
                   <article
                     key={member.id}
-                    className="relative rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
+                    className="relative rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
@@ -724,7 +724,7 @@ export function StaffDepartmentModule({
         </section>
 
         {/* Expandable Role & Permission Toggle Matrix */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
           <button
             type="button"
             onClick={() => setMatrixExpanded((v) => !v)}

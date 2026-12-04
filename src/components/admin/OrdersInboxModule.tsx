@@ -479,7 +479,7 @@ export function OrdersInboxModule({
                       ? 'Search support inquiries by customer, topic, or message…'
                       : 'Search customers by name, phone (+2519…), or email…'
                 }
-                className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-white py-2 pr-9 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36, 32, 36,0.03)] focus:border-[#70243A] focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-white py-2 pr-9 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36,32,36,0.03)] focus:border-[#70243A] focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -543,7 +543,7 @@ export function OrdersInboxModule({
                   <article
                     key={order.id}
                     id={`staff-order-${order.id}`}
-                    className={`rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-5 ${
+                    className={`rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5 ${
                       isFocused
                         ? 'border-[#70243A] ring-2 ring-[#70243A]/20'
                         : 'border-[#E5E7EB]'
@@ -993,7 +993,7 @@ export function OrdersInboxModule({
               filteredMessages.map((msg) => (
                 <article
                   key={msg.id}
-                  className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-5"
+                  className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
                     <div>
@@ -1120,7 +1120,7 @@ export function OrdersInboxModule({
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-[#E5E7EB] bg-[#FAF7F2] text-[11px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
@@ -1216,7 +1216,7 @@ export function OrdersInboxModule({
 
         {/* ================= RESTOCK WAITLIST ================= */}
         {subTab === 'waitlist' && (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-5">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5">
             <WaitlistManager
               mode="staff"
               language={language}

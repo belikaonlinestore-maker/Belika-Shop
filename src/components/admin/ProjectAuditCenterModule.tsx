@@ -187,7 +187,7 @@ export function ProjectAuditCenterModule({
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
       {/* Header Card */}
-      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -281,7 +281,7 @@ export function ProjectAuditCenterModule({
           {report.scorecard.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.03)]"
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.03)]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -393,7 +393,7 @@ export function ProjectAuditCenterModule({
           {report.missingAndGapReport.map((gap) => (
             <div
               key={gap.id}
-              className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.03)]"
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.03)]"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span

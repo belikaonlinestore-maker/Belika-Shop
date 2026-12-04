@@ -1173,7 +1173,7 @@ export function InventoryUploadModule({
           <div className="grid gap-5 lg:grid-cols-12">
             {/* Left Column: AI Upload Studio + Stock Movement Log */}
             <div ref={uploadCardRef} className="space-y-4 lg:col-span-5">
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
                 <button
                   type="button"
                   onClick={() => setShowUploadStudio((prev) => !prev)}
@@ -1779,7 +1779,7 @@ export function InventoryUploadModule({
               </section>
 
               {/* Collapsible Inventory History Card */}
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
                 <button
                   type="button"
                   onClick={() => setShowMovementsCard((prev) => !prev)}
@@ -1838,7 +1838,7 @@ export function InventoryUploadModule({
 
             {/* Right Column: Store Catalog & Stock Accordion */}
             <div className="space-y-3 lg:col-span-7">
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-[#242024]">{t.stock}</h2>
@@ -1918,7 +1918,7 @@ export function InventoryUploadModule({
                   return (
                     <article
                       key={product.id}
-                      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
+                      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-[#FAF7F2]/60">
                         <div
@@ -2381,7 +2381,7 @@ export function InventoryUploadModule({
           <div className="grid gap-5 lg:grid-cols-12">
             <form
               onSubmit={handleSubmitWalkInSale}
-              className="h-fit space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] lg:col-span-5"
+              className="h-fit space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] lg:col-span-5"
             >
               <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3.5">
                 <div className="flex items-center gap-2">
@@ -2661,7 +2661,7 @@ export function InventoryUploadModule({
         {/* ================= SUB-TAB 3: CATEGORIES ================= */}
         {subTab === 'categories' && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
               <div>
                 <h2 className="text-sm font-bold text-[#242024]">Branch Category Explorer</h2>
                 <p className="text-xs text-[#71717A]">
@@ -2694,7 +2694,7 @@ export function InventoryUploadModule({
             <div className="grid gap-5 lg:grid-cols-12">
               <form
                 onSubmit={handleAddCategory}
-                className="h-fit space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] lg:col-span-5"
+                className="h-fit space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] lg:col-span-5"
               >
                 <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-3">
                   <FolderPlus className="h-4 w-4 text-[#70243A]" />
@@ -2745,7 +2745,7 @@ export function InventoryUploadModule({
                   {strictDepartmentCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
+                      className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">

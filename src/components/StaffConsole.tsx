@@ -30,6 +30,7 @@ import {
   SupportMessage,
 } from '../data/belikaCatalog';
 import { useWaitlist } from './WaitlistManager';
+import { BelikaWordmark } from './BrandIcons';
 import { safeReadJsonResponse } from '../utils/imageHelper';
 import {
   AdminDashboardModule,
@@ -373,19 +374,34 @@ export function StaffConsole({
       <div className={`mx-auto flex w-full max-w-[1440px] flex-col lg:flex-row ${isModal ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>
         {/* Desktop Sidebar with Clean Avatar Profile Card */}
         <aside
-          className={`hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5E7EB] lg:bg-[#FFFFFF] ${
+          className={`hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E7E1DA] lg:bg-[#FFFFFF] ${
             isModal ? 'lg:h-full' : 'lg:sticky lg:top-0 lg:h-screen'
           }`}
         >
+          {/* Editorial Brand Header */}
+          <div className="flex items-center justify-between border-b border-[#E7E1DA] bg-[#FAF7F2]/80 px-4 py-3.5">
+            <BelikaWordmark variant="light" size="sm" />
+            <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#70243A]">
+              {isOwner
+                ? language === 'en'
+                  ? 'Admin'
+                  : 'አስተዳዳሪ'
+                : language === 'en'
+                  ? 'Studio'
+                  : 'ስቱዲዮ'}
+            </span>
+          </div>
+          <div className="h-[1px] w-full bg-gradient-to-r from-[#C5A46D]/60 via-[#C5A46D]/20 to-transparent" />
+
           {/* Profile Card */}
           <button
             type="button"
             onClick={() => setStaffTab('profile')}
-            className={`group flex w-full items-center gap-3 border-b border-[#E5E7EB] px-4 py-4 text-left transition-colors ${
+            className={`group flex w-full items-center gap-3 border-b border-[#E7E1DA] px-4 py-4 text-left transition-colors ${
               staffTab === 'profile' ? 'bg-[#F0E4E7]' : 'hover:bg-[#FAF7F2]'
             }`}
           >
-            <div className="relative shrink-0">
+            <div className="shrink-0">
               <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
                 {currentUser.avatarUrl ? (
                   <img
@@ -397,10 +413,6 @@ export function StaffConsole({
                   userInitials
                 )}
               </div>
-              <span
-                className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#16A34A]"
-                title="Online"
-              />
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
@@ -744,7 +756,7 @@ export function StaffConsole({
         aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
         className={`${
           isModal ? 'sticky bottom-0 z-40 shrink-0' : 'fixed right-0 bottom-0 left-0 z-40'
-        } grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(36, 32, 36,0.06)] backdrop-blur-md lg:hidden`}
+        } grid min-h-[64px] grid-cols-5 border-t border-[#E7E1DA] bg-[#FFFFFF]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(36,32,36,0.06)] backdrop-blur-md lg:hidden`}
       >
         {(
           [

@@ -622,7 +622,7 @@ export function StoreSettingsModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
         {isOwner && isBranchEditorTab && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
             <span className="text-xs font-semibold text-[#52525B]">Editing Branch:</span>
             <div className="scrollbar-none flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-1">
               {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
@@ -647,7 +647,7 @@ export function StoreSettingsModule({
         {isOwner && subTab === 'location' && (
           <div className="space-y-5">
             {/* 1. TOP: Google Map Search & Location Activation */}
-            <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -826,7 +826,7 @@ export function StoreSettingsModule({
             </section>
 
             {/* 2. SAVED BRANCHES LIST: Compact Collapsed Rows (Click to Expand & Edit) */}
-            <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+            <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3.5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1082,7 +1082,7 @@ export function StoreSettingsModule({
             </section>
 
             {/* 3. Department Hours & Pickup Settings (Collapsible below Saved Branches) */}
-            <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+            <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
               <button
                 type="button"
                 onClick={() => setShowLegacyDeptDetails((prev) => !prev)}
@@ -1157,7 +1157,7 @@ export function StoreSettingsModule({
         {/* TAB 2: Delivery Pricing & Area Rates */}
         {isOwner && subTab === 'delivery' && (
           <div className="space-y-5">
-            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
                 <div className="flex items-center gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
@@ -1326,7 +1326,7 @@ export function StoreSettingsModule({
 
           return (
             <section className="space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
                 <div className="flex w-full flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
@@ -1515,7 +1515,7 @@ export function StoreSettingsModule({
 
         {/* TAB 3: Channels & Store Call Number */}
         {isOwner && subTab === 'social' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
               <div>
                 <h2 className="text-sm font-bold text-[#242024]">
@@ -1613,7 +1613,7 @@ export function StoreSettingsModule({
           const selectedPairings = Array.isArray(b.heroPairingIds) ? b.heroPairingIds : [];
 
           return (
-            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
                   <h2 className="text-sm font-bold text-[#242024]">
@@ -1778,7 +1778,7 @@ export function StoreSettingsModule({
 
         {/* TAB 4: Promos & Vouchers */}
         {subTab === 'promos' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
             <div className="border-b border-[#E5E7EB] pb-3.5">
               <h2 className="text-sm font-bold text-[#242024]">Promo & Voucher Code Manager</h2>
               <p className="text-xs text-[#71717A]">
@@ -1881,7 +1881,7 @@ export function StoreSettingsModule({
         {/* TAB 5: System Capacity & Downloads */}
         {isOwner && subTab === 'system' && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
                 <div>
                   <h2 className="text-sm font-bold text-[#242024]">Reports & Mobile Export</h2>

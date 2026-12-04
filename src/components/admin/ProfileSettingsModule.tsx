@@ -169,7 +169,7 @@ export function ProfileSettingsModule({
 
       <div className="mx-auto max-w-4xl space-y-5 px-4 pt-4 sm:px-6">
         {/* Profile Banner Card + Avatar Upload */}
-        <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+        <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
           <div className="h-24 bg-gradient-to-r from-[#242024] via-[#27272A] to-[#57192C]" />
           <div className="px-5 pb-5 sm:px-6 sm:pb-6">
             <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
@@ -233,7 +233,7 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Personal Details Form */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
           <div className="border-b border-[#E5E7EB] pb-3.5">
             <h3 className="text-sm font-bold text-[#242024]">
               {language === 'en' ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
@@ -322,7 +322,7 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Security & Password / PIN Change */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
           <div className="flex items-center gap-2.5 border-b border-[#E5E7EB] pb-3.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
               <KeyRound className="h-4 w-4" />
@@ -392,7 +392,7 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Active Permissions Summary */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
           <h3 className="text-sm font-bold text-[#242024]">Access & Permissions Summary</h3>
           <p className="mt-0.5 text-xs text-[#71717A]">
             {isOwner

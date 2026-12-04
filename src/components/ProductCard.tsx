@@ -1,23 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bell, Heart, Store } from 'lucide-react';
-import { Language, Product } from '../data/belikaCatalog';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Heart, Scale, Store } from 'lucide-react';
+import { colorSwatchHex, Language, Product } from '../data/belikaCatalog';
 
 interface ProductCardProps {
   product: Product;
   language: Language;
   isSaved: boolean;
-  onOpenDetails: (product: Product) => void;
+  isCompared?: boolean;
+  onOpenDetails: (product: Product, initialColor?: string, initialSize?: string) => void;
   onToggleFavorite: (productId: string) => void;
+  onToggleCompare?: (productId: string) => void;
 }
 
 export function ProductCard({
   product,
   language,
   isSaved,
+  isCompared = false,
   onOpenDetails,
   onToggleFavorite,
+  onToggleCompare,
 }: ProductCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [altImgFailed, setAltImgFailed] = useState(false);
   const [heartPop, setHeartPop] = useState(false);
   const prevSavedRef = useRef(isSaved);
 
@@ -34,8 +39,62 @@ export function ProductCard({
       : null;
 
   const primarySrc = !imgFailed ? product.images?.[0] : undefined;
-  const altSrc = !imgFailed && (product.images?.length ?? 0) > 1 ? product.images?.[1] : undefined;
-  const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
+  const altSrc =
+    !imgFailed && !altImgFailed && (product.images?.length ?? 0) > 1
+      ? product.images?.[1]
+      : undefined;
+
+  const totalStock = useMemo(
+    () => (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0),
+    [product.variants],
+  );
+
+  // Extract genuine color swatches (preserving actual product swatch hexes)
+  const swatches = useMemo(() => {
+    if (product.colorSwatches && product.colorSwatches.length > 0) {
+      return product.colorSwatches.slice(0, 4).map((sw) => ({
+        name: sw.name,
+        hex: sw.hex || colorSwatchHex(sw.name),
+      }));
+    }
+    const seen = new Set<string>();
+    const list: Array<{ name: string; hex: string }> = [];
+    for (const v of product.variants ?? []) {
+      const key = v.color.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push({ name: v.color, hex: colorSwatchHex(v.color) });
+      if (list.length >= 4) break;
+    }
+    return list;
+  }, [product.colorSwatches, product.variants]);
+
+  const totalSwatchCount = useMemo(() => {
+    if (product.colorSwatches && product.colorSwatches.length > 0) {
+      return product.colorSwatches.length;
+    }
+    return new Set((product.variants ?? []).map((v) => v.color.trim().toLowerCase()).filter(Boolean))
+      .size;
+  }, [product.colorSwatches, product.variants]);
+
+  // Distinct in-stock sizes for subtle desktop quick-select hover bar
+  const availableSizes = useMemo(() => {
+    const map = new Map<string, { size: string; inStock: boolean; firstColor?: string }>();
+    for (const v of product.variants ?? []) {
+      const existing = map.get(v.size);
+      if (!existing) {
+        map.set(v.size, {
+          size: v.size,
+          inStock: v.stock > 0,
+          firstColor: v.stock > 0 ? v.color : undefined,
+        });
+      } else if (!existing.inStock && v.stock > 0) {
+        existing.inStock = true;
+        existing.firstColor = v.color;
+      }
+    }
+    return Array.from(map.values()).slice(0, 5);
+  }, [product.variants]);
 
   const singleBadgeLabel =
     totalStock <= 0
@@ -50,127 +109,232 @@ export function ProductCard({
     totalStock <= 0
       ? 'bg-[#242024]/90 text-white'
       : discountPct
-        ? 'bg-[#57192C] text-white tabular-nums'
-        : 'bg-[#242024]/85 text-white';
+        ? 'bg-[#70243A] text-white tabular-nums'
+        : 'bg-[#FFFFFF]/92 text-[#242024] border border-[#E5E7EB]';
+
+  const displayName = language === 'en' ? product.name : product.nameAm;
+  const kickerText = product.brand
+    ? product.brand
+    : product.category;
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-[#FFFFFF] transition-colors duration-200 hover:border-[#242024]">
+    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-[#FFFFFF] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_12px_28px_-14px_rgba(36,32,36,0.18)]">
       {/* Studio 3:4 Portrait Media Container */}
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#FAF7F2] select-none">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4EFE8] select-none">
         <button
           type="button"
           onClick={() => onOpenDetails(product)}
-          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#242024]"
+          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#70243A]"
         >
           {primarySrc ? (
             <>
               <img
                 src={primarySrc}
-                alt={language === 'en' ? product.name : product.nameAm}
+                alt={displayName}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className={`h-full w-full object-cover object-center transition-all duration-500 group-hover:scale-[1.03] ${
+                className={`h-full w-full object-cover object-top transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] ${
                   altSrc ? 'group-hover:opacity-0' : ''
-                } ${totalStock <= 0 ? 'opacity-70' : ''}`}
+                } ${totalStock <= 0 ? 'opacity-65 grayscale-[20%]' : ''}`}
               />
               {altSrc && (
                 <img
                   src={altSrc}
-                  alt={`${product.name} alternate view`}
+                  alt={`${displayName} alternate view`}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover object-center opacity-0 transition-all duration-500 group-hover:scale-[1.03] group-hover:opacity-100"
+                  onError={() => setAltImgFailed(true)}
+                  className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] group-hover:opacity-100"
                 />
               )}
             </>
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-[#F4F4F5] p-4 text-center">
-              <Store className="h-7 w-7 text-[#52525B]" />
-              <span className="mt-2 line-clamp-2 text-xs font-medium text-[#52525B]">
-                {language === 'en' ? product.name : product.nameAm}
+            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#FAF7F2] to-[#F0E4E7]/60 p-4 text-center">
+              <Store className="h-7 w-7 text-[#70243A]/60" strokeWidth={1.6} />
+              <span className="mt-2 line-clamp-2 font-display text-sm font-semibold text-[#242024]">
+                {displayName}
               </span>
             </div>
           )}
         </button>
 
-        {/* Single Top-Left Badge */}
+        {/* Single Restrained Editorial Top-Left Tag */}
         {singleBadgeLabel && (
-          <div className="pointer-events-none absolute top-2 left-2 z-10">
+          <div className="pointer-events-none absolute top-2.5 left-2.5 z-10">
             <span
-              className={`inline-block rounded-[2px] px-2 py-0.5 text-[10px] font-semibold tracking-[0.06em] ${singleBadgeClass}`}
+              className={`inline-block rounded-[2px] px-2 py-0.5 text-[10px] font-semibold tracking-[0.06em] backdrop-blur-xs ${singleBadgeClass}`}
             >
               {singleBadgeLabel}
             </span>
           </div>
         )}
 
-        {/* Top-Right Wishlist Toggle */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFavorite(product.id);
-          }}
-          aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#FFFFFF]/95 text-[#242024] transition-transform hover:scale-105 hover:border-[#70243A] active:scale-95"
-        >
-          <Heart
-            onAnimationEnd={() => setHeartPop(false)}
-            className={`h-3.5 w-3.5 transition-transform duration-200 ${
-              isSaved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
-            } ${heartPop ? 'animate-heart-pop' : ''}`}
-          />
-        </button>
-      </div>
+        {/* Top-Right Wishlist & Discreet Compare Controls (Android-friendly tap targets) */}
+        <div className="absolute top-2 right-2 z-10 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(product.id);
+            }}
+            aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
+            aria-pressed={isSaved}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] shadow-[0_2px_8px_rgba(36,32,36,0.08)] backdrop-blur-xs transition-[transform,border-color,background-color] duration-150 hover:scale-105 hover:border-[#70243A] active:scale-95 focus-visible:outline-2 focus-visible:outline-[#70243A]"
+          >
+            <Heart
+              onAnimationEnd={() => setHeartPop(false)}
+              className={`h-4 w-4 transition-transform duration-200 ${
+                isSaved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
+              } ${heartPop ? 'animate-heart-pop' : ''}`}
+              strokeWidth={1.9}
+            />
+          </button>
 
-      {/* Clean Decluttered Card Body */}
-      <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
-        <button
-          type="button"
-          onClick={() => onOpenDetails(product)}
-          className="block w-full text-left"
-        >
-          <h3 className="line-clamp-2 min-h-[2.45em] text-[13px] leading-snug font-medium text-[#242024] transition-colors group-hover:text-[#57192C] sm:text-sm">
-            {language === 'en' ? product.name : product.nameAm}
-          </h3>
-        </button>
-
-        <div className="mt-2 space-y-2">
-          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <span
-              className={`text-sm font-bold whitespace-nowrap tabular-nums sm:text-[15px] ${
-                discountPct ? 'text-[#70243A]' : 'text-[#242024]'
+          {onToggleCompare && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCompare(product.id);
+              }}
+              aria-label={isCompared ? 'Remove from compare' : 'Compare item'}
+              aria-pressed={isCompared}
+              title={language === 'en' ? 'Compare' : 'አወዳድር'}
+              className={`hidden h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xs transition-[opacity,transform,border-color,background-color] duration-150 hover:scale-105 active:scale-95 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#70243A] sm:flex ${
+                isCompared
+                  ? 'border-[#70243A] bg-[#70243A] text-white opacity-100'
+                  : 'border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] opacity-0 group-hover:opacity-100 hover:border-[#70243A]'
               }`}
             >
-              ETB {product.price.toLocaleString('en-US')}
-            </span>
-            {product.compareAtPrice && product.compareAtPrice > product.price && (
-              <span className="text-[11px] font-normal whitespace-nowrap text-[#71717A] line-through tabular-nums">
-                ETB {product.compareAtPrice.toLocaleString('en-US')}
+              <Scale className="h-3.5 w-3.5" strokeWidth={1.9} />
+            </button>
+          )}
+        </div>
+
+        {/* Desktop Quick-Size Hover Bar (Zero clutter on mobile) */}
+        {totalStock > 0 && availableSizes.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden translate-y-2 bg-gradient-to-t from-[#242024]/75 via-[#242024]/45 to-transparent px-2.5 pt-6 pb-2.5 opacity-0 transition-[transform,opacity] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
+            <p className="mb-1.5 text-center text-[9.5px] font-semibold tracking-[0.12em] text-white/90 uppercase">
+              {language === 'en' ? 'Quick Select Size' : 'መጠን ይምረጡ'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {availableSizes.map((entry) => (
+                <button
+                  key={`${product.id}-qs-${entry.size}`}
+                  type="button"
+                  disabled={!entry.inStock}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenDetails(product, entry.firstColor, entry.size);
+                  }}
+                  className={`min-w-[28px] rounded-[2px] px-1.5 py-1 text-[10px] font-semibold leading-none transition-colors ${
+                    entry.inStock
+                      ? 'bg-[#FFFFFF]/95 text-[#242024] hover:bg-[#70243A] hover:text-white'
+                      : 'cursor-not-allowed bg-white/30 text-white/60 line-through'
+                  }`}
+                >
+                  {entry.size.length > 6 ? entry.size.slice(0, 4) : entry.size}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Editorial Card Body — Uniform Field Order & Aligned Baselines */}
+      <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
+        <div>
+          {/* Quiet Metadata Kicker */}
+          <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
+            <span className="truncate font-medium tracking-[0.04em]">{kickerText}</span>
+            {product.rating && product.rating > 0 && (
+              <span className="shrink-0 font-medium text-[#52525B] tabular-nums">
+                <span className="text-[#C5A46D]" aria-hidden="true">★</span>{' '}
+                {product.rating.toFixed(1)}
               </span>
             )}
           </div>
 
+          {/* Product Title */}
           <button
             type="button"
             onClick={() => onOpenDetails(product)}
-            className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] border px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-              totalStock <= 0
-                ? 'border-[#242024] bg-[#FFFFFF] text-[#242024] hover:bg-[#242024] hover:text-white'
-                : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024] hover:bg-[#242024] hover:text-white'
-            }`}
+            className="mt-1 block w-full text-left focus-visible:outline-2 focus-visible:outline-[#70243A]"
           >
-            {totalStock <= 0 ? (
-              <>
-                <Bell className="h-3 w-3 shrink-0" />
-                <span>{language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}</span>
-              </>
-            ) : (
-              <>
-                <span>{language === 'en' ? 'Select Options' : 'መጠን ይምረጡ'}</span>
-                <ArrowRight className="h-3 w-3 shrink-0" />
-              </>
-            )}
+            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-[1.3] font-medium text-[#242024] transition-colors group-hover:text-[#70243A] sm:text-[14px]">
+              {displayName}
+            </h3>
           </button>
+        </div>
+
+        <div className="mt-2.5 space-y-2">
+          {/* Price Baseline + Genuine Color Swatch Dots */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              <span
+                className={`text-[13.5px] font-bold whitespace-nowrap tabular-nums sm:text-[15px] ${
+                  discountPct ? 'text-[#70243A]' : 'text-[#242024]'
+                }`}
+              >
+                ETB {product.price.toLocaleString('en-US')}
+              </span>
+              {product.compareAtPrice && product.compareAtPrice > product.price && (
+                <span className="text-[11px] font-normal whitespace-nowrap text-[#71717A] line-through tabular-nums">
+                  {product.compareAtPrice.toLocaleString('en-US')}
+                </span>
+              )}
+            </div>
+
+            {swatches.length > 0 && (
+              <div
+                className="flex shrink-0 items-center gap-1"
+                aria-label={`${totalSwatchCount} colors available`}
+              >
+                {swatches.map((sw) => (
+                  <button
+                    key={`${product.id}-sw-${sw.name}`}
+                    type="button"
+                    title={sw.name}
+                    aria-label={`${displayName} in ${sw.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenDetails(product, sw.name);
+                    }}
+                    className="h-3 w-3 rounded-full border border-[#242024]/20 transition-transform hover:scale-125 focus-visible:outline-1 focus-visible:outline-[#70243A]"
+                    style={{ backgroundColor: sw.hex }}
+                  />
+                ))}
+                {totalSwatchCount > swatches.length && (
+                  <span className="text-[10px] font-medium text-[#71717A] tabular-nums">
+                    +{totalSwatchCount - swatches.length}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Primary Card Action (Out-of-stock Notify Me or Clean Select Options) */}
+          {totalStock <= 0 ? (
+            <button
+              type="button"
+              onClick={() => onOpenDetails(product)}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] border border-[#242024] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#242024] whitespace-nowrap transition-colors hover:bg-[#242024] hover:text-white active:scale-[0.99]"
+            >
+              <Bell className="h-3 w-3 shrink-0" />
+              <span>{language === 'en' ? 'Notify When Back' : 'ሲመጣ አሳውቁኝ'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenDetails(product)}
+              className="inline-flex h-9 w-full items-center justify-center rounded-[2px] border border-[#E4CDD3] bg-[#FAF7F2] px-2.5 text-[11px] font-semibold text-[#242024] whitespace-nowrap transition-colors group-hover:border-[#70243A] group-hover:bg-[#70243A] group-hover:text-white hover:bg-[#57192C] active:scale-[0.99]"
+            >
+              {language === 'en' ? 'Select Options' : 'መጠን ይምረጡ'}
+            </button>
+          )}
         </div>
       </div>
     </article>
