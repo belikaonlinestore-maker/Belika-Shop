@@ -343,7 +343,7 @@ function BerhanVectorLogo() {
   );
 }
 
-function GenericBankVectorLogo({ label, bg = '#111111', accent = '#F97316' }: { label: string; bg?: string; accent?: string }) {
+function GenericBankVectorLogo({ label, bg = '#242024', accent = '#C5A46D' }: { label: string; bg?: string; accent?: string }) {
   const displayLabel = (label || 'BANK').toUpperCase().slice(0, 5);
   return (
     <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
@@ -392,8 +392,8 @@ export function renderPaymentVectorLogo(methodKey: string) {
     default: {
       const entry = getPaymentMethodEntry(key);
       const label = entry ? entry.shortName : key;
-      const bg = entry ? entry.badgeBg : '#111111';
-      const accent = entry ? entry.badgeAccent : '#F97316';
+      const bg = entry ? entry.badgeBg : '#242024';
+      const accent = entry ? entry.badgeAccent : '#C5A46D';
       return <GenericBankVectorLogo label={label} bg={bg} accent={accent} />;
     }
   }

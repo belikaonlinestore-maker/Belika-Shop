@@ -182,7 +182,7 @@ export function CameraSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       onClick={() => {
@@ -196,11 +196,11 @@ export function CameraSearchModal({
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-5 py-3.5 backdrop-blur-sm">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#111111] text-[#FFFFFF]">
-              <Camera className="h-4 w-4 text-[#F97316]" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-[2px] bg-[#70243A] text-[#FFFFFF]">
+              <Camera className="h-4 w-4 text-white" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#111111]">
+              <h2 className="font-display text-lg font-bold text-[#242024]">
                 {language === 'en' ? 'Camera & Visual Search' : 'የAI ካሜራ እና ፎቶ ፍለጋ'}
               </h2>
               <p className="text-[11px] text-[#52525B]">
@@ -216,7 +216,7 @@ export function CameraSearchModal({
               stopCamera();
               onClose();
             }}
-            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#242024]"
             aria-label="Close visual search"
           >
             <X className="h-4 w-4" />
@@ -229,7 +229,7 @@ export function CameraSearchModal({
             <button
               type="button"
               onClick={cameraActive ? stopCamera : () => void startCamera()}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-[#111111] px-4 py-2 text-xs font-semibold text-[#FFFFFF] hover:bg-[#EA580C]"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-[#70243A] px-4 py-2 text-xs font-semibold text-[#FFFFFF] hover:bg-[#57192C]"
             >
               <Camera className="h-4 w-4" />
               <span>
@@ -246,7 +246,7 @@ export function CameraSearchModal({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#242024] hover:border-[#242024]"
             >
               <Upload className="h-4 w-4" />
               <span>{language === 'en' ? 'Upload Clothing Photo' : 'የልብስ ፎቶ ይጫኑ'}</span>
@@ -262,7 +262,7 @@ export function CameraSearchModal({
           </div>
 
           {cameraError && (
-            <div className="rounded-[2px] border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-xs text-[#C2410C]">
+            <div className="rounded-[2px] border border-[#E4CDD3] bg-[#F0E4E7] px-4 py-3 text-xs text-[#70243A]">
               {cameraError}
             </div>
           )}
@@ -276,11 +276,11 @@ export function CameraSearchModal({
                 muted
                 className="max-h-[300px] w-full object-cover"
               />
-              <div className="flex items-center justify-center bg-[#111111] p-3">
+              <div className="flex items-center justify-center bg-[#242024] p-3">
                 <button
                   type="button"
                   onClick={handleCaptureFrame}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-[#F97316] px-5 py-2 text-xs font-bold text-white hover:bg-[#EA580C]"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-[#70243A] px-5 py-2 text-xs font-bold text-white hover:bg-[#57192C]"
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>{language === 'en' ? 'Snap & Identify Outfit' : 'ፎቶ አንሳ እና ፈልግ'}</span>
@@ -290,7 +290,7 @@ export function CameraSearchModal({
           )}
 
           {capturedImage && (
-            <div className="grid gap-4 rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-4 sm:grid-cols-12">
+            <div className="grid gap-4 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-4 sm:grid-cols-12">
               <div className="sm:col-span-4">
                 <div className="aspect-square overflow-hidden border border-[#E5E7EB] bg-[#FFFFFF]">
                   <img
@@ -303,8 +303,8 @@ export function CameraSearchModal({
 
               <div className="flex flex-col justify-center sm:col-span-8">
                 {loading && (
-                  <div className="flex items-center gap-2.5 text-sm font-semibold text-[#111111]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
+                  <div className="flex items-center gap-2.5 text-sm font-semibold text-[#242024]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#70243A]" />
                     <span>
                       {language === 'en'
                         ? 'Identifying garment style & fabric colors…'
@@ -322,10 +322,10 @@ export function CameraSearchModal({
                 {result && (
                   <div className="space-y-3">
                     <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C2410C]">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#70243A]">
                         {result.department} · {result.category}
                       </span>
-                      <h3 className="mt-0.5 text-base font-bold text-[#111111]">
+                      <h3 className="mt-0.5 text-base font-bold text-[#242024]">
                         {language === 'en' ? result.detectedItem : result.detectedItemAm}
                       </h3>
                     </div>
@@ -345,7 +345,7 @@ export function CameraSearchModal({
                                 onClose();
                               }
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#111111] hover:border-[#111111]"
+                            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#242024] hover:border-[#242024]"
                           >
                             <span
                               className="h-3.5 w-3.5 rounded-full border border-black/15"
@@ -385,13 +385,13 @@ export function CameraSearchModal({
 
           {result && (
             <div>
-              <h3 className="mb-3 text-sm font-bold text-[#111111]">
+              <h3 className="mb-3 text-sm font-bold text-[#242024]">
                 {language === 'en'
                   ? `Shop Matches (${matchedProducts.length})`
                   : `ከመደብራችን የተገኙ ተመሳሳይ እቃዎች (${matchedProducts.length})`}
               </h3>
               {matchedProducts.length === 0 ? (
-                <p className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-xs text-[#52525B]">
+                <p className="rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-xs text-[#52525B]">
                   {language === 'en'
                     ? 'No close matches found in current stock.'
                     : 'በአሁኑ ክምችት ውስጥ ተመሳሳይ እቃ አልተገኘም።'}
@@ -406,9 +406,9 @@ export function CameraSearchModal({
                         onSelectProduct(product);
                         onClose();
                       }}
-                      className="flex gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-[#F97316]"
+                      className="flex gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-[#70243A]"
                     >
-                      <div className="h-20 w-20 shrink-0 overflow-hidden bg-[#FAFAFA]">
+                      <div className="h-20 w-20 shrink-0 overflow-hidden bg-[#FAF7F2]">
                         {product.images?.[0] ? (
                           <img
                             src={product.images[0]}
@@ -423,14 +423,14 @@ export function CameraSearchModal({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="leading-snug text-xs font-bold text-[#111111]">
+                          <span className="leading-snug text-xs font-bold text-[#242024]">
                             {language === 'en' ? product.name : product.nameAm}
                           </span>
-                          <span className="shrink-0 rounded-[2px] bg-[#111111] px-1.5 py-0.5 text-[10px] font-bold text-[#FFFFFF] tabular-nums">
+                          <span className="shrink-0 rounded-[2px] bg-[#242024] px-1.5 py-0.5 text-[10px] font-bold text-[#FFFFFF] tabular-nums">
                             {match.score}%
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs font-bold text-[#C2410C] tabular-nums">
+                        <p className="mt-0.5 text-xs font-bold text-[#70243A] tabular-nums">
                           ETB {product.price.toLocaleString('en-US')}
                         </p>
                         <p className="mt-1 line-clamp-2 text-[11px] text-[#52525B]">

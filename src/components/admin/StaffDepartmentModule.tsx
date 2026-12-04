@@ -393,19 +393,19 @@ export function StaffDepartmentModule({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] pb-16 text-[#111111]">
+    <div className="min-h-screen bg-[#FAF7F2] pb-16 text-[#242024]">
       {/* Sticky Header */}
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-[#F97316]" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
                   {language === 'en' ? 'Staff & Departments' : 'ሰራተኞች እና ክፍሎች'}
                 </span>
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
+              <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
                 {language === 'en' ? 'Directory & Access Matrix' : 'የሰራተኞች ማውጫ እና ፍቃዶች'}
               </h1>
             </div>
@@ -416,7 +416,7 @@ export function StaffDepartmentModule({
                 onClick={() => void loadData()}
                 disabled={loading}
                 aria-label="Refresh staff directory"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#111111] disabled:opacity-50"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#242024] disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -424,7 +424,7 @@ export function StaffDepartmentModule({
                 <button
                   type="button"
                   onClick={() => setInviteOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#111111] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#57192C]"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Invite Staff</span>
@@ -448,14 +448,14 @@ export function StaffDepartmentModule({
                   onClick={() => setSelectedDept(dept)}
                   className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     active
-                      ? 'border-[#F97316] bg-[#F97316] text-white'
-                      : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B] hover:text-[#111111]'
+                      ? 'border-[#70243A] bg-[#70243A] text-white'
+                      : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
                   }`}
                 >
                   <span>{dept}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#111111]'
+                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#242024]'
                     }`}
                   >
                     {count}
@@ -480,12 +480,12 @@ export function StaffDepartmentModule({
                   onClick={() => setSelectedDept(selected ? 'All' : card.dept)}
                   className={`w-[186px] shrink-0 snap-start rounded-2xl border p-3.5 text-left transition-colors sm:w-auto ${
                     selected
-                      ? 'border-[#F97316] bg-[#FFF7ED]/70'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] hover:border-[#F97316]/60'
+                      ? 'border-[#70243A] bg-[#F0E4E7]/70'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] hover:border-[#70243A]/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#111111]">{card.dept}</span>
+                    <span className="text-xs font-bold text-[#242024]">{card.dept}</span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         card.covered
@@ -496,7 +496,7 @@ export function StaffDepartmentModule({
                       {card.covered ? 'Active' : 'Needs Staff'}
                     </span>
                   </div>
-                  <p className="mt-2 font-mono text-xl font-bold text-[#111111] tabular-nums">
+                  <p className="mt-2 font-mono text-xl font-bold text-[#242024] tabular-nums">
                     {card.activeCount}
                     <span className="text-xs font-medium text-[#71717A]">/{card.total} staff</span>
                   </p>
@@ -528,7 +528,7 @@ export function StaffDepartmentModule({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by name, phone/email, role, or branch…"
-              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.03)] focus:border-[#F97316] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36, 32, 36,0.03)] focus:border-[#70243A] focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -544,13 +544,13 @@ export function StaffDepartmentModule({
 
           {loading && staffList.length === 0 ? (
             <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white py-12 text-xs text-[#71717A]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#C2410C]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#70243A]" />
               <span>Loading staff roster…</span>
             </div>
           ) : filteredStaff.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-10 text-center">
               <Users className="mx-auto h-7 w-7 text-[#A1A1AA]" />
-              <p className="mt-2 text-sm font-bold text-[#111111]">No matching staff accounts</p>
+              <p className="mt-2 text-sm font-bold text-[#242024]">No matching staff accounts</p>
               <p className="mt-1 text-xs text-[#71717A]">
                 Adjust department filters or invite a new branch merchant.
               </p>
@@ -567,12 +567,12 @@ export function StaffDepartmentModule({
                 return (
                   <article
                     key={member.id}
-                    className="relative rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+                    className="relative rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
                         {/* Avatar + Online Status Dot */}
-                        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-xs font-bold text-white">
+                        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#242024] text-xs font-bold text-white">
                           {member.avatarUrl ? (
                             <img
                               src={member.avatarUrl}
@@ -602,14 +602,14 @@ export function StaffDepartmentModule({
 
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="truncate text-sm font-bold text-[#111111]">
+                            <h3 className="truncate text-sm font-bold text-[#242024]">
                               {member.name}
                             </h3>
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 member.role === 'owner'
-                                  ? 'bg-[#FFF7ED] text-[#C2410C]'
-                                  : 'bg-[#111111] text-white'
+                                  ? 'bg-[#F0E4E7] text-[#70243A]'
+                                  : 'bg-[#242024] text-white'
                               }`}
                             >
                               {member.role === 'owner' ? 'Owner' : 'Merchant'}
@@ -635,10 +635,10 @@ export function StaffDepartmentModule({
                           )}
 
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
+                            <span className="rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-semibold text-[#242024]">
                               {dept}
                             </span>
-                            <span className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
+                            <span className="rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
                               Branch: {member.assignedBranch}
                             </span>
                           </div>
@@ -651,7 +651,7 @@ export function StaffDepartmentModule({
                           disabled={isBusy}
                           onClick={() => setOpenMenuId(menuOpen ? null : member.id)}
                           aria-label={`Quick actions for ${member.name}`}
-                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#F97316]"
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#70243A]"
                         >
                           {isBusy ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -668,7 +668,7 @@ export function StaffDepartmentModule({
                         <button
                           type="button"
                           onClick={() => openEditorForMember(member, 'role')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#242024] px-3 text-xs font-semibold text-white"
                         >
                           <ShieldCheck className="h-3.5 w-3.5" />
                           <span>Edit Role</span>
@@ -676,9 +676,9 @@ export function StaffDepartmentModule({
                         <button
                           type="button"
                           onClick={() => openEditorForMember(member, 'reassign')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111]"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024]"
                         >
-                          <ArrowRightLeft className="h-3.5 w-3.5 text-[#C2410C]" />
+                          <ArrowRightLeft className="h-3.5 w-3.5 text-[#70243A]" />
                           <span>Reassign</span>
                         </button>
                         {!isSelf && (
@@ -724,18 +724,18 @@ export function StaffDepartmentModule({
         </section>
 
         {/* Expandable Role & Permission Toggle Matrix */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
           <button
             type="button"
             onClick={() => setMatrixExpanded((v) => !v)}
             className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
           >
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-[#111111]">
+                <h2 className="text-sm font-bold text-[#242024]">
                   Role & Permission Toggle Matrix
                 </h2>
                 <p className="text-[11px] text-[#71717A]">
@@ -744,7 +744,7 @@ export function StaffDepartmentModule({
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {savingMatrix && <Loader2 className="h-4 w-4 animate-spin text-[#C2410C]" />}
+              {savingMatrix && <Loader2 className="h-4 w-4 animate-spin text-[#70243A]" />}
               {matrixExpanded ? (
                 <ChevronUp className="h-4 w-4 text-[#71717A]" />
               ) : (
@@ -766,8 +766,8 @@ export function StaffDepartmentModule({
                       onClick={() => setMatrixDept(dept)}
                       className={`min-h-[38px] shrink-0 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
                         active
-                          ? 'border-[#111111] bg-[#111111] text-white'
-                          : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B]'
+                          ? 'border-[#242024] bg-[#242024] text-white'
+                          : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]'
                       }`}
                     >
                       {dept}
@@ -785,7 +785,7 @@ export function StaffDepartmentModule({
                       className="flex items-center justify-between gap-3 px-3.5 py-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111111]">{perm.label}</p>
+                        <p className="text-xs font-bold text-[#242024]">{perm.label}</p>
                         <p className="text-[11px] text-[#71717A]">{perm.hint}</p>
                       </div>
                       <button
@@ -796,7 +796,7 @@ export function StaffDepartmentModule({
                         disabled={!isOwner}
                         onClick={() => void handleTogglePermission(matrixDept, perm.key)}
                         className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-                          enabled ? 'bg-[#F97316]' : 'bg-[#D4D4D8]'
+                          enabled ? 'bg-[#70243A]' : 'bg-[#D4D4D8]'
                         }`}
                       >
                         <span
@@ -817,7 +817,7 @@ export function StaffDepartmentModule({
       {/* Bottom Sheet: Invite Staff Member */}
       {inviteOpen && isOwner && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setInviteOpen(false)}
         >
           <form
@@ -828,7 +828,7 @@ export function StaffDepartmentModule({
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
-                <h3 className="text-base font-bold text-[#111111]">Invite Staff / Merchant</h3>
+                <h3 className="text-base font-bold text-[#242024]">Invite Staff / Merchant</h3>
                 <p className="text-xs text-[#71717A]">Provision branch studio access in SQLite</p>
               </div>
               <button
@@ -843,17 +843,17 @@ export function StaffDepartmentModule({
 
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#111111]">Full Name</label>
+                <label className="mb-1 block text-xs font-bold text-[#242024]">Full Name</label>
                 <input
                   value={invName}
                   onChange={(e) => setInvName(e.target.value)}
                   placeholder="e.g., Selamawit Tadesse"
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#111111]">
+                <label className="mb-1 block text-xs font-bold text-[#242024]">
                   Login Phone or Email
                 </label>
                 <input
@@ -861,12 +861,12 @@ export function StaffDepartmentModule({
                   onChange={(e) => setInvIdentifier(e.target.value)}
                   placeholder="09... or staff@belika.et"
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">PIN (4+ chars)</label>
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">PIN (4+ chars)</label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
                     <input
@@ -875,25 +875,25 @@ export function StaffDepartmentModule({
                       onChange={(e) => setInvPin(e.target.value)}
                       placeholder="••••"
                       required
-                      className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-8 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                      className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-8 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">Job Title</label>
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">Job Title</label>
                   <input
                     value={invJobTitle}
                     onChange={(e) => setInvJobTitle(e.target.value)}
                     placeholder="Branch Merchant"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">Department</label>
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">Department</label>
                   <select
                     value={invDept}
                     onChange={(e) => setInvDept(e.target.value as StaffDepartment)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
                   >
                     {STAFF_DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>
@@ -903,13 +903,13 @@ export function StaffDepartmentModule({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">
                     Assigned Branch
                   </label>
                   <select
                     value={invBranch}
                     onChange={(e) => setInvBranch(e.target.value as Department)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
                   >
                     <option value="Women">Belika Women</option>
                     <option value="Men">Belika Man</option>
@@ -931,7 +931,7 @@ export function StaffDepartmentModule({
               <button
                 type="submit"
                 disabled={inviteSubmitting}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-50"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
               >
                 {inviteSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Send Invite & Activate</span>
@@ -944,7 +944,7 @@ export function StaffDepartmentModule({
       {/* Bottom Sheet: Edit Role / Reassign Branch & Department */}
       {editingMember && isOwner && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setEditingMember(null)}
         >
           <form
@@ -955,7 +955,7 @@ export function StaffDepartmentModule({
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
-                <h3 className="text-base font-bold text-[#111111]">
+                <h3 className="text-base font-bold text-[#242024]">
                   {editMode === 'reassign' ? 'Reassign Department & Branch' : 'Edit Staff Role'}
                 </h3>
                 <p className="text-xs text-[#71717A]">{editingMember.identifier}</p>
@@ -975,38 +975,38 @@ export function StaffDepartmentModule({
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-[#111111]">Full Name</label>
+                      <label className="mb-1 block text-xs font-bold text-[#242024]">Full Name</label>
                       <input
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-[#111111]">Job Title</label>
+                      <label className="mb-1 block text-xs font-bold text-[#242024]">Job Title</label>
                       <input
                         value={editJobTitle}
                         onChange={(e) => setEditJobTitle(e.target.value)}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-[#111111]">Email</label>
+                      <label className="mb-1 block text-xs font-bold text-[#242024]">Email</label>
                       <input
                         type="email"
                         value={editEmail}
                         onChange={(e) => setEditEmail(e.target.value)}
                         placeholder="staff@belika.et"
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-[#111111]">Phone</label>
+                      <label className="mb-1 block text-xs font-bold text-[#242024]">Phone</label>
                       <input
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         placeholder="+251 9..."
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1015,11 +1015,11 @@ export function StaffDepartmentModule({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">Department</label>
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">Department</label>
                   <select
                     value={editDept}
                     onChange={(e) => setEditDept(e.target.value as StaffDepartment)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
                   >
                     {STAFF_DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>
@@ -1029,11 +1029,11 @@ export function StaffDepartmentModule({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">Branch Scope</label>
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">Branch Scope</label>
                   <select
                     value={editBranch}
                     onChange={(e) => setEditBranch(e.target.value as Department)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
                   >
                     <option value="Women">Belika Women</option>
                     <option value="Men">Belika Man</option>
@@ -1045,7 +1045,7 @@ export function StaffDepartmentModule({
 
               {editMode === 'role' && (
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111111]">
+                  <label className="mb-1 block text-xs font-bold text-[#242024]">
                     Reset PIN (optional, 4+ chars)
                   </label>
                   <input
@@ -1053,7 +1053,7 @@ export function StaffDepartmentModule({
                     value={editPin}
                     onChange={(e) => setEditPin(e.target.value)}
                     placeholder="Leave blank to keep existing PIN"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -1070,7 +1070,7 @@ export function StaffDepartmentModule({
               <button
                 type="submit"
                 disabled={editSaving}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-50"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
               >
                 {editSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Save Assignment</span>

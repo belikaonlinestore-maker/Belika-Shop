@@ -3,14 +3,17 @@
 @theme {
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --color-obsidian: #111111;
-  --color-obsidian-soft: #18181B;
-  --color-gold: #F97316;
-  --color-gold-hover: #EA580C;
-  --color-accent-soft: #FFF7ED;
-  --color-accent-border: #FED7AA;
-  --color-sand: #FAFAFA;
-  --color-surface-subtle: #F4F4F5;
+  --color-obsidian: #242024;
+  --color-obsidian-soft: #2E292E;
+  --color-burgundy: #70243A;
+  --color-burgundy-hover: #57192C;
+  --color-champagne: #C5A46D;
+  --color-gold: #70243A;
+  --color-gold-hover: #57192C;
+  --color-accent-soft: #F0E4E7;
+  --color-accent-border: #E4CDD3;
+  --color-sand: #FAF7F2;
+  --color-surface-subtle: #F4EFE8;
   --color-paper: #FFFFFF;
   --color-charcoal: #52525B;
   --color-ink-muted: #71717A;
@@ -19,21 +22,21 @@
   --color-emerald-soft: #ECFDF5;
   --color-emerald-border: #BBF7D0;
   --color-rust: #DC2626;
-  --color-amber-warm: #C2410C;
+  --color-amber-warm: #B45309;
 }
 
 @layer base {
   html {
-    background-color: #FAFAFA;
-    color: #111111;
+    background-color: #FAF7F2;
+    color: #242024;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #FAFAFA;
-    color: #111111;
+    background-color: #FAF7F2;
+    color: #242024;
   }
 
   .tabular-nums {

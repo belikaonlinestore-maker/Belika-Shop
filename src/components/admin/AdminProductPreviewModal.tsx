@@ -120,7 +120,7 @@ export function AdminProductPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Product Preview: ${product.name}`}
@@ -134,7 +134,7 @@ export function AdminProductPreviewModal({
         <div className="flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#FFFFFF] px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold text-[#70243A]">
                 <Store className="h-3 w-3 shrink-0" />
                 <span>{deptDisplay(product.department)}</span>
               </span>
@@ -153,11 +153,11 @@ export function AdminProductPreviewModal({
                     ? 'Rejected'
                     : 'Pending Approval'}
               </span>
-              <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52525B]">
+              <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52525B]">
                 SKU: {product.id}
               </span>
             </div>
-            <h2 className="mt-1 text-base font-bold text-[#111111] sm:text-lg">
+            <h2 className="mt-1 text-base font-bold text-[#242024] sm:text-lg">
               {language === 'en' ? product.name : product.nameAm || product.name}
             </h2>
           </div>
@@ -166,7 +166,7 @@ export function AdminProductPreviewModal({
             type="button"
             onClick={onClose}
             aria-label="Close product preview"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111]"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -177,7 +177,7 @@ export function AdminProductPreviewModal({
           <div className="grid gap-5 md:grid-cols-12">
             {/* Left Gallery Column */}
             <div className="space-y-2.5 md:col-span-5">
-              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA]">
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2]">
                 {activeImg && !brokenImages[safeImgIdx] ? (
                   <img
                     src={activeImg}
@@ -191,7 +191,7 @@ export function AdminProductPreviewModal({
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-[#71717A]">
                     <Package className="h-10 w-10 text-[#A1A1AA]" />
-                    <p className="mt-2 text-xs font-semibold text-[#111111]">{product.name}</p>
+                    <p className="mt-2 text-xs font-semibold text-[#242024]">{product.name}</p>
                     <p className="mt-0.5 text-[11px]">No preview photo available</p>
                   </div>
                 )}
@@ -210,7 +210,7 @@ export function AdminProductPreviewModal({
                         setSelectedImageIdx((idx) => (idx === 0 ? images.length - 1 : idx - 1))
                       }
                       aria-label="Previous photo"
-                      className="absolute top-1/2 left-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#111111] shadow-sm"
+                      className="absolute top-1/2 left-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#242024] shadow-sm"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -220,7 +220,7 @@ export function AdminProductPreviewModal({
                         setSelectedImageIdx((idx) => (idx === images.length - 1 ? 0 : idx + 1))
                       }
                       aria-label="Next photo"
-                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#111111] shadow-sm"
+                      className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white/95 text-[#242024] shadow-sm"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -237,7 +237,7 @@ export function AdminProductPreviewModal({
                       onClick={() => setSelectedImageIdx(idx)}
                       className={`h-14 w-12 shrink-0 overflow-hidden rounded-xl border transition-all ${
                         safeImgIdx === idx
-                          ? 'border-[#F97316] ring-2 ring-[#F97316]/30'
+                          ? 'border-[#70243A] ring-2 ring-[#70243A]/30'
                           : 'border-[#E5E7EB] opacity-75 hover:opacity-100'
                       }`}
                     >
@@ -256,10 +256,10 @@ export function AdminProductPreviewModal({
             {/* Right Metadata & Variants Column */}
             <div className="space-y-4 md:col-span-7">
               {/* Price & Department Summary Box */}
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+              <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-mono text-2xl font-bold text-[#111111] tabular-nums">
+                    <span className="font-mono text-2xl font-bold text-[#242024] tabular-nums">
                       ETB {product.price.toLocaleString('en-US')}
                     </span>
                     {product.compareAtPrice && product.compareAtPrice > product.price && (
@@ -280,21 +280,21 @@ export function AdminProductPreviewModal({
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap gap-2 text-xs text-[#52525B]">
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#111111]">
-                    <Tag className="h-3 w-3 text-[#C2410C]" />
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#242024]">
+                    <Tag className="h-3 w-3 text-[#70243A]" />
                     <span>
                       {product.category}
                       {product.subcategory ? ` · ${product.subcategory}` : ''}
                     </span>
                   </span>
                   {product.brand && (
-                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#111111]">
+                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-[#242024]">
                       {product.brand}
                     </span>
                   )}
                   {product.submittedBy && (
                     <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-medium text-[#52525B]">
-                      Submitted by: <strong className="text-[#111111]">{product.submittedBy}</strong>
+                      Submitted by: <strong className="text-[#242024]">{product.submittedBy}</strong>
                     </span>
                   )}
                 </div>
@@ -302,11 +302,11 @@ export function AdminProductPreviewModal({
 
               {/* Ordered Line-Item Highlight (when opened from Orders & Dispatch) */}
               {focusVariant && (
-                <div className="rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-xs">
-                  <p className="font-bold uppercase tracking-[0.06em] text-[#C2410C]">
+                <div className="rounded-2xl border border-[#E4CDD3] bg-[#F0E4E7] p-3.5 text-xs">
+                  <p className="font-bold uppercase tracking-[0.06em] text-[#70243A]">
                     Ordered Line Item
                   </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[#111111]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[#242024]">
                     {focusVariant.color && (
                       <span className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 font-semibold">
                         <span
@@ -333,7 +333,7 @@ export function AdminProductPreviewModal({
                     )}
                   </div>
                   {focusVariant.customNote && (
-                    <p className="mt-1.5 font-medium text-[#111111]">
+                    <p className="mt-1.5 font-medium text-[#242024]">
                       Customer Note: {focusVariant.customNote}
                     </p>
                   )}
@@ -354,8 +354,8 @@ export function AdminProductPreviewModal({
               {/* Colors & Sizes Summary */}
               <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-4">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
-                    <Layers className="h-3.5 w-3.5 text-[#C2410C]" />
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#242024]">
+                    <Layers className="h-3.5 w-3.5 text-[#70243A]" />
                     <span>Available Colors ({uniqueColors.length}) & Sizes ({uniqueSizes.length})</span>
                   </span>
                 </div>
@@ -365,7 +365,7 @@ export function AdminProductPreviewModal({
                     {uniqueColors.map((color) => (
                       <span
                         key={`prev-col-${color}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-xs font-semibold text-[#111111]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-[#242024]"
                       >
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/20"
@@ -388,7 +388,7 @@ export function AdminProductPreviewModal({
                         <div
                           key={v.id}
                           className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
-                            isHighlighted ? 'bg-[#FFF7ED] font-semibold' : 'bg-white'
+                            isHighlighted ? 'bg-[#F0E4E7] font-semibold' : 'bg-white'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
@@ -396,7 +396,7 @@ export function AdminProductPreviewModal({
                               className="h-3 w-3 shrink-0 rounded-full border border-black/20"
                               style={{ backgroundColor: colorSwatchHex(v.color) }}
                             />
-                            <span className="font-semibold text-[#111111]">
+                            <span className="font-semibold text-[#242024]">
                               Size {v.size} · {v.color}
                             </span>
                             <span className="font-mono text-[10px] text-[#71717A]">{v.id}</span>
@@ -419,20 +419,20 @@ export function AdminProductPreviewModal({
 
               {/* Material & Fit Details */}
               {(product.fabric || product.careInstructions || product.sizeGuidance) && (
-                <div className="space-y-1.5 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 text-xs text-[#52525B]">
+                <div className="space-y-1.5 rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5 text-xs text-[#52525B]">
                   {product.fabric && (
                     <p>
-                      <strong className="text-[#111111]">Fabric / Material:</strong> {product.fabric}
+                      <strong className="text-[#242024]">Fabric / Material:</strong> {product.fabric}
                     </p>
                   )}
                   {product.careInstructions && (
                     <p>
-                      <strong className="text-[#111111]">Care:</strong> {product.careInstructions}
+                      <strong className="text-[#242024]">Care:</strong> {product.careInstructions}
                     </p>
                   )}
                   {product.sizeGuidance && (
                     <p>
-                      <strong className="text-[#111111]">Fit Guidance:</strong>{' '}
+                      <strong className="text-[#242024]">Fit Guidance:</strong>{' '}
                       {language === 'en'
                         ? product.sizeGuidance
                         : product.sizeGuidanceAm || product.sizeGuidance}
@@ -448,7 +448,7 @@ export function AdminProductPreviewModal({
                     value={rejectNote}
                     onChange={(e) => setRejectNote(e.target.value)}
                     placeholder="Reason for revision / rejection (optional)…"
-                    className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-[#111111] focus:border-[#DC2626] focus:outline-none"
+                    className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-[#242024] focus:border-[#DC2626] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -472,7 +472,7 @@ export function AdminProductPreviewModal({
                 type="button"
                 disabled={busyDecision !== null}
                 onClick={() => void handleDecision('approved')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-4 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50 sm:flex-initial"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#242024] px-4 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50 sm:flex-initial"
               >
                 <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" />
                 <span>{busyDecision === 'approved' ? 'Approving…' : 'Approve & Publish'}</span>
@@ -496,9 +496,9 @@ export function AdminProductPreviewModal({
                 onClose();
                 onEdit(product);
               }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-4 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
             >
-              <Pencil className="h-3.5 w-3.5 text-[#C2410C]" />
+              <Pencil className="h-3.5 w-3.5 text-[#70243A]" />
               <span>Edit Item</span>
             </button>
           )}
@@ -506,7 +506,7 @@ export function AdminProductPreviewModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#52525B] hover:border-[#111111] hover:text-[#111111]"
+            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#52525B] hover:border-[#242024] hover:text-[#242024]"
           >
             Close
           </button>

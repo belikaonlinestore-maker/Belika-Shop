@@ -2113,20 +2113,20 @@ const COPY = {
 };
 
 const COLORS = {
-  ivory: '#FAFAFA',
-  forest: '#111111',
-  forestSoft: '#18181B',
-  ink: '#111111',
-  terracotta: '#F97316',
+  ivory: '#FAF7F2',
+  forest: '#70243A',
+  forestSoft: '#57192C',
+  ink: '#242024',
+  terracotta: '#70243A',
   crimson: '#DC2626',
   crimsonSoft: '#FEF2F2',
   crimsonBorder: '#FECACA',
   error: '#DC2626',
-  gold: '#F97316',
-  goldDark: '#EA580C',
-  goldSoft: '#FFF7ED',
-  goldBorder: '#FED7AA',
-  amber: '#EA580C',
+  gold: '#70243A',
+  goldDark: '#57192C',
+  goldSoft: '#F0E4E7',
+  goldBorder: '#E4CDD3',
+  amber: '#B45309',
   emerald: '#166534',
   white: '#FFFFFF',
   surface: '#FFFFFF',
@@ -2134,8 +2134,8 @@ const COLORS = {
   subtle: '#71717A',
   line: '#E5E7EB',
   lineStrong: '#D4D4D8',
-  sand: '#FAFAFA',
-  surfaceAlt: '#F4F4F5',
+  sand: '#FAF7F2',
+  surfaceAlt: '#F4EFE8',
 };
 
 const HERO_PREVIEW_PHOTO = require('./assets/hero_editorial.jpg');
@@ -2174,7 +2174,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Women',
     ctaAm: 'የሴቶች ይዩ',
     image: require('./assets/hero_editorial.jpg'),
-    accentHex: '#F97316',
+    accentHex: '#70243A',
   },
   {
     id: 'promo-men-trending',
@@ -2188,7 +2188,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Men',
     ctaAm: 'የወንዶች ይዩ',
     image: require('./assets/mens_suit.jpg'),
-    accentHex: '#111111',
+    accentHex: '#242024',
   },
   {
     id: 'promo-kids-new',
@@ -2202,7 +2202,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Kids',
     ctaAm: 'የልጆች ይዩ',
     image: require('./assets/kids_sneakers.jpg'),
-    accentHex: '#F97316',
+    accentHex: '#C5A46D',
   },
   {
     id: 'promo-sale-all',
@@ -2216,7 +2216,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Look',
     ctaAm: 'አሁን ይግዙ',
     image: require('./assets/polo_trio.jpg'),
-    accentHex: '#EA580C',
+    accentHex: '#57192C',
   },
 ];
 
@@ -2712,28 +2712,28 @@ function BoutiqueUploadIcon({ color = COLORS.ink }: { color?: string }) {
 }
 
 const HUB_COLORS = {
-  wine: COLORS.ink, // '#111111' obsidian primary structural dark (header & primary CTAs)
-  wineDark: COLORS.forestSoft, // '#18181B'
-  wineDeep: '#09090B',
-  accent: '#C2410C', // WCAG AA burnt tangerine text/icon accent on light surfaces
-  accentBright: COLORS.gold, // '#F97316' signature BELIKA brand accent
-  pinkSoft: COLORS.goldSoft, // '#FFF7ED' warm apricot tint for identity card & unread alerts
-  pinkBand: COLORS.goldSoft, // '#FFF7ED' Quick Access header band
-  pinkBorder: COLORS.goldBorder, // '#FED7AA' warm hairline border
-  canvas: COLORS.sand, // '#FAFAFA'
+  wine: '#70243A', // primary BELIKA burgundy (header & primary CTAs)
+  wineDark: '#57192C', // burgundy hover / pressed
+  wineDeep: '#451222',
+  accent: '#70243A', // primary burgundy text/icon accent on light surfaces
+  accentBright: '#C5A46D', // sparing champagne gold accent (hairlines, mark, promo rule)
+  pinkSoft: '#F0E4E7', // soft rose tint for identity card & unread alerts
+  pinkBand: '#F0E4E7', // Quick Access header band
+  pinkBorder: '#E4CDD3', // soft rose hairline border
+  canvas: '#FAF7F2', // warm ivory background
   card: COLORS.white, // '#FFFFFF'
   border: COLORS.line, // '#E5E7EB'
   surfaceSubtle: COLORS.surfaceAlt, // '#F4F4F5'
-  ink: COLORS.ink, // '#111111'
+  ink: '#242024', // deep charcoal text
   body: COLORS.muted, // '#52525B'
   muted: COLORS.subtle, // '#71717A'
   mintBg: '#ECFDF5',
   mintBorder: '#BBF7D0',
   green: COLORS.emerald, // '#166534'
   greenBright: '#16A34A',
-  badgeRed: '#C2410C', // AA-compliant badge matching BELIKA tangerine palette
+  badgeRed: '#DC2626', // readable notification & wishlist badge on burgundy header
   danger: '#B91C1C',
-  amber: '#C2410C',
+  amber: '#B45309', // semantic warning amber
 } as const;
 
 function hubGetInitials(name: string): string {
@@ -3260,7 +3260,7 @@ const FlashCountdownBadge = React.memo(function FlashCountdownBadge() {
   return (
     <View style={styles.countdownBadge}>
       <Text style={styles.countdownText}>
-        <Text style={{ color: '#F97316' }}>◷ </Text>
+        <Text style={{ color: '#70243A' }}>◷ </Text>
         {pad2(hrs)}:{pad2(mins)}:{pad2(secs)}
       </Text>
     </View>
@@ -3320,13 +3320,13 @@ const ExpoProductCard = React.memo(function ExpoProductCard({
           )}
         </TouchableOpacity>
         {totalStock <= 0 ? (
-          <View style={[styles.badgeTag, { backgroundColor: '#111111' }]}>
+          <View style={[styles.badgeTag, { backgroundColor: '#242024' }]}>
             <Text style={styles.badgeTagText}>
               {language === 'en' ? 'SOLD OUT' : 'አልቋል'}
             </Text>
           </View>
         ) : discountPct ? (
-          <View style={[styles.badgeTag, { backgroundColor: '#EA580C' }]}>
+          <View style={[styles.badgeTag, { backgroundColor: '#57192C' }]}>
             <Text style={styles.badgeTagText}>−{discountPct}%</Text>
           </View>
         ) : product.badge ? (
@@ -3353,7 +3353,7 @@ const ExpoProductCard = React.memo(function ExpoProductCard({
 
       <View style={styles.cardBottom}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, flexWrap: 'wrap' }}>
-          <Text style={[styles.price, discountPct ? { color: '#C2410C' } : null]}>
+          <Text style={[styles.price, discountPct ? { color: '#70243A' } : null]}>
             ETB {product.price.toLocaleString('en-US')}
           </Text>
           {product.compareAtPrice && product.compareAtPrice > product.price ? (
@@ -8514,7 +8514,7 @@ export default function App() {
 
         {/* Shop / Wishlist Content */}
         {activeTab !== 'cart' ? (
-          <View style={{ flex: 1, backgroundColor: '#FAFAFA' }}>
+          <View style={{ flex: 1, backgroundColor: '#FAF7F2' }}>
             {/* Crisp Fixed Top Discovery Workspace (prevents search input losing focus & allows instant filtering) */}
             <View style={styles.stickyDiscoveryTop}>
               {/* Compact Mobile Department Underline Tabs */}
@@ -8664,7 +8664,7 @@ export default function App() {
                               width: 6,
                               height: 6,
                               borderRadius: 3,
-                              backgroundColor: pill.active ? '#FFFFFF' : '#F97316',
+                              backgroundColor: pill.active ? '#FFFFFF' : '#70243A',
                             }}
                           />
                         )}
@@ -9085,7 +9085,7 @@ export default function App() {
                         <View style={styles.newArrivalsShelf}>
                           <View style={styles.newArrivalsShelfHeader}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={{ color: '#F97316', fontSize: 13 }}>✦</Text>
+                              <Text style={{ color: '#70243A', fontSize: 13 }}>✦</Text>
                               <Text style={styles.sectionTitleSerif}>
                                 {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
                               </Text>
@@ -9127,7 +9127,7 @@ export default function App() {
                                       resizeMode="cover"
                                     />
                                     {disc ? (
-                                      <View style={[styles.badgeTag, { backgroundColor: '#EA580C' }]}>
+                                      <View style={[styles.badgeTag, { backgroundColor: '#57192C' }]}>
                                         <Text style={styles.badgeTagText}>−{disc}%</Text>
                                       </View>
                                     ) : item.isNew || item.badge === 'New' ? (
@@ -9154,7 +9154,7 @@ export default function App() {
                                     <Text
                                       style={[
                                         styles.newArrivalMiniPrice,
-                                        disc ? { color: '#C2410C' } : null,
+                                        disc ? { color: '#70243A' } : null,
                                       ]}
                                     >
                                       ETB {item.price.toLocaleString('en-US')}
@@ -9235,7 +9235,7 @@ export default function App() {
                                     {language === 'en' ? item.name : item.nameAm}
                                   </Text>
                                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 3 }}>
-                                    <Text style={[styles.featuredPrice, { color: '#C2410C' }]}>
+                                    <Text style={[styles.featuredPrice, { color: '#70243A' }]}>
                                       ETB {item.price.toLocaleString('en-US')}
                                     </Text>
                                     {item.compareAtPrice ? (
@@ -9519,7 +9519,7 @@ export default function App() {
                           style={{
                             fontSize: 10.5,
                             fontWeight: '800',
-                            color: wl.status === 'notified' ? '#C2410C' : COLORS.muted,
+                            color: wl.status === 'notified' ? '#70243A' : COLORS.muted,
                           }}
                         >
                           {wl.status === 'notified' ? 'RESTOCKED' : 'WAITING'}
@@ -9637,7 +9637,7 @@ export default function App() {
                       <TouchableOpacity
                         style={[
                           styles.footerDeptBadge,
-                          showFooterDeptMenu && { borderColor: '#F97316', backgroundColor: 'rgba(249, 115, 22, 0.18)' },
+                          showFooterDeptMenu && { borderColor: '#C5A46D', backgroundColor: 'rgba(112, 36, 58, 0.28)' },
                         ]}
                         onPress={() => {
                           setShowFooterDeptMenu((prev) => !prev);
@@ -9697,7 +9697,7 @@ export default function App() {
                             <Text style={[styles.footerDropdownText, isSel && styles.footerDropdownTextActive]}>
                               {label}
                             </Text>
-                            {isSel && <Text style={{ color: '#F97316', fontSize: 12, fontWeight: '800' }}>✓</Text>}
+                            {isSel && <Text style={{ color: '#70243A', fontSize: 12, fontWeight: '800' }}>✓</Text>}
                           </TouchableOpacity>
                         );
                       })}
@@ -9933,7 +9933,7 @@ export default function App() {
                                     </Text>
                                   ) : null}
                                 </View>
-                                {isSel && <Text style={{ color: '#F97316', fontSize: 12, fontWeight: '800' }}>✓</Text>}
+                                {isSel && <Text style={{ color: '#70243A', fontSize: 12, fontWeight: '800' }}>✓</Text>}
                               </TouchableOpacity>
                             );
                           })}
@@ -9963,7 +9963,7 @@ export default function App() {
                         setShowSupportModal(true);
                       }}
                     >
-                      <BoutiqueMessageIcon color="#F97316" />
+                      <BoutiqueMessageIcon color="#70243A" />
                       <Text style={styles.footerCustSupportText}>
                         {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
                       </Text>
@@ -10494,7 +10494,7 @@ export default function App() {
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <View style={[styles.branchDot, isSelected && { backgroundColor: '#F97316' }]} />
+                            <View style={[styles.branchDot, isSelected && { backgroundColor: '#70243A' }]} />
                             <Text style={styles.branchItemName}>
                               {disp.branchName}
                             </Text>
@@ -11295,8 +11295,8 @@ export default function App() {
                         style={[
                           styles.backButton,
                           compareIds.includes(selectedProduct.id) && {
-                            backgroundColor: '#111111',
-                            borderColor: '#111111',
+                            backgroundColor: '#242024',
+                            borderColor: '#242024',
                           },
                         ]}
                         accessibilityLabel="Compare item"
@@ -14182,7 +14182,7 @@ export default function App() {
                             top: 0,
                             bottom: 0,
                             width: '68%',
-                            backgroundColor: 'rgba(17, 17, 17, 0.90)',
+                            backgroundColor: 'rgba(112, 36, 58, 0.90)',
                           }}
                         />
                         <View style={{ padding: 18, maxWidth: '72%' }}>
@@ -14318,7 +14318,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAFAFA',
+                              backgroundColor: '#FAF7F2',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -14453,7 +14453,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAFAFA',
+                              backgroundColor: '#FAF7F2',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -14612,7 +14612,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAFAFA',
+                              backgroundColor: '#FAF7F2',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -14833,7 +14833,7 @@ export default function App() {
                                   paddingHorizontal: 12,
                                   paddingVertical: 5,
                                   borderRadius: 14,
-                                  backgroundColor: addrLabel === preset ? HUB_COLORS.wine : '#FAFAFA',
+                                  backgroundColor: addrLabel === preset ? HUB_COLORS.wine : '#FAF7F2',
                                   borderWidth: 1,
                                   borderColor: addrLabel === preset ? HUB_COLORS.wine : HUB_COLORS.border,
                                 }}
@@ -15881,14 +15881,14 @@ export default function App() {
                       style={{
                         marginTop: 4,
                         borderWidth: 1,
-                        borderColor: '#FED7AA',
-                        backgroundColor: '#FFF7ED',
+                        borderColor: '#E4CDD3',
+                        backgroundColor: '#F0E4E7',
                         paddingVertical: 10,
                         paddingHorizontal: 12,
                         alignItems: 'center',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#C2410C', textAlign: 'center' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#70243A', textAlign: 'center' }}>
                         {language === 'en'
                           ? 'Store Owner? Reset instantly with Admin Passcode'
                           : 'የመደብሩ ባለቤት ነዎት? በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'}
@@ -15903,7 +15903,7 @@ export default function App() {
                       <Text style={styles.errorBannerText}>{authError}</Text>
                     </View>
                   ) : null}
-                  <View style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FED7AA', padding: 11 }}>
+                  <View style={{ backgroundColor: '#F0E4E7', borderWidth: 1, borderColor: '#E4CDD3', padding: 11 }}>
                     <Text style={{ fontSize: 12, color: '#7C2D12', lineHeight: 17 }}>
                       {language === 'en'
                         ? 'Enter your Owner email, Admin Setup Passcode, and a new password to sign in immediately.'
@@ -16085,7 +16085,7 @@ export default function App() {
                       style={{
                         borderWidth: 1,
                         borderColor: '#E5E7EB',
-                        backgroundColor: '#FAFAFA',
+                        backgroundColor: '#FAF7F2',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
@@ -16097,7 +16097,7 @@ export default function App() {
                           : 'የባለቤት መለያ ቀድሞውኑ ነቅቷል።'}
                       </Text>
                       {ownerLoginHint && (
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#111111', marginTop: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024', marginTop: 2 }}>
                           Owner login: {ownerLoginHint}
                         </Text>
                       )}
@@ -16108,14 +16108,14 @@ export default function App() {
                     <View
                       style={{
                         borderWidth: 1,
-                        borderColor: '#FED7AA',
-                        backgroundColor: '#FFF7ED',
+                        borderColor: '#E4CDD3',
+                        backgroundColor: '#F0E4E7',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: '#C2410C', lineHeight: 16 }}>
+                      <Text style={{ fontSize: 11, color: '#70243A', lineHeight: 16 }}>
                         {language === 'en'
                           ? 'Shared server unreachable or private. In AI Studio, click Share / Publish App and set visibility to "Anyone with the link".'
                           : 'ሰርቨሩ አልተገኘም። በAI Studio ውስጥ "Share / Publish App" የሚለውን "Anyone with the link" ያድርጉት።'}
@@ -16308,7 +16308,7 @@ export default function App() {
                         gap: 8,
                         borderWidth: 1,
                         borderColor: COLORS.lineStrong,
-                        backgroundColor: '#FAFAFA',
+                        backgroundColor: '#FAF7F2',
                         paddingVertical: 11,
                         borderRadius: 2,
                       }}
@@ -16506,9 +16506,9 @@ export default function App() {
                   </TouchableOpacity>
                   <View
                     style={{
-                      backgroundColor: isOwnerUser ? '#111111' : '#FFF7ED',
+                      backgroundColor: isOwnerUser ? '#242024' : '#F0E4E7',
                       borderWidth: 1,
-                      borderColor: isOwnerUser ? '#F97316' : '#FED7AA',
+                      borderColor: isOwnerUser ? '#70243A' : '#E4CDD3',
                       paddingHorizontal: 9,
                       paddingVertical: 4,
                       borderRadius: 6,
@@ -16518,7 +16518,7 @@ export default function App() {
                       style={{
                         fontSize: 10,
                         fontWeight: '800',
-                        color: isOwnerUser ? '#F97316' : '#EA580C',
+                        color: isOwnerUser ? '#70243A' : '#57192C',
                       }}
                     >
                       {isOwnerUser
@@ -16593,7 +16593,7 @@ export default function App() {
                           style={[
                             styles.miniChip,
                             { borderRadius: 6, paddingVertical: 5, paddingHorizontal: 10 },
-                            activeScope && { backgroundColor: '#111111', borderColor: '#111111' },
+                            activeScope && { backgroundColor: '#242024', borderColor: '#242024' },
                           ]}
                         >
                           <Text style={[styles.miniChipText, activeScope && { color: '#FFFFFF' }]}>
@@ -16685,10 +16685,10 @@ export default function App() {
                         width: 8,
                         height: 8,
                         borderRadius: 4,
-                        backgroundColor: unreadNotificationCount > 0 ? '#F97316' : '#A1A1AA',
+                        backgroundColor: unreadNotificationCount > 0 ? '#70243A' : '#A1A1AA',
                       }}
                     />
-                    <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: '#111111' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: '#242024' }}>
                       {language === 'en'
                         ? `LIVE STORE ALERTS (${unreadNotificationCount} UNREAD)`
                         : `ቀጥታ ማሳወቂያዎች (${unreadNotificationCount})`}
@@ -16696,7 +16696,7 @@ export default function App() {
                   </View>
                   {unreadNotificationCount > 0 && (
                     <TouchableOpacity onPress={() => void markNotificationsRead()}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#EA580C' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#57192C' }}>
                         {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
                       </Text>
                     </TouchableOpacity>
@@ -16732,7 +16732,7 @@ export default function App() {
                             style={{
                               fontSize: 11,
                               fontWeight: '800',
-                              color: !notif.isRead ? '#C2410C' : '#111111',
+                              color: !notif.isRead ? '#70243A' : '#242024',
                             }}
                           >
                             {!notif.isRead ? '● ' : ''}
@@ -16749,7 +16749,7 @@ export default function App() {
                               {language === 'en' ? notif.body : notif.bodyAm}
                             </Text>
                           )}
-                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#F97316', marginTop: 3 }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#70243A', marginTop: 3 }}>
                             {notif.department && notif.department !== 'All' ? `${notif.department.toUpperCase()} · ` : ''}
                             {notif.orderId ? `${notif.orderId} · ` : ''}
                             Tap to open ›
@@ -16799,7 +16799,7 @@ export default function App() {
                       </View>
                       <View style={styles.kpiCard}>
                         <Text style={styles.kpiLabel}>{language === 'en' ? 'ACTIVE ORDERS' : 'በሂደት ላይ ያሉ'}</Text>
-                        <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? '#EA580C' : COLORS.ink }]}>
+                        <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? '#57192C' : COLORS.ink }]}>
                           {merchantMetrics.openOrders}
                         </Text>
                         <Text style={styles.kpiSub}>
@@ -16852,7 +16852,7 @@ export default function App() {
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                           {(
                             [
-                              { label: t.requested, count: merchantMetrics.requestedCount, bg: '#FFF7ED', border: '#FED7AA', color: '#C2410C' },
+                              { label: t.requested, count: merchantMetrics.requestedCount, bg: '#FFFBEB', border: '#FDE68A', color: '#B45309' },
                               { label: t.confirmed, count: merchantMetrics.confirmedCount, bg: '#EFF6FF', border: '#BFDBFE', color: '#1D4ED8' },
                               { label: t.outForDelivery, count: merchantMetrics.outForDeliveryCount, bg: '#FEFCE8', border: '#FDE047', color: '#A16207' },
                               { label: t.completed, count: merchantMetrics.completedCount, bg: '#F0FDF4', border: '#BBF7D0', color: '#166534' },
@@ -16885,7 +16885,7 @@ export default function App() {
                           {language === 'en' ? `Action Queue (${actionTotal})` : `አፋጣኝ ተግባራት (${actionTotal})`}
                         </Text>
                         {merchantMetrics.pendingPayoutAmount > 0 && (
-                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#EA580C' }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#57192C' }}>
                             Pending: ETB {merchantMetrics.pendingPayoutAmount.toLocaleString('en-US')}
                           </Text>
                         )}
@@ -16956,7 +16956,7 @@ export default function App() {
                                     </TouchableOpacity>
                                   </View>
                                 ) : (
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#EA580C', marginTop: 6 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#57192C', marginTop: 6 }}>
                                     Waiting Owner Review
                                   </Text>
                                 )}
@@ -17074,7 +17074,7 @@ export default function App() {
                                     </Text>
                                     <Text style={styles.staffMeta}>
                                       {variant.size} · {variant.color} · Remaining:{' '}
-                                      <Text style={{ fontWeight: '800', color: variant.stock <= 0 ? '#DC2626' : '#EA580C' }}>
+                                      <Text style={{ fontWeight: '800', color: variant.stock <= 0 ? '#DC2626' : '#57192C' }}>
                                         {variant.stock}
                                       </Text>
                                     </Text>
@@ -17136,7 +17136,7 @@ export default function App() {
                             <Text style={styles.secondarySmallButtonText}>↻ Sync</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
-                            style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#F97316' }]}
+                            style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#70243A' }]}
                             onPress={() => setShowTaskCreator((prev) => !prev)}
                           >
                             <Text style={styles.primarySmallButtonText}>
@@ -17254,13 +17254,13 @@ export default function App() {
                             style={[
                               styles.miniChip,
                               { borderRadius: 6 },
-                              workspaceDeptFilter === dep && { backgroundColor: '#FFF7ED', borderColor: '#F97316' },
+                              workspaceDeptFilter === dep && { backgroundColor: '#F0E4E7', borderColor: '#70243A' },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.miniChipText,
-                                workspaceDeptFilter === dep && { color: '#C2410C' },
+                                workspaceDeptFilter === dep && { color: '#70243A' },
                               ]}
                             >
                               {dep}
@@ -17293,7 +17293,7 @@ export default function App() {
                               ? '#1D4ED8'
                               : tk.status === 'urgent' || tk.priority === 'urgent'
                                 ? '#DC2626'
-                                : '#111111';
+                                : '#242024';
                         return (
                           <View key={tk.id} style={styles.adminSectionCard}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -17306,7 +17306,7 @@ export default function App() {
                                 </Text>
                               </TouchableOpacity>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#EA580C' }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#57192C' }}>
                                   {tk.priority.toUpperCase()} · {tk.department}
                                 </Text>
                                 <TouchableOpacity onPress={() => void deleteWorkspaceTask(tk.id)}>
@@ -17458,7 +17458,7 @@ export default function App() {
                                 marginTop: 6,
                                 borderWidth: 1,
                                 borderColor: COLORS.line,
-                                backgroundColor: '#FAFAFA',
+                                backgroundColor: '#FAF7F2',
                                 padding: 6,
                                 borderRadius: 2,
                               }}
@@ -17595,7 +17595,7 @@ export default function App() {
                           <Text style={styles.staffMeta}>{msg.contact}</Text>
                           {msg.orderId ? (
                             <TouchableOpacity onPress={() => setFocusedOrderId(msg.orderId!)}>
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#C2410C', textDecorationLine: 'underline' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#70243A', textDecorationLine: 'underline' }}>
                                 Order: {msg.orderId} ↗
                               </Text>
                             </TouchableOpacity>
@@ -17856,7 +17856,7 @@ export default function App() {
                             style={{
                               fontSize: 10.5,
                               fontWeight: '800',
-                              color: wl.status === 'notified' ? '#166534' : '#C2410C',
+                              color: wl.status === 'notified' ? '#166534' : '#70243A',
                             }}
                           >
                             {wl.status.toUpperCase()}
@@ -18375,7 +18375,7 @@ export default function App() {
                             <Text style={styles.staffCardTitle}>
                               {st.name}
                             </Text>
-                            <Text style={{ fontSize: 11, color: '#EA580C', fontWeight: '700', marginTop: 1 }}>
+                            <Text style={{ fontSize: 11, color: '#57192C', fontWeight: '700', marginTop: 1 }}>
                               {st.jobTitle || st.role.toUpperCase()} · {st.department ?? 'Operations'} · {st.assignedBranch}
                             </Text>
                           </View>
@@ -18653,7 +18653,7 @@ export default function App() {
                           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                             <Text style={styles.adminCardTitle}>Physical Store Branches ({storeLocs.length})</Text>
                             <TouchableOpacity
-                              style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#F97316' }]}
+                              style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#70243A' }]}
                               onPress={addPhysicalBranch}
                             >
                               <Text style={styles.primarySmallButtonText}>+ Add Branch</Text>
@@ -18668,7 +18668,7 @@ export default function App() {
                                   borderWidth: 1,
                                   borderColor: COLORS.line,
                                   borderRadius: 8,
-                                  backgroundColor: '#FAFAFA',
+                                  backgroundColor: '#FAF7F2',
                                   marginBottom: 8,
                                   overflow: 'hidden',
                                 }}
@@ -18683,7 +18683,7 @@ export default function App() {
                                       {[loc.buildingFloor, loc.shopNumber, loc.cityArea].filter(Boolean).join(' · ')}
                                     </Text>
                                   </View>
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#F97316' }}>{isOpen ? 'Hide ▴' : 'Edit ▾'}</Text>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#70243A' }}>{isOpen ? 'Hide ▴' : 'Edit ▾'}</Text>
                                 </TouchableOpacity>
                                 {isOpen && (
                                   <View style={{ padding: 10, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: COLORS.line }}>
@@ -18820,7 +18820,7 @@ export default function App() {
                           >
                             <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.ink }}>{area}</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#EA580C' }}>ETB {fee}</Text>
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#57192C' }}>ETB {fee}</Text>
                               <TouchableOpacity
                                 onPress={() => {
                                   const nextRates = { ...(dp.areaRates ?? {}) };
@@ -18935,8 +18935,8 @@ export default function App() {
                                 marginTop: 10,
                                 padding: 10,
                                 borderWidth: 1,
-                                borderColor: enabled ? '#FED7AA' : COLORS.line,
-                                backgroundColor: enabled ? '#FFF7ED' : '#FAFAFA',
+                                borderColor: enabled ? '#E4CDD3' : COLORS.line,
+                                backgroundColor: enabled ? '#F0E4E7' : '#FAF7F2',
                                 borderRadius: 8,
                               }}
                             >
@@ -19282,13 +19282,13 @@ export default function App() {
                           </TouchableOpacity>
                           {isOwnerUser && (
                             <TouchableOpacity
-                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#F97316', backgroundColor: '#FFF7ED' }]}
+                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#70243A', backgroundColor: '#F0E4E7' }]}
                               onPress={() => {
                                 setStaffSection('audit');
                                 void loadAuditReport();
                               }}
                             >
-                              <Text style={[styles.secondarySmallButtonText, { color: '#C2410C' }]}>
+                              <Text style={[styles.secondarySmallButtonText, { color: '#70243A' }]}>
                                 Project Audit &amp; Upgrade Center
                               </Text>
                             </TouchableOpacity>
@@ -19305,7 +19305,7 @@ export default function App() {
                 <View style={{ gap: 12 }}>
                   <View style={styles.adminSectionCard}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C', letterSpacing: 0.6 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A', letterSpacing: 0.6 }}>
                         OWNER-ONLY CONFIDENTIAL
                       </Text>
                       <TouchableOpacity
@@ -19347,7 +19347,7 @@ export default function App() {
                       </>
                     ) : auditReportLoading ? (
                       <View style={{ paddingVertical: 16, alignItems: 'center' }}>
-                        <ActivityIndicator color="#F97316" />
+                        <ActivityIndicator color="#70243A" />
                         <Text style={[styles.staffMeta, { marginTop: 6 }]}>Loading Owner audit report…</Text>
                       </View>
                     ) : (
@@ -19399,7 +19399,7 @@ export default function App() {
                             <View key={row.id} style={styles.adminSectionCard}>
                               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <Text style={[styles.staffCardTitle, { flex: 1 }]}>{row.category}</Text>
-                                <Text style={{ fontWeight: '800', fontSize: 13, color: row.score >= 75 ? '#166534' : row.score >= 55 ? '#C2410C' : '#DC2626' }}>
+                                <Text style={{ fontWeight: '800', fontSize: 13, color: row.score >= 75 ? '#166534' : row.score >= 55 ? '#70243A' : '#DC2626' }}>
                                   {row.score}/100
                                 </Text>
                               </View>
@@ -19421,7 +19421,7 @@ export default function App() {
                               <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
                                 State: {gap.currentState}
                               </Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
                                 Fix: {gap.recommendedFix}
                               </Text>
                             </View>
@@ -19439,7 +19439,7 @@ export default function App() {
                           </View>
                           {auditReportData.customerProfileSpec.capabilities.map((cap, idx) => (
                             <View key={`aud-cp-${idx}`} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
                                 {cap.releaseTarget} · {cap.currentState}
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{cap.capability}</Text>
@@ -19467,7 +19467,7 @@ export default function App() {
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{row.area}</Text>
                               <Text style={[styles.staffMeta, { marginTop: 4 }]}>Web: {row.webState}</Text>
                               <Text style={[styles.staffMeta, { marginTop: 2 }]}>Expo: {row.expoState}</Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, color: '#111111' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, color: '#242024' }]}>
                                 Action: {row.recommendation}
                               </Text>
                             </View>
@@ -19487,14 +19487,14 @@ export default function App() {
                               <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
                                 Cause: {tf.rootCause}
                               </Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
                                 Fix: {tf.remediation}
                               </Text>
                             </View>
                           ))}
                           {auditReportData.discoveredFeatures.map((df) => (
                             <View key={df.id} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
                                 DISCOVERED · {df.tier.toUpperCase()} ({df.priority})
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{df.title}</Text>
@@ -19510,11 +19510,11 @@ export default function App() {
                         <View style={{ gap: 8 }}>
                           {auditReportData.upgradeRoadmap.map((ph) => (
                             <View key={ph.phaseNumber} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#C2410C' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
                                 PHASE {ph.phaseNumber} · {ph.priority.toUpperCase()} · {ph.layers.join(', ')}
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{ph.title}</Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#111111' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
                                 {ph.objective}
                               </Text>
                               <Text style={[styles.kpiSub, { marginTop: 4 }]}>
@@ -19589,7 +19589,7 @@ export default function App() {
 
                     <TouchableOpacity
                       disabled={profileSaving}
-                      style={[styles.primaryButton, { borderRadius: 6, backgroundColor: '#EA580C', opacity: profileSaving ? 0.6 : 1 }]}
+                      style={[styles.primaryButton, { borderRadius: 6, backgroundColor: '#57192C', opacity: profileSaving ? 0.6 : 1 }]}
                       onPress={() => void changeProfilePassword()}
                     >
                       <Text style={styles.primaryButtonText}>Update Password / PIN</Text>
@@ -19697,18 +19697,18 @@ export default function App() {
                         style={{
                           marginTop: 10,
                           borderWidth: 1,
-                          borderColor: '#FED7AA',
-                          backgroundColor: '#FFF7ED',
+                          borderColor: '#E4CDD3',
+                          backgroundColor: '#F0E4E7',
                           padding: 10,
                           gap: 6,
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#C2410C' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#70243A' }}>
                           {language === 'en'
                             ? 'AI Server Not Connected to Expo Go'
                             : 'የAI ሰርቨር ከExpo Go ጋር አልተገናኘም'}
                         </Text>
-                        <Text style={{ fontSize: 11, color: '#C2410C', lineHeight: 16 }}>
+                        <Text style={{ fontSize: 11, color: '#70243A', lineHeight: 16 }}>
                           {language === 'en'
                             ? 'This AI Studio preview URL is behind Google login/cookie checks. Paste a public Cloud Run URL below (or run AI photo upload in Chrome Web Preview).'
                             : 'ይህ የAI Studio ሊንክ የGoogle መግቢያ ይጠይቃል። የCloud Run URL ከታች ያስገቡ ወይም በChrome Web Preview ይጠቀሙ።'}
@@ -20177,7 +20177,7 @@ export default function App() {
                                   style={[
                                     styles.stockCountPill,
                                     {
-                                      backgroundColor: apprStatus === 'rejected' ? COLORS.crimsonSoft : '#FFF7ED',
+                                      backgroundColor: apprStatus === 'rejected' ? COLORS.crimsonSoft : '#FFFBEB',
                                       borderColor: apprStatus === 'rejected' ? COLORS.crimsonBorder : COLORS.gold,
                                     },
                                   ]}
@@ -20185,7 +20185,7 @@ export default function App() {
                                   <Text
                                     style={[
                                       styles.stockCountPillText,
-                                      { color: apprStatus === 'rejected' ? COLORS.crimson : '#C2410C' },
+                                      { color: apprStatus === 'rejected' ? COLORS.crimson : '#B45309' },
                                     ]}
                                   >
                                     {apprStatus === 'pending_approval' ? 'PENDING APPROVAL' : 'REJECTED'}
@@ -21085,7 +21085,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   gestureRoot: { flex: 1 },
-  safe: { flex: 1, backgroundColor: '#FAFAFA', paddingTop: TOP_INSET },
+  safe: { flex: 1, backgroundColor: '#FAF7F2', paddingTop: TOP_INSET },
   header: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -21530,7 +21530,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
   },
   heroKickerOrange: {
-    color: '#C2410C',
+    color: '#70243A',
     fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 1.1,
@@ -21641,7 +21641,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(17, 17, 17, 0.46)',
+    backgroundColor: 'rgba(36, 32, 36, 0.46)',
   },
   heroOverlayContent: {
     flex: 1,
@@ -21777,10 +21777,10 @@ const styles = StyleSheet.create({
   heroLookbookImage: { width: '100%', height: 108, borderRadius: 2 },
   heroLookbookCaption: { paddingTop: 6, paddingBottom: 3, paddingHorizontal: 3 },
   heroLookbookName: { color: COLORS.ink, fontSize: 11, fontWeight: '700' },
-  heroLookbookPrice: { color: '#C2410C', fontSize: 11, fontWeight: '800', marginTop: 1 },
+  heroLookbookPrice: { color: '#70243A', fontSize: 11, fontWeight: '800', marginTop: 1 },
   promoSlideBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 4,
@@ -21841,7 +21841,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
   },
   heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
-  heroDotActive: { width: 18, backgroundColor: '#F97316' },
+  heroDotActive: { width: 18, backgroundColor: '#70243A' },
 
   /* Category Story Rail */
   categoryWrap: { marginBottom: 14 },
@@ -21927,7 +21927,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    backgroundColor: '#EA580C',
+    backgroundColor: '#57192C',
     paddingHorizontal: 6,
     paddingVertical: 2.5,
     borderRadius: 4,
@@ -22041,7 +22041,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    backgroundColor: 'rgba(17, 17, 17, 0.88)',
+    backgroundColor: 'rgba(36, 32, 36, 0.88)',
     borderRadius: 2,
     paddingHorizontal: 6,
     paddingVertical: 2.5,
@@ -22066,7 +22066,7 @@ const styles = StyleSheet.create({
   placardHairline: {
     width: 34,
     height: 3,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     opacity: 0.7,
   },
   placardDept: { color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.2 },
@@ -22114,7 +22114,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heartText: { color: COLORS.ink, fontSize: 15 },
-  heartTextActive: { color: '#F97316' },
+  heartTextActive: { color: '#70243A' },
   cardMetaTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -22167,24 +22167,24 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  cardQuickAddPillText: { color: '#111111', fontSize: 11, fontWeight: '700' },
+  cardQuickAddPillText: { color: '#242024', fontSize: 11, fontWeight: '700' },
   cardNotifyPill: {
     flex: 1,
     minHeight: 34,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: '#111111',
+    borderColor: '#242024',
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  cardNotifyPillText: { color: '#111111', fontSize: 11, fontWeight: '700' },
+  cardNotifyPillText: { color: '#242024', fontSize: 11, fontWeight: '700' },
   addButton: {
     width: 34,
     height: 34,
@@ -22195,7 +22195,7 @@ const styles = StyleSheet.create({
   },
   addButtonText: { color: COLORS.white, fontSize: 19, fontWeight: '700', marginTop: -2 },
   cardBrandText: {
-    color: '#C2410C',
+    color: '#70243A',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
@@ -22226,7 +22226,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 10,
   },
-  emptyIcon: { fontSize: 22, color: '#F97316' },
+  emptyIcon: { fontSize: 22, color: '#70243A' },
   emptyText: { color: COLORS.muted, textAlign: 'center', fontSize: 13, lineHeight: 19 },
   demoNote: {
     color: COLORS.muted,
@@ -22311,7 +22311,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
@@ -22375,7 +22375,7 @@ const styles = StyleSheet.create({
     top: 8,
     bottom: 8,
     width: 3,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
   },
   catRailText: {
     fontSize: 11.5,
@@ -22460,7 +22460,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   catGridPhotoBoxActive: {
-    borderColor: '#F97316',
+    borderColor: '#70243A',
     borderWidth: 1.5,
   },
   catGridImg: {
@@ -22626,7 +22626,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 10,
     bottom: 10,
-    backgroundColor: 'rgba(17, 17, 17, 0.85)',
+    backgroundColor: 'rgba(36, 32, 36, 0.85)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 2,
@@ -22636,7 +22636,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 10,
     top: 10,
-    backgroundColor: 'rgba(17, 17, 17, 0.78)',
+    backgroundColor: 'rgba(36, 32, 36, 0.78)',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 2,
@@ -22648,7 +22648,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     gap: 5,
-    backgroundColor: 'rgba(17, 17, 17, 0.55)',
+    backgroundColor: 'rgba(36, 32, 36, 0.55)',
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 2,
@@ -22659,7 +22659,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 10,
     bottom: 10,
-    backgroundColor: 'rgba(17, 17, 17, 0.82)',
+    backgroundColor: 'rgba(36, 32, 36, 0.82)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 2,
@@ -22826,7 +22826,7 @@ const styles = StyleSheet.create({
   cartItemInfo: { flex: 1, marginLeft: 12 },
   cartItemName: { color: COLORS.ink, fontSize: 13.5, fontWeight: '800' },
   cartItemMeta: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  customNoteTag: { color: '#C2410C', fontSize: 11, fontWeight: '600', marginTop: 3 },
+  customNoteTag: { color: '#70243A', fontSize: 11, fontWeight: '600', marginTop: 3 },
   cartItemPrice: { color: COLORS.ink, fontSize: 13, fontWeight: '800', marginTop: 4 },
   cartControls: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   quantityButton: {
@@ -23056,7 +23056,7 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   studioUnderlineTabActive: {
-    borderBottomColor: '#F97316',
+    borderBottomColor: '#70243A',
   },
   studioUnderlineText: {
     fontSize: 11,
@@ -23077,8 +23077,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   studioCountBadgeActive: {
-    backgroundColor: '#F97316',
-    borderColor: '#F97316',
+    backgroundColor: '#70243A',
+    borderColor: '#70243A',
   },
   studioCountBadgeText: {
     fontSize: 10,
@@ -23095,7 +23095,7 @@ const styles = StyleSheet.create({
   },
   adminAlertCard: {
     width: 248,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     borderWidth: 1,
     borderColor: COLORS.line,
     borderRadius: 8,
@@ -23105,8 +23105,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   adminAlertCardUnread: {
-    backgroundColor: '#FFF7ED',
-    borderColor: '#FED7AA',
+    backgroundColor: '#F0E4E7',
+    borderColor: '#E4CDD3',
   },
   adminSectionCard: {
     backgroundColor: COLORS.white,
@@ -23126,7 +23126,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   adminQueueItemCard: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     borderWidth: 1,
     borderColor: COLORS.line,
     borderRadius: 8,
@@ -23136,8 +23136,8 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.5,
-    color: '#C2410C',
-    backgroundColor: '#FFF7ED',
+    color: '#70243A',
+    backgroundColor: '#F0E4E7',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -23169,7 +23169,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   adminBottomNavIconActive: {
-    color: '#F97316',
+    color: '#70243A',
   },
   adminBottomNavLabel: {
     fontSize: 10,
@@ -23177,14 +23177,14 @@ const styles = StyleSheet.create({
     color: COLORS.subtle,
   },
   adminBottomNavLabelActive: {
-    color: '#111111',
+    color: '#242024',
     fontWeight: '800',
   },
   adminBottomNavBadge: {
     position: 'absolute',
     top: -4,
     right: -10,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     borderRadius: 999,
     minWidth: 15,
     height: 15,
@@ -23266,10 +23266,10 @@ const styles = StyleSheet.create({
   },
   staffCardTitle: { color: COLORS.ink, fontSize: 13.5, fontWeight: '800' },
   staffMeta: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
-  candidateTag: { color: '#C2410C', fontSize: 10, fontWeight: '900', letterSpacing: 0.4, marginBottom: 4 },
+  candidateTag: { color: '#70243A', fontSize: 10, fontWeight: '900', letterSpacing: 0.4, marginBottom: 4 },
   candidateStatus: { color: COLORS.ink, fontSize: 11, fontWeight: '800', marginTop: 5 },
   compareLink: { paddingVertical: 6 },
-  compareLinkText: { color: '#C2410C', fontSize: 12, fontWeight: '800' },
+  compareLinkText: { color: '#70243A', fontSize: 12, fontWeight: '800' },
   staffActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   staffProductHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   primarySmallButton: {
@@ -23319,13 +23319,13 @@ const styles = StyleSheet.create({
     minWidth: 42,
     minHeight: 36,
     borderRadius: 2,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#F0E4E7',
     borderWidth: 1,
-    borderColor: '#FED7AA',
+    borderColor: '#E4CDD3',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saleAdjustText: { color: '#C2410C', fontSize: 12, fontWeight: '800' },
+  saleAdjustText: { color: '#70243A', fontSize: 12, fontWeight: '800' },
   batchAiButton: {
     marginTop: 8,
     minHeight: 38,
@@ -23418,14 +23418,14 @@ const styles = StyleSheet.create({
   },
   suggestionCatChipText: { fontSize: 12, fontWeight: '700', color: COLORS.ink },
   suggestionBrandChip: {
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#F0E4E7',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: '#FED7AA',
+    borderColor: '#E4CDD3',
   },
-  suggestionBrandChipText: { fontSize: 12, fontWeight: '700', color: '#C2410C' },
+  suggestionBrandChipText: { fontSize: 12, fontWeight: '700', color: '#70243A' },
   suggestionProdRow: { paddingVertical: 6 },
   suggestionProdText: { fontSize: 12, fontWeight: '600', color: COLORS.ink },
   stockCountPill: {
@@ -23527,13 +23527,13 @@ const styles = StyleSheet.create({
   },
   compareTrayTitle: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
   compareTraySub: { color: '#A1A1AA', fontSize: 11, marginTop: 2 },
-  compareNowBtn: { backgroundColor: '#F97316', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 4 },
+  compareNowBtn: { backgroundColor: '#70243A', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 4 },
   compareNowText: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
   compareClearBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   compareClearText: { color: COLORS.white, fontSize: 18, fontWeight: '700' },
   quickModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(17, 17, 17, 0.55)',
+    backgroundColor: 'rgba(36, 32, 36, 0.55)',
     justifyContent: 'center',
     padding: 16,
   },
@@ -23546,7 +23546,7 @@ const styles = StyleSheet.create({
   },
   sheetOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(17, 17, 17, 0.65)',
+    backgroundColor: 'rgba(36, 32, 36, 0.65)',
     justifyContent: 'flex-end',
   },
   cameraSheetCard: {
@@ -23710,14 +23710,14 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
   },
   trackerDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.line },
   trackerDotActive: { backgroundColor: COLORS.ink },
-  trackerDotCurrent: { backgroundColor: '#F97316' },
+  trackerDotCurrent: { backgroundColor: '#70243A' },
   trackerStepText: { color: COLORS.muted, fontSize: 13, fontWeight: '600' },
   trackerStepTextActive: { color: COLORS.ink, fontWeight: '800' },
-  trackerStepTextCurrent: { color: '#C2410C' },
+  trackerStepTextCurrent: { color: '#70243A' },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   kpiGrid: {
     flexDirection: 'row',
@@ -23773,14 +23773,14 @@ const styles = StyleSheet.create({
   heroShelfTitle: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#111111',
+    color: '#242024',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   heroShelfLink: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#C2410C',
+    color: '#70243A',
   },
   heroShelfSub: {
     fontSize: 10.5,
@@ -23794,7 +23794,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     borderWidth: 1,
     borderColor: '#E5E7EB',
     padding: 8,
@@ -23822,12 +23822,12 @@ const styles = StyleSheet.create({
   heroShelfItemName: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#111111',
+    color: '#242024',
   },
   heroShelfItemPrice: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#111111',
+    color: '#242024',
     marginTop: 2,
   },
   heroQuickAddBtn: {
@@ -23843,7 +23843,7 @@ const styles = StyleSheet.create({
   heroQuickAddText: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#111111',
+    color: '#242024',
     lineHeight: 20,
   },
   heroAddPairBtn: {
@@ -23854,19 +23854,19 @@ const styles = StyleSheet.create({
     height: 32,
     backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: '#111111',
+    borderColor: '#242024',
     paddingHorizontal: 10,
     borderRadius: 2,
   },
   heroAddPairText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#111111',
+    color: '#242024',
   },
 
   /* Upgraded Obsidian & Gold Luxury Dark Footer Styles */
   upgradedFooterCard: {
-    backgroundColor: '#111111',
+    backgroundColor: '#242024',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.1)',
     paddingHorizontal: 16,
@@ -23902,7 +23902,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   footerWereOpenLabel: {
-    color: '#F97316',
+    color: '#C5A46D',
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 1.2,
@@ -23955,8 +23955,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
   footerChannelBtnActive: {
-    borderColor: '#F97316',
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
+    borderColor: '#C5A46D',
+    backgroundColor: 'rgba(112, 36, 58, 0.15)',
   },
   footerTelegramBtn: {
     borderColor: 'rgba(56, 189, 248, 0.3)',
@@ -24032,7 +24032,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   footerBranchCountText: {
-    color: '#FED7AA',
+    color: '#E4CDD3',
     fontSize: 9.5,
     fontWeight: '700',
   },
@@ -24045,7 +24045,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 6,
@@ -24083,7 +24083,7 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 40,
     borderRadius: 8,
-    backgroundColor: '#18181B',
+    backgroundColor: '#242024',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.15)',
   },
@@ -24125,7 +24125,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   footerDropdownBox: {
-    backgroundColor: '#18181B',
+    backgroundColor: '#242024',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.15)',
     borderRadius: 8,
@@ -24142,7 +24142,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   footerDropdownOptionActive: {
-    backgroundColor: 'rgba(249, 115, 22, 0.14)',
+    backgroundColor: 'rgba(112, 36, 58, 0.14)',
   },
   footerDropdownText: {
     color: '#E4E4E7',
@@ -24150,7 +24150,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   footerDropdownTextActive: {
-    color: '#F97316',
+    color: '#C5A46D',
   },
   footerMonochromeNoteBadge: {
     width: 18,
@@ -24199,7 +24199,7 @@ const styles = StyleSheet.create({
 
   /* Store Branches Drawer Styles */
   branchDrawerCard: {
-    backgroundColor: '#111111',
+    backgroundColor: '#242024',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderWidth: 1,
@@ -24242,8 +24242,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   branchFilterChipActive: {
-    backgroundColor: '#F97316',
-    borderColor: '#F97316',
+    backgroundColor: '#70243A',
+    borderColor: '#70243A',
   },
   branchFilterChipText: {
     color: '#D4D4D8',
@@ -24262,7 +24262,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   branchItemCardSelected: {
-    borderColor: 'rgba(249, 115, 22, 0.6)',
+    borderColor: 'rgba(112, 36, 58, 0.6)',
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
   },
   branchDot: {
@@ -24313,7 +24313,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F97316',
+    backgroundColor: '#70243A',
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 6,
@@ -24333,8 +24333,8 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
   },
   branchSelectBtnActive: {
-    backgroundColor: '#F97316',
-    borderColor: '#F97316',
+    backgroundColor: '#70243A',
+    borderColor: '#70243A',
   },
   branchSelectText: {
     color: '#D4D4D8',
@@ -24344,7 +24344,7 @@ const styles = StyleSheet.create({
 
   /* Branch Directory & Checkout Proof */
   branchDirCard: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.line,
@@ -24414,7 +24414,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#111111',
+    backgroundColor: '#242024',
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -24431,12 +24431,12 @@ const styles = StyleSheet.create({
   waitlistNotifyBox: {
     marginTop: 12,
     borderWidth: 1,
-    borderColor: '#FED7AA',
-    backgroundColor: '#FFF7ED',
+    borderColor: '#E4CDD3',
+    backgroundColor: '#F0E4E7',
     borderRadius: 4,
     padding: 12,
   },
-  waitlistNotifyTitle: { color: '#C2410C', fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
+  waitlistNotifyTitle: { color: '#70243A', fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
   footerSocialCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -24652,12 +24652,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.line,
   },
-  internationalToggleText: { color: '#C2410C', fontSize: 12, fontWeight: '700' },
+  internationalToggleText: { color: '#70243A', fontSize: 12, fontWeight: '700' },
   internationalCard: {
     marginTop: 8,
-    backgroundColor: '#FFF7ED',
+    backgroundColor: '#F0E4E7',
     borderWidth: 1,
-    borderColor: '#FED7AA',
+    borderColor: '#E4CDD3',
     borderRadius: 2,
     padding: 10,
   },
@@ -24907,7 +24907,7 @@ const styles = StyleSheet.create({
     bottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(17, 17, 17, 0.85)',
+    backgroundColor: 'rgba(36, 32, 36, 0.85)',
     borderRadius: 2,
     overflow: 'hidden',
   },
@@ -25059,7 +25059,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   browseAllBannerBtn: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FAF7F2',
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: '#D4D4D8',

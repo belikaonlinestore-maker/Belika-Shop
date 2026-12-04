@@ -168,7 +168,7 @@ export function TrackingReceiptModal({
               <Check className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-mono text-lg font-bold text-[#111111] tabular-nums">
+              <h3 className="font-mono text-lg font-bold text-[#242024] tabular-nums">
                 {order.id}
               </h3>
               <p className="text-xs text-[#52525B]">{orderStatusLabel(order.status)}</p>
@@ -178,7 +178,7 @@ export function TrackingReceiptModal({
             type="button"
             onClick={onClose}
             aria-label="Close receipt"
-            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -197,13 +197,13 @@ export function TrackingReceiptModal({
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#166534]">
                   Assigned Delivery Rider
                 </span>
-                <span className="block font-bold text-[#111111]">{order.deliveryRiderName}</span>
+                <span className="block font-bold text-[#242024]">{order.deliveryRiderName}</span>
               </div>
             </div>
             {order.deliveryRiderPhone && (
               <a
                 href={`tel:${order.deliveryRiderPhone}`}
-                className="inline-flex items-center gap-1.5 bg-[#166534] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#111111]"
+                className="inline-flex items-center gap-1.5 bg-[#166534] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#242024]"
               >
                 <Phone className="h-3 w-3" /> Call Rider
               </a>
@@ -213,7 +213,7 @@ export function TrackingReceiptModal({
 
         {/* Product Confirmation List */}
         <div className="mt-4 border border-[#E5E7EB]">
-          <div className="bg-[#FAFAFA] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
+          <div className="bg-[#FAF7F2] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
             Confirmed Items ({order.items.length})
           </div>
           <div className="divide-y divide-[#E5E7EB] bg-white">
@@ -229,21 +229,21 @@ export function TrackingReceiptModal({
                       className="h-10 w-10 border border-[#E5E7EB] object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 items-center justify-center bg-[#FAFAFA] text-[10px] text-[#71717A]">
+                    <div className="flex h-10 w-10 items-center justify-center bg-[#FAF7F2] text-[10px] text-[#71717A]">
                       IMG
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold leading-snug text-[#111111]">
+                    <p className="font-semibold leading-snug text-[#242024]">
                       {prod?.name || item.productId}
                     </p>
                     <p className="text-[11px] text-[#52525B]">
-                      Size: <strong className="text-[#111111]">{item.size}</strong> · Color:{' '}
-                      <strong className="text-[#111111]">{item.color}</strong>
+                      Size: <strong className="text-[#242024]">{item.size}</strong> · Color:{' '}
+                      <strong className="text-[#242024]">{item.color}</strong>
                     </p>
                   </div>
                   <div className="text-right tabular-nums">
-                    <span className="font-bold text-[#111111]">× {item.quantity}</span>
+                    <span className="font-bold text-[#242024]">× {item.quantity}</span>
                     {prod?.price ? (
                       <p className="text-[10px] text-[#52525B]">
                         ETB {(prod.price * item.quantity).toLocaleString('en-US')}
@@ -256,8 +256,8 @@ export function TrackingReceiptModal({
           </div>
         </div>
 
-        <div className="mt-3 space-y-2 border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs">
-          <p className="font-semibold text-[#111111]">
+        <div className="mt-3 space-y-2 border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs">
+          <p className="font-semibold text-[#242024]">
             {order.customerName} · {order.customerPhone}
           </p>
           <p className="text-[#52525B]">
@@ -266,7 +266,7 @@ export function TrackingReceiptModal({
               : `${order.deliveryProvider ? `${order.deliveryProvider.toUpperCase()} · ` : ''}${order.deliveryCity ? `${order.deliveryCity}${order.deliverySubcity ? ` (${order.deliverySubcity})` : ''} · ` : ''}${order.deliveryAddress}`}
           </p>
           {order.paymentMethod && (
-            <div className="flex items-center gap-1.5 text-[#111111]">
+            <div className="flex items-center gap-1.5 text-[#242024]">
               <span className="text-[#52525B]">{language === 'en' ? 'Payment:' : 'ክፍያ:'}</span>
               <PaymentLogoBadge method={order.paymentMethod} size="xs" className="h-4 w-4 shrink-0 rounded-[2px]" />
               <span className="font-semibold">{formatPaymentMethodLabel(order.paymentMethod, language)}</span>
@@ -289,7 +289,7 @@ export function TrackingReceiptModal({
               />
             </div>
           )}
-          <div className="flex justify-between border-t border-[#E5E7EB] pt-2 text-sm font-bold text-[#111111] tabular-nums">
+          <div className="flex justify-between border-t border-[#E5E7EB] pt-2 text-sm font-bold text-[#242024] tabular-nums">
             <span>{t.total}</span>
             <span>ETB {order.total.toLocaleString('en-US')}</span>
           </div>
@@ -315,7 +315,7 @@ export function TrackingReceiptModal({
                   <button
                     type="button"
                     onClick={() => setConfirmCancel(false)}
-                    className="border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111111]"
+                    className="border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#242024]"
                   >
                     Keep Order
                   </button>
@@ -348,7 +348,7 @@ export function TrackingReceiptModal({
             onClick={() => {
               void handleCopyReceipt(true);
             }}
-            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white transition hover:bg-[#EA580C]"
+            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 bg-[#70243A] px-3 text-xs font-semibold text-white transition hover:bg-[#57192C]"
           >
             <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
             <span>
@@ -358,7 +358,7 @@ export function TrackingReceiptModal({
           <button
             type="button"
             onClick={() => void handleCopyReceipt(false)}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
           >
             {copiedReceipt ? (
               <Check className="h-3.5 w-3.5 text-[#166534]" />
@@ -381,14 +381,14 @@ export function TrackingReceiptModal({
           <button
             type="button"
             onClick={() => onMessageSupport(order.id)}
-            className="min-h-[40px] flex-1 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+            className="min-h-[40px] flex-1 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
           >
             {language === 'en' ? 'Message Support' : 'ድጋፍ ጠይቅ'}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] flex-1 border border-[#111111] bg-white text-xs font-semibold text-[#111111] hover:bg-[#FAFAFA]"
+            className="min-h-[40px] flex-1 border border-[#242024] bg-white text-xs font-semibold text-[#242024] hover:bg-[#FAF7F2]"
           >
             {language === 'en' ? 'Done' : 'ጨርስ'}
           </button>
@@ -640,7 +640,7 @@ export function AuthAccountModal({
           <div className="flex items-center gap-3">
             <img src={logoSrc} alt="Belika" className="h-8 w-auto object-contain" />
             <div>
-              <h3 className="font-display text-lg font-bold text-[#111111]">
+              <h3 className="font-display text-lg font-bold text-[#242024]">
                 {resetStep
                   ? language === 'en'
                     ? 'Reset Password'
@@ -684,7 +684,7 @@ export function AuthAccountModal({
             type="button"
             onClick={onClose}
             aria-label="Close account dialog"
-            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -702,7 +702,7 @@ export function AuthAccountModal({
               onChange={(e) => onSetResetIdentifier?.(e.target.value)}
               placeholder={language === 'en' ? 'Email or registered phone' : 'ኢሜይል ወይም ስልክ'}
               autoFocus
-              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
             />
             {authError && (
               <p className="border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#DC2626]">
@@ -712,7 +712,7 @@ export function AuthAccountModal({
             <button
               type="submit"
               disabled={authLoading}
-              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+              className="min-h-[44px] w-full bg-[#70243A] text-sm font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
             >
               {authLoading
                 ? (language === 'en' ? 'Sending code…' : 'እየላከ ነው…')
@@ -721,7 +721,7 @@ export function AuthAccountModal({
             <button
               type="button"
               onClick={onCancelReset}
-              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#111111]"
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#242024]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Back to Sign In' : 'ወደ መግቢያ ተመለስ'}</span>
@@ -731,7 +731,7 @@ export function AuthAccountModal({
                 <button
                   type="button"
                   onClick={() => onSetResetStep('passcode')}
-                  className="min-h-[40px] w-full border border-[#FED7AA] bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C] transition hover:border-[#F97316] hover:bg-[#FFEDD5]"
+                  className="min-h-[40px] w-full border border-[#E4CDD3] bg-[#F0E4E7] px-3 text-xs font-semibold text-[#70243A] transition hover:border-[#70243A] hover:bg-[#E4CDD3]"
                 >
                   {language === 'en'
                     ? 'Store Owner? Reset instantly with Admin Passcode'
@@ -742,7 +742,7 @@ export function AuthAccountModal({
           </form>
         ) : resetStep === 'passcode' ? (
           <form onSubmit={onCompleteOwnerPasscodeReset} className="mt-4 space-y-3">
-            <div className="border border-[#FED7AA] bg-[#FFF7ED] p-3 text-xs text-[#7C2D12]">
+            <div className="border border-[#E4CDD3] bg-[#F0E4E7] p-3 text-xs text-[#7C2D12]">
               {language === 'en'
                 ? 'Enter your Owner login email, your Admin Setup Passcode, and a new password to sign in immediately.'
                 : 'የባለቤት ኢሜይልዎን፣ የአስተዳዳሪ ሚስጥር ቃልን እና አዲስ የይለፍ ቃል ያስገቡ።'}
@@ -751,7 +751,7 @@ export function AuthAccountModal({
               value={resetIdentifier}
               onChange={(e) => onSetResetIdentifier?.(e.target.value)}
               placeholder={authStatus.ownerIdentifier || (language === 'en' ? 'Owner email' : 'የባለቤት ኢሜይል')}
-              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
             />
             <div className="relative">
               <input
@@ -760,12 +760,12 @@ export function AuthAccountModal({
                 onChange={(e) => onSetResetOwnerPasscode?.(e.target.value)}
                 placeholder={language === 'en' ? 'Admin Setup Passcode' : 'የአስተዳዳሪ ሚስጥር ቃል'}
                 autoFocus
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] pl-3.5 pr-10 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowOwnerResetPasscode((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#242024]"
                 aria-label={showOwnerResetPasscode ? 'Hide passcode' : 'Show passcode'}
               >
                 {showOwnerResetPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -777,12 +777,12 @@ export function AuthAccountModal({
                 value={resetNewPassword}
                 onChange={(e) => onSetResetNewPassword?.(e.target.value)}
                 placeholder={language === 'en' ? 'New Owner Password (6+ chars)' : 'አዲስ የይለፍ ቃል (6+)'}
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] pl-3.5 pr-10 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowResetPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#242024]"
                 aria-label={showResetPassword ? 'Hide password' : 'Show password'}
               >
                 {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -796,7 +796,7 @@ export function AuthAccountModal({
             <button
               type="submit"
               disabled={authLoading}
-              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+              className="min-h-[44px] w-full bg-[#70243A] text-sm font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
             >
               {authLoading
                 ? (language === 'en' ? 'Updating password…' : 'እየቀየረ ነው…')
@@ -805,7 +805,7 @@ export function AuthAccountModal({
             <button
               type="button"
               onClick={() => onSetResetStep?.('request')}
-              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#111111]"
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#242024]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Use Email Reset Code instead' : 'በኢሜይል ኮድ ተጠቀም'}</span>
@@ -813,9 +813,9 @@ export function AuthAccountModal({
           </form>
         ) : resetStep === 'verify' ? (
           <form onSubmit={onCompleteResetPassword} className="mt-4 space-y-3">
-            <div className="border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#52525B]">
-              <div className="flex items-center gap-2 font-semibold text-[#111111]">
-                <Mail className="h-4 w-4 text-[#F97316]" />
+            <div className="border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#52525B]">
+              <div className="flex items-center gap-2 font-semibold text-[#242024]">
+                <Mail className="h-4 w-4 text-[#70243A]" />
                 <span>
                   {language === 'en'
                     ? `Reset code sent to ${resetEmail}`
@@ -823,7 +823,7 @@ export function AuthAccountModal({
                 </span>
               </div>
               {devResetHint && (
-                <p className="mt-1.5 font-bold text-[#C2410C]">
+                <p className="mt-1.5 font-bold text-[#70243A]">
                   {language === 'en' ? `[Dev/Demo Code]: ${devResetHint}` : `[የሙከራ ኮድ]: ${devResetHint}`}
                 </p>
               )}
@@ -835,7 +835,7 @@ export function AuthAccountModal({
               placeholder="123456"
               maxLength={6}
               autoFocus
-              className="min-h-[44px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-center text-xl font-bold tracking-[6px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[44px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-center text-xl font-bold tracking-[6px] text-[#242024] focus:border-[#242024] focus:bg-white focus:outline-none"
             />
             <div className="relative">
               <input
@@ -843,12 +843,12 @@ export function AuthAccountModal({
                 value={resetNewPassword}
                 onChange={(e) => onSetResetNewPassword?.(e.target.value)}
                 placeholder={language === 'en' ? 'New Password (6+ chars)' : 'አዲስ የይለፍ ቃል (6+)'}
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] pl-3.5 pr-10 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowResetPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#242024]"
                 aria-label={showResetPassword ? 'Hide password' : 'Show password'}
               >
                 {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -862,7 +862,7 @@ export function AuthAccountModal({
             <button
               type="submit"
               disabled={authLoading}
-              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+              className="min-h-[44px] w-full bg-[#70243A] text-sm font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
             >
               {authLoading
                 ? (language === 'en' ? 'Updating password…' : 'እየቀየረ ነው…')
@@ -871,7 +871,7 @@ export function AuthAccountModal({
             <button
               type="button"
               onClick={onCancelReset}
-              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#111111]"
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#242024]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Cancel' : 'ሰርዝ'}</span>
@@ -879,9 +879,9 @@ export function AuthAccountModal({
           </form>
         ) : showOtpStep ? (
           <div className="mt-4 space-y-4">
-            <div className="border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#52525B]">
-              <div className="flex items-center gap-2 font-semibold text-[#111111]">
-                <Mail className="h-4 w-4 text-[#F97316]" />
+            <div className="border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#52525B]">
+              <div className="flex items-center gap-2 font-semibold text-[#242024]">
+                <Mail className="h-4 w-4 text-[#70243A]" />
                 <span>{language === 'en' ? 'Check your email' : 'ኢሜይልዎን ይፈትሹ'}</span>
               </div>
               <p className="mt-1">
@@ -890,14 +890,14 @@ export function AuthAccountModal({
                   : `የ6 አሃዝ ማረጋገጫ ኮድ ወደ ${pendingOtpEmail} ልከናል።`}
               </p>
               {devOtpHint && (
-                <p className="mt-1.5 font-bold text-[#C2410C]">
+                <p className="mt-1.5 font-bold text-[#70243A]">
                   {language === 'en' ? `[Dev/Demo Code]: ${devOtpHint}` : `[የሙከራ ኮድ]: ${devOtpHint}`}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#111111]">
+              <label className="mb-1 block text-xs font-semibold text-[#242024]">
                 {language === 'en' ? '6-Digit Verification Code' : 'የ6 አሃዝ ማረጋገጫ ኮድ'}
               </label>
               <input
@@ -907,7 +907,7 @@ export function AuthAccountModal({
                 placeholder="123456"
                 maxLength={6}
                 autoFocus
-                className="min-h-[44px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-center text-xl font-bold tracking-[6px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[44px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-center text-xl font-bold tracking-[6px] text-[#242024] focus:border-[#242024] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -921,7 +921,7 @@ export function AuthAccountModal({
               type="button"
               disabled={authLoading}
               onClick={onVerifyOtp}
-              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition hover:bg-[#EA580C] disabled:opacity-60"
+              className="min-h-[44px] w-full bg-[#70243A] text-sm font-semibold text-white transition hover:bg-[#57192C] disabled:opacity-60"
             >
               {authLoading
                 ? (language === 'en' ? 'Verifying…' : 'እያረጋገጠ ነው…')
@@ -931,7 +931,7 @@ export function AuthAccountModal({
             <button
               type="button"
               onClick={onCancelOtp}
-              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#111111]"
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-[#242024]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Back to registration details' : 'ወደ መለያ መሙያ ተመለስ'}</span>
@@ -939,12 +939,12 @@ export function AuthAccountModal({
           </div>
         ) : (
           <form onSubmit={onSubmit} className="mt-4 space-y-3">
-            <div className="flex border border-[#E5E7EB] bg-[#FAFAFA] p-1">
+            <div className="flex border border-[#E5E7EB] bg-[#FAF7F2] p-1">
               <button
                 type="button"
                 onClick={() => onSetAuthMode('signin')}
                 className={`flex-1 py-1.5 text-xs font-semibold ${
-                  authMode === 'signin' ? 'bg-[#111111] text-white' : 'text-[#52525B]'
+                  authMode === 'signin' ? 'bg-[#242024] text-white' : 'text-[#52525B]'
                 }`}
               >
                 {language === 'en' ? 'Sign In' : 'ግባ'}
@@ -953,7 +953,7 @@ export function AuthAccountModal({
                 type="button"
                 onClick={() => onSetAuthMode('signup')}
                 className={`flex-1 py-1.5 text-xs font-semibold ${
-                  authMode === 'signup' ? 'bg-[#111111] text-white' : 'text-[#52525B]'
+                  authMode === 'signup' ? 'bg-[#242024] text-white' : 'text-[#52525B]'
                 }`}
               >
                 {language === 'en' ? 'Sign Up' : 'ተመዝገብ'}
@@ -963,7 +963,7 @@ export function AuthAccountModal({
                   type="button"
                   onClick={() => onSetAuthMode('claim-owner')}
                   className={`flex-1 py-1.5 text-xs font-semibold ${
-                    authMode === 'claim-owner' ? 'bg-[#F97316] text-white' : 'text-[#C2410C]'
+                    authMode === 'claim-owner' ? 'bg-[#70243A] text-white' : 'text-[#70243A]'
                   }`}
                 >
                   Owner Setup
@@ -972,14 +972,14 @@ export function AuthAccountModal({
             </div>
 
             {authStatus.hasOwner && authMode === 'signin' && (
-              <div className="border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-[11px] text-[#52525B]">
+              <div className="border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2 text-[11px] text-[#52525B]">
                 <p>
                   {language === 'en'
                     ? 'Owner Admin is active on this store.'
                     : 'የባለቤት መለያ ቀድሞውኑ ነቅቷል።'}
                 </p>
                 {authStatus.ownerIdentifier && (
-                  <p className="mt-0.5 font-bold text-[#111111]">
+                  <p className="mt-0.5 font-bold text-[#242024]">
                     Owner Login: <span className="underline select-all">{authStatus.ownerIdentifier}</span>
                   </p>
                 )}
@@ -996,7 +996,7 @@ export function AuthAccountModal({
                 value={authName}
                 onChange={(e) => onSetAuthName(e.target.value)}
                 placeholder={language === 'en' ? 'Full Name' : 'ሙሉ ስም'}
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
               />
             )}
             <input
@@ -1007,7 +1007,7 @@ export function AuthAccountModal({
                   ? 'Phone number (09...) or Email'
                   : 'ስልክ ቁጥር (09...) ወይም ኢሜይል'
               }
-              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
             />
             <div className="relative">
               <input
@@ -1015,12 +1015,12 @@ export function AuthAccountModal({
                 value={authPassword}
                 onChange={(e) => onSetAuthPassword(e.target.value)}
                 placeholder={language === 'en' ? 'Password / Merchant PIN' : 'የይለፍ ቃል / ፒን'}
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] pl-3.5 pr-10 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#242024]"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1031,7 +1031,7 @@ export function AuthAccountModal({
                 <button
                   type="button"
                   onClick={onStartForgotPassword}
-                  className="text-xs font-semibold text-[#52525B] underline hover:text-[#EA580C]"
+                  className="text-xs font-semibold text-[#52525B] underline hover:text-[#57192C]"
                 >
                   {language === 'en' ? 'Forgot password?' : 'የይለፍ ቃል ረሱ?'}
                 </button>
@@ -1044,12 +1044,12 @@ export function AuthAccountModal({
                   value={authConfirmPassword}
                   onChange={(e) => onSetAuthConfirmPassword?.(e.target.value)}
                   placeholder={language === 'en' ? 'Confirm Password' : 'የይለፍ ቃል ያረጋግጡ'}
-                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] pl-3.5 pr-10 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] pl-3.5 pr-10 text-sm focus:border-[#242024] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#111111]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-[#242024]"
                   aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1062,7 +1062,7 @@ export function AuthAccountModal({
                 value={authPasscode}
                 onChange={(e) => onSetAuthPasscode(e.target.value)}
                 placeholder="Admin setup passcode"
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 text-sm"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-sm"
               />
             )}
             {authError && (
@@ -1073,7 +1073,7 @@ export function AuthAccountModal({
             <button
               type="submit"
               disabled={authLoading}
-              className="min-h-[44px] w-full bg-[#111111] text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+              className="min-h-[44px] w-full bg-[#70243A] text-sm font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
             >
               {authLoading
                 ? 'Please wait…'
@@ -1098,9 +1098,9 @@ export function AuthAccountModal({
                 onClose();
                 onOpenTrackOrder();
               }}
-              className="inline-flex w-full items-center justify-center gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] py-2.5 text-xs font-semibold text-[#111111] transition hover:border-[#111111]"
+              className="inline-flex w-full items-center justify-center gap-1.5 border border-[#E5E7EB] bg-[#FAF7F2] py-2.5 text-xs font-semibold text-[#242024] transition hover:border-[#242024]"
             >
-              <PackageSearch className="h-3.5 w-3.5 text-[#F97316]" />
+              <PackageSearch className="h-3.5 w-3.5 text-[#70243A]" />
               <span>
                 {language === 'en' ? 'Track an Order (Order ID + Phone)' : 'ትዕዛዝ ተከታተል'}
               </span>
@@ -1205,7 +1205,7 @@ export function SupportModal({
       >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="font-display text-xl font-bold text-[#111111]">
+            <h3 className="font-display text-xl font-bold text-[#242024]">
               {language === 'en' ? 'Belika Customer Support' : 'የበሊካ የደንበኛ ድጋፍ'}
             </h3>
             <p className="text-xs text-[#52525B]">
@@ -1218,7 +1218,7 @@ export function SupportModal({
             type="button"
             onClick={onClose}
             aria-label="Close support"
-            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1239,8 +1239,8 @@ export function SupportModal({
                   onClick={() => handleSelectQuickTopic(action)}
                   className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 border px-2.5 py-2 text-xs font-semibold transition-colors ${
                     isSelected
-                      ? 'border-[#111111] bg-[#111111] text-white'
-                      : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#F97316] hover:bg-[#FFF7ED]'
+                      ? 'border-[#242024] bg-[#242024] text-white'
+                      : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#70243A] hover:bg-[#F0E4E7]'
                   }`}
                 >
                   {action.icon}
@@ -1256,7 +1256,7 @@ export function SupportModal({
             <select
               value={supportDepartment}
               onChange={(e) => onSetDepartment(e.target.value as Department)}
-              className="min-h-[38px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111]"
+              className="min-h-[38px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024]"
             >
               <option value="Women">Belika Women</option>
               <option value="Men">Belika Man</option>
@@ -1266,14 +1266,14 @@ export function SupportModal({
               value={supportContact}
               onChange={(e) => onSetContact(e.target.value)}
               placeholder={language === 'en' ? 'Your phone / Telegram @' : 'ስልክ ወይም ቴሌግራም @'}
-              className="min-h-[38px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#111111]"
+              className="min-h-[38px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024]"
             />
           </div>
           <input
             value={supportTopic}
             onChange={(e) => onSetTopic(e.target.value)}
             placeholder={language === 'en' ? 'Topic' : 'ርዕስ'}
-            className="min-h-[38px] w-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111]"
+            className="min-h-[38px] w-full border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024]"
           />
           <div className="space-y-1">
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
@@ -1289,13 +1289,13 @@ export function SupportModal({
                   ? 'Write your message, Order ID, payment reference, or any other inquiry…'
                   : 'መልእክትዎን፣ የትዕዛዝ ቁጥር፣ የክፍያ ማረጋገጫ ወይም ሌላ ጥያቄ ይጻፉ…'
               }
-              className="w-full border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-xs text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="w-full border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#242024] focus:border-[#242024] focus:bg-white focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={supportSending}
-            className="min-h-[42px] w-full bg-[#F97316] text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+            className="min-h-[42px] w-full bg-[#70243A] text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
           >
             {supportSending
               ? language === 'en'
@@ -1329,9 +1329,9 @@ export function SupportModal({
             </p>
             <div className="space-y-2">
               {supportMessages.slice(0, 3).map((msg) => (
-                <div key={msg.id} className="border border-[#E5E7EB] bg-[#FAFAFA] p-2.5 text-xs">
+                <div key={msg.id} className="border border-[#E5E7EB] bg-[#FAF7F2] p-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#111111]">{msg.topic}</span>
+                    <span className="font-semibold text-[#242024]">{msg.topic}</span>
                     <span className="text-[10px] font-semibold uppercase text-[#52525B]">
                       {msg.status}
                     </span>
@@ -1418,7 +1418,7 @@ export function ExpoExportModal({
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-xl font-bold text-[#111111]">
+            <h3 className="font-display text-xl font-bold text-[#242024]">
               {downloadTab === 'expo'
                 ? 'Expo Bundle & Android Termux Setup'
                 : 'Account Migration & Full Setup Guide'}
@@ -1432,21 +1432,21 @@ export function ExpoExportModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mb-3 flex gap-1.5 border border-[#E5E7EB] bg-[#FAFAFA] p-1">
+        <div className="mb-3 flex gap-1.5 border border-[#E5E7EB] bg-[#FAF7F2] p-1">
           <button
             type="button"
             onClick={() => onSetDownloadTab('expo')}
             className={`flex-1 whitespace-nowrap px-3 py-2 text-xs font-semibold transition-colors ${
               downloadTab === 'expo'
-                ? 'bg-[#111111] text-white'
-                : 'text-[#52525B] hover:text-[#111111]'
+                ? 'bg-[#242024] text-white'
+                : 'text-[#52525B] hover:text-[#242024]'
             }`}
           >
             Expo App &amp; Termux
@@ -1456,15 +1456,15 @@ export function ExpoExportModal({
             onClick={() => onSetDownloadTab('handoff')}
             className={`flex-1 whitespace-nowrap px-3 py-2 text-xs font-semibold transition-colors ${
               downloadTab === 'handoff'
-                ? 'bg-[#111111] text-white'
-                : 'text-[#52525B] hover:text-[#111111]'
+                ? 'bg-[#242024] text-white'
+                : 'text-[#52525B] hover:text-[#242024]'
             }`}
           >
             GitHub &amp; Handoff (.md)
           </button>
         </div>
 
-        <div className="mb-3 border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] leading-relaxed text-[#52525B]">
+        <div className="mb-3 border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-[11px] leading-relaxed text-[#52525B]">
           {downloadTab === 'expo' ? (
             <>
               Tap <strong>Download Expo Bundle (.zip)</strong> for first-time setup with all local{' '}
@@ -1489,7 +1489,7 @@ export function ExpoExportModal({
               <button
                 type="button"
                 onClick={onOpenOwnerAuth}
-                className="min-h-[40px] whitespace-nowrap bg-[#111111] px-3 py-1.5 text-[11px] font-bold text-white"
+                className="min-h-[40px] whitespace-nowrap bg-[#242024] px-3 py-1.5 text-[11px] font-bold text-white"
               >
                 Sign In as Owner
               </button>
@@ -1509,7 +1509,7 @@ export function ExpoExportModal({
               type="button"
               disabled={downloadingZip !== null || !isOwner}
               onClick={() => onDownloadZip('/api/export-expo.zip', 'belika-expo-bundle.zip')}
-              className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#F97316] px-4 py-2 text-xs font-bold text-white hover:bg-[#EA580C] disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#70243A] px-4 py-2 text-xs font-bold text-white hover:bg-[#57192C] disabled:opacity-50"
             >
               <Download className="h-4 w-4 shrink-0" />
               {downloadingZip === 'belika-expo-bundle.zip'
@@ -1523,7 +1523,7 @@ export function ExpoExportModal({
             onClick={() =>
               onDownloadZip('/api/export-project.zip', 'belika-online-store-full-project.zip')
             }
-            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] hover:bg-[#FAFAFA] disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#242024] bg-white px-4 py-2 text-xs font-bold text-[#242024] hover:bg-[#FAF7F2] disabled:opacity-50"
           >
             <Download className="h-4 w-4 shrink-0" />
             {downloadingZip === 'belika-online-store-full-project.zip'
@@ -1541,7 +1541,7 @@ export function ExpoExportModal({
                     'belika-project-audit-upgrade-report.md',
                   )
                 }
-                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2 text-xs font-bold text-[#C2410C] hover:border-[#F97316] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#E4CDD3] bg-[#F0E4E7] px-4 py-2 text-xs font-bold text-[#70243A] hover:border-[#70243A] disabled:opacity-50"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 {downloadingZip === 'belika-project-audit-upgrade-report.md'
@@ -1557,7 +1557,7 @@ export function ExpoExportModal({
                     'belika-project-audit-upgrade-report.pdf',
                   )
                 }
-                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#111111] px-4 py-2 text-xs font-bold text-white hover:bg-[#EA580C] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#70243A] px-4 py-2 text-xs font-bold text-white hover:bg-[#57192C] disabled:opacity-50"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 {downloadingZip === 'belika-project-audit-upgrade-report.pdf'
@@ -1582,7 +1582,7 @@ export function ExpoExportModal({
               URL.revokeObjectURL(url);
               onToast(`Downloaded ${filename}`);
             }}
-            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#111111] px-4 py-2 text-xs font-semibold text-white hover:bg-[#EA580C]"
+            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap bg-[#70243A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#57192C]"
           >
             <Download className="h-4 w-4 shrink-0" />
             {downloadTab === 'expo' ? 'Download App.tsx only' : 'Download HANDOFF_SETUP.md'}
@@ -1602,7 +1602,7 @@ export function ExpoExportModal({
                 onToast('Select and copy from the box below');
               }
             }}
-            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-semibold text-[#111111]"
+            className="inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-semibold text-[#242024]"
           >
             <Copy className="h-4 w-4 shrink-0" />
             {downloadTab === 'expo' ? 'Copy Full Code' : 'Copy Handoff Guide'}
@@ -1613,38 +1613,38 @@ export function ExpoExportModal({
           <div className="mb-4 space-y-3 border-t border-[#E5E7EB] pt-3">
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#111111]">
+                <span className="text-[11px] font-semibold text-[#242024]">
                   01. First-Time Termux ZIP Setup · Android Downloads Path
                 </span>
                 <button
                   type="button"
                   onClick={() => copyCommand(termuxZipCommand, 'Termux setup command')}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] font-semibold text-[#111111] hover:bg-[#F4F4F5]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#242024] hover:bg-[#F4F4F5]"
                 >
                   <Copy className="h-3.5 w-3.5 shrink-0" />
                   Copy Setup Command
                 </button>
               </div>
-              <pre className="overflow-x-auto border border-[#E5E7EB] bg-[#FAFAFA] p-2.5 font-mono text-[10px] leading-relaxed text-[#111111]">
+              <pre className="overflow-x-auto border border-[#E5E7EB] bg-[#FAF7F2] p-2.5 font-mono text-[10px] leading-relaxed text-[#242024]">
                 {termuxZipCommand}
               </pre>
             </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#111111]">
+                <span className="text-[11px] font-semibold text-[#242024]">
                   02. Fast App.tsx Update · Skip Re-Downloading ZIP
                 </span>
                 <button
                   type="button"
                   onClick={() => copyCommand(termuxQuickUpdateCommand, 'Termux update command')}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] font-semibold text-[#111111] hover:bg-[#F4F4F5]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#242024] hover:bg-[#F4F4F5]"
                 >
                   <Copy className="h-3.5 w-3.5 shrink-0" />
                   Copy Update Command
                 </button>
               </div>
-              <pre className="overflow-x-auto border border-[#E5E7EB] bg-[#FAFAFA] p-2.5 font-mono text-[10px] leading-relaxed text-[#111111]">
+              <pre className="overflow-x-auto border border-[#E5E7EB] bg-[#FAF7F2] p-2.5 font-mono text-[10px] leading-relaxed text-[#242024]">
                 {termuxQuickUpdateCommand}
               </pre>
               <p className="mt-1 text-[10px] text-[#52525B]">
@@ -1659,7 +1659,7 @@ export function ExpoExportModal({
           readOnly
           value={downloadTab === 'expo' ? expoAppSource : handoffGuideSource}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-40 w-full border border-[#E5E7EB] bg-[#FAFAFA] p-3 font-mono text-[11px] text-[#111111] focus:outline-none"
+          className="h-40 w-full border border-[#E5E7EB] bg-[#FAF7F2] p-3 font-mono text-[11px] text-[#242024] focus:outline-none"
         />
       </div>
     </div>
@@ -1810,11 +1810,11 @@ export function TrackOrderLookupModal({
       >
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center bg-[#111111] text-white">
-              <PackageSearch className="h-5 w-5 text-[#F97316]" />
+            <div className="flex h-10 w-10 items-center justify-center bg-[#70243A] text-white">
+              <PackageSearch className="h-5 w-5 text-white" />
             </div>
             <div>
-              <h3 className="font-display text-xl font-bold text-[#111111]">
+              <h3 className="font-display text-xl font-bold text-[#242024]">
                 {language === 'en' ? 'Track Your Order' : 'ትዕዛዝዎን ይከታተሉ'}
               </h3>
               <p className="text-xs text-[#52525B]">
@@ -1828,7 +1828,7 @@ export function TrackOrderLookupModal({
             type="button"
             onClick={onClose}
             aria-label="Close order tracker"
-            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1840,20 +1840,20 @@ export function TrackOrderLookupModal({
               value={orderIdInput}
               onChange={(e) => setOrderIdInput(e.target.value.toUpperCase())}
               placeholder="BL-123456"
-              className="min-h-[42px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 font-mono text-xs font-bold uppercase text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[42px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs font-bold uppercase text-[#242024] focus:border-[#242024] focus:bg-white focus:outline-none"
             />
             <input
               type="tel"
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
               placeholder="09..."
-              className="min-h-[42px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] tabular-nums focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="min-h-[42px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] tabular-nums focus:border-[#242024] focus:bg-white focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 bg-[#111111] text-xs font-semibold text-white transition hover:bg-[#EA580C] disabled:opacity-60"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 bg-[#70243A] text-xs font-semibold text-white transition hover:bg-[#57192C] disabled:opacity-60"
           >
             <Search className="h-3.5 w-3.5" />
             <span>
@@ -1883,7 +1883,7 @@ export function TrackOrderLookupModal({
                   setMatchedOrder(ord);
                   setErrorMsg(null);
                 }}
-                className="border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-1 font-mono text-[10px] font-bold text-[#111111] hover:border-[#111111]"
+                className="border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-1 font-mono text-[10px] font-bold text-[#242024] hover:border-[#242024]"
               >
                 {ord.id}
               </button>
@@ -1898,12 +1898,12 @@ export function TrackOrderLookupModal({
         )}
 
         {matchedOrder && (
-          <div className="mt-4 border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+          <div className="mt-4 border border-[#E5E7EB] bg-[#FAF7F2] p-4">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-2">
-              <span className="font-mono text-sm font-bold text-[#111111] tabular-nums">
+              <span className="font-mono text-sm font-bold text-[#242024] tabular-nums">
                 {matchedOrder.id}
               </span>
-              <span className="bg-[#111111] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+              <span className="bg-[#242024] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
                 {orderStatusLabel(matchedOrder.status)}
               </span>
             </div>
@@ -1921,7 +1921,7 @@ export function TrackOrderLookupModal({
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-[#166534]">
                       {language === 'en' ? 'Assigned Delivery Driver' : 'የተመደበ የማድረስ ሰራተኛ'}
                     </span>
-                    <span className="block font-bold text-[#111111]">
+                    <span className="block font-bold text-[#242024]">
                       {matchedOrder.deliveryRiderName}
                     </span>
                   </div>
@@ -1929,7 +1929,7 @@ export function TrackOrderLookupModal({
                 {matchedOrder.deliveryRiderPhone && (
                   <a
                     href={`tel:${matchedOrder.deliveryRiderPhone}`}
-                    className="inline-flex items-center gap-1.5 bg-[#166534] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#111111]"
+                    className="inline-flex items-center gap-1.5 bg-[#166534] px-2.5 py-1 text-xs font-bold text-white transition hover:bg-[#242024]"
                   >
                     <Phone className="h-3 w-3" />
                     <span>{matchedOrder.deliveryRiderPhone}</span>
@@ -1940,7 +1940,7 @@ export function TrackOrderLookupModal({
 
             {/* Product Confirmation Items */}
             <div className="mt-3 border border-[#E5E7EB]">
-              <div className="bg-[#FAFAFA] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
+              <div className="bg-[#FAF7F2] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
                 {language === 'en'
                   ? `Confirmed Products (${matchedOrder.items.length})`
                   : `የተረጋገጡ እቃዎች (${matchedOrder.items.length})`}
@@ -1958,21 +1958,21 @@ export function TrackOrderLookupModal({
                           className="h-10 w-10 border border-[#E5E7EB] object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center bg-[#FAFAFA] text-[10px] text-[#71717A]">
+                        <div className="flex h-10 w-10 items-center justify-center bg-[#FAF7F2] text-[10px] text-[#71717A]">
                           IMG
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold leading-snug text-[#111111]">
+                        <p className="font-semibold leading-snug text-[#242024]">
                           {prod?.name || item.productId}
                         </p>
                         <p className="text-[11px] text-[#52525B]">
-                          Size: <strong className="text-[#111111]">{item.size}</strong> · Color:{' '}
-                          <strong className="text-[#111111]">{item.color}</strong>
+                          Size: <strong className="text-[#242024]">{item.size}</strong> · Color:{' '}
+                          <strong className="text-[#242024]">{item.color}</strong>
                         </p>
                       </div>
                       <div className="text-right tabular-nums">
-                        <span className="font-bold text-[#111111]">× {item.quantity}</span>
+                        <span className="font-bold text-[#242024]">× {item.quantity}</span>
                         {prod?.price ? (
                           <p className="text-[10px] text-[#52525B]">
                             ETB {(prod.price * item.quantity).toLocaleString('en-US')}
@@ -1985,8 +1985,8 @@ export function TrackOrderLookupModal({
               </div>
             </div>
 
-            <div className="mt-2.5 space-y-1 bg-[#FAFAFA] p-2.5 text-xs text-[#52525B]">
-              <p className="font-semibold text-[#111111]">
+            <div className="mt-2.5 space-y-1 bg-[#FAF7F2] p-2.5 text-xs text-[#52525B]">
+              <p className="font-semibold text-[#242024]">
                 {matchedOrder.customerName} · {matchedOrder.customerPhone}
               </p>
               <p>
@@ -1997,13 +1997,13 @@ export function TrackOrderLookupModal({
               {matchedOrder.paymentMethod && (
                 <p className="text-[11px]">
                   {language === 'en' ? 'Payment: ' : 'ክፍያ: '}
-                  <span className="font-medium text-[#111111]">
+                  <span className="font-medium text-[#242024]">
                     {formatPaymentMethodLabel(matchedOrder.paymentMethod, language)}
                   </span>
                   {matchedOrder.paymentReference && ` (Ref: ${matchedOrder.paymentReference})`}
                 </p>
               )}
-              <div className="flex justify-between border-t border-[#E5E7EB] pt-2 text-sm font-bold text-[#111111] tabular-nums">
+              <div className="flex justify-between border-t border-[#E5E7EB] pt-2 text-sm font-bold text-[#242024] tabular-nums">
                 <span>{t.total}</span>
                 <span>ETB {matchedOrder.total.toLocaleString('en-US')}</span>
               </div>
@@ -2051,7 +2051,7 @@ export function TrackOrderLookupModal({
                       <button
                         type="button"
                         onClick={() => setConfirmCancel(false)}
-                        className="border border-[#E5E7EB] bg-white px-3 py-1 font-semibold text-[#111111]"
+                        className="border border-[#E5E7EB] bg-white px-3 py-1 font-semibold text-[#242024]"
                       >
                         Keep Order
                       </button>
@@ -2082,7 +2082,7 @@ export function TrackOrderLookupModal({
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => void handleCopyReceipt()}
-                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
               >
                 <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
                 <span>{language === 'en' ? 'Send on Telegram' : 'በቴሌግራም ላክ'}</span>
@@ -2093,7 +2093,7 @@ export function TrackOrderLookupModal({
                   onClose();
                   onMessageSupport(matchedOrder.id);
                 }}
-                className="min-h-[38px] flex-1 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                className="min-h-[38px] flex-1 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
               >
                 {language === 'en' ? 'Need Help?' : 'እርዳታ ጠይቅ'}
               </button>

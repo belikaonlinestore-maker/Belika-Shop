@@ -369,7 +369,7 @@ export function StaffConsole({
     .toUpperCase();
 
   return (
-    <div className={isModal ? 'flex h-full flex-col bg-[#FAFAFA]' : 'min-h-[calc(100vh-4rem)] bg-[#FAFAFA]'}>
+    <div className={isModal ? 'flex h-full flex-col bg-[#FAF7F2]' : 'min-h-[calc(100vh-4rem)] bg-[#FAF7F2]'}>
       <div className={`mx-auto flex w-full max-w-[1440px] flex-col lg:flex-row ${isModal ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>
         {/* Desktop Sidebar with Clean Avatar Profile Card */}
         <aside
@@ -382,11 +382,11 @@ export function StaffConsole({
             type="button"
             onClick={() => setStaffTab('profile')}
             className={`group flex w-full items-center gap-3 border-b border-[#E5E7EB] px-4 py-4 text-left transition-colors ${
-              staffTab === 'profile' ? 'bg-[#FFF7ED]' : 'hover:bg-[#FAFAFA]'
+              staffTab === 'profile' ? 'bg-[#F0E4E7]' : 'hover:bg-[#FAF7F2]'
             }`}
           >
             <div className="relative shrink-0">
-              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#FED7AA] bg-[#FFF7ED] text-sm font-extrabold text-[#C2410C]">
+              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
@@ -403,13 +403,13 @@ export function StaffConsole({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+              <p className="truncate text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                 {currentUser.name}
               </p>
               <p className="truncate text-[11px] font-medium text-[#71717A]">
                 {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
               </p>
-              <span className="mt-1 inline-block rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#C2410C]">
+              <span className="mt-1 inline-block rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#70243A]">
                 {currentUser.assignedBranch} Branch
               </span>
             </div>
@@ -426,8 +426,8 @@ export function StaffConsole({
                   onClick={() => setStaffTab(tab.id)}
                   className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#111111]'
+                      ? 'bg-[#242024] text-white'
+                      : 'text-[#52525B] hover:bg-[#FAF7F2] hover:text-[#242024]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -438,7 +438,7 @@ export function StaffConsole({
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                         active
-                          ? 'bg-[#F97316] text-white'
+                          ? 'bg-[#70243A] text-white'
                           : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
                             ? 'bg-[#FEF2F2] text-[#DC2626]'
                             : 'bg-[#F4F4F5] text-[#52525B]'
@@ -457,7 +457,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -484,7 +484,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onBackToShop}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
             >
               {isModal ? <X className="h-3.5 w-3.5 shrink-0" /> : <ArrowLeft className="h-3.5 w-3.5 shrink-0" />}
               <span>{language === 'en' ? 'Shop' : 'መደብር'}</span>
@@ -493,9 +493,9 @@ export function StaffConsole({
             <button
               type="button"
               onClick={() => setStaffTab('profile')}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 hover:border-[#F97316]"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 hover:border-[#70243A]"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#FFF7ED] text-[10px] font-bold text-[#C2410C]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F0E4E7] text-[10px] font-bold text-[#70243A]">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
@@ -506,10 +506,10 @@ export function StaffConsole({
                   userInitials
                 )}
               </span>
-              <span className="whitespace-nowrap text-xs font-bold text-[#111111]">
+              <span className="whitespace-nowrap text-xs font-bold text-[#242024]">
                 {currentUser.name.split(' ')[0]}
               </span>
-              <span className="whitespace-nowrap rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C]">
+              <span className="whitespace-nowrap rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A]">
                 {activeDeptScope ? `Belika ${activeDeptScope}` : isOwner ? 'All Shops' : currentUser.assignedBranch}
               </span>
             </button>
@@ -536,7 +536,7 @@ export function StaffConsole({
                 type="button"
                 onClick={onBackToShop}
                 aria-label="Close Admin Dashboard"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024]"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
@@ -744,7 +744,7 @@ export function StaffConsole({
         aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
         className={`${
           isModal ? 'sticky bottom-0 z-40 shrink-0' : 'fixed right-0 bottom-0 left-0 z-40'
-        } grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(17,17,17,0.06)] backdrop-blur-md lg:hidden`}
+        } grid h-16 grid-cols-5 border-t border-[#E5E7EB] bg-[#FFFFFF]/95 shadow-[0_-4px_16px_rgba(36, 32, 36,0.06)] backdrop-blur-md lg:hidden`}
       >
         {(
           [
@@ -800,17 +800,17 @@ export function StaffConsole({
               onClick={() => setStaffTab(item.id)}
               className={`relative flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
                 active
-                  ? 'text-[#C2410C]'
-                  : 'text-[#52525B] hover:text-[#111111]'
+                  ? 'text-[#70243A]'
+                  : 'text-[#52525B] hover:text-[#242024]'
               }`}
             >
               {active && (
-                <span className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-[#F97316]" />
+                <span className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-[#70243A]" />
               )}
               <span className="relative">
                 {item.icon}
                 {item.badge !== null && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
+                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#70243A] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}

@@ -91,7 +91,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Women',
     ctaAm: 'የሴቶች ይዩ',
     image: heroEditorialImg,
-    accentHex: '#F97316',
+    accentHex: '#70243A',
     targetDepartment: 'Women',
   },
   {
@@ -111,7 +111,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Men',
     ctaAm: 'የወንዶች ይዩ',
     image: mensSuitImg,
-    accentHex: '#111111',
+    accentHex: '#242024',
     targetDepartment: 'Men',
   },
   {
@@ -131,7 +131,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Kids',
     ctaAm: 'የልጆች ይዩ',
     image: kidsSneakersImg,
-    accentHex: '#EA580C',
+    accentHex: '#57192C',
     targetDepartment: 'Kids',
   },
   {
@@ -151,7 +151,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Look',
     ctaAm: 'አሁን ይግዙ',
     image: poloTrioImg,
-    accentHex: '#F97316',
+    accentHex: '#C5A46D',
     targetDepartment: 'All',
   },
 ];

@@ -15,7 +15,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#111111] px-2.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#F97316] sm:h-9 sm:px-3.5"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#70243A] px-2.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#57192C] sm:h-9 sm:px-3.5"
       >
         <Download className="h-3.5 w-3.5 shrink-0" />
         <span className="sm:hidden">Install</span>
@@ -30,16 +30,16 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#111111] whitespace-nowrap hover:border-[#F97316] sm:h-9 sm:px-3"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#242024] whitespace-nowrap hover:border-[#70243A] sm:h-9 sm:px-3"
         >
-          <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#F97316]" />
+          <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#70243A]" />
           <span className="sm:hidden">iOS App</span>
           <span className="hidden sm:inline">Install on iOS</span>
         </button>
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 p-4 backdrop-blur-[1px]"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#242024]/50 p-4 backdrop-blur-[1px]"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
@@ -47,7 +47,7 @@ export const PWAInstallButton: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
-                <h3 className="text-sm font-bold text-[#111111]">Install on iPhone / iPad</h3>
+                <h3 className="text-sm font-bold text-[#242024]">Install on iPhone / iPad</h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
@@ -59,7 +59,7 @@ export const PWAInstallButton: React.FC = () => {
               </div>
               <ol className="mt-3 space-y-2 text-xs text-[#52525B]">
                 <li className="flex items-start gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF7ED] font-mono text-[10px] font-bold text-[#C2410C]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F0E4E7] font-mono text-[10px] font-bold text-[#70243A]">
                     1
                   </span>
                   <span>
@@ -67,7 +67,7 @@ export const PWAInstallButton: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF7ED] font-mono text-[10px] font-bold text-[#C2410C]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F0E4E7] font-mono text-[10px] font-bold text-[#70243A]">
                     2
                   </span>
                   <span>
@@ -78,7 +78,7 @@ export const PWAInstallButton: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 min-h-[40px] w-full rounded-xl bg-[#111111] text-xs font-semibold text-white hover:bg-[#F97316]"
+                className="mt-4 min-h-[40px] w-full rounded-xl bg-[#70243A] text-xs font-semibold text-white hover:bg-[#57192C]"
               >
                 Got it
               </button>

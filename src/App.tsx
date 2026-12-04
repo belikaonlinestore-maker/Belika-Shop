@@ -3141,22 +3141,22 @@ export default function App() {
                 <div className="relative flex items-center">
                   <div
                     className={`h-2 w-full transition-all duration-500 ${
-                      done ? 'bg-[#111111]' : 'bg-[#E5E7EB]'
+                      done ? 'bg-[#242024]' : 'bg-[#E5E7EB]'
                     }`}
                   />
                   <div
                     className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
                       done
-                        ? 'bg-[#111111] text-white scale-100 shadow-md'
+                        ? 'bg-[#242024] text-white scale-100 shadow-md'
                         : 'bg-[#E5E7EB] text-[#52525B] scale-90'
-                    } ${isCurrent ? 'ring-4 ring-[#F97316]/35 bg-[#F97316] text-white scale-110' : ''}`}
+                    } ${isCurrent ? 'ring-4 ring-[#70243A]/35 bg-[#70243A] text-white scale-110' : ''}`}
                   >
                     {idx < currentIndex ? '✓' : idx + 1}
                   </div>
                 </div>
                 <p
                   className={`text-center text-[10px] leading-tight font-semibold transition-colors duration-300 ${
-                    done ? 'text-[#111111]' : 'text-[#71717A]'
+                    done ? 'text-[#242024]' : 'text-[#71717A]'
                   }`}
                 >
                   {step.label}
@@ -3180,10 +3180,10 @@ export default function App() {
       authToken={authToken}
       onNotifyToast={setToast}
     >
-      <div className="min-h-screen bg-[#FAFAFA] text-[#111111]">
+      <div className="min-h-screen bg-[#FAF7F2] text-[#242024]">
       {/* Slim Dismissible Top Promo Bar */}
       {showAnnouncement && (
-        <div className="flex min-h-[32px] items-center justify-between gap-2 bg-[#111111] px-3 py-1 text-[11px] font-medium text-white sm:px-4">
+        <div className="flex min-h-[32px] items-center justify-between gap-2 bg-[#242024] px-3 py-1 text-[11px] font-medium text-white sm:px-4">
           <div className="mx-auto flex min-w-0 items-center gap-2">
             <span className="sm:hidden whitespace-nowrap">
               {language === 'en'
@@ -3197,7 +3197,7 @@ export default function App() {
                 handleApplyPromoCode('BELIKA10');
                 setShowBagDrawer(true);
               }}
-              className="shrink-0 rounded-[2px] bg-[#F97316] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase whitespace-nowrap transition-colors hover:bg-[#EA580C]"
+              className="shrink-0 rounded-[2px] bg-[#70243A] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase whitespace-nowrap transition-colors hover:bg-[#57192C]"
             >
               BELIKA10
             </button>
@@ -3220,7 +3220,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleRefreshToHome}
-            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#111111] sm:gap-2.5"
+            className="flex min-w-0 shrink-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-[#242024] sm:gap-2.5"
             aria-label="Belika Online Store Home"
           >
             <img
@@ -3262,13 +3262,13 @@ export default function App() {
                   }}
                   className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#111111]'
-                      : 'text-[#52525B] hover:text-[#111111]'
+                      ? 'text-[#242024]'
+                      : 'text-[#52525B] hover:text-[#242024]'
                   }`}
                 >
                   {navItem.label}
                   {isActive && (
-                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
+                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
                   )}
                 </button>
               );
@@ -3278,7 +3278,7 @@ export default function App() {
               type="button"
               onClick={() => setView('wishlist')}
               className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                view === 'wishlist' ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
+                view === 'wishlist' ? 'text-[#70243A]' : 'text-[#52525B] hover:text-[#242024]'
               }`}
             >
               <span>{t.wishlist}</span>
@@ -3288,7 +3288,7 @@ export default function App() {
                 </span>
               )}
               {view === 'wishlist' && (
-                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
               )}
             </button>
 
@@ -3297,12 +3297,12 @@ export default function App() {
                 type="button"
                 onClick={() => setShowAdminModal(true)}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  showAdminModal ? 'text-[#C2410C]' : 'text-[#52525B] hover:text-[#111111]'
+                  showAdminModal ? 'text-[#70243A]' : 'text-[#52525B] hover:text-[#242024]'
                 }`}
               >
                 {t.staff}
                 {showAdminModal && (
-                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#F97316]" />
+                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
                 )}
               </button>
             )}
@@ -3314,7 +3314,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
-              className="flex h-8 items-center justify-center border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111] sm:h-9"
+              className="flex h-8 items-center justify-center border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#242024] whitespace-nowrap shrink-0 transition-colors hover:border-[#242024] sm:h-9"
             >
               {language === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -3328,8 +3328,8 @@ export default function App() {
               aria-label="Account"
               className={`relative hidden h-9 items-center gap-1.5 border px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
                 showAuthModal
-                  ? 'border-[#111111] bg-[#111111] text-white'
-                  : 'border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]'
+                  ? 'border-[#242024] bg-[#242024] text-white'
+                  : 'border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]'
               }`}
             >
               <User className="h-3.5 w-3.5" />
@@ -3341,7 +3341,7 @@ export default function App() {
                     : 'መለያ'}
               </span>
               {unreadNotificationCount > 0 && (
-                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F97316] px-1 font-sans text-[10px] font-bold text-white tabular-nums lining-nums">
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#70243A] px-1 font-sans text-[10px] font-bold text-white tabular-nums lining-nums">
                   {unreadNotificationCount}
                 </span>
               )}
@@ -3350,7 +3350,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-8 items-center gap-1.5 bg-[#111111] px-3 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#F97316] sm:h-9 sm:px-3.5"
+              className="inline-flex h-8 items-center gap-1.5 bg-[#70243A] px-3 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#57192C] sm:h-9 sm:px-3.5"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>
@@ -3386,12 +3386,12 @@ export default function App() {
                   setSelectedSubcategory('All');
                 }}
                 className={`relative flex h-9 items-center justify-center text-xs font-semibold whitespace-nowrap transition-colors ${
-                  isActive ? 'text-[#111111]' : 'text-[#52525B] hover:text-[#111111]'
+                  isActive ? 'text-[#242024]' : 'text-[#52525B] hover:text-[#242024]'
                 }`}
               >
                 <span>{depTab.label}</span>
                 {isActive && (
-                  <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#F97316]" />
+                  <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#70243A]" />
                 )}
               </button>
             );
@@ -3403,7 +3403,7 @@ export default function App() {
 
       {/* Google Maps Quota Fallback Notice */}
       {mapsQuotaExceeded && (
-        <div className="bg-[#FFF7ED] border-b border-[#FED7AA] text-[#111111] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-[#F0E4E7] border-b border-[#E4CDD3] text-[#242024] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
             <span>
@@ -3445,7 +3445,7 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-10 w-full border border-[#E5E7EB] bg-[#FFFFFF] pr-20 pl-9 text-xs text-[#111111] placeholder:text-[#71717A] focus:border-[#111111] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
+                  className="h-10 w-full border border-[#E5E7EB] bg-[#FFFFFF] pr-20 pl-9 text-xs text-[#242024] placeholder:text-[#71717A] focus:border-[#242024] focus:outline-none sm:h-11 sm:pl-10 sm:text-sm"
                 />
                 <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
                   {query && (
@@ -3453,7 +3453,7 @@ export default function App() {
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="flex h-7 w-7 items-center justify-center text-[#52525B] hover:text-[#111111]"
+                      className="flex h-7 w-7 items-center justify-center text-[#52525B] hover:text-[#242024]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -3463,7 +3463,7 @@ export default function App() {
                     onClick={() => setShowCameraSearch(true)}
                     aria-label={t.cameraSearch}
                     title={t.cameraSearch}
-                    className="flex h-7 w-8 items-center justify-center bg-[#111111] text-white transition-colors hover:bg-[#F97316] lg:hidden"
+                    className="flex h-7 w-8 items-center justify-center bg-[#70243A] text-white transition-colors hover:bg-[#57192C] lg:hidden"
                   >
                     <Camera className="h-3.5 w-3.5" />
                   </button>
@@ -3487,7 +3487,7 @@ export default function App() {
                                 setQuery('');
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                              className="border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-[#242024] hover:border-[#242024]"
                             >
                               {cat}
                             </button>
@@ -3510,7 +3510,7 @@ export default function App() {
                                 setQuery(br);
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111] hover:border-[#111111]"
+                              className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#242024] hover:border-[#242024]"
                             >
                               {br}
                             </button>
@@ -3533,12 +3533,12 @@ export default function App() {
                                 setSearchFocused(false);
                                 openProductDetails(p);
                               }}
-                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#FAFAFA]"
+                              className="flex w-full items-center justify-between py-1.5 text-left text-xs hover:bg-[#FAF7F2]"
                             >
-                              <span className="line-clamp-1 font-medium text-[#111111]">
+                              <span className="line-clamp-1 font-medium text-[#242024]">
                                 {language === 'en' ? p.name : p.nameAm}
                               </span>
-                              <span className="ml-2 shrink-0 font-bold text-[#C2410C] tabular-nums">
+                              <span className="ml-2 shrink-0 font-bold text-[#70243A] tabular-nums">
                                 ETB {p.price.toLocaleString('en-US')}
                               </span>
                             </button>
@@ -3555,7 +3555,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 border border-[#111111] bg-[#111111] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#F97316] hover:bg-[#F97316] lg:inline-flex"
+                  className="hidden h-11 items-center gap-2 border border-[#242024] bg-[#70243A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#70243A] hover:bg-[#57192C] lg:inline-flex"
                 >
                   <Camera className="h-4 w-4" />
                   <span>{t.cameraSearch}</span>
@@ -3564,12 +3564,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-10 items-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] whitespace-nowrap shrink-0 transition-colors hover:border-[#111111] sm:h-11 sm:px-4"
+                  className="inline-flex h-10 items-center gap-1.5 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] whitespace-nowrap shrink-0 transition-colors hover:border-[#242024] sm:h-11 sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>{t.filters}</span>
                   {activeFilterCount > 0 && (
-                    <span className="bg-[#F97316] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    <span className="bg-[#70243A] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
@@ -3640,15 +3640,15 @@ export default function App() {
                     className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       pill.active
                         ? pill.accent === 'orange'
-                          ? 'border-[#F97316] bg-[#F97316] text-white'
-                          : 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]'
+                          ? 'border-[#70243A] bg-[#70243A] text-white'
+                          : 'border-[#242024] bg-[#242024] text-white'
+                        : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#242024]'
                     }`}
                   >
                     {pill.id === 'deals' && (
                       <Flame
                         className={`h-3 w-3 shrink-0 ${
-                          pill.active ? 'text-white' : 'text-[#F97316]'
+                          pill.active ? 'text-white' : 'text-[#70243A]'
                         }`}
                       />
                     )}
@@ -3663,8 +3663,8 @@ export default function App() {
             {hasAnyDiscoveryFilter && (
               <div className="mt-2.5 flex items-center justify-between gap-2.5 rounded-[4px] border border-[#E5E7EB] bg-[#FFFFFF] px-3 py-1.5 text-xs">
                 <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" aria-hidden="true" />
-                  <span className="shrink-0 font-bold whitespace-nowrap text-[#111111] tabular-nums">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#70243A]" aria-hidden="true" />
+                  <span className="shrink-0 font-bold whitespace-nowrap text-[#242024] tabular-nums">
                     {results.length}{' '}
                     {language === 'en' ? (results.length === 1 ? 'item' : 'items') : 'ምርቶች'}
                   </span>
@@ -3699,7 +3699,7 @@ export default function App() {
                     return tags.map((tag) => (
                       <span
                         key={`active-tag-${tag}`}
-                        className="shrink-0 rounded-[2px] bg-[#FAFAFA] px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#52525B]"
+                        className="shrink-0 rounded-[2px] bg-[#FAF7F2] px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#52525B]"
                       >
                         {tag}
                       </span>
@@ -3709,7 +3709,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 px-1 font-semibold text-[#C2410C] whitespace-nowrap hover:underline"
+                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 px-1 font-semibold text-[#70243A] whitespace-nowrap hover:underline"
                 >
                   <RefreshCw className="h-3 w-3 shrink-0" />
                   <span>{language === 'en' ? 'Reset' : 'አጽዳ'}</span>
@@ -3720,12 +3720,12 @@ export default function App() {
 
           {/* Wishlist Banner */}
           {view === 'wishlist' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E5E7EB] bg-[#FAFAFA] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E5E7EB] bg-[#FAF7F2] p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C2410C]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#70243A]">
                   {t.wishlist}
                 </p>
-                <h1 className="mt-1 font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+                <h1 className="mt-1 font-display text-2xl font-semibold text-[#242024] sm:text-3xl">
                   {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'}{' '}
                   <span className="font-sans text-xl font-bold tabular-nums lining-nums">({favorites.length})</span>
                 </h1>
@@ -3733,7 +3733,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setView('shop')}
-                className="border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white"
+                className="border border-[#242024] bg-white px-4 py-2 text-xs font-semibold text-[#242024] hover:bg-[#242024] hover:text-white"
               >
                 {t.backToShop}
               </button>
@@ -3764,11 +3764,11 @@ export default function App() {
                     }`}
                   >
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C2410C] sm:text-[11px]">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#70243A] sm:text-[11px]">
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-1.5 line-clamp-2 font-display text-[1.15rem] leading-[1.15] font-semibold tracking-tight text-[#111111] sm:mt-2 sm:text-3xl lg:text-4xl">
+                      <h1 className="mt-1.5 line-clamp-2 font-display text-[1.15rem] leading-[1.15] font-semibold tracking-tight text-[#242024] sm:mt-2 sm:text-3xl lg:text-4xl">
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -3791,7 +3791,7 @@ export default function App() {
                               scrollToCatalog();
                             }
                           }}
-                          className="inline-flex h-8 w-fit items-center gap-1.5 rounded-[2px] bg-[#111111] px-3.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#F97316] sm:h-10 sm:px-5 sm:text-xs"
+                          className="inline-flex h-8 w-fit items-center gap-1.5 rounded-[2px] bg-[#70243A] px-3.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#57192C] sm:h-10 sm:px-5 sm:text-xs"
                         >
                           <span>
                             {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
@@ -3816,7 +3816,7 @@ export default function App() {
                               >
                                 <span
                                   className={`block h-[2px] transition-all duration-200 ${
-                                    isActive ? 'w-5 bg-[#F97316]' : 'w-2.5 bg-[#E5E7EB]'
+                                    isActive ? 'w-5 bg-[#70243A]' : 'w-2.5 bg-[#E5E7EB]'
                                   }`}
                                 />
                               </button>
@@ -3838,7 +3838,7 @@ export default function App() {
                               )
                             }
                             aria-label="Previous slide"
-                            className="flex h-6 w-6 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111] sm:h-8 sm:w-8"
+                            className="flex h-6 w-6 items-center justify-center border border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024] sm:h-8 sm:w-8"
                           >
                             <ChevronLeft className="h-3.5 w-3.5" />
                           </button>
@@ -3848,7 +3848,7 @@ export default function App() {
                               setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
                             }
                             aria-label="Next slide"
-                            className="flex h-6 w-6 items-center justify-center border border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111] sm:h-8 sm:w-8"
+                            className="flex h-6 w-6 items-center justify-center border border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024] sm:h-8 sm:w-8"
                           >
                             <ChevronRight className="h-3.5 w-3.5" />
                           </button>
@@ -3864,13 +3864,13 @@ export default function App() {
                         openProductDetails(currentHeroSlide.featuredProduct);
                       }
                     }}
-                    className={`relative col-span-5 aspect-[3/4] overflow-hidden border-l border-[#E5E7EB] bg-[#FAFAFA] sm:aspect-auto sm:min-h-[240px] lg:col-span-6 lg:min-h-[280px] ${
+                    className={`relative col-span-5 aspect-[3/4] overflow-hidden border-l border-[#E5E7EB] bg-[#FAF7F2] sm:aspect-auto sm:min-h-[240px] lg:col-span-6 lg:min-h-[280px] ${
                       currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                     }`}
                   >
                     {heroImageErrorId === currentHeroSlide.id ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAFAFA] p-4 text-center">
-                        <span className="font-display text-2xl font-semibold text-[#111111]">
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-[#FAF7F2] p-4 text-center">
+                        <span className="font-display text-2xl font-semibold text-[#242024]">
                           BELIKA
                         </span>
                       </div>
@@ -3890,7 +3890,7 @@ export default function App() {
                 {/* Compact Local Ethiopian Boutique Trust Strip */}
                 <div className="-mx-4 mt-2 flex items-center gap-4 overflow-x-auto border-y border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 text-[11px] font-medium text-[#52525B] scrollbar-none sm:mx-0 sm:mt-0 sm:justify-between sm:border-x sm:border-t-0 sm:px-5">
                   <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <Truck className="h-3.5 w-3.5 shrink-0 text-[#111111]" />
+                    <Truck className="h-3.5 w-3.5 shrink-0 text-[#242024]" />
                     <span>
                       {language === 'en'
                         ? 'Free Addis Delivery ETB 5,000+'
@@ -3898,17 +3898,17 @@ export default function App() {
                     </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#F97316]" />
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#70243A]" />
                     <span>
                       {language === 'en' ? 'BELIKA10 · 10% Off' : 'ኮድ BELIKA10 · 10% ቅናሽ'}
                     </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#111111]" />
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#242024]" />
                     <span>{language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}</span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#111111]" />
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#242024]" />
                     <span>
                       {getActivePaymentMethods(
                         activeBranchInfo,
@@ -3937,8 +3937,8 @@ export default function App() {
               <section className="mb-5 sm:mb-7">
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 shrink-0 text-[#F97316]" />
-                    <h2 className="font-display text-lg font-semibold text-[#111111] sm:text-2xl">
+                    <Sparkles className="h-4 w-4 shrink-0 text-[#70243A]" />
+                    <h2 className="font-display text-lg font-semibold text-[#242024] sm:text-2xl">
                       {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
                     </h2>
                   </div>
@@ -3951,7 +3951,7 @@ export default function App() {
                         setSortBy('newest');
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#70243A] whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'See All' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -3963,7 +3963,7 @@ export default function App() {
                         onClick={() =>
                           newArrivalsRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -3973,7 +3973,7 @@ export default function App() {
                         onClick={() =>
                           newArrivalsRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -3997,7 +3997,7 @@ export default function App() {
                         key={`new-shelf-${item.id}`}
                         type="button"
                         onClick={() => openProductDetails(item)}
-                        className="group flex w-[34vw] min-w-[126px] max-w-[154px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-white text-left transition-colors hover:border-[#111111] sm:w-[172px] sm:max-w-none"
+                        className="group flex w-[34vw] min-w-[126px] max-w-[154px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-white text-left transition-colors hover:border-[#242024] sm:w-[172px] sm:max-w-none"
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4F4F5]">
                           {item.images?.[0] ? (
@@ -4012,18 +4012,18 @@ export default function App() {
                               <Store className="h-6 w-6 text-[#52525B]" />
                             </div>
                           )}
-                          <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#111111]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                          <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#242024]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                             {pct ? `−${pct}%` : language === 'en' ? 'New' : 'አዲስ'}
                           </span>
                         </div>
                         <div className="flex flex-1 flex-col justify-between p-2">
-                          <p className="line-clamp-2 min-h-[2.3em] text-[11px] leading-snug font-medium text-[#111111] group-hover:text-[#C2410C]">
+                          <p className="line-clamp-2 min-h-[2.3em] text-[11px] leading-snug font-medium text-[#242024] group-hover:text-[#57192C]">
                             {language === 'en' ? item.name : item.nameAm}
                           </p>
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
                             <span
                               className={`text-xs font-bold whitespace-nowrap tabular-nums ${
-                                pct ? 'text-[#C2410C]' : 'text-[#111111]'
+                                pct ? 'text-[#70243A]' : 'text-[#242024]'
                               }`}
                             >
                               ETB {item.price.toLocaleString('en-US')}
@@ -4053,11 +4053,11 @@ export default function App() {
               <section className="mb-6 sm:mb-8">
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-semibold text-[#111111] sm:text-2xl">
+                    <h2 className="font-display text-lg font-semibold text-[#242024] sm:text-2xl">
                       {language === 'en' ? 'Flash Deals' : 'ልዩ ቅናሾች'}
                     </h2>
-                    <div className="inline-flex items-center gap-1 rounded-[2px] bg-[#111111] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums sm:text-xs">
-                      <Clock className="h-3 w-3 shrink-0 text-[#F97316]" />
+                    <div className="inline-flex items-center gap-1 rounded-[2px] bg-[#242024] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums sm:text-xs">
+                      <Clock className="h-3 w-3 shrink-0 text-[#C5A46D]" />
                       <span>
                         {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
                       </span>
@@ -4071,7 +4071,7 @@ export default function App() {
                         setDealsOnly(true);
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#70243A] whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'See All' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -4083,7 +4083,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -4093,7 +4093,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                         }
-                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#111111] hover:border-[#111111]"
+                        className="flex h-7 w-7 items-center justify-center border border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -4117,7 +4117,7 @@ export default function App() {
                         key={`flash-${item.id}`}
                         type="button"
                         onClick={() => openProductDetails(item)}
-                        className="group flex w-[34vw] min-w-[126px] max-w-[154px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-white text-left transition-colors hover:border-[#111111] sm:w-[172px] sm:max-w-none"
+                        className="group flex w-[34vw] min-w-[126px] max-w-[154px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-white text-left transition-colors hover:border-[#242024] sm:w-[172px] sm:max-w-none"
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4F4F5]">
                           {item.images?.[0] ? (
@@ -4133,18 +4133,18 @@ export default function App() {
                             </div>
                           )}
                           {pct && (
-                            <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#EA580C] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
+                            <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[2px] bg-[#57192C] px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
                               −{pct}%
                             </span>
                           )}
                         </div>
 
                         <div className="flex flex-1 flex-col justify-between p-2">
-                          <p className="line-clamp-2 min-h-[2.3em] text-[11px] leading-snug font-medium text-[#111111] group-hover:text-[#C2410C]">
+                          <p className="line-clamp-2 min-h-[2.3em] text-[11px] leading-snug font-medium text-[#242024] group-hover:text-[#57192C]">
                             {language === 'en' ? item.name : item.nameAm}
                           </p>
                           <div className="mt-1 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                            <span className="text-xs font-bold whitespace-nowrap text-[#C2410C] tabular-nums">
+                            <span className="text-xs font-bold whitespace-nowrap text-[#70243A] tabular-nums">
                               ETB {item.price.toLocaleString('en-US')}
                             </span>
                             {item.compareAtPrice && item.compareAtPrice > item.price && (
@@ -4166,7 +4166,7 @@ export default function App() {
           {view === 'shop' && (
             <section className="mb-6">
               <div className="mb-2.5 flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-[#111111]">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-[#242024]">
                   {t.categories}
                 </h2>
                 {selectedCategory !== 'All' && (
@@ -4176,7 +4176,7 @@ export default function App() {
                       setSelectedCategory('All');
                       setSelectedSubcategory('All');
                     }}
-                    className="text-xs font-semibold text-[#C2410C] hover:underline"
+                    className="text-xs font-semibold text-[#70243A] hover:underline"
                   >
                     {t.allCategories}
                   </button>
@@ -4195,15 +4195,15 @@ export default function App() {
                   <div
                     className={`flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 transition-all duration-200 group-hover:scale-105 sm:h-16 sm:w-16 ${
                       selectedCategory === 'All'
-                        ? 'border-[#111111] bg-[#111111] text-[#F97316]'
-                        : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] group-hover:border-[#111111]'
+                        ? 'border-[#70243A] bg-[#70243A] text-white'
+                        : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] group-hover:border-[#242024]'
                     }`}
                   >
                     <LayoutGrid className="h-5 w-5" />
                   </div>
                   <span
                     className={`line-clamp-2 text-center text-[11px] leading-tight font-semibold ${
-                      selectedCategory === 'All' ? 'text-[#111111]' : 'text-[#52525B]'
+                      selectedCategory === 'All' ? 'text-[#242024]' : 'text-[#52525B]'
                     }`}
                   >
                     {language === 'en' ? 'All Styles' : 'ሁሉም'}
@@ -4228,8 +4228,8 @@ export default function App() {
                       <div
                         className={`h-14 w-14 overflow-hidden rounded-full border-2 bg-[#FFFFFF] transition-all duration-200 group-hover:scale-105 sm:h-16 sm:w-16 ${
                           isSelected
-                            ? 'border-[#F97316] ring-2 ring-[#F97316]/30'
-                            : 'border-[#E5E7EB] group-hover:border-[#111111]'
+                            ? 'border-[#70243A] ring-2 ring-[#70243A]/30'
+                            : 'border-[#E5E7EB] group-hover:border-[#242024]'
                         }`}
                       >
                         {thumb ? (
@@ -4247,7 +4247,7 @@ export default function App() {
                       </div>
                       <span
                         className={`line-clamp-2 text-center text-[11px] leading-tight font-semibold ${
-                          isSelected ? 'text-[#C2410C]' : 'text-[#111111]'
+                          isSelected ? 'text-[#70243A]' : 'text-[#242024]'
                         }`}
                       >
                         {language === 'en' ? cat.name : cat.nameAm}
@@ -4266,8 +4266,8 @@ export default function App() {
                     onClick={() => setSelectedSubcategory('All')}
                     className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                       selectedSubcategory === 'All'
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111]'
+                        ? 'border-[#242024] bg-[#242024] text-white'
+                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
                     }`}
                   >
                     {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
@@ -4281,8 +4281,8 @@ export default function App() {
                       }
                       className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                         selectedSubcategory === sub
-                          ? 'border-[#111111] bg-[#111111] text-white'
-                          : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#111111]'
+                          ? 'border-[#242024] bg-[#242024] text-white'
+                          : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
                       }`}
                     >
                       {sub}
@@ -4296,7 +4296,7 @@ export default function App() {
           {/* Curated Boutique Feed Header & Controls */}
           <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-[#111111] sm:text-3xl">
+              <h2 className="font-display text-2xl font-semibold text-[#242024] sm:text-3xl">
                 {view === 'wishlist'
                   ? language === 'en'
                     ? 'Wishlist Collection'
@@ -4329,7 +4329,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] focus:border-[#111111] focus:outline-none"
+                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] focus:border-[#242024] focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
@@ -4345,7 +4345,7 @@ export default function App() {
                   onClick={() => setGridColumns(3)}
                   aria-label="3 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 3 ? 'bg-[#111111] text-white' : 'text-[#52525B]'
+                    gridColumns === 3 ? 'bg-[#242024] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   3×
@@ -4355,7 +4355,7 @@ export default function App() {
                   onClick={() => setGridColumns(4)}
                   aria-label="4 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 4 ? 'bg-[#111111] text-white' : 'text-[#52525B]'
+                    gridColumns === 4 ? 'bg-[#242024] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   4×
@@ -4388,7 +4388,7 @@ export default function App() {
             </div>
           ) : results.length === 0 ? (
             <div className="border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-[#F97316]" />
+              <Store className="mx-auto h-10 w-10 text-[#70243A]" />
               <p className="mx-auto mt-3 max-w-md text-sm text-[#52525B]">
                 {view === 'wishlist' ? t.wishlistEmpty : t.empty}
               </p>
@@ -4398,7 +4398,7 @@ export default function App() {
                   resetAllFilters();
                   setView('shop');
                 }}
-                className="mt-5 min-h-[42px] bg-[#111111] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#F97316]"
+                className="mt-5 min-h-[42px] bg-[#70243A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#57192C]"
               >
                 {t.clearFilters}
               </button>
@@ -4433,13 +4433,13 @@ export default function App() {
                       setShowCategoryDrawer(true);
                     }
                   }}
-                  className="group flex flex-col justify-between overflow-hidden rounded-[4px] border border-dashed border-[#D4D4D8] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-[#111111] md:hidden"
+                  className="group flex flex-col justify-between overflow-hidden rounded-[4px] border border-dashed border-[#D4D4D8] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-[#242024] md:hidden"
                 >
-                  <div className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-[2px] bg-[#FAFAFA] p-4 text-center">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[#111111] transition-colors group-hover:border-[#111111] group-hover:bg-[#111111] group-hover:text-white">
+                  <div className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-[2px] bg-[#FAF7F2] p-4 text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[#242024] transition-colors group-hover:border-[#242024] group-hover:bg-[#242024] group-hover:text-white">
                       <LayoutGrid className="h-5 w-5" />
                     </div>
-                    <p className="mt-3 text-xs font-semibold text-[#111111]">
+                    <p className="mt-3 text-xs font-semibold text-[#242024]">
                       {hasAnyDiscoveryFilter || view === 'wishlist'
                         ? language === 'en'
                           ? 'See Full Collection'
@@ -4456,7 +4456,7 @@ export default function App() {
                   </div>
 
                   <div className="mt-2 pt-2">
-                    <span className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#111111] px-3 text-[11px] font-semibold text-white whitespace-nowrap transition-colors group-hover:bg-[#F97316]">
+                    <span className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#70243A] px-3 text-[11px] font-semibold text-white whitespace-nowrap transition-colors group-hover:bg-[#57192C]">
                       <span>{language === 'en' ? 'Browse All' : 'ሁሉንም ይዩ'}</span>
                       <ArrowRight className="h-3 w-3 shrink-0" />
                     </span>
@@ -4478,7 +4478,7 @@ export default function App() {
           {/* Recently Viewed Strip (Shown only after viewing items) */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
             <section className="mt-8 border-t border-[#E5E7EB] pt-6">
-              <h2 className="mb-3.5 font-display text-xl font-semibold text-[#111111] sm:text-2xl">
+              <h2 className="mb-3.5 font-display text-xl font-semibold text-[#242024] sm:text-2xl">
                 {t.recentlyViewed}
               </h2>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:px-0">
@@ -4487,9 +4487,9 @@ export default function App() {
                     key={`recent-${p.id}`}
                     type="button"
                     onClick={() => openProductDetails(p)}
-                    className="group flex w-[220px] shrink-0 items-center gap-3 rounded-[4px] border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-[#111111] sm:w-auto"
+                    className="group flex w-[220px] shrink-0 items-center gap-3 rounded-[4px] border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-[#242024] sm:w-auto"
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#FAFAFA]">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#FAF7F2]">
                       {p.images?.[0] && (
                         <img
                           src={p.images[0]}
@@ -4500,10 +4500,10 @@ export default function App() {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-[#111111] group-hover:text-[#C2410C]">
+                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-[#242024] group-hover:text-[#57192C]">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
-                      <p className="mt-1 text-xs font-bold whitespace-nowrap text-[#111111] tabular-nums lining-nums">
+                      <p className="mt-1 text-xs font-bold whitespace-nowrap text-[#242024] tabular-nums lining-nums">
                         ETB {p.price.toLocaleString('en-US')}
                       </p>
                     </div>
@@ -4614,7 +4614,7 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="h-full w-full max-w-[1440px] overflow-hidden border border-[#E5E7EB] bg-[#FAFAFA] shadow-2xl sm:h-[94vh] sm:rounded-2xl"
+            className="h-full w-full max-w-[1440px] overflow-hidden border border-[#E5E7EB] bg-[#FAF7F2] shadow-2xl sm:h-[94vh] sm:rounded-2xl"
           >
             <StaffConsole
               isModal
@@ -4659,7 +4659,7 @@ export default function App() {
       {/* Clean Dark Editorial Storefront Footer (Live-Synced with Admin Dashboard) */}
       <footer
         ref={footerRef}
-        className={`border-t border-[#27272A] bg-[#111111] text-white md:pb-5 ${
+        className={`border-t border-[#27272A] bg-[#242024] text-white md:pb-5 ${
           cartCount > 0 && cartSubtotal > 0 ? 'pb-32' : 'pb-20'
         }`}
       >
@@ -4746,7 +4746,7 @@ export default function App() {
                       type="button"
                       onClick={handleRefreshToHome}
                       aria-label="Belika Home"
-                      className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-[#F97316]"
+                      className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-[#70243A]"
                     >
                       <img
                         src={belikaLogoTransparent}
@@ -4763,16 +4763,16 @@ export default function App() {
                         onClick={() => setShowFooterDeptMenu((prev) => !prev)}
                         className={
                           department === 'All'
-                            ? 'inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white transition hover:border-[#F97316]/60 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#F97316] sm:px-3 sm:text-xs'
-                            : 'inline-flex items-center gap-1 rounded-lg px-1 py-0.5 font-display text-lg font-bold tracking-tight whitespace-nowrap text-[#F97316] transition hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#F97316] sm:gap-1.5 sm:px-1.5 sm:text-2xl'
+                            ? 'inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white transition hover:border-[#70243A]/60 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#70243A] sm:px-3 sm:text-xs'
+                            : 'inline-flex items-center gap-1 rounded-lg px-1 py-0.5 font-display text-lg font-bold tracking-tight whitespace-nowrap text-[#70243A] transition hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#70243A] sm:gap-1.5 sm:px-1.5 sm:text-2xl'
                         }
                       >
                         <span>{activeFooterDeptLabel}</span>
                         <ChevronDown
                           className={`shrink-0 transition-transform ${
                             department === 'All'
-                              ? 'h-3 w-3 text-[#F97316]'
-                              : 'h-4 w-4 text-[#F97316] sm:h-5 sm:w-5'
+                              ? 'h-3 w-3 text-[#70243A]'
+                              : 'h-4 w-4 text-[#70243A] sm:h-5 sm:w-5'
                           } ${showFooterDeptMenu ? 'rotate-180' : ''}`}
                         />
                       </button>
@@ -4781,7 +4781,7 @@ export default function App() {
                         <div
                           role="menu"
                           aria-label="Switch department"
-                          className="absolute top-full left-0 z-30 mt-2 min-w-[172px] rounded-xl border border-white/15 bg-[#18181B] p-1.5 shadow-2xl"
+                          className="absolute top-full left-0 z-30 mt-2 min-w-[172px] rounded-xl border border-white/15 bg-[#242024] p-1.5 shadow-2xl"
                         >
                           {footerDeptNavItems.map((item) => {
                             const isCurrent = department === item.id;
@@ -4801,13 +4801,13 @@ export default function App() {
                                 }}
                                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
                                   isCurrent
-                                    ? 'bg-[#F97316]/15 text-[#F97316]'
+                                    ? 'bg-[#70243A]/15 text-[#70243A]'
                                     : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
                                 }`}
                               >
                                 <span>{language === 'en' ? item.labelEn : item.labelAm}</span>
                                 {isCurrent && (
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#F97316]" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#70243A]" />
                                 )}
                               </button>
                             );
@@ -4818,7 +4818,7 @@ export default function App() {
                   </div>
 
                   <div className="shrink-0 text-right leading-tight">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#F97316]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#70243A]">
                       {language === 'en' ? "We're Open" : 'ክፍት ሰዓት'}
                     </p>
                     <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-white sm:text-xs">
@@ -4865,7 +4865,7 @@ export default function App() {
                             }
                             className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                               expandedFooterChannel === 'tiktok'
-                                ? 'border-[#F97316] bg-white/15 text-white'
+                                ? 'border-[#70243A] bg-white/15 text-white'
                                 : 'border-white/15 bg-white/5 text-white hover:border-white/40 hover:bg-white/10'
                             }`}
                           >
@@ -4909,7 +4909,7 @@ export default function App() {
                                         href={branches[dep].tiktokUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white transition hover:border-[#F97316] hover:bg-white/20"
+                                        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white transition hover:border-[#70243A] hover:bg-white/20"
                                       >
                                         <TikTokIcon className="h-3 w-3" />
                                         <span>{dep}</span>
@@ -4991,7 +4991,7 @@ export default function App() {
                           setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? null);
                           setShowBranchDrawer(true);
                         }}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left transition hover:border-[#F97316]/60 hover:bg-white/[0.07]"
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left transition hover:border-[#70243A]/60 hover:bg-white/[0.07]"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
@@ -4999,7 +4999,7 @@ export default function App() {
                               {activeBranchDisplay?.branchName ||
                                 (language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች')}
                             </span>
-                            <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                            <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
                               {language === 'en'
                                 ? `${allFooterBranches.length} Branches`
                                 : `${allFooterBranches.length} ቅርንጫፎች`}
@@ -5013,7 +5013,7 @@ export default function App() {
                             </p>
                           )}
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F97316] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#70243A] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />
                           <span>{language === 'en' ? 'Branches' : 'ቅርንጫፎች'}</span>
                           <ChevronRight className="h-3.5 w-3.5 shrink-0" />
@@ -5031,14 +5031,14 @@ export default function App() {
                                     aria-haspopup="menu"
                                     aria-expanded={showFooterBranchMenu}
                                     onClick={() => setShowFooterBranchMenu((prev) => !prev)}
-                                    className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-bold tracking-wide text-white transition hover:bg-white/10 hover:text-[#F97316] focus-visible:outline-2 focus-visible:outline-[#F97316]"
+                                    className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-bold tracking-wide text-white transition hover:bg-white/10 hover:text-[#57192C] focus-visible:outline-2 focus-visible:outline-[#70243A]"
                                   >
                                     <span>
                                       {activeBranchDisplay.branchName ||
                                         (language === 'en' ? 'Select Branch' : 'ቅርንጫፍ ይምረጡ')}
                                     </span>
                                     <ChevronDown
-                                      className={`h-3.5 w-3.5 shrink-0 text-[#F97316] transition-transform ${
+                                      className={`h-3.5 w-3.5 shrink-0 text-[#70243A] transition-transform ${
                                         showFooterBranchMenu ? 'rotate-180' : ''
                                       }`}
                                     />
@@ -5048,7 +5048,7 @@ export default function App() {
                                     <div
                                       role="menu"
                                       aria-label="Switch store branch"
-                                      className="absolute top-full left-0 z-30 mt-1.5 min-w-[196px] rounded-xl border border-white/15 bg-[#18181B] p-1.5 shadow-2xl"
+                                      className="absolute top-full left-0 z-30 mt-1.5 min-w-[196px] rounded-xl border border-white/15 bg-[#242024] p-1.5 shadow-2xl"
                                     >
                                       {footerBranches.map((branchItem) => {
                                         const itemDisplay = formatFooterBranchLines(branchItem, language);
@@ -5069,13 +5069,13 @@ export default function App() {
                                             }}
                                             className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
                                               isSelected
-                                                ? 'bg-[#F97316]/15 text-[#F97316]'
+                                                ? 'bg-[#70243A]/15 text-[#70243A]'
                                                 : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
                                             }`}
                                           >
                                             <span className="truncate">{label}</span>
                                             {isSelected && (
-                                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" />
+                                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#70243A]" />
                                             )}
                                           </button>
                                         );
@@ -5090,7 +5090,7 @@ export default function App() {
                               )}
 
                               {footerBranches.length > 1 && (
-                                <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                                <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
                                   {language === 'en'
                                     ? `${footerBranches.length} Branches`
                                     : `${footerBranches.length} ቅርንጫፎች`}
@@ -5127,7 +5127,7 @@ export default function App() {
                                   href={activeBranchDisplay.mapsUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#EA580C]"
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#70243A] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#57192C]"
                                 >
                                   <MapPin className="h-3.5 w-3.5 shrink-0 text-white" />
                                   <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
@@ -5144,9 +5144,9 @@ export default function App() {
                       {footerCallPhone && (
                         <a
                           href={`tel:${footerCallPhone}`}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white px-2.5 py-2 text-xs font-bold whitespace-nowrap text-[#111111] transition hover:bg-[#F4F4F5] sm:gap-2 sm:px-3.5"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white px-2.5 py-2 text-xs font-bold whitespace-nowrap text-[#242024] transition hover:bg-[#F4F4F5] sm:gap-2 sm:px-3.5"
                         >
-                          <Phone className="h-3.5 w-3.5 shrink-0 text-[#111111]" />
+                          <Phone className="h-3.5 w-3.5 shrink-0 text-[#242024]" />
                           <span className="whitespace-nowrap">
                             {language === 'en' ? 'Call Store' : 'ወደ ሱቅ ይደውሉ'}
                           </span>
@@ -5159,9 +5159,9 @@ export default function App() {
                           setSupportOrderId(undefined);
                           setShowSupportModal(true);
                         }}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#18181B] px-2.5 py-2 text-xs font-bold whitespace-nowrap text-white transition hover:border-[#F97316] hover:bg-white/10 sm:gap-2 sm:px-3.5"
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#242024] px-2.5 py-2 text-xs font-bold whitespace-nowrap text-white transition hover:border-[#70243A] hover:bg-white/10 sm:gap-2 sm:px-3.5"
                       >
-                        <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#F97316]" />
+                        <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#70243A]" />
                         <span className="whitespace-nowrap">
                           {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
                         </span>
@@ -5216,7 +5216,7 @@ export default function App() {
                 >
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-lg rounded-t-2xl border border-white/15 bg-[#111111] p-4 pb-6 text-white shadow-2xl sm:rounded-2xl sm:p-5"
+                    className="w-full max-w-lg rounded-t-2xl border border-white/15 bg-[#242024] p-4 pb-6 text-white shadow-2xl sm:rounded-2xl sm:p-5"
                   >
                     <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
 
@@ -5225,7 +5225,7 @@ export default function App() {
                         <h3 className="text-sm font-bold text-white">
                           {language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች'}
                         </h3>
-                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#FED7AA]">
+                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
                           {allFooterBranches.length}
                         </span>
                       </div>
@@ -5258,7 +5258,7 @@ export default function App() {
                             }}
                             className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                               isActive
-                                ? 'bg-[#F97316] text-white'
+                                ? 'bg-[#70243A] text-white'
                                 : 'border border-white/15 bg-white/5 text-[#D4D4D8] hover:bg-white/10 hover:text-white'
                             }`}
                           >
@@ -5290,7 +5290,7 @@ export default function App() {
                               key={`drawer-branch-${branchItem.id}`}
                               className={`overflow-hidden rounded-xl border transition ${
                                 isExpanded
-                                  ? 'border-[#F97316]/60 bg-white/[0.06]'
+                                  ? 'border-[#70243A]/60 bg-white/[0.06]'
                                   : 'border-white/10 bg-white/[0.03]'
                               }`}
                             >
@@ -5306,7 +5306,7 @@ export default function App() {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span
                                     className={`h-2 w-2 shrink-0 rounded-full ${
-                                      isActiveBranch ? 'bg-[#F97316]' : 'bg-white/25'
+                                      isActiveBranch ? 'bg-[#70243A]' : 'bg-white/25'
                                     }`}
                                   />
                                   <span className="truncate text-xs font-bold text-white sm:text-sm">
@@ -5321,7 +5321,7 @@ export default function App() {
                                     )}
                                 </div>
                                 {isExpanded ? (
-                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#F97316]" />
+                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#70243A]" />
                                 ) : (
                                   <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
                                 )}
@@ -5347,7 +5347,7 @@ export default function App() {
                                       {display.phone && (
                                         <a
                                           href={`tel:${display.phone}`}
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#F4F4F5]"
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#242024] transition hover:bg-[#F4F4F5]"
                                         >
                                           <Phone className="h-3.5 w-3.5 shrink-0" />
                                           <span>
@@ -5360,7 +5360,7 @@ export default function App() {
                                           href={display.mapsUrl}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F97316] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#EA580C]"
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#70243A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#57192C]"
                                         >
                                           <MapPin className="h-3.5 w-3.5 shrink-0" />
                                           <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
@@ -5386,14 +5386,14 @@ export default function App() {
       {/* Floating Compare Bar */}
       {compareIds.length > 0 && (
         <div
-          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
+          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#242024] bg-[#242024] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
             cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
               ? 'bottom-[136px]'
               : 'bottom-[68px]'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <Scale className="h-4 w-4 text-[#F97316]" />
+            <Scale className="h-4 w-4 text-[#70243A]" />
             <span>
               {compareIds.length}/2 {t.compare}
             </span>
@@ -5409,7 +5409,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="bg-[#F97316] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#EA580C]"
+              className="bg-[#70243A] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#57192C]"
             >
               {t.compareNow}
             </button>
@@ -5428,10 +5428,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-3 border border-[#111111] bg-[#111111] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#1F1F23]"
+              className="flex w-full items-center justify-between gap-3 border border-[#242024] bg-[#242024] px-4 py-2.5 text-left text-white shadow-lg transition hover:bg-[#1F1F23]"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#F97316] text-white">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#70243A] text-white">
                   <ShoppingBag className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -5451,7 +5451,7 @@ export default function App() {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 bg-[#F97316] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
+              <span className="inline-flex shrink-0 items-center gap-1 bg-[#70243A] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
                 <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -5472,7 +5472,7 @@ export default function App() {
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
-              ? 'text-[#111111]'
+              ? 'text-[#242024]'
               : 'text-[#71717A]'
           }`}
         >
@@ -5484,7 +5484,7 @@ export default function App() {
           onClick={() => setShowCategoryDrawer(true)}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
-              ? 'text-[#111111]'
+              ? 'text-[#242024]'
               : 'text-[#71717A]'
           }`}
         >
@@ -5497,7 +5497,7 @@ export default function App() {
             setShowCategoryDrawer(false);
             setShowCameraSearch(true);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#C2410C]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#70243A]"
         >
           <Camera className="h-4 w-4" />
           <span>{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
@@ -5509,7 +5509,7 @@ export default function App() {
             setView('wishlist');
           }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-            view === 'wishlist' ? 'text-[#111111]' : 'text-[#71717A]'
+            view === 'wishlist' ? 'text-[#242024]' : 'text-[#71717A]'
           }`}
         >
           <Heart className="h-4 w-4" />
@@ -5526,12 +5526,12 @@ export default function App() {
             setShowAuthModal(true);
           }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-            showAuthModal ? 'text-[#111111]' : 'text-[#71717A]'
+            showAuthModal ? 'text-[#242024]' : 'text-[#71717A]'
           }`}
         >
           <User className="h-4 w-4" />
           {unreadNotificationCount > 0 && (
-            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#F97316]" />
+            <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-[#70243A]" />
           )}
           <span className="whitespace-nowrap">
             {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
@@ -5965,9 +5965,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-[#111111]/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
+          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-[#242024]/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
         >
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#70243A]" aria-hidden="true" />
           <span className="truncate">{toast}</span>
         </div>
       )}

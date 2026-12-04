@@ -151,17 +151,17 @@ export function ProfileSettingsModule({
     : [];
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] pb-24 text-[#111111]">
+    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#242024]">
       {/* Sticky Header */}
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-4xl">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-2 w-2 rounded-full bg-[#F97316]" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+            <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
               {language === 'en' ? 'Account Profile' : 'የመለያ መገለጫ'}
             </span>
           </div>
-          <h1 className="text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
+          <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
             {language === 'en' ? 'My Profile & Security' : 'የግል መገለጫ እና ደህንነት'}
           </h1>
         </div>
@@ -169,13 +169,13 @@ export function ProfileSettingsModule({
 
       <div className="mx-auto max-w-4xl space-y-5 px-4 pt-4 sm:px-6">
         {/* Profile Banner Card + Avatar Upload */}
-        <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
-          <div className="h-24 bg-gradient-to-r from-[#111111] via-[#27272A] to-[#EA580C]" />
+        <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
+          <div className="h-24 bg-gradient-to-r from-[#242024] via-[#27272A] to-[#57192C]" />
           <div className="px-5 pb-5 sm:px-6 sm:pb-6">
             <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-end gap-4">
                 <div className="relative">
-                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-4 border-[#FFFFFF] bg-[#FFF7ED] text-2xl font-extrabold text-[#C2410C] shadow-md">
+                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-4 border-[#FFFFFF] bg-[#F0E4E7] text-2xl font-extrabold text-[#70243A] shadow-md">
                     {avatarUrl ? (
                       <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
                     ) : (
@@ -184,7 +184,7 @@ export function ProfileSettingsModule({
                   </div>
                   <label
                     htmlFor="admin-avatar-file-input"
-                    className="absolute -right-1.5 -bottom-1.5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-2 border-white bg-[#111111] text-white shadow transition-colors hover:bg-[#F97316]"
+                    className="absolute -right-1.5 -bottom-1.5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-2 border-white bg-[#70243A] text-white shadow transition-colors hover:bg-[#57192C]"
                     title="Upload Profile Photo"
                   >
                     <Camera className="h-4 w-4" />
@@ -200,8 +200,8 @@ export function ProfileSettingsModule({
 
                 <div className="pb-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-bold text-[#111111]">{name}</h2>
-                    <span className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#C2410C]">
+                    <h2 className="text-lg font-bold text-[#242024]">{name}</h2>
+                    <span className="rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
                       {isOwner ? 'Owner Admin' : 'Branch Merchant'}
                     </span>
                   </div>
@@ -233,9 +233,9 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Personal Details Form */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-6">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
           <div className="border-b border-[#E5E7EB] pb-3.5">
-            <h3 className="text-sm font-bold text-[#111111]">
+            <h3 className="text-sm font-bold text-[#242024]">
               {language === 'en' ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
             </h3>
             <p className="mt-0.5 text-xs text-[#71717A]">
@@ -256,7 +256,7 @@ export function ProfileSettingsModule({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 text-xs font-medium text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 text-xs font-medium text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -270,7 +270,7 @@ export function ProfileSettingsModule({
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     placeholder="Store Owner / Branch Lead"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 text-xs font-medium text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 text-xs font-medium text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -284,7 +284,7 @@ export function ProfileSettingsModule({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="belika.onlinestore@gmail.com"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -298,7 +298,7 @@ export function ProfileSettingsModule({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+251 9..."
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 font-mono text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -306,13 +306,13 @@ export function ProfileSettingsModule({
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-4">
               <div className="text-[11px] text-[#71717A]">
-                Login ID: <span className="font-mono font-semibold text-[#111111]">{currentUser.identifier}</span> ·{' '}
-                Department: <span className="font-semibold text-[#111111]">{currentUser.department ?? 'Operations'}</span>
+                Login ID: <span className="font-mono font-semibold text-[#242024]">{currentUser.identifier}</span> ·{' '}
+                Department: <span className="font-semibold text-[#242024]">{currentUser.department ?? 'Operations'}</span>
               </div>
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#111111] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#70243A] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 <span>{savingProfile ? 'Saving…' : 'Save Profile'}</span>
@@ -322,13 +322,13 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Security & Password / PIN Change */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-6">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
           <div className="flex items-center gap-2.5 border-b border-[#E5E7EB] pb-3.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
               <KeyRound className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#111111]">Security & Password</h3>
+              <h3 className="text-sm font-bold text-[#242024]">Security & Password</h3>
               <p className="text-xs text-[#71717A]">Update your account password or quick staff PIN.</p>
             </div>
           </div>
@@ -344,7 +344,7 @@ export function ProfileSettingsModule({
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="••••••"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -358,7 +358,7 @@ export function ProfileSettingsModule({
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Min 4 characters"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -372,7 +372,7 @@ export function ProfileSettingsModule({
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat password"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] py-2 pr-3 pl-10 text-xs text-[#111111] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-3 pl-10 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -382,9 +382,9 @@ export function ProfileSettingsModule({
               <button
                 type="submit"
                 disabled={savingPassword}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 text-xs font-semibold text-[#111111] transition-colors hover:border-[#F97316] hover:bg-[#FFF7ED] disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-4 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:bg-[#F0E4E7] disabled:opacity-50"
               >
-                <CheckCircle2 className="h-4 w-4 text-[#C2410C]" />
+                <CheckCircle2 className="h-4 w-4 text-[#70243A]" />
                 <span>{savingPassword ? 'Updating…' : 'Update Password / PIN'}</span>
               </button>
             </div>
@@ -392,8 +392,8 @@ export function ProfileSettingsModule({
         </section>
 
         {/* Active Permissions Summary */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-6">
-          <h3 className="text-sm font-bold text-[#111111]">Access & Permissions Summary</h3>
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-5 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-6">
+          <h3 className="text-sm font-bold text-[#242024]">Access & Permissions Summary</h3>
           <p className="mt-0.5 text-xs text-[#71717A]">
             {isOwner
               ? 'Full Owner Admin privileges across all branches, finances, team management, and store controls.'
@@ -408,7 +408,7 @@ export function ProfileSettingsModule({
               ))
             ) : activePermissions.length > 0 ? (
               activePermissions.map(([perm]) => (
-                <span key={perm} className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-3 py-1 text-[11px] font-semibold text-[#C2410C]">
+                <span key={perm} className="rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-3 py-1 text-[11px] font-semibold text-[#70243A]">
                   ✓ {perm.replace(/_/g, ' ')}
                 </span>
               ))

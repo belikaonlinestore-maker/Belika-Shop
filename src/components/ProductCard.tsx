@@ -48,19 +48,19 @@ export function ProductCard({
 
   const singleBadgeClass =
     totalStock <= 0
-      ? 'bg-[#111111]/90 text-white'
+      ? 'bg-[#242024]/90 text-white'
       : discountPct
-        ? 'bg-[#EA580C] text-white tabular-nums'
-        : 'bg-[#111111]/85 text-white';
+        ? 'bg-[#57192C] text-white tabular-nums'
+        : 'bg-[#242024]/85 text-white';
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-[#FFFFFF] transition-colors duration-200 hover:border-[#111111]">
+    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-[#E5E7EB] bg-[#FFFFFF] transition-colors duration-200 hover:border-[#242024]">
       {/* Studio 3:4 Portrait Media Container */}
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#FAFAFA] select-none">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#FAF7F2] select-none">
         <button
           type="button"
           onClick={() => onOpenDetails(product)}
-          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#111111]"
+          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-[#242024]"
         >
           {primarySrc ? (
             <>
@@ -111,12 +111,12 @@ export function ProductCard({
             onToggleFavorite(product.id);
           }}
           aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#FFFFFF]/95 text-[#111111] transition-transform hover:scale-105 hover:border-[#F97316] active:scale-95"
+          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#FFFFFF]/95 text-[#242024] transition-transform hover:scale-105 hover:border-[#70243A] active:scale-95"
         >
           <Heart
             onAnimationEnd={() => setHeartPop(false)}
             className={`h-3.5 w-3.5 transition-transform duration-200 ${
-              isSaved ? 'fill-[#F97316] text-[#F97316]' : 'text-[#111111]'
+              isSaved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
             } ${heartPop ? 'animate-heart-pop' : ''}`}
           />
         </button>
@@ -129,7 +129,7 @@ export function ProductCard({
           onClick={() => onOpenDetails(product)}
           className="block w-full text-left"
         >
-          <h3 className="line-clamp-2 min-h-[2.45em] text-[13px] leading-snug font-medium text-[#111111] transition-colors group-hover:text-[#C2410C] sm:text-sm">
+          <h3 className="line-clamp-2 min-h-[2.45em] text-[13px] leading-snug font-medium text-[#242024] transition-colors group-hover:text-[#57192C] sm:text-sm">
             {language === 'en' ? product.name : product.nameAm}
           </h3>
         </button>
@@ -138,7 +138,7 @@ export function ProductCard({
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span
               className={`text-sm font-bold whitespace-nowrap tabular-nums sm:text-[15px] ${
-                discountPct ? 'text-[#C2410C]' : 'text-[#111111]'
+                discountPct ? 'text-[#70243A]' : 'text-[#242024]'
               }`}
             >
               ETB {product.price.toLocaleString('en-US')}
@@ -155,8 +155,8 @@ export function ProductCard({
             onClick={() => onOpenDetails(product)}
             className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] border px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               totalStock <= 0
-                ? 'border-[#111111] bg-[#FFFFFF] text-[#111111] hover:bg-[#111111] hover:text-white'
-                : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#111111] hover:bg-[#111111] hover:text-white'
+                ? 'border-[#242024] bg-[#FFFFFF] text-[#242024] hover:bg-[#242024] hover:text-white'
+                : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024] hover:bg-[#242024] hover:text-white'
             }`}
           >
             {totalStock <= 0 ? (

@@ -465,7 +465,7 @@ export function AdminDashboardModule({
   const requestedPct = Math.max(0, 100 - completedPct - deliveryPct - confirmedPct);
 
   return (
-    <div className="min-h-full bg-[#FAFAFA] text-[#111111]">
+    <div className="min-h-full bg-[#FAF7F2] text-[#242024]">
       {/* Sticky Top Workspace Header */}
       <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -479,7 +479,7 @@ export function AdminDashboardModule({
                 {scopedBranch ? `Belika ${scopedBranch}` : 'All Shops (Men · Women · Kids)'}
               </span>
             </div>
-            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
+            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
               {isOwner
                 ? language === 'en'
                   ? 'Owner Command Center'
@@ -496,11 +496,11 @@ export function AdminDashboardModule({
               type="button"
               onClick={() => setShowNotificationsSheet(true)}
               aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
-              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#F97316] hover:text-[#C2410C] active:scale-[0.98]"
+              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#57192C] active:scale-[0.98]"
             >
               <Bell className="h-5 w-5" />
               {unreadNotifications.length > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#F97316] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
+                <span className="absolute -top-1 -right-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#70243A] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
                   {unreadNotifications.length > 99 ? '99+' : unreadNotifications.length}
                 </span>
               )}
@@ -510,7 +510,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => setShowQuickActionSheet(true)}
-              className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#EA580C] active:scale-[0.98]"
+              className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#57192C] active:scale-[0.98]"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span>{language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}</span>
@@ -521,11 +521,11 @@ export function AdminDashboardModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6">
         {/* 0. Top Owner Profile Summary & Branch Switcher Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <div className="relative shrink-0">
-                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#FFF7ED] text-sm font-extrabold text-[#C2410C]">
+                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
                   {currentUser.avatarUrl ? (
                     <img
                       src={currentUser.avatarUrl}
@@ -547,8 +547,8 @@ export function AdminDashboardModule({
 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="text-sm font-bold text-[#111111]">{currentUser.name}</p>
-                  <span className="whitespace-nowrap rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#C2410C]">
+                  <p className="text-sm font-bold text-[#242024]">{currentUser.name}</p>
+                  <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
                     {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
                   </span>
                 </div>
@@ -564,17 +564,17 @@ export function AdminDashboardModule({
               <button
                 type="button"
                 onClick={() => onNavigateTab('profile')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
               >
-                <UserCheck className="h-3.5 w-3.5 text-[#C2410C]" />
+                <UserCheck className="h-3.5 w-3.5 text-[#70243A]" />
                 <span>My Profile</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateTab('workspace')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
               >
-                <Briefcase className="h-3.5 w-3.5 text-[#C2410C]" />
+                <Briefcase className="h-3.5 w-3.5 text-[#70243A]" />
                 <span>Shift Tasks</span>
               </button>
             </div>
@@ -602,8 +602,8 @@ export function AdminDashboardModule({
                       onClick={() => onChangeBranchFilter(branchBtn.id)}
                       className={`inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                         active
-                          ? 'border-[#111111] bg-[#111111] text-white'
-                          : 'border-[#E5E7EB] bg-[#FAFAFA] text-[#111111] hover:border-[#F97316]'
+                          ? 'border-[#242024] bg-[#242024] text-white'
+                          : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#70243A]'
                       }`}
                     >
                       {branchBtn.label}
@@ -622,7 +622,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#71717A]">
@@ -633,7 +633,7 @@ export function AdminDashboardModule({
                   Live
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
                 ETB {metrics.totalRevenue.toLocaleString('en-US')}
               </p>
               <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
@@ -646,7 +646,7 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
+              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
@@ -666,7 +666,7 @@ export function AdminDashboardModule({
                       : 'በጥሩ ሁኔታ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
                 {metrics.activeOrdersCount}
               </p>
               <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
@@ -681,7 +681,7 @@ export function AdminDashboardModule({
                 setQueueFilter('payments');
                 setQueueOpen(true);
               }}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
+              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
@@ -698,7 +698,7 @@ export function AdminDashboardModule({
                   {language === 'en' ? 'Checks' : 'ማጣሪያ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
                 ETB {metrics.pendingPayoutAmount.toLocaleString('en-US')}
               </p>
               <p className="mt-1.5 text-[11px] text-[#52525B]">
@@ -716,17 +716,17 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
-              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)] transition-colors hover:border-[#F97316] sm:min-w-0"
+              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36, 32, 36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52525B]">
                   {language === 'en' ? 'Conversion Rate' : 'የግዢ ምጣኔ'}
                 </span>
-                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C] tabular-nums">
+                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A] tabular-nums">
                   {metrics.fulfillmentRate}% Fulfilled
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#111111] tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
                 {metrics.conversionRate}%
               </p>
               <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
@@ -737,18 +737,18 @@ export function AdminDashboardModule({
         </section>
 
         {/* 2. Order Fulfillment Progress Bar Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
           <button
             type="button"
             onClick={() => setFulfillmentOpen((prev) => !prev)}
             className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
                 <Truck className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#111111]">
+                <h2 className="text-sm font-bold text-[#242024]">
                   {language === 'en' ? 'Order Fulfillment Pipeline' : 'የትዕዛዝ አፈጻጸም ሂደት'}
                 </h2>
                 <p className="text-xs text-[#52525B] tabular-nums">
@@ -758,7 +758,7 @@ export function AdminDashboardModule({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full bg-[#FFF7ED] px-2.5 py-1 font-mono text-xs font-bold text-[#C2410C] tabular-nums">
+              <span className="rounded-full bg-[#F0E4E7] px-2.5 py-1 font-mono text-xs font-bold text-[#70243A] tabular-nums">
                 {metrics.fulfillmentRate}%
               </span>
               {fulfillmentOpen ? (
@@ -793,14 +793,14 @@ export function AdminDashboardModule({
                     {deliveryPct > 0 && (
                       <div
                         style={{ width: `${deliveryPct}%` }}
-                        className="h-full bg-[#F97316] transition-all"
+                        className="h-full bg-[#70243A] transition-all"
                         title={`Out for delivery: ${metrics.outForDeliveryCount}`}
                       />
                     )}
                     {confirmedPct > 0 && (
                       <div
                         style={{ width: `${confirmedPct}%` }}
-                        className="h-full bg-[#111111] transition-all"
+                        className="h-full bg-[#242024] transition-all"
                         title={`Confirmed / Packing: ${metrics.confirmedCount}`}
                       />
                     )}
@@ -820,52 +820,52 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#70243A]"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
                     Requested
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#242024] tabular-nums">
                     {metrics.requestedCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#70243A]"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
-                    <span className="h-2 w-2 rounded-full bg-[#111111]" />
+                    <span className="h-2 w-2 rounded-full bg-[#242024]" />
                     Packing
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#242024] tabular-nums">
                     {metrics.confirmedCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#70243A]"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
-                    <span className="h-2 w-2 rounded-full bg-[#F97316]" />
+                    <span className="h-2 w-2 rounded-full bg-[#70243A]" />
                     In Transit
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#242024] tabular-nums">
                     {metrics.outForDeliveryCount}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-left hover:border-[#F97316]"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#70243A]"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
                     Delivered
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[#242024] tabular-nums">
                     {metrics.completedCount}
                   </span>
                 </button>
@@ -875,7 +875,7 @@ export function AdminDashboardModule({
         </section>
 
         {/* 3. Action-Required Queue (Approvals, Payments, Disputes, Flagged / Low Stock) */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]">
           <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
             <button
               type="button"
@@ -893,7 +893,7 @@ export function AdminDashboardModule({
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-[#111111]">
+                  <h2 className="text-sm font-bold text-[#242024]">
                     {language === 'en' ? 'Action-Required Queue' : 'አፋጣኝ እርምጃ የሚጠብቁ'}
                   </h2>
                   <span
@@ -941,14 +941,14 @@ export function AdminDashboardModule({
                       onClick={() => setQueueFilter(pill.id)}
                       className={`inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
                         active
-                          ? 'bg-[#F97316] text-white'
-                          : 'border border-[#E5E7EB] bg-[#FAFAFA] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
+                          ? 'bg-[#70243A] text-white'
+                          : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:border-[#242024] hover:text-[#242024]'
                       }`}
                     >
                       <span className="whitespace-nowrap shrink-0">{pill.label}</span>
                       <span
                         className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#111111]'
+                          active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#242024]'
                         }`}
                       >
                         {pill.count}
@@ -959,9 +959,9 @@ export function AdminDashboardModule({
               </div>
 
               {queueCounts.all === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA] px-4 py-8 text-center">
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAF7F2] px-4 py-8 text-center">
                   <CheckCircle2 className="h-8 w-8 text-[#166534]" />
-                  <p className="mt-2 text-sm font-bold text-[#111111]">
+                  <p className="mt-2 text-sm font-bold text-[#242024]">
                     {language === 'en' ? 'Queue is completely clear' : 'ሁሉም ስራዎች ተጠናቀዋል'}
                   </p>
                   <p className="mt-0.5 text-xs text-[#71717A]">
@@ -980,7 +980,7 @@ export function AdminDashboardModule({
                       return (
                         <div
                           key={`queue-app-${prod.id}`}
-                          className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                          className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
                         >
                           <button
                             type="button"
@@ -1006,15 +1006,15 @@ export function AdminDashboardModule({
                                 <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
                                   Vendor Approval
                                 </span>
-                                <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#111111]">
+                                <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#242024]">
                                   Belika {prod.department}
                                 </span>
                               </div>
-                              <p className="mt-1 text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                              <p className="mt-1 text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                                 {prod.name}
                               </p>
                               <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
-                                <strong className="font-mono text-[#111111]">
+                                <strong className="font-mono text-[#242024]">
                                   ETB {prod.price.toLocaleString('en-US')}
                                 </strong>
                                 {sizesList.length > 0 ? ` · Sizes: ${sizesList.slice(0, 4).join(', ')}` : ''}
@@ -1039,7 +1039,7 @@ export function AdminDashboardModule({
                                   }))
                                 }
                                 placeholder="Reason for revision (optional)…"
-                                className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#F97316] focus:outline-none"
+                                className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
                               />
                               <button
                                 type="button"
@@ -1062,9 +1062,9 @@ export function AdminDashboardModule({
                             <button
                               type="button"
                               onClick={() => setPreviewProduct(prod)}
-                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
                             >
-                              <Eye className="h-3.5 w-3.5 text-[#C2410C]" />
+                              <Eye className="h-3.5 w-3.5 text-[#70243A]" />
                               <span>Preview</span>
                             </button>
 
@@ -1074,7 +1074,7 @@ export function AdminDashboardModule({
                                   type="button"
                                   disabled={busyActionId === `prod-${prod.id}`}
                                   onClick={() => void handleOneTapApproveProduct(prod.id, 'approved')}
-                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
+                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-50"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
                                   <span>Approve & Publish</span>
@@ -1098,7 +1098,7 @@ export function AdminDashboardModule({
                                 onClick={() =>
                                   onNavigateTab('inventory', { approvalFilter: 'pending_approval' })
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111]"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024]"
                               >
                                 <span>Inspect in Catalog</span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1114,7 +1114,7 @@ export function AdminDashboardModule({
                     metrics.pendingVerificationOrders.map((order) => (
                       <div
                         key={`queue-pay-${order.id}`}
-                        className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                        className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex min-w-0 items-start gap-2.5">
@@ -1128,13 +1128,13 @@ export function AdminDashboardModule({
                                 <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
                                   Payment Review
                                 </span>
-                                <span className="font-mono text-xs font-bold text-[#111111]">
+                                <span className="font-mono text-xs font-bold text-[#242024]">
                                   #{order.id}
                                 </span>
                               </div>
-                              <p className="mt-1 text-sm font-bold text-[#111111]">
+                              <p className="mt-1 text-sm font-bold text-[#242024]">
                                 {order.customerName} ·{' '}
-                                <span className="font-mono tabular-nums text-[#C2410C]">
+                                <span className="font-mono tabular-nums text-[#70243A]">
                                   ETB {order.total.toLocaleString('en-US')}
                                 </span>
                               </p>
@@ -1149,7 +1149,7 @@ export function AdminDashboardModule({
                             <button
                               type="button"
                               onClick={() => setProofPreviewOrder(order)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#C2410C] hover:border-[#F97316]"
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#70243A] hover:border-[#70243A]"
                             >
                               <CreditCard className="h-3.5 w-3.5" />
                               <span>View Slip</span>
@@ -1164,7 +1164,7 @@ export function AdminDashboardModule({
                                 type="button"
                                 disabled={busyActionId === `pay-${order.id}`}
                                 onClick={() => void handleOneTapPaymentDecision(order.id, 'verified')}
-                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:opacity-50"
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-50"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5 text-[#4ADE80]" />
                                 <span>Verify Transfer</span>
@@ -1188,7 +1188,7 @@ export function AdminDashboardModule({
                               type="button"
                               disabled={busyActionId === `ord-${order.id}`}
                               onClick={() => void handleOneTapConfirmOrder(order.id)}
-                              className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                              className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
                             >
                               Confirm Order
                             </button>
@@ -1202,7 +1202,7 @@ export function AdminDashboardModule({
                     openDisputes.map((msg) => (
                       <div
                         key={`queue-sup-${msg.id}`}
-                        className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                        className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -1219,13 +1219,13 @@ export function AdminDashboardModule({
                                       focusedOrderId: msg.orderId,
                                     })
                                   }
-                                  className="font-mono text-[11px] font-bold text-[#C2410C] underline"
+                                  className="font-mono text-[11px] font-bold text-[#70243A] underline"
                                 >
                                   #{msg.orderId}
                                 </button>
                               )}
                             </div>
-                            <p className="mt-1 text-sm font-bold text-[#111111]">
+                            <p className="mt-1 text-sm font-bold text-[#242024]">
                               {msg.customerName} · {msg.topic}
                             </p>
                             <p className="mt-1 line-clamp-2 text-xs text-[#52525B]">{msg.message}</p>
@@ -1243,13 +1243,13 @@ export function AdminDashboardModule({
                                 }))
                               }
                               placeholder="Write customer resolution note…"
-                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#111111] focus:border-[#F97316] focus:outline-none"
+                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={busyActionId === `sup-${msg.id}`}
                               onClick={() => void handleOneTapResolveSupport(msg)}
-                              className="min-h-[40px] shrink-0 rounded-xl bg-[#F97316] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
+                              className="min-h-[40px] shrink-0 rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
                             >
                               Send & Close
                             </button>
@@ -1261,7 +1261,7 @@ export function AdminDashboardModule({
                             type="button"
                             disabled={busyActionId === `sup-${msg.id}`}
                             onClick={() => void handleOneTapResolveSupport(msg)}
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C]"
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#57192C]"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
                             <span>Quick Resolve</span>
@@ -1271,7 +1271,7 @@ export function AdminDashboardModule({
                             onClick={() =>
                               setReplyOpenMsgId((prev) => (prev === msg.id ? null : msg.id))
                             }
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
                           >
                             <MessageSquare className="h-3.5 w-3.5" />
                             <span>Reply</span>
@@ -1286,7 +1286,7 @@ export function AdminDashboardModule({
                       {rejectedOrFlaggedProducts.map((prod) => (
                         <div
                           key={`queue-rej-${prod.id}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
                         >
                           <button
                             type="button"
@@ -1296,7 +1296,7 @@ export function AdminDashboardModule({
                             <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#DC2626]">
                               Flagged / Rejected
                             </span>
-                            <p className="mt-1 text-sm font-bold text-[#111111] hover:text-[#C2410C]">
+                            <p className="mt-1 text-sm font-bold text-[#242024] hover:text-[#57192C]">
                               {prod.name}
                             </p>
                             {prod.approvalNote && (
@@ -1310,7 +1310,7 @@ export function AdminDashboardModule({
                             onClick={() =>
                               onNavigateTab('inventory', { approvalFilter: 'rejected' })
                             }
-                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316]"
+                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
                           >
                             <span>Review Item</span>
                             <ChevronRight className="h-3.5 w-3.5" />
@@ -1321,7 +1321,7 @@ export function AdminDashboardModule({
                       {lowStockItems.slice(0, queueFilter === 'stock' ? 12 : 4).map((item) => (
                         <div
                           key={`queue-stk-${item.product.id}-${item.variantId}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
                         >
                           <button
                             type="button"
@@ -1354,7 +1354,7 @@ export function AdminDashboardModule({
                                   {item.stock === 0 ? 'Out of Stock' : `Low Stock (${item.stock})`}
                                 </span>
                               </div>
-                              <p className="mt-1 text-xs font-bold text-[#111111] hover:text-[#C2410C]">
+                              <p className="mt-1 text-xs font-bold text-[#242024] hover:text-[#57192C]">
                                 {item.product.name}
                               </p>
                               <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#52525B]">
@@ -1379,7 +1379,7 @@ export function AdminDashboardModule({
                                   `${item.product.name} (${item.size})`,
                                 )
                               }
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#111111] px-3 text-xs font-semibold text-white hover:bg-[#EA580C]"
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               <span>+5 Stock</span>
@@ -1387,7 +1387,7 @@ export function AdminDashboardModule({
                             <button
                               type="button"
                               onClick={() => onNavigateTab('inventory', { lowStockOnly: true })}
-                              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-[#F97316]"
+                              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-[#70243A]"
                             >
                               All
                             </button>
@@ -1405,23 +1405,23 @@ export function AdminDashboardModule({
         {/* 4. Folded Quick Management & Exports Folder */}
         <section
           aria-label={language === 'en' ? 'Secondary Tools & Exports' : 'ተጨማሪ መሳሪያዎች'}
-          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36, 32, 36,0.04)]"
         >
           <button
             type="button"
             onClick={() => setQuickToolsOpen((prev) => !prev)}
-            className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA] sm:px-5"
+            className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAF7F2] sm:px-5"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F5] text-[#111111]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F5] text-[#242024]">
                 {quickToolsOpen ? (
-                  <FolderOpen className="h-4 w-4 text-[#C2410C]" />
+                  <FolderOpen className="h-4 w-4 text-[#70243A]" />
                 ) : (
-                  <FolderClosed className="h-4 w-4 text-[#C2410C]" />
+                  <FolderClosed className="h-4 w-4 text-[#70243A]" />
                 )}
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#111111]">
+                <h2 className="text-sm font-bold text-[#242024]">
                   {language === 'en' ? 'Quick Management & CSV Tools' : 'ፈጣን አስተዳደር እና ሪፖርቶች'}
                 </h2>
                 <p className="text-xs text-[#71717A] tabular-nums">
@@ -1430,7 +1430,7 @@ export function AdminDashboardModule({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111]">
+              <span className="whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11px] font-semibold text-[#242024]">
                 {quickToolsOpen ? 'Hide Tools' : 'Open Folder'}
               </span>
               {quickToolsOpen ? (
@@ -1452,7 +1452,7 @@ export function AdminDashboardModule({
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('sales')}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316] disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'sales' ? 'Exporting…' : 'Sales CSV'}</span>
@@ -1461,7 +1461,7 @@ export function AdminDashboardModule({
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('inventory')}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] hover:border-[#F97316] disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'inventory' ? 'Exporting…' : 'Stock CSV'}</span>
@@ -1474,10 +1474,10 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('inventory')}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
                       <Package className="h-5 w-5" />
                     </div>
                     <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
@@ -1485,7 +1485,7 @@ export function AdminDashboardModule({
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       Catalog & AI Upload
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
@@ -1498,10 +1498,10 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]">
                       <ShoppingBag className="h-5 w-5" />
                     </div>
                     <span
@@ -1515,7 +1515,7 @@ export function AdminDashboardModule({
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       Orders & Dispatch
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
@@ -1528,18 +1528,18 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
                       <Store className="h-5 w-5" />
                     </div>
-                    <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111] tabular-nums">
+                    <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#242024] tabular-nums">
                       {scopedShopSales.length} Sales
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       Walk-In POS
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
@@ -1552,7 +1552,7 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'waitlist' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
@@ -1569,7 +1569,7 @@ export function AdminDashboardModule({
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       Restock Waitlist
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
@@ -1582,10 +1582,10 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('store', { storeSubTab: 'hero' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
                       <Tag className="h-5 w-5" />
                     </div>
                     <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
@@ -1593,7 +1593,7 @@ export function AdminDashboardModule({
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       Hero, Banks & Store Control
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
@@ -1606,18 +1606,18 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab(isOwner ? 'staff' : 'workspace')}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 text-left transition-all hover:border-[#F97316] hover:bg-white"
+                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-4 text-left transition-all hover:border-[#70243A] hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#111111] text-white">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#242024] text-white">
                       {isOwner ? <Users className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
                     </div>
-                    <span className="whitespace-nowrap rounded-full bg-[#FFF7ED] px-2 py-0.5 font-mono text-[10px] font-bold text-[#C2410C] tabular-nums">
+                    <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#70243A] tabular-nums">
                       {isOwner ? '5 Depts' : 'Tasks'}
                     </span>
                   </div>
                   <div className="mt-3">
-                    <p className="text-sm font-bold text-[#111111] group-hover:text-[#C2410C]">
+                    <p className="text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
                       {isOwner ? 'Staff & Departments' : 'Workspace Hub'}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A]">
@@ -1634,7 +1634,7 @@ export function AdminDashboardModule({
       {/* Bottom Sheet: Notifications Center */}
       {showNotificationsSheet && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setShowNotificationsSheet(false)}
         >
           <div
@@ -1643,7 +1643,7 @@ export function AdminDashboardModule({
           >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
               <div>
-                <h3 className="text-base font-bold text-[#111111]">
+                <h3 className="text-base font-bold text-[#242024]">
                   {language === 'en' ? 'Store Notifications' : 'የመደብር ማሳወቂያዎች'}
                 </h3>
                 <p className="text-xs text-[#71717A] tabular-nums">
@@ -1655,7 +1655,7 @@ export function AdminDashboardModule({
                   <button
                     type="button"
                     onClick={() => onMarkNotificationsRead()}
-                    className="min-h-[36px] rounded-xl bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C]"
+                    className="min-h-[36px] rounded-xl bg-[#F0E4E7] px-3 text-xs font-semibold text-[#70243A]"
                   >
                     Mark all read
                   </button>
@@ -1685,19 +1685,19 @@ export function AdminDashboardModule({
                     className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                       alert.isRead
                         ? 'border-[#E5E7EB] bg-white opacity-75 hover:opacity-100'
-                        : 'border-[#F97316]/30 bg-[#FFF7ED]/50 hover:border-[#F97316]'
+                        : 'border-[#70243A]/30 bg-[#F0E4E7]/50 hover:border-[#70243A]'
                     }`}
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#111111] text-white">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#242024] text-white">
                       <Bell className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-[#111111]">
+                        <p className="truncate text-xs font-bold text-[#242024]">
                           {language === 'en' ? alert.title : alert.titleAm}
                         </p>
                         {!alert.isRead && (
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#F97316]" />
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#70243A]" />
                         )}
                       </div>
                       <p className="mt-0.5 line-clamp-2 text-xs text-[#52525B]">
@@ -1718,7 +1718,7 @@ export function AdminDashboardModule({
       {/* Bottom Sheet: Quick Action (+) Launcher */}
       {showQuickActionSheet && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setShowQuickActionSheet(false)}
         >
           <div
@@ -1728,7 +1728,7 @@ export function AdminDashboardModule({
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#111111]">
+                <h3 className="text-base font-bold text-[#242024]">
                   {language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}
                 </h3>
                 <p className="text-xs text-[#71717A]">
@@ -1752,13 +1752,13 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'catalog', focusUpload: true });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#70243A] text-white">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#111111]">Upload Garment with AI</p>
+                  <p className="text-xs font-bold text-[#242024]">Upload Garment with AI</p>
                   <p className="text-[11px] text-[#71717A]">
                     Auto-tag fabric, colors, size matrix & publish
                   </p>
@@ -1772,13 +1772,13 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'pos' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
               >
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#166534] text-white">
                   <Store className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#111111]">Record Walk-In Shop Sale</p>
+                  <p className="text-xs font-bold text-[#242024]">Record Walk-In Shop Sale</p>
                   <p className="text-[11px] text-[#71717A]">
                     Deduct branch inventory & log POS payment
                   </p>
@@ -1792,13 +1792,13 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('store', { storeSubTab: 'promos' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#242024] text-white">
                   <Tag className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#111111]">Create Promo Code</p>
+                  <p className="text-xs font-bold text-[#242024]">Create Promo Code</p>
                   <p className="text-[11px] text-[#71717A]">
                     Launch percentage or ETB checkout discount
                   </p>
@@ -1812,13 +1812,13 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('inventory', { inventorySubTab: 'categories' });
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#C2410C]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F0E4E7] text-[#70243A]">
                   <FolderPlus className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#111111]">Add Store Category</p>
+                  <p className="text-xs font-bold text-[#242024]">Add Store Category</p>
                   <p className="text-[11px] text-[#71717A]">
                     Organize Women, Men, or Kids collections
                   </p>
@@ -1832,13 +1832,13 @@ export function AdminDashboardModule({
                   setShowQuickActionSheet(false);
                   onNavigateTab('workspace');
                 }}
-                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#70243A] text-white">
                   <Briefcase className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#111111]">Open Workspace Hub</p>
+                  <p className="text-xs font-bold text-[#242024]">Open Workspace Hub</p>
                   <p className="text-[11px] text-[#71717A]">
                     Assign shift tasks & view staff audit feed
                   </p>
@@ -1854,13 +1854,13 @@ export function AdminDashboardModule({
                       setShowQuickActionSheet(false);
                       onNavigateTab('store', { storeSubTab: 'hero' });
                     }}
-                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#C2410C]">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F0E4E7] text-[#70243A]">
                       <Sparkles className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#111111]">Customize Hero & Outfit Pairings</p>
+                      <p className="text-xs font-bold text-[#242024]">Customize Hero & Outfit Pairings</p>
                       <p className="text-[11px] text-[#71717A]">
                         Set department hero, trending picks & “Pair This With”
                       </p>
@@ -1874,13 +1874,13 @@ export function AdminDashboardModule({
                       setShowQuickActionSheet(false);
                       onNavigateTab('staff');
                     }}
-                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-left hover:border-[#70243A]"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-white">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#242024] text-white">
                       <Users className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#111111]">Manage Staff & Departments</p>
+                      <p className="text-xs font-bold text-[#242024]">Manage Staff & Departments</p>
                       <p className="text-[11px] text-[#71717A]">
                         Invite merchants, reassign branches & edit permissions
                       </p>
@@ -1894,13 +1894,13 @@ export function AdminDashboardModule({
                       setShowQuickActionSheet(false);
                       onNavigateTab('audit');
                     }}
-                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2.5 text-left hover:border-[#F97316]"
+                    className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] px-3.5 py-2.5 text-left hover:border-[#70243A]"
                   >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#111111] text-[#F97316]">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#70243A] text-white">
                       <ShieldCheck className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#111111]">Project Audit &amp; Upgrade Center</p>
+                      <p className="text-xs font-bold text-[#242024]">Project Audit &amp; Upgrade Center</p>
                       <p className="text-[11px] text-[#71717A]">
                         Full scorecard, security gaps, roadmap &amp; Markdown/PDF reports
                       </p>
@@ -1917,7 +1917,7 @@ export function AdminDashboardModule({
       {/* Payment Proof Preview Modal */}
       {proofPreviewOrder && proofPreviewOrder.paymentProofImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#242024]/60 p-4 backdrop-blur-[1px]"
           onClick={() => setProofPreviewOrder(null)}
         >
           <div
@@ -1926,7 +1926,7 @@ export function AdminDashboardModule({
           >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
               <div>
-                <p className="font-mono text-xs font-bold text-[#111111]">
+                <p className="font-mono text-xs font-bold text-[#242024]">
                   #{proofPreviewOrder.id} · Transfer Receipt
                 </p>
                 <p className="text-[11px] text-[#71717A]">
@@ -1942,7 +1942,7 @@ export function AdminDashboardModule({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="bg-[#FAFAFA] p-3">
+            <div className="bg-[#FAF7F2] p-3">
               <img
                 src={proofPreviewOrder.paymentProofImage}
                 alt={`Payment slip for ${proofPreviewOrder.id}`}
@@ -1958,7 +1958,7 @@ export function AdminDashboardModule({
                     setProofPreviewOrder(null);
                     void handleOneTapPaymentDecision(id, 'verified');
                   }}
-                  className="min-h-[44px] flex-1 rounded-xl bg-[#111111] text-xs font-semibold text-white hover:bg-[#EA580C]"
+                  className="min-h-[44px] flex-1 rounded-xl bg-[#70243A] text-xs font-semibold text-white hover:bg-[#57192C]"
                 >
                   Verify Payment
                 </button>

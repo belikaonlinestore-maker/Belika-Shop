@@ -55,7 +55,7 @@ export function FilterDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#111111]/50 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-[#242024]/50 backdrop-blur-xs"
       onClick={onClose}
     >
       <aside
@@ -65,8 +65,8 @@ export function FilterDrawer({
       >
         <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-[#F97316]" />
-            <h2 className="font-display text-xl font-bold text-[#111111]">
+            <SlidersHorizontal className="h-4 w-4 text-[#70243A]" />
+            <h2 className="font-display text-xl font-bold text-[#242024]">
               {t.filters} & {t.sortBy}
             </h2>
           </div>
@@ -74,7 +74,7 @@ export function FilterDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close filters"
-            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]"
+            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#242024]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -94,8 +94,8 @@ export function FilterDrawer({
                   onClick={() => onSetDepartment(dep)}
                   className={`min-h-[38px] rounded-[2px] border px-3 text-xs font-semibold transition-colors ${
                     department === dep
-                      ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111] hover:border-[#F97316]'
+                      ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A]'
                   }`}
                 >
                   {departmentLabel(dep)}
@@ -112,7 +112,7 @@ export function FilterDrawer({
             <select
               value={sortBy}
               onChange={(e) => onSetSortBy(e.target.value as SortOption)}
-              className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs font-semibold text-[#111111] focus:border-[#F97316] focus:outline-none"
+              className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
             >
               <option value="featured">
                 {language === 'en' ? 'Featured & Curated' : 'የተመረጡ'}
@@ -137,22 +137,22 @@ export function FilterDrawer({
 
           {/* Availability & Deals Toggles */}
           <div className="space-y-2 border-y border-[#E5E7EB] py-4">
-            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#111111]">
+            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#242024]">
               <span>{language === 'en' ? 'Markdowns & Offers Only' : 'በቅናሽ ያሉ ብቻ'}</span>
               <input
                 type="checkbox"
                 checked={dealsOnly}
                 onChange={(e) => onSetDealsOnly(e.target.checked)}
-                className="h-4 w-4 accent-[#F97316]"
+                className="h-4 w-4 accent-[#70243A]"
               />
             </label>
-            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#111111]">
+            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-[#242024]">
               <span>{language === 'en' ? 'In-Stock Items Only' : 'በክምችት ያሉ ብቻ'}</span>
               <input
                 type="checkbox"
                 checked={inStockOnly}
                 onChange={(e) => onSetInStockOnly(e.target.checked)}
-                className="h-4 w-4 accent-[#111111]"
+                className="h-4 w-4 accent-[#242024]"
               />
             </label>
           </div>
@@ -168,8 +168,8 @@ export function FilterDrawer({
                 onClick={() => onSetColor('All')}
                 className={`rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
                   colorFilter === 'All'
-                    ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
-                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]'
+                    ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
+                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
                 }`}
               >
                 {t.all}
@@ -181,8 +181,8 @@ export function FilterDrawer({
                   onClick={() => onSetColor(colorFilter === sw.name ? 'All' : sw.name)}
                   className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-[11px] font-medium ${
                     colorFilter === sw.name
-                      ? 'border-[#F97316] bg-[#111111] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]'
+                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
                   }`}
                 >
                   <span
@@ -206,8 +206,8 @@ export function FilterDrawer({
                 onClick={() => onSetSize('All')}
                 className={`rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
                   sizeFilter === 'All'
-                    ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
-                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]'
+                    ? 'border-[#242024] bg-[#242024] text-[#FFFFFF]'
+                    : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
                 }`}
               >
                 {t.all}
@@ -219,8 +219,8 @@ export function FilterDrawer({
                   onClick={() => onSetSize(sizeFilter === sz ? 'All' : sz)}
                   className={`min-w-[40px] rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold ${
                     sizeFilter === sz
-                      ? 'border-[#F97316] bg-[#111111] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]'
+                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
                   }`}
                 >
                   {sz}
@@ -250,8 +250,8 @@ export function FilterDrawer({
                   onClick={() => onSetPriceBand(band.id)}
                   className={`rounded-[2px] border px-3 py-2 text-[11px] font-semibold ${
                     priceBand === band.id
-                      ? 'border-[#F97316] bg-[#111111] text-[#FFFFFF]'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#111111]'
+                      ? 'border-[#70243A] bg-[#242024] text-[#FFFFFF]'
+                      : 'border-[#E5E7EB] bg-[#FFFFFF] text-[#242024]'
                   }`}
                 >
                   {band.label}
@@ -265,14 +265,14 @@ export function FilterDrawer({
           <button
             type="button"
             onClick={onResetAll}
-            className="min-h-[44px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-xs font-semibold text-[#111111] hover:border-[#111111]"
+            className="min-h-[44px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] text-xs font-semibold text-[#242024] hover:border-[#242024]"
           >
             {t.clearFilters}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-[2px] bg-[#F97316] text-xs font-semibold text-[#FFFFFF] hover:bg-[#EA580C] tabular-nums"
+            className="min-h-[44px] flex-1 rounded-[2px] bg-[#70243A] text-xs font-semibold text-[#FFFFFF] hover:bg-[#57192C] tabular-nums"
           >
             {language === 'en' ? `Show ${resultCount} items` : `${resultCount} ምርቶችን እይ`}
           </button>
