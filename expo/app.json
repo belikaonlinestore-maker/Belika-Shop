@@ -13,6 +13,8 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
+      "bundleIdentifier": "com.belikashop.app",
+      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow Belika Store to select payment receipts and catalog photos.",
@@ -20,6 +22,8 @@
       }
     },
     "android": {
+      "package": "com.belikashop.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/belika_logo_icon.jpg",
         "backgroundColor": "#ffffff"

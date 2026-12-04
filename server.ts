@@ -25,6 +25,7 @@ import {
   buildOtpEmailHtml,
   hasFreeEmailProviderConfigured,
   sendFreeExpoPushNotification,
+  sendFreeTelegramAlert,
   sendFreeTransactionalEmail,
 } from './serverNotify.ts';
 import {
@@ -3518,6 +3519,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
     }
 
+    void sendFreeTelegramAlert({
+      heading:
+        paymentMethod !== 'cod'
+          ? `New Paid Order ${created.id}`
+          : `New Belika Order ${created.id}`,
+      lines: [
+        `Customer: ${created.customerName} (${created.customerPhone})`,
+        `Items: ${sanitizedItems.map((l) => `${l.quantity}x ${l.productName} (${l.size}/${l.color})`).join(', ')}`,
+        `Total: ETB ${created.total.toLocaleString('en-US')} · ${paymentMethod.toUpperCase()}`,
+        created.deliveryCity ? `Delivery: ${created.deliverySubcity ? `${created.deliverySubcity}, ` : ''}${created.deliveryCity}` : `Fulfillment: ${created.fulfillment}`,
+      ],
+    });
+
     res.status(201).json({ order: created });
   });
 
@@ -4188,6 +4202,15 @@ export async function createApp(options: CreateAppOptions = {}) {
               itemSummary: primarySummary,
             });
           }
+        });
+        void sendFreeTelegramAlert({
+          heading: `Chapa Payment Confirmed · ${order.id}`,
+          lines: [
+            `Customer: ${order.customerName} (${order.customerPhone})`,
+            `Amount: ETB ${paidAmount.toLocaleString('en-US')}`,
+            `Ref: ${txRef}`,
+            `Status: ${order.status}`,
+          ],
         });
       }
 
@@ -4929,6 +4952,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="App.tsx.txt"');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.sendFile(expoAppPath);
   };
   app.get('/App.tsx.txt', serveExpoAppTsx);

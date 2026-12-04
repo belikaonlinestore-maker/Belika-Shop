@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Animated,
   Dimensions,
+  FlatList,
   Image,
   Linking,
   Modal,
@@ -25,7 +26,62 @@ type Department = 'All' | 'Men' | 'Women' | 'Kids';
 type BranchDepartment = Exclude<Department, 'All'>;
 type Language = 'en' | 'am';
 type CustomerTab = 'shop' | 'wishlist' | 'cart';
-type StaffSection = 'orders' | 'sales' | 'waitlist' | 'catalog' | 'categories' | 'promos' | 'customers' | 'stock' | 'admin';
+type StaffSection =
+  | 'hub'
+  | 'workspace'
+  | 'orders'
+  | 'catalog'
+  | 'stock'
+  | 'sales'
+  | 'categories'
+  | 'waitlist'
+  | 'promos'
+  | 'customers'
+  | 'staff'
+  | 'store'
+  | 'profile';
+type StaffDepartment = 'Operations' | 'Customer Support' | 'Inventory' | 'Finance' | 'Marketing';
+const STAFF_DEPARTMENTS: StaffDepartment[] = ['Operations', 'Customer Support', 'Inventory', 'Finance', 'Marketing'];
+type WorkspaceTaskStatus = 'todo' | 'in_progress' | 'urgent' | 'completed';
+type WorkspaceTaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+type WorkspaceTask = {
+  id: string;
+  title: string;
+  description?: string;
+  department: StaffDepartment;
+  priority: WorkspaceTaskPriority;
+  status: WorkspaceTaskStatus;
+  assigneeId?: string;
+  assigneeName?: string;
+  branch?: Department;
+  dueAt?: string;
+  createdById?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+type WorkspaceActivityItem = {
+  id: string;
+  actorId?: string;
+  actorName: string;
+  actorRole?: UserRole;
+  department: StaffDepartment;
+  action: string;
+  detail?: string;
+  targetId?: string;
+  createdAt: string;
+};
+type SystemCapacityPayload = {
+  sqliteBytes: number;
+  accountsCount: number;
+  ordersCount: number;
+  productsCount: number;
+  notificationsCount: number;
+  supportCount: number;
+  waitlistCount: number;
+  counts?: { shopSales?: number };
+  freeResources?: { database?: string; emailConfigured?: boolean; pushNotifications?: string };
+};
 type ApprovalStatus = 'pending_approval' | 'approved' | 'rejected';
 type SortOption = 'featured' | 'newest' | 'bestselling' | 'price-asc' | 'price-desc' | 'rating';
 type PriceBand = 'all' | 'under-2500' | 'under-5000' | '2500-5000' | 'over-5000';
@@ -258,8 +314,28 @@ type AuthUser = {
   email?: string;
   role: UserRole;
   assignedBranch: Department;
+  department?: StaffDepartment;
+  jobTitle?: string;
+  avatarUrl?: string;
+  lastSeenAt?: string;
+  permissions?: Partial<Record<string, boolean>>;
   active: boolean;
   createdAt: string;
+};
+
+const DEFAULT_DELIVERY_PRICING: BranchDeliveryPricing = {
+  flatRate: 150,
+  freeThreshold: 5000,
+  areaRates: {
+    jemo: 150,
+    'moon star': 150,
+    bole: 120,
+    cmc: 180,
+    ayat: 180,
+    kazanchis: 100,
+    sarbet: 120,
+    piassa: 100,
+  },
 };
 
 type SupportMessage = {
@@ -560,8 +636,8 @@ type VisualSearchResult = {
 };
 
 const PUBLISHED_API_BASE = 'https://belikaonlinestore.ai.studio';
-const SHARED_API_BASE = 'https://ais-pre-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
-const DEV_API_BASE = 'https://ais-dev-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
+const SHARED_API_BASE = 'https://ais-pre-dkvfvgwaswgvvpt4g56bjq-521443798475.europe-west2.run.app';
+const DEV_API_BASE = 'https://ais-dev-dkvfvgwaswgvvpt4g56bjq-521443798475.europe-west2.run.app';
 const DEFAULT_API_BASE = process.env.EXPO_PUBLIC_API_URL || PUBLISHED_API_BASE;
 const INSTAGRAM_URL = 'https://www.instagram.com/belika.store/';
 const BELIKA_SHOP_COORDS: DeliveryCoordinates = { lat: 9.0205, lng: 38.8022 };
@@ -1040,7 +1116,7 @@ function normalizeBranchMap(
       ...(inc ?? {}),
       department: dep,
       coords: inc?.coords?.lat && inc?.coords?.lng ? inc.coords : def.coords,
-      tiktokUrl: typeof inc?.tiktokUrl === 'string' && inc.tiktokUrl.trim() ? inc.tiktokUrl.trim() : def.tiktokUrl,
+      tiktokUrl: typeof inc?.tiktokUrl === 'string' ? inc.tiktokUrl.trim() : def.tiktokUrl,
       heroTrendingIds,
       heroPairingIds,
       storeLocations,
@@ -2017,29 +2093,29 @@ const COPY = {
 };
 
 const COLORS = {
-  ivory: '#F7F5F0',
-  forest: '#0B0B0A',
-  forestSoft: '#1A1917',
-  ink: '#0B0B0A',
-  terracotta: '#9A6B2F',
-  crimson: '#9E3B2B',
-  crimsonSoft: '#FDF2F0',
-  crimsonBorder: '#EFC9C1',
-  error: '#9E3B2B',
-  gold: '#C5A059',
-  goldDark: '#9A6B2F',
-  goldSoft: '#FAF5EB',
-  goldBorder: '#E3D3B2',
-  amber: '#D97706',
-  emerald: '#2E5A44',
+  ivory: '#FAFAFA',
+  forest: '#111111',
+  forestSoft: '#18181B',
+  ink: '#111111',
+  terracotta: '#F97316',
+  crimson: '#DC2626',
+  crimsonSoft: '#FEF2F2',
+  crimsonBorder: '#FECACA',
+  error: '#DC2626',
+  gold: '#F97316',
+  goldDark: '#EA580C',
+  goldSoft: '#FFF7ED',
+  goldBorder: '#FED7AA',
+  amber: '#EA580C',
+  emerald: '#166534',
   white: '#FFFFFF',
   surface: '#FFFFFF',
-  muted: '#66635E',
-  subtle: '#8A867E',
-  line: '#E3DFD8',
-  lineStrong: '#D4CFC7',
-  sand: '#F7F5F0',
-  surfaceAlt: '#EFECE6',
+  muted: '#52525B',
+  subtle: '#71717A',
+  line: '#E5E7EB',
+  lineStrong: '#D4D4D8',
+  sand: '#FAFAFA',
+  surfaceAlt: '#F4F4F5',
 };
 
 const HERO_PREVIEW_PHOTO = require('./assets/hero_editorial.jpg');
@@ -2078,7 +2154,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Women',
     ctaAm: 'የሴቶች ይዩ',
     image: require('./assets/hero_editorial.jpg'),
-    accentHex: '#C5A059',
+    accentHex: '#F97316',
   },
   {
     id: 'promo-men-trending',
@@ -2092,7 +2168,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Men',
     ctaAm: 'የወንዶች ይዩ',
     image: require('./assets/mens_suit.jpg'),
-    accentHex: '#2E5A44',
+    accentHex: '#111111',
   },
   {
     id: 'promo-kids-new',
@@ -2106,7 +2182,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Kids',
     ctaAm: 'የልጆች ይዩ',
     image: require('./assets/kids_sneakers.jpg'),
-    accentHex: '#2E5A44',
+    accentHex: '#F97316',
   },
   {
     id: 'promo-sale-all',
@@ -2120,7 +2196,7 @@ const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Look',
     ctaAm: 'አሁን ይግዙ',
     image: require('./assets/polo_trio.jpg'),
-    accentHex: '#9E3B2B',
+    accentHex: '#EA580C',
   },
 ];
 
@@ -2928,6 +3004,150 @@ function TrackerStepRow({
   );
 }
 
+const FlashCountdownBadge = React.memo(function FlashCountdownBadge() {
+  const [secsLeft, setSecsLeft] = useState(2 * 3600 + 48 * 60 + 15);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSecsLeft((prev) => (prev > 0 ? prev - 1 : 2 * 3600 + 48 * 60 + 15));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const hrs = Math.floor(secsLeft / 3600);
+  const mins = Math.floor((secsLeft % 3600) / 60);
+  const secs = secsLeft % 60;
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  return (
+    <View style={styles.countdownBadge}>
+      <Text style={styles.countdownText}>
+        <Text style={{ color: '#F97316' }}>◷ </Text>
+        {pad2(hrs)}:{pad2(mins)}:{pad2(secs)}
+      </Text>
+    </View>
+  );
+});
+
+const ExpoProductCard = React.memo(function ExpoProductCard({
+  product,
+  language,
+  isSaved,
+  apiBaseUrl,
+  samplePhotoLabel,
+  deptLabel,
+  onOpenDetails,
+  onToggleFavorite,
+}: {
+  product: Product;
+  language: Language;
+  isSaved: boolean;
+  apiBaseUrl: string;
+  samplePhotoLabel: string;
+  deptLabel: string;
+  onOpenDetails: (p: Product) => void;
+  onToggleFavorite: (id: string) => void;
+}) {
+  const hasRealPhoto = Boolean(product.images && product.images.length > 0);
+  const discountPct =
+    product.compareAtPrice && product.compareAtPrice > product.price
+      ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+      : null;
+  const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
+  const displayImg = product.images?.[0];
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.productPhoto}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={styles.photoTapArea}
+          onPress={() => onOpenDetails(product)}
+        >
+          {hasRealPhoto && displayImg ? (
+            <Image
+              source={resolveImageSource(displayImg, apiBaseUrl)}
+              style={[styles.productRealPhoto, totalStock <= 0 && { opacity: 0.7 }]}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.placardWrap}>
+              <View style={styles.placardHairline} />
+              <Text style={styles.placardDept}>{deptLabel.toUpperCase()}</Text>
+              <View style={styles.placardMonogramCircle}>
+                <Text style={styles.placardMonogram}>{monogramFor(product.name)}</Text>
+              </View>
+              <Text style={styles.placardNote}>{samplePhotoLabel}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+        {totalStock <= 0 ? (
+          <View style={[styles.badgeTag, { backgroundColor: '#111111' }]}>
+            <Text style={styles.badgeTagText}>
+              {language === 'en' ? 'SOLD OUT' : 'አልቋል'}
+            </Text>
+          </View>
+        ) : discountPct ? (
+          <View style={[styles.badgeTag, { backgroundColor: '#EA580C' }]}>
+            <Text style={styles.badgeTagText}>−{discountPct}%</Text>
+          </View>
+        ) : product.badge ? (
+          <View style={styles.badgeTag}>
+            <Text style={styles.badgeTagText}>{product.badge}</Text>
+          </View>
+        ) : null}
+        <TouchableOpacity
+          style={styles.heartButton}
+          onPress={() => onToggleFavorite(product.id)}
+          accessibilityLabel={isSaved ? 'Remove from wishlist' : 'Add to wishlist'}
+        >
+          <Text style={[styles.heartText, isSaved && styles.heartTextActive]}>
+            {isSaved ? '♥' : '♡'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity onPress={() => onOpenDetails(product)}>
+        <Text style={styles.productName} numberOfLines={2}>
+          {language === 'en' ? product.name : product.nameAm}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={styles.cardBottom}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, flexWrap: 'wrap' }}>
+          <Text style={[styles.price, discountPct ? { color: '#C2410C' } : null]}>
+            ETB {product.price.toLocaleString('en-US')}
+          </Text>
+          {product.compareAtPrice && product.compareAtPrice > product.price ? (
+            <Text style={styles.strikePrice}>
+              {product.compareAtPrice.toLocaleString('en-US')}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.cardActionsRow}>
+        {totalStock <= 0 ? (
+          <TouchableOpacity
+            style={styles.cardNotifyPill}
+            onPress={() => onOpenDetails(product)}
+          >
+            <Text style={styles.cardNotifyPillText} numberOfLines={1}>
+              {language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.cardQuickAddPill}
+            onPress={() => onOpenDetails(product)}
+          >
+            <Text style={styles.cardQuickAddPillText} numberOfLines={1}>
+              {language === 'en' ? 'Select Options →' : 'መጠን ይምረጡ →'}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+});
+
 export default function App() {
   const [language, setLanguage] = useState<Language>('en');
   const [activeTab, setActiveTab] = useState<CustomerTab>('shop');
@@ -2944,7 +3164,6 @@ export default function App() {
   const [drawerBrowseDep, setDrawerBrowseDep] = useState<Department>('All');
   const [drawerCatQuery, setDrawerCatQuery] = useState('');
   const [drawerViewMode, setDrawerViewMode] = useState<'grid' | 'expanded'>('grid');
-  const [flashSecsLeft, setFlashSecsLeft] = useState(2 * 3600 + 48 * 60 + 15);
   const [showSplash, setShowSplash] = useState(true);
   const [showPromoBanner, setShowPromoBanner] = useState(true);
   const [colorFilter, setColorFilter] = useState<string>('All');
@@ -2962,7 +3181,7 @@ export default function App() {
   const [quickAddProduct, setQuickAddProduct] = useState<Product | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [showStaff, setShowStaff] = useState(false);
-  const [staffSection, setStaffSection] = useState<StaffSection>('catalog');
+  const [staffSection, setStaffSection] = useState<StaffSection>('hub');
   const [showOrderRequest, setShowOrderRequest] = useState(false);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [trackingOrder, setTrackingOrder] = useState<StoreOrder | null>(null);
@@ -3047,6 +3266,8 @@ export default function App() {
 
   const [branches, setBranches] = useState<Record<BranchDepartment, BranchInfo>>(DEFAULT_BRANCHES);
   const [selectedFooterBranchId, setSelectedFooterBranchId] = useState<string>('megenagna');
+  const [showFooterDeptMenu, setShowFooterDeptMenu] = useState(false);
+  const [showFooterBranchMenu, setShowFooterBranchMenu] = useState(false);
   const [showBranchDrawer, setShowBranchDrawer] = useState(false);
   const [branchDrawerFilter, setBranchDrawerFilter] = useState<Department>('All');
   const [expandedDrawerBranchId, setExpandedDrawerBranchId] = useState<string | null>('megenagna');
@@ -3071,7 +3292,7 @@ export default function App() {
   const [trackLookupError, setTrackLookupError] = useState<string | null>(null);
   const [trackLookupLoading, setTrackLookupLoading] = useState(false);
 
-  // Studio Category Filter + Matrix Variant Builder + Owner Admin
+  // Studio Category Filter + Matrix Variant Builder + Owner Admin + Workspace + Profile
   const [catViewDept, setCatViewDept] = useState<Department>('All');
   const [matrixPreset, setMatrixPreset] = useState<keyof typeof SIZE_PRESETS>('apparel');
   const [matrixSelectedColor, setMatrixSelectedColor] = useState('');
@@ -3080,18 +3301,65 @@ export default function App() {
   const [matrixQtyInput, setMatrixQtyInput] = useState('5');
   const [uploadMatrix, setUploadMatrix] = useState<MatrixRow[]>([]);
 
+  const [ownerAdminBranchFilter, setOwnerAdminBranchFilter] = useState<Department>('All');
+  const [hubQueueFilter, setHubQueueFilter] = useState<'all' | 'approvals' | 'payments' | 'support' | 'stock'>('all');
+  const [hubFulfillmentOpen, setHubFulfillmentOpen] = useState(false);
+  const [hubReplyMsgId, setHubReplyMsgId] = useState<string | null>(null);
+  const [hubReplyDrafts, setHubReplyDrafts] = useState<Record<string, string>>({});
+
+  const [workspaceTasks, setWorkspaceTasks] = useState<WorkspaceTask[]>([]);
+  const [workspaceAudit, setWorkspaceAudit] = useState<WorkspaceActivityItem[]>([]);
+  const [workspaceTeam, setWorkspaceTeam] = useState<AuthUser[]>([]);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceSegment, setWorkspaceSegment] = useState<'all' | 'urgent' | 'in_progress' | 'completed'>('all');
+  const [workspaceDeptFilter, setWorkspaceDeptFilter] = useState<'All' | StaffDepartment>('All');
+  const [showTaskCreator, setShowTaskCreator] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDesc, setNewTaskDesc] = useState('');
+  const [newTaskDept, setNewTaskDept] = useState<StaffDepartment>('Operations');
+  const [newTaskPriority, setNewTaskPriority] = useState<WorkspaceTaskPriority>('medium');
+  const [newTaskBranch, setNewTaskBranch] = useState<Department>('All');
+  const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
+
   const [staffAccounts, setStaffAccounts] = useState<AuthUser[]>([]);
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffIdentifier, setNewStaffIdentifier] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<UserRole>('merchant');
-  const [newStaffBranch, setNewStaffBranch] = useState<Department>('All');
+  const [newStaffBranch, setNewStaffBranch] = useState<Department>('Women');
+  const [newStaffDept, setNewStaffDept] = useState<StaffDepartment>('Operations');
+  const [newStaffJobTitle, setNewStaffJobTitle] = useState('Branch Merchant');
+  const [staffSearch, setStaffSearch] = useState('');
+  const [staffDeptFilter, setStaffDeptFilter] = useState<'All' | StaffDepartment>('All');
+  const [editingStaffMember, setEditingStaffMember] = useState<AuthUser | null>(null);
+  const [editStaffName, setEditStaffName] = useState('');
+  const [editStaffJobTitle, setEditStaffJobTitle] = useState('');
+  const [editStaffDept, setEditStaffDept] = useState<StaffDepartment>('Operations');
+  const [editStaffBranch, setEditStaffBranch] = useState<Department>('All');
+  const [editStaffPin, setEditStaffPin] = useState('');
+
   const [editingBranchDept, setEditingBranchDept] = useState<BranchDepartment>('Women');
-  const [adminSubTab, setAdminSubTab] = useState<'locations' | 'payments' | 'social' | 'team'>('locations');
+  const [storeSubTab, setStoreSubTab] = useState<
+    'locations' | 'delivery' | 'payments' | 'social' | 'hero' | 'promos' | 'system'
+  >('locations');
+  const [expandedAdminBranchIdx, setExpandedAdminBranchIdx] = useState<number | null>(0);
+  const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaRate, setNewAreaRate] = useState('');
+  const [systemCapacity, setSystemCapacity] = useState<SystemCapacityPayload | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<string | null>(null);
 
-  const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [profileName, setProfileName] = useState('');
+  const [profileJobTitle, setProfileJobTitle] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileCurrentPw, setProfileCurrentPw] = useState('');
+  const [profileNewPw, setProfileNewPw] = useState('');
+  const [profileConfirmPw, setProfileConfirmPw] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
+
+  const mainScrollRef = useRef<React.ComponentRef<typeof FlatList<Product>>>(null);
   const staffScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const galleryScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -3350,18 +3618,26 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [storageReady]);
 
+  const heroPausedRef = useRef(false);
   useEffect(() => {
-    const interval = setInterval(() => {
-      setHeroSlideIndex((prev) => (prev + 1) % HERO_PROMO_SLIDES.length);
-    }, 4500);
-    return () => clearInterval(interval);
-  }, []);
+    heroPausedRef.current = Boolean(
+      showStaff ||
+        selectedProduct ||
+        showAuthModal ||
+        showOrderRequest ||
+        showCategoryDrawer ||
+        activeTab === 'cart' ||
+        department !== 'All',
+    );
+  }, [showStaff, selectedProduct, showAuthModal, showOrderRequest, showCategoryDrawer, activeTab, department]);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setFlashSecsLeft((prev) => (prev > 0 ? prev - 1 : 2 * 3600 + 48 * 60 + 15));
-    }, 1000);
-    return () => clearInterval(timer);
+    const interval = setInterval(() => {
+      if (!heroPausedRef.current) {
+        setHeroSlideIndex((prev) => (prev + 1) % HERO_PROMO_SLIDES.length);
+      }
+    }, 4500);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -3539,12 +3815,33 @@ export default function App() {
           if (active && Array.isArray(data?.waitlist)) setWaitlistEntries(data.waitlist as WaitlistEntry[]);
         })
         .catch(() => {});
+
+      proxyFetch(`${base}/api/workspace/overview`, {
+        headers: authHeaders,
+      })
+        .then((res) => (res.ok ? (res.json() as Promise<any>) : null))
+        .then((data: any) => {
+          if (!active || !data) return;
+          if (Array.isArray(data.tasks)) setWorkspaceTasks(data.tasks as WorkspaceTask[]);
+          if (Array.isArray(data.audit)) setWorkspaceAudit(data.audit as WorkspaceActivityItem[]);
+          if (Array.isArray(data.team)) setWorkspaceTeam(data.team as AuthUser[]);
+        })
+        .catch(() => {});
+    }
+
+    if (currentUser) {
+      setProfileName(currentUser.name || '');
+      setProfileJobTitle(
+        currentUser.jobTitle || (currentUser.role === 'owner' ? 'Store Owner' : 'Branch Merchant'),
+      );
+      setProfileEmail(currentUser.email ?? '');
+      setProfilePhone(currentUser.phone ?? '');
     }
 
     return () => {
       active = false;
     };
-  }, [authToken, currentUser?.role, currentUser?.assignedBranch, apiBaseUrl]);
+  }, [authToken, currentUser?.id, currentUser?.role, currentUser?.assignedBranch, apiBaseUrl]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -3638,42 +3935,48 @@ export default function App() {
     [compareIds, products],
   );
 
+  const effectiveAdminBranch: BranchDepartment | null =
+    scopedBranch ??
+    (isOwnerUser && ownerAdminBranchFilter !== 'All'
+      ? (ownerAdminBranchFilter as BranchDepartment)
+      : null);
+
   const scopedStaffProducts = useMemo(
-    () => (scopedBranch ? products.filter((p) => p.department === scopedBranch) : products),
-    [products, scopedBranch],
+    () => (effectiveAdminBranch ? products.filter((p) => p.department === effectiveAdminBranch) : products),
+    [products, effectiveAdminBranch],
   );
 
   const scopedOrders = useMemo(() => {
-    if (!scopedBranch) return orders;
+    if (!effectiveAdminBranch) return orders;
     return orders.filter((order) =>
       order.items.some((item) => {
         const prod = products.find((p) => p.id === item.productId);
-        return prod?.department === scopedBranch;
+        return prod?.department === effectiveAdminBranch;
       }),
     );
-  }, [orders, products, scopedBranch]);
+  }, [orders, products, effectiveAdminBranch]);
 
   const scopedShopSales = useMemo(
-    () => (scopedBranch ? shopSales.filter((s) => s.department === scopedBranch) : shopSales),
-    [shopSales, scopedBranch],
+    () => (effectiveAdminBranch ? shopSales.filter((s) => s.department === effectiveAdminBranch) : shopSales),
+    [shopSales, effectiveAdminBranch],
   );
 
   const scopedSupportMessages = useMemo(
     () =>
-      scopedBranch
+      effectiveAdminBranch
         ? supportMessages.filter(
-            (m) => !m.department || m.department === 'All' || m.department === scopedBranch,
+            (m) => !m.department || m.department === 'All' || m.department === effectiveAdminBranch,
           )
         : supportMessages,
-    [supportMessages, scopedBranch],
+    [supportMessages, effectiveAdminBranch],
   );
 
   const scopedCategories = useMemo(
     () =>
-      scopedBranch
-        ? categories.filter((c) => c.department === 'All' || c.department === scopedBranch)
+      effectiveAdminBranch
+        ? categories.filter((c) => c.department === 'All' || c.department === effectiveAdminBranch)
         : categories,
-    [categories, scopedBranch],
+    [categories, effectiveAdminBranch],
   );
 
   const pendingApprovalCount = useMemo(
@@ -3682,14 +3985,26 @@ export default function App() {
   );
 
   const merchantMetrics = useMemo(() => {
-    const onlineRevenue = scopedOrders
-      .filter((o) => o.status !== 'cancelled')
-      .reduce((sum, o) => sum + o.total, 0);
+    const validOrders = scopedOrders.filter((o) => o.status !== 'cancelled');
+    const onlineRevenue = validOrders.reduce((sum, o) => sum + o.total, 0);
     const walkInRevenue = scopedShopSales.reduce((sum, s) => sum + s.totalAmount, 0);
     const activeRevenue = onlineRevenue + walkInRevenue;
-    const openOrders = scopedOrders.filter(
-      (o) => o.status === 'requested' || o.status === 'confirmed' || o.status === 'out-for-delivery',
-    ).length;
+    const requestedCount = scopedOrders.filter((o) => o.status === 'requested').length;
+    const confirmedCount = scopedOrders.filter((o) => o.status === 'confirmed').length;
+    const outForDeliveryCount = scopedOrders.filter((o) => o.status === 'out-for-delivery').length;
+    const completedCount = scopedOrders.filter((o) => o.status === 'completed').length;
+    const openOrders = requestedCount + confirmedCount + outForDeliveryCount;
+    const fulfillmentRate =
+      validOrders.length > 0 ? Math.round((completedCount / validOrders.length) * 100) : 0;
+    const pendingPaymentOrders = validOrders.filter(
+      (o) =>
+        Boolean(o.paymentMethod) &&
+        o.paymentMethod !== 'cod' &&
+        o.paymentStatus !== 'merchant_verified' &&
+        o.paymentStatus !== 'gateway_verified' &&
+        o.paymentStatus !== 'rejected',
+    );
+    const pendingPayoutAmount = pendingPaymentOrders.reduce((sum, o) => sum + o.total, 0);
     const lowStockVariants = scopedStaffProducts.reduce(
       (sum, p) => sum + (p.variants ?? []).filter((v) => v.stock <= 2).length,
       0,
@@ -3699,7 +4014,14 @@ export default function App() {
       onlineRevenue,
       walkInRevenue,
       activeRevenue,
+      requestedCount,
+      confirmedCount,
+      outForDeliveryCount,
+      completedCount,
       openOrders,
+      fulfillmentRate,
+      pendingPaymentCount: pendingPaymentOrders.length,
+      pendingPayoutAmount,
       lowStockVariants,
       publishedCount,
     };
@@ -4849,11 +5171,50 @@ export default function App() {
     }
   };
 
-  const loadOwnerDirectory = async (token: string) => {
+  const loadWorkspaceOverview = async (tokenOverride?: string | null) => {
+    const t = tokenOverride ?? authToken;
+    if (!t) return;
+    setWorkspaceLoading(true);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{
+        tasks?: WorkspaceTask[];
+        audit?: WorkspaceActivityItem[];
+        team?: AuthUser[];
+      }>(`${base}/api/workspace/overview`, {
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      if (Array.isArray(data.tasks)) setWorkspaceTasks(data.tasks);
+      if (Array.isArray(data.audit)) setWorkspaceAudit(data.audit);
+      if (Array.isArray(data.team)) setWorkspaceTeam(data.team);
+    } catch {
+      // ignore offline
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  };
+
+  const loadSystemCapacity = async (tokenOverride?: string | null) => {
+    const t = tokenOverride ?? authToken;
+    if (!t) return;
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<SystemCapacityPayload>(`${base}/api/admin/system-capacity`, {
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      if (data && typeof data.sqliteBytes === 'number') setSystemCapacity(data);
+    } catch {
+      // ignore offline
+    }
+  };
+
+  const loadOwnerDirectory = async (token?: string | null) => {
+    const t = token ?? authToken;
+    if (!t) return;
     const base = apiBaseUrl.replace(/\/+$/, '');
     try {
       const data = await safeFetchJson<{ staff?: AuthUser[] }>(`${base}/api/admin/staff`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (Array.isArray(data.staff)) setStaffAccounts(data.staff);
     } catch {
@@ -4861,7 +5222,7 @@ export default function App() {
     }
     try {
       const cData = await safeFetchJson<{ customers?: AuthUser[] }>(`${base}/api/admin/customers`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (Array.isArray(cData.customers)) setRegisteredCustomers(cData.customers);
     } catch {
@@ -4869,7 +5230,7 @@ export default function App() {
     }
     try {
       const sData = await safeFetchJson<{ messages?: SupportMessage[] }>(`${base}/api/support`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (Array.isArray(sData.messages)) setSupportMessages(sData.messages);
     } catch {
@@ -4877,12 +5238,14 @@ export default function App() {
     }
     try {
       const wData = await safeFetchJson<{ waitlist?: WaitlistEntry[] }>(`${base}/api/waitlist`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (Array.isArray(wData.waitlist)) setWaitlistEntries(wData.waitlist);
     } catch {
       // ignore
     }
+    void loadWorkspaceOverview(t);
+    void loadSystemCapacity(t);
   };
 
   const loadCustomers = async (token?: string | null) => {
@@ -5556,6 +5919,8 @@ export default function App() {
           identifier: newStaffIdentifier.trim(),
           pin: newStaffPassword,
           assignedBranch: newStaffBranch,
+          department: newStaffDept,
+          jobTitle: newStaffJobTitle.trim() || 'Branch Merchant',
         }),
       });
       setStaffAccounts((prev) => [data.staff, ...prev.filter((u) => u.id !== data.staff.id)]);
@@ -5563,9 +5928,209 @@ export default function App() {
       setNewStaffIdentifier('');
       setNewStaffPhone('');
       setNewStaffPassword('');
-      setAdminFeedback(`Added ${data.staff.name} (${data.staff.assignedBranch})`);
+      setNewStaffJobTitle('Branch Merchant');
+      setAdminFeedback(`Added ${data.staff.name} (${data.staff.department ?? 'Operations'} · ${data.staff.assignedBranch})`);
     } catch (err) {
       setAdminFeedback(err instanceof Error ? err.message : 'Failed to create staff account.');
+    }
+  };
+
+  const updateStaffMemberOnServer = async (
+    memberId: string,
+    patch: {
+      name?: string;
+      jobTitle?: string;
+      department?: StaffDepartment;
+      assignedBranch?: Department;
+      active?: boolean;
+      pin?: string;
+    },
+  ) => {
+    if (!authToken || currentUser?.role !== 'owner') return;
+    setAdminFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ staff: AuthUser }>(
+        `${base}/api/admin/staff/${encodeURIComponent(memberId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(patch),
+        },
+      );
+      if (data.staff) {
+        setStaffAccounts((prev) => prev.map((s) => (s.id === memberId ? data.staff : s)));
+        setAdminFeedback(`Updated ${data.staff.name}.`);
+      }
+      setEditingStaffMember(null);
+    } catch (err) {
+      setAdminFeedback(err instanceof Error ? err.message : 'Failed to update staff account.');
+    }
+  };
+
+  const deleteStaffMemberOnServer = async (memberId: string) => {
+    if (!authToken || currentUser?.role !== 'owner') return;
+    setAdminFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      await safeFetchJson(`${base}/api/admin/staff/${encodeURIComponent(memberId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      setStaffAccounts((prev) => prev.filter((s) => s.id !== memberId));
+      setAdminFeedback('Staff account removed.');
+    } catch (err) {
+      setAdminFeedback(err instanceof Error ? err.message : 'Failed to remove staff account.');
+    }
+  };
+
+  const createWorkspaceTask = async () => {
+    if (!authToken || !isStaffUser) return;
+    const cleanTitle = newTaskTitle.trim();
+    if (!cleanTitle) {
+      Alert.alert(language === 'en' ? 'Title required' : 'ርዕስ ያስገቡ');
+      return;
+    }
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ task: WorkspaceTask }>(`${base}/api/workspace/tasks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          title: cleanTitle,
+          description: newTaskDesc.trim() || undefined,
+          department: newTaskDept,
+          priority: newTaskPriority,
+          branch: scopedBranch ?? newTaskBranch,
+          assigneeId: newTaskAssigneeId || undefined,
+        }),
+      });
+      if (data.task) {
+        setWorkspaceTasks((prev) => [data.task, ...prev]);
+      }
+      setNewTaskTitle('');
+      setNewTaskDesc('');
+      setShowTaskCreator(false);
+      void loadWorkspaceOverview();
+    } catch (err) {
+      Alert.alert('Task Error', err instanceof Error ? err.message : 'Could not create task.');
+    }
+  };
+
+  const cycleWorkspaceTaskStatus = async (task: WorkspaceTask) => {
+    if (!authToken || !isStaffUser) return;
+    const nextStatus: WorkspaceTaskStatus =
+      task.status === 'todo' || task.status === 'urgent'
+        ? 'in_progress'
+        : task.status === 'in_progress'
+          ? 'completed'
+          : 'todo';
+    setWorkspaceTasks((prev) =>
+      prev.map((tItem) => (tItem.id === task.id ? { ...tItem, status: nextStatus } : tItem)),
+    );
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      await safeFetchJson(`${base}/api/workspace/tasks/${encodeURIComponent(task.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      void loadWorkspaceOverview();
+    } catch {
+      // optimistic UI fallback
+    }
+  };
+
+  const deleteWorkspaceTask = async (taskId: string) => {
+    if (!authToken || !isStaffUser) return;
+    setWorkspaceTasks((prev) => prev.filter((tItem) => tItem.id !== taskId));
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      await safeFetchJson(`${base}/api/workspace/tasks/${encodeURIComponent(taskId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const saveProfileDetails = async () => {
+    if (!authToken) return;
+    if (!profileName.trim()) {
+      setProfileFeedback('Display name is required.');
+      return;
+    }
+    setProfileSaving(true);
+    setProfileFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{ ok: boolean; user?: AuthUser }>(`${base}/api/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          name: profileName.trim(),
+          jobTitle: profileJobTitle.trim() || undefined,
+          email: profileEmail.trim() || undefined,
+          phone: profilePhone.trim() || undefined,
+        }),
+      });
+      if (data.user) {
+        setCurrentUser(data.user);
+      }
+      setProfileFeedback(language === 'en' ? 'Profile details saved.' : 'የመገለጫ መረጃ ተቀምጧል።');
+    } catch (err) {
+      setProfileFeedback(err instanceof Error ? err.message : 'Failed to save profile.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const changeProfilePassword = async () => {
+    if (!authToken) return;
+    if (!profileCurrentPw || profileNewPw.length < 4) {
+      setProfileFeedback('Enter current password and new password/PIN (4+ characters).');
+      return;
+    }
+    if (profileNewPw !== profileConfirmPw) {
+      setProfileFeedback('New password and confirmation do not match.');
+      return;
+    }
+    setProfileSaving(true);
+    setProfileFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      await safeFetchJson(`${base}/api/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword: profileCurrentPw,
+          newPassword: profileNewPw,
+        }),
+      });
+      setProfileCurrentPw('');
+      setProfileNewPw('');
+      setProfileConfirmPw('');
+      setProfileFeedback('Password / PIN updated successfully.');
+    } catch (err) {
+      setProfileFeedback(err instanceof Error ? err.message : 'Failed to update password.');
+    } finally {
+      setProfileSaving(false);
     }
   };
 
@@ -5639,13 +6204,15 @@ export default function App() {
     return cat.department === 'Women' ? '👗' : cat.department === 'Men' ? '👔' : '🧸';
   };
 
-  const toggleFavorite = (id: string) => {
+  const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
+
+  const toggleFavorite = useCallback((id: string) => {
     setFavorites((current) =>
       current.includes(id) ? current.filter((saved) => saved !== id) : [...current, id],
     );
-  };
+  }, []);
 
-  const openProductDetails = (product: Product, preferredColor?: string) => {
+  const openProductDetails = useCallback((product: Product, preferredColor?: string) => {
     const sizes = sizeOptions(product);
     const defaultSize = sizes.length === 1 ? sizes[0] : (sizes[0] ?? null);
     const colors = colorOptions(product, defaultSize);
@@ -5667,7 +6234,7 @@ export default function App() {
     setIncludeBundlePartner(true);
     setBundleFeedback(null);
     setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
-  };
+  }, []);
 
   const toggleCompare = (productId: string) => {
     setCompareIds((prev) => {
@@ -7040,7 +7607,7 @@ export default function App() {
               setSelectedCategory('All');
               setSelectedSubcategory('All');
               setDealsOnly(false);
-              mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+              mainScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
             }}
             accessibilityLabel="Belika home"
           >
@@ -7049,10 +7616,6 @@ export default function App() {
               style={styles.brandWordmarkImage}
               resizeMode="contain"
             />
-            <View style={styles.brandDivider} />
-            <Text style={styles.brandOnlineLabel} numberOfLines={1}>
-              {language === 'en' ? 'ONLINE STORE' : 'ኦንላይን መደብር'}
-            </Text>
           </TouchableOpacity>
 
           <View style={styles.headerActions}>
@@ -7129,1338 +7692,992 @@ export default function App() {
 
         {/* Shop / Wishlist Content */}
         {activeTab !== 'cart' ? (
-          <ScrollView
-            ref={mainScrollRef}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Compact Mobile Department Underline Tabs */}
-            <View style={styles.deptUnderlineBar}>
-              {(
-                [
-                  { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
-                  { id: 'Women', label: language === 'en' ? 'Women' : 'ሴቶች' },
-                  { id: 'Men', label: language === 'en' ? 'Men' : 'ወንዶች' },
-                  { id: 'Kids', label: language === 'en' ? 'Kids' : 'ልጆች' },
-                ] as const
-              ).map((dep) => {
-                const active = activeTab === 'shop' && department === dep.id;
-                return (
-                  <TouchableOpacity
-                    key={`top-dep-${dep.id}`}
-                    onPress={() => {
-                      setActiveTab('shop');
-                      setDepartment(dep.id);
-                      setSelectedCategory('All');
-                      setSelectedSubcategory('All');
-                    }}
-                    style={styles.deptUnderlineTab}
-                  >
-                    <Text
-                      style={[
-                        styles.deptUnderlineText,
-                        active && styles.deptUnderlineTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {dep.label}
-                    </Text>
-                    {active && <View style={styles.deptUnderlineIndicator} />}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Discovery Workspace: Search + Camera AI Visual Search + Filters + Trending */}
-            <View style={styles.discoveryWrap}>
-              <View style={styles.searchRow}>
-                <View style={styles.searchBox}>
-                  <BoutiqueSearchIcon color={COLORS.muted} />
-                  <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder={t.search}
-                    placeholderTextColor={COLORS.muted}
-                    style={styles.searchInput}
-                  />
-                  {query.length > 0 && (
-                    <TouchableOpacity onPress={() => setQuery('')} style={styles.clearSearchBtn}>
-                      <Text style={styles.clearSearchText}>×</Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={styles.cameraInlineBtn}
-                    onPress={() => setShowCameraModal(true)}
-                    accessibilityLabel="Camera AI Search"
-                  >
-                    <BoutiqueCameraIcon color={COLORS.white} />
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity
-                  style={[styles.filterTriggerBtn, (showFilters || activeFilterCount > 0) && styles.filterTriggerActive]}
-                  onPress={() => setShowFilters((v) => !v)}
-                >
-                  <Text
-                    style={[
-                      styles.filterTriggerText,
-                      (showFilters || activeFilterCount > 0) && styles.filterTriggerTextActive,
-                    ]}
-                  >
-                    {t.filters}
-                    {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Quick-Filter Strip */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.trendingStrip}
-                contentContainerStyle={{ gap: 6, paddingRight: 20, alignItems: 'center' }}
-              >
+          <View style={{ flex: 1, backgroundColor: '#FAFAFA' }}>
+            {/* Crisp Fixed Top Discovery Workspace (prevents search input losing focus & allows instant filtering) */}
+            <View style={styles.stickyDiscoveryTop}>
+              {/* Compact Mobile Department Underline Tabs */}
+              <View style={styles.deptUnderlineBar}>
                 {(
                   [
-                    {
-                      id: 'all',
-                      label: language === 'en' ? 'All' : 'ሁሉም',
-                      active: !newArrivalsOnly && !trendingOnly && !dealsOnly && priceBand === 'all',
-                      onPress: () => {
-                        setNewArrivalsOnly(false);
-                        setTrendingOnly(false);
-                        setDealsOnly(false);
-                        setPriceBand('all');
-                      },
-                    },
-                    {
-                      id: 'new',
-                      label: language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ',
-                      active: newArrivalsOnly,
-                      onPress: () => setNewArrivalsOnly((prev) => !prev),
-                    },
-                    {
-                      id: 'trending',
-                      label: language === 'en' ? 'Trending' : 'ተፈላጊ',
-                      active: trendingOnly,
-                      onPress: () => setTrendingOnly((prev) => !prev),
-                    },
-                    {
-                      id: 'deals',
-                      label: language === 'en' ? 'Flash Deals' : 'ቅናሾች',
-                      active: dealsOnly,
-                      onPress: () => setDealsOnly((prev) => !prev),
-                    },
-                    {
-                      id: 'under5000',
-                      label: language === 'en' ? 'Under 5,000 ETB' : 'ከ5,000 ብር በታች',
-                      active: priceBand === 'under-5000',
-                      onPress: () =>
-                        setPriceBand((prev) => (prev === 'under-5000' ? 'all' : 'under-5000')),
-                    },
+                    { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
+                    { id: 'Women', label: language === 'en' ? 'Women' : 'ሴቶች' },
+                    { id: 'Men', label: language === 'en' ? 'Men' : 'ወንዶች' },
+                    { id: 'Kids', label: language === 'en' ? 'Kids' : 'ልጆች' },
                   ] as const
-                ).map((pill) => (
+                ).map((dep) => {
+                  const active = activeTab === 'shop' && department === dep.id;
+                  return (
+                    <TouchableOpacity
+                      key={`top-dep-${dep.id}`}
+                      onPress={() => {
+                        setActiveTab('shop');
+                        setDepartment(dep.id);
+                        setSelectedCategory('All');
+                        setSelectedSubcategory('All');
+                      }}
+                      style={styles.deptUnderlineTab}
+                    >
+                      <Text
+                        style={[
+                          styles.deptUnderlineText,
+                          active && styles.deptUnderlineTextActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {dep.label}
+                      </Text>
+                      {active && <View style={styles.deptUnderlineIndicator} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.discoveryWrap}>
+                <View style={styles.searchRow}>
+                  <View style={styles.searchBox}>
+                    <BoutiqueSearchIcon color={COLORS.muted} />
+                    <TextInput
+                      value={query}
+                      onChangeText={setQuery}
+                      placeholder={t.search}
+                      placeholderTextColor={COLORS.subtle}
+                      style={styles.searchInput}
+                    />
+                    {query.length > 0 && (
+                      <TouchableOpacity onPress={() => setQuery('')} style={styles.clearSearchBtn}>
+                        <Text style={styles.clearSearchText}>×</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={styles.cameraInlineBtn}
+                      onPress={() => setShowCameraModal(true)}
+                      accessibilityLabel="Camera AI Search"
+                    >
+                      <BoutiqueCameraIcon color={COLORS.white} />
+                    </TouchableOpacity>
+                  </View>
+
                   <TouchableOpacity
-                    key={`qpill-${pill.id}`}
-                    onPress={pill.onPress}
-                    style={[
-                      styles.quickFilterPill,
-                      pill.active && styles.quickFilterPillActive,
-                    ]}
+                    style={[styles.filterTriggerBtn, (showFilters || activeFilterCount > 0) && styles.filterTriggerActive]}
+                    onPress={() => setShowFilters((v) => !v)}
                   >
                     <Text
                       style={[
-                        styles.quickFilterText,
-                        pill.active && styles.quickFilterTextActive,
+                        styles.filterTriggerText,
+                        (showFilters || activeFilterCount > 0) && styles.filterTriggerTextActive,
                       ]}
                     >
-                      {pill.label}
+                      {t.filters}
+                      {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Active Filter Feedback & Reset Strip */}
-              {(department !== 'All' || activeFilterCount > 0 || Boolean(query.trim())) && (
-                <View style={styles.activeFilterBar}>
-                  <Text style={styles.activeFilterBarText} numberOfLines={1}>
-                    {language === 'en'
-                      ? `${results.length} items${
-                          department !== 'All' ? ` · ${departmentLabel(department)}` : ''
-                        }${newArrivalsOnly ? ' · New Arrivals' : ''}${
-                          trendingOnly ? ' · Trending' : ''
-                        }${dealsOnly ? ' · Flash Deals' : ''}${
-                          priceBand === 'under-5000' ? ' · < 5,000 ETB' : ''
-                        }`
-                      : `${results.length} ምርቶች${
-                          department !== 'All' ? ` · ${departmentLabel(department)}` : ''
-                        }${newArrivalsOnly ? ' · አዲስ የገቡ' : ''}${
-                          trendingOnly ? ' · ተፈላጊ' : ''
-                        }${dealsOnly ? ' · ቅናሾች' : ''}${
-                          priceBand === 'under-5000' ? ' · ከ5,000 ብር በታች' : ''
-                        }`}
-                  </Text>
-                  <TouchableOpacity onPress={resetFilters} style={styles.activeFilterResetBtn}>
-                    <Text style={styles.activeFilterResetText}>{t.clearFilters}</Text>
-                  </TouchableOpacity>
                 </View>
-              )}
+
+                {/* Clean Rounded Quick-Filter Pill Strip (matches Web Preview) */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.trendingStrip}
+                  contentContainerStyle={{ gap: 8, paddingRight: 20, alignItems: 'center' }}
+                >
+                  {(
+                    [
+                      {
+                        id: 'new',
+                        label: language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ',
+                        active: newArrivalsOnly,
+                        accent: 'dark' as const,
+                        onPress: () => {
+                          setActiveTab('shop');
+                          setNewArrivalsOnly((prev) => !prev);
+                        },
+                      },
+                      {
+                        id: 'trending',
+                        label: language === 'en' ? 'Trending' : 'ተወዳጅ',
+                        active: trendingOnly,
+                        accent: 'dark' as const,
+                        onPress: () => {
+                          setActiveTab('shop');
+                          setTrendingOnly((prev) => !prev);
+                        },
+                      },
+                      {
+                        id: 'deals',
+                        label: language === 'en' ? 'Flash Deals' : 'ልዩ ቅናሾች',
+                        active: dealsOnly,
+                        accent: 'orange' as const,
+                        onPress: () => {
+                          setActiveTab('shop');
+                          setDealsOnly((prev) => !prev);
+                        },
+                      },
+                      {
+                        id: 'under5000',
+                        label: language === 'en' ? 'Under 5,000 ETB' : 'ከ5,000 ብር በታች',
+                        active: priceBand === 'under-5000',
+                        accent: 'dark' as const,
+                        onPress: () => {
+                          setActiveTab('shop');
+                          setPriceBand((prev) => (prev === 'under-5000' ? 'all' : 'under-5000'));
+                        },
+                      },
+                    ]
+                  ).map((pill) => (
+                    <TouchableOpacity
+                      key={`qpill-${pill.id}`}
+                      onPress={pill.onPress}
+                      style={[
+                        styles.quickFilterPill,
+                        pill.active &&
+                          (pill.accent === 'orange'
+                            ? styles.quickFilterPillOrangeActive
+                            : styles.quickFilterPillActive),
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        {pill.id === 'deals' && (
+                          <View
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: 3,
+                              backgroundColor: pill.active ? '#FFFFFF' : '#F97316',
+                            }}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.quickFilterText,
+                            pill.active && styles.quickFilterTextActive,
+                          ]}
+                        >
+                          {pill.label}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {/* Active Filter Feedback & Reset Strip */}
+                {(department !== 'All' || activeFilterCount > 0 || Boolean(query.trim())) && (
+                  <View style={styles.activeFilterBar}>
+                    <Text style={styles.activeFilterBarText} numberOfLines={1}>
+                      {language === 'en'
+                        ? `${results.length} items${
+                            department !== 'All' ? ` · ${departmentLabel(department)}` : ''
+                          }${newArrivalsOnly ? ' · New Arrivals' : ''}${
+                            trendingOnly ? ' · Trending' : ''
+                          }${dealsOnly ? ' · Flash Deals' : ''}${
+                            priceBand === 'under-5000' ? ' · < 5,000 ETB' : ''
+                          }`
+                        : `${results.length} ምርቶች${
+                            department !== 'All' ? ` · ${departmentLabel(department)}` : ''
+                          }${newArrivalsOnly ? ' · አዲስ የገቡ' : ''}${
+                            trendingOnly ? ' · ተፈላጊ' : ''
+                          }${dealsOnly ? ' · ቅናሾች' : ''}${
+                            priceBand === 'under-5000' ? ' · ከ5,000 ብር በታች' : ''
+                          }`}
+                    </Text>
+                    <TouchableOpacity onPress={resetFilters} style={styles.activeFilterResetBtn}>
+                      <Text style={styles.activeFilterResetText}>{t.clearFilters}</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Real-Time Search Suggestions Overlay */}
+                {hasSearchSuggestions && (
+                  <View style={styles.suggestionsDropdown}>
+                    {searchSuggestions.categories.length > 0 && (
+                      <View style={styles.suggestionSection}>
+                        <Text style={styles.suggestionSectionLabel}>
+                          {language === 'en' ? 'CATEGORIES' : 'ምድቦች'}
+                        </Text>
+                        <View style={styles.suggestionChipRow}>
+                          {searchSuggestions.categories.map((catName) => (
+                            <TouchableOpacity
+                              key={`sugg-cat-${catName}`}
+                              onPress={() => {
+                                setSelectedCategory(catName);
+                                setQuery('');
+                              }}
+                              style={styles.suggestionCatChip}
+                            >
+                              <Text style={styles.suggestionCatChipText}>{catName}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+
+                    {searchSuggestions.brands.length > 0 && (
+                      <View style={styles.suggestionSection}>
+                        <Text style={styles.suggestionSectionLabel}>
+                          {language === 'en' ? 'BRANDS' : 'ብራንዶች'}
+                        </Text>
+                        <View style={styles.suggestionChipRow}>
+                          {searchSuggestions.brands.map((brandName) => (
+                            <TouchableOpacity
+                              key={`sugg-brand-${brandName}`}
+                              onPress={() => setQuery(brandName)}
+                              style={styles.suggestionBrandChip}
+                            >
+                              <Text style={styles.suggestionBrandChipText}>{brandName}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+
+                    {searchSuggestions.products.length > 0 && (
+                      <View style={styles.suggestionProdSection}>
+                        <Text style={styles.suggestionSectionLabel}>
+                          {language === 'en' ? 'MATCHING PRODUCTS' : 'የሚዛመዱ ምርቶች'}
+                        </Text>
+                        {searchSuggestions.products.map((prodName, idx) => (
+                          <TouchableOpacity
+                            key={`sugg-prod-${idx}`}
+                            onPress={() => setQuery(prodName)}
+                            style={styles.suggestionProdRow}
+                          >
+                            <Text style={styles.suggestionProdText} numberOfLines={1}>
+                              {prodName}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {/* Collapsible Multi-Facet Filter Panel */}
+                {showFilters && (
+                  <View style={styles.filterPanel}>
+                    <View style={styles.filterPanelHead}>
+                      <Text style={styles.filterPanelTitle}>{t.filters}</Text>
+                      <TouchableOpacity onPress={resetFilters}>
+                        <Text style={styles.resetFilterLink}>{t.clearFilters}</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={styles.filterSubLabel}>{t.colors}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                      <TouchableOpacity
+                        onPress={() => setColorFilter('All')}
+                        style={[styles.miniChip, colorFilter === 'All' && styles.miniChipActive]}
+                      >
+                        <Text style={[styles.miniChipText, colorFilter === 'All' && styles.miniChipTextActive]}>
+                          {t.all}
+                        </Text>
+                      </TouchableOpacity>
+                      {availableColors.map((sw) => {
+                        const swatchAm = publishedProducts
+                          .flatMap((p) => p.colorSwatches ?? [])
+                          .find((c) => c.name.toLowerCase() === sw.name.toLowerCase())?.nameAm;
+                        return (
+                          <TouchableOpacity
+                            key={sw.name}
+                            onPress={() => setColorFilter(colorFilter === sw.name ? 'All' : sw.name)}
+                            style={[styles.miniChip, colorFilter === sw.name && styles.miniChipActive]}
+                          >
+                            <View style={[styles.miniDot, { backgroundColor: sw.hex }]} />
+                            <Text style={[styles.miniChipText, colorFilter === sw.name && styles.miniChipTextActive]}>
+                              {language === 'en' ? sw.name : swatchAm || sw.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
+                    <Text style={styles.filterSubLabel}>{t.sizes}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                      <TouchableOpacity
+                        onPress={() => setSizeFilter('All')}
+                        style={[styles.miniChip, sizeFilter === 'All' && styles.miniChipActive]}
+                      >
+                        <Text style={[styles.miniChipText, sizeFilter === 'All' && styles.miniChipTextActive]}>
+                          {t.all}
+                        </Text>
+                      </TouchableOpacity>
+                      {availableSizes.map((sz) => (
+                        <TouchableOpacity
+                          key={sz}
+                          onPress={() => setSizeFilter(sizeFilter === sz ? 'All' : sz)}
+                          style={[styles.miniChip, sizeFilter === sz && styles.miniChipActive]}
+                        >
+                          <Text style={[styles.miniChipText, sizeFilter === sz && styles.miniChipTextActive]}>
+                            {getLocalizedSize(sz, language)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
+                    <Text style={styles.filterSubLabel}>
+                      {language === 'en' ? 'Price & Sort' : 'ዋጋ እና ደርድር'}
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                      {(
+                        [
+                          { id: 'all', label: t.all },
+                          { id: 'under-2500', label: '< 2,500' },
+                          { id: 'under-5000', label: '< 5,000' },
+                          { id: '2500-5000', label: '2.5k–5k' },
+                          { id: 'over-5000', label: '5,000+' },
+                        ] as const
+                      ).map((b) => (
+                        <TouchableOpacity
+                          key={b.id}
+                          onPress={() => setPriceBand(b.id)}
+                          style={[styles.miniChip, priceBand === b.id && styles.miniChipActive]}
+                        >
+                          <Text style={[styles.miniChipText, priceBand === b.id && styles.miniChipTextActive]}>
+                            {b.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                      {(
+                        [
+                          { id: 'featured', label: language === 'en' ? 'Featured' : 'የተመረጡ' },
+                          { id: 'newest', label: language === 'en' ? 'Newest' : 'አዲስ' },
+                          { id: 'bestselling', label: language === 'en' ? 'Best Selling' : 'ብዙ የተሸጡ' },
+                          { id: 'price-asc', label: 'ETB ↑' },
+                          { id: 'price-desc', label: 'ETB ↓' },
+                          { id: 'rating', label: '★ Top' },
+                        ] as const
+                      ).map((s) => (
+                        <TouchableOpacity
+                          key={s.id}
+                          onPress={() => setSortBy(s.id)}
+                          style={[styles.miniChip, sortBy === s.id && styles.miniChipActive]}
+                        >
+                          <Text style={[styles.miniChipText, sortBy === s.id && styles.miniChipTextActive]}>
+                            {s.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
             </View>
 
-            {/* Real-Time Search Suggestions Overlay */}
-            {hasSearchSuggestions && (
-              <View style={styles.suggestionsDropdown}>
-                {searchSuggestions.categories.length > 0 && (
-                  <View style={styles.suggestionSection}>
-                    <Text style={styles.suggestionSectionLabel}>
-                      {language === 'en' ? 'CATEGORIES' : 'ምድቦች'}
-                    </Text>
-                    <View style={styles.suggestionChipRow}>
-                      {searchSuggestions.categories.map((catName) => (
-                        <TouchableOpacity
-                          key={`sugg-cat-${catName}`}
-                          onPress={() => {
-                            setSelectedCategory(catName);
-                            setQuery('');
-                          }}
-                          style={styles.suggestionCatChip}
-                        >
-                          <Text style={styles.suggestionCatChipText}>{catName}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {searchSuggestions.brands.length > 0 && (
-                  <View style={styles.suggestionSection}>
-                    <Text style={styles.suggestionSectionLabel}>
-                      {language === 'en' ? 'BRANDS' : 'ብራንዶች'}
-                    </Text>
-                    <View style={styles.suggestionChipRow}>
-                      {searchSuggestions.brands.map((brandName) => (
-                        <TouchableOpacity
-                          key={`sugg-brand-${brandName}`}
-                          onPress={() => setQuery(brandName)}
-                          style={styles.suggestionBrandChip}
-                        >
-                          <Text style={styles.suggestionBrandChipText}>{brandName}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {searchSuggestions.products.length > 0 && (
-                  <View style={styles.suggestionProdSection}>
-                    <Text style={styles.suggestionSectionLabel}>
-                      {language === 'en' ? 'MATCHING PRODUCTS' : 'የሚዛመዱ ምርቶች'}
-                    </Text>
-                    {searchSuggestions.products.map((prodName, idx) => (
-                      <TouchableOpacity
-                        key={`sugg-prod-${idx}`}
-                        onPress={() => setQuery(prodName)}
-                        style={styles.suggestionProdRow}
-                      >
-                        <Text style={styles.suggestionProdText} numberOfLines={1}>
-                          {prodName}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-              </View>
-            )}
-
-            {/* Collapsible Multi-Facet Filter Panel */}
-            {showFilters && (
-              <View style={styles.filterPanel}>
-                <View style={styles.filterPanelHead}>
-                  <Text style={styles.filterPanelTitle}>{t.filters}</Text>
-                  <TouchableOpacity onPress={resetFilters}>
-                    <Text style={styles.resetFilterLink}>{t.clearFilters}</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={styles.filterSubLabel}>{t.colors}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
-                  <TouchableOpacity
-                    onPress={() => setColorFilter('All')}
-                    style={[styles.miniChip, colorFilter === 'All' && styles.miniChipActive]}
-                  >
-                    <Text style={[styles.miniChipText, colorFilter === 'All' && styles.miniChipTextActive]}>
-                      {t.all}
-                    </Text>
-                  </TouchableOpacity>
-                  {availableColors.map((sw) => {
-                    const swatchAm = publishedProducts
-                      .flatMap((p) => p.colorSwatches ?? [])
-                      .find((c) => c.name.toLowerCase() === sw.name.toLowerCase())?.nameAm;
-                    return (
-                      <TouchableOpacity
-                        key={sw.name}
-                        onPress={() => setColorFilter(colorFilter === sw.name ? 'All' : sw.name)}
-                        style={[styles.miniChip, colorFilter === sw.name && styles.miniChipActive]}
-                      >
-                        <View style={[styles.miniDot, { backgroundColor: sw.hex }]} />
-                        <Text style={[styles.miniChipText, colorFilter === sw.name && styles.miniChipTextActive]}>
-                          {language === 'en' ? sw.name : swatchAm || sw.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                <Text style={styles.filterSubLabel}>{t.sizes}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
-                  <TouchableOpacity
-                    onPress={() => setSizeFilter('All')}
-                    style={[styles.miniChip, sizeFilter === 'All' && styles.miniChipActive]}
-                  >
-                    <Text style={[styles.miniChipText, sizeFilter === 'All' && styles.miniChipTextActive]}>
-                      {t.all}
-                    </Text>
-                  </TouchableOpacity>
-                  {availableSizes.map((sz) => (
-                    <TouchableOpacity
-                      key={sz}
-                      onPress={() => setSizeFilter(sizeFilter === sz ? 'All' : sz)}
-                      style={[styles.miniChip, sizeFilter === sz && styles.miniChipActive]}
-                    >
-                      <Text style={[styles.miniChipText, sizeFilter === sz && styles.miniChipTextActive]}>
-                        {getLocalizedSize(sz, language)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-
-                <Text style={styles.filterSubLabel}>
-                  {language === 'en' ? 'Price & Sort' : 'ዋጋ እና ደርድር'}
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
-                  {(
-                    [
-                      { id: 'all', label: t.all },
-                      { id: 'under-2500', label: '< 2,500' },
-                      { id: 'under-5000', label: '< 5,000' },
-                      { id: '2500-5000', label: '2.5k–5k' },
-                      { id: 'over-5000', label: '5,000+' },
-                    ] as const
-                  ).map((b) => (
-                    <TouchableOpacity
-                      key={b.id}
-                      onPress={() => setPriceBand(b.id)}
-                      style={[styles.miniChip, priceBand === b.id && styles.miniChipActive]}
-                    >
-                      <Text style={[styles.miniChipText, priceBand === b.id && styles.miniChipTextActive]}>
-                        {b.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                  {(
-                    [
-                      { id: 'featured', label: language === 'en' ? 'Featured' : 'የተመረጡ' },
-                      { id: 'newest', label: language === 'en' ? 'Newest' : 'አዲስ' },
-                      { id: 'bestselling', label: language === 'en' ? 'Best Selling' : 'ብዙ የተሸጡ' },
-                      { id: 'price-asc', label: 'ETB ↑' },
-                      { id: 'price-desc', label: 'ETB ↓' },
-                      { id: 'rating', label: '★ Top' },
-                    ] as const
-                  ).map((s) => (
-                    <TouchableOpacity
-                      key={s.id}
-                      onPress={() => setSortBy(s.id)}
-                      style={[styles.miniChip, sortBy === s.id && styles.miniChipActive]}
-                    >
-                      <Text style={[styles.miniChipText, sortBy === s.id && styles.miniChipTextActive]}>
-                        {s.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Wishlist Header */}
-            {activeTab === 'wishlist' && (
-              <View style={styles.wishlistBanner}>
-                <View>
-                  <Text style={styles.wishlistEyebrow}>{t.wishlist.toUpperCase()}</Text>
-                  <Text style={styles.sectionTitleSerif}>
-                    {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.wishlistBackBtn}
-                  onPress={() => setActiveTab('shop')}
-                >
-                  <Text style={styles.wishlistBackText}>{t.backToShop}</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Asymmetric Editorial Split Hero Card + 4-Tile Boutique Service Strip */}
-            {activeTab === 'shop' &&
-              !query.trim() &&
-              selectedCategory === 'All' &&
-              !dealsOnly &&
-              !trendingOnly &&
-              !newArrivalsOnly && (
-                <View style={styles.heroSection}>
-                  <View style={styles.heroSplitCard}>
-                    <TouchableOpacity
-                      activeOpacity={activeHeroSlide.featuredProduct ? 0.85 : 1}
-                      onPress={() => {
-                        if (activeHeroSlide.featuredProduct) {
-                          openProductDetails(activeHeroSlide.featuredProduct);
-                        }
-                      }}
-                      style={styles.heroImageFrame}
-                    >
-                      <Image
-                        source={resolveImageSource(activeHeroSlide.image, apiBaseUrl)}
-                        style={styles.heroSplitImage}
-                        resizeMode="cover"
-                      />
-                    </TouchableOpacity>
-
-                    <View style={styles.heroCopyPanel}>
-                      <View style={styles.heroKickerRow}>
-                        <View
-                          style={[
-                            styles.heroKickerRule,
-                            { backgroundColor: activeHeroSlide.accentHex },
-                          ]}
-                        />
-                        <Text style={styles.heroKickerText}>
-                          {String((heroSlideIndex % dynamicHeroSlides.length) + 1).padStart(2, '0')} ·{' '}
-                          {language === 'en' ? activeHeroSlide.badgeEn : activeHeroSlide.badgeAm}
+            <FlatList
+              ref={mainScrollRef}
+              data={results.length === 0 && catalogSyncing && activeTab === 'shop' ? [] : results}
+              numColumns={2}
+              keyExtractor={(item) => item.id}
+              columnWrapperStyle={styles.gridFlatRow}
+              contentContainerStyle={styles.flatContent}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={6}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => (
+                <ExpoProductCard
+                  product={item}
+                  language={language}
+                  isSaved={favoritesSet.has(item.id)}
+                  apiBaseUrl={apiBaseUrl}
+                  samplePhotoLabel={t.samplePhoto}
+                  deptLabel={departmentLabel(item.department)}
+                  onOpenDetails={openProductDetails}
+                  onToggleFavorite={toggleFavorite}
+                />
+              )}
+              ListHeaderComponent={
+                <View style={{ paddingHorizontal: 14 }}>
+                  {/* Wishlist Header */}
+                  {activeTab === 'wishlist' && (
+                    <View style={styles.wishlistBanner}>
+                      <View>
+                        <Text style={styles.wishlistEyebrow}>{t.wishlist.toUpperCase()}</Text>
+                        <Text style={styles.sectionTitleSerif}>
+                          {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'} ({favorites.length})
                         </Text>
                       </View>
+                      <TouchableOpacity
+                        style={styles.wishlistBackBtn}
+                        onPress={() => setActiveTab('shop')}
+                      >
+                        <Text style={styles.wishlistBackText}>{t.backToShop}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
 
-                      <Text style={styles.heroSplitTitle}>
-                        {language === 'en' ? activeHeroSlide.titleEn : activeHeroSlide.titleAm}
-                      </Text>
+                  {/* Compact Side-by-Side Split Hero Card + Clean Trust Strip (matches Web Preview) */}
+                  {activeTab === 'shop' &&
+                    !query.trim() &&
+                    selectedCategory === 'All' &&
+                    !dealsOnly &&
+                    !trendingOnly &&
+                    !newArrivalsOnly && (
+                      <View style={styles.heroSection}>
+                        <View style={styles.heroSplitCard}>
+                          <View style={styles.heroCopyPanel}>
+                            <View>
+                              <Text style={styles.heroKickerOrange} numberOfLines={1}>
+                                {language === 'en' ? activeHeroSlide.badgeEn : activeHeroSlide.badgeAm}
+                              </Text>
 
-                      <Text style={styles.heroSplitSubtitle} numberOfLines={2}>
-                        {language === 'en' ? activeHeroSlide.subtitleEn : activeHeroSlide.subtitleAm}
-                      </Text>
+                              <Text style={styles.heroSplitTitle} numberOfLines={2}>
+                                {language === 'en' ? activeHeroSlide.titleEn : activeHeroSlide.titleAm}
+                              </Text>
 
-                      <View style={styles.heroActionsRow}>
-                        <TouchableOpacity
-                          style={styles.heroObsidianCtaBtn}
-                          onPress={() => {
-                            if (activeHeroSlide.featuredProduct) {
-                              openProductDetails(activeHeroSlide.featuredProduct);
-                            } else {
-                              setDepartment(activeHeroSlide.department);
-                              setSelectedCategory('All');
-                              setSelectedSubcategory('All');
-                            }
-                          }}
-                        >
-                          <Text style={styles.heroObsidianCtaText} numberOfLines={1}>
-                            {(language === 'en' ? activeHeroSlide.ctaEn : activeHeroSlide.ctaAm).toUpperCase()} →
-                          </Text>
-                        </TouchableOpacity>
+                              <Text style={styles.heroSplitSubtitle} numberOfLines={2}>
+                                {language === 'en' ? activeHeroSlide.subtitleEn : activeHeroSlide.subtitleAm}
+                              </Text>
 
-                        <TouchableOpacity
-                          style={styles.heroVisualSearchBtn}
-                          onPress={() => setShowCameraModal(true)}
-                        >
-                          <BoutiqueCameraIcon color={COLORS.ink} />
-                          <Text style={styles.heroVisualSearchText}>
-                            {language === 'en' ? 'Visual Search' : 'በፎቶ ፈልግ'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
+                              <View style={styles.heroActionsRow}>
+                                <TouchableOpacity
+                                  style={styles.heroObsidianCtaBtn}
+                                  onPress={() => {
+                                    if (activeHeroSlide.featuredProduct) {
+                                      openProductDetails(activeHeroSlide.featuredProduct);
+                                    } else {
+                                      setDepartment(activeHeroSlide.department);
+                                      setSelectedCategory('All');
+                                      setSelectedSubcategory('All');
+                                    }
+                                  }}
+                                >
+                                  <Text style={styles.heroObsidianCtaText} numberOfLines={1}>
+                                    {language === 'en' ? activeHeroSlide.ctaEn : activeHeroSlide.ctaAm} →
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
 
-                      <View style={styles.heroBottomNav}>
-                        <View style={styles.heroBarsRow}>
-                          {dynamicHeroSlides.map((sl, idx) => {
-                            const isActive = heroSlideIndex % dynamicHeroSlides.length === idx;
-                            return (
-                              <TouchableOpacity
-                                key={sl.id}
-                                onPress={() => setHeroSlideIndex(idx)}
-                                style={styles.heroBarTouch}
-                              >
-                                <View
-                                  style={[styles.heroBar, isActive && styles.heroBarActive]}
-                                />
-                              </TouchableOpacity>
-                            );
-                          })}
-                          <Text style={styles.heroCounterText}>
-                            {String((heroSlideIndex % dynamicHeroSlides.length) + 1).padStart(2, '0')}/
-                            {String(dynamicHeroSlides.length).padStart(2, '0')}
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                            {department === 'All' && (
+                              <View style={styles.heroBottomNav}>
+                                <View style={styles.heroBarsRow}>
+                                  {dynamicHeroSlides.map((sl, idx) => {
+                                    const isActive = heroSlideIndex % dynamicHeroSlides.length === idx;
+                                    return (
+                                      <TouchableOpacity
+                                        key={sl.id}
+                                        onPress={() => setHeroSlideIndex(idx)}
+                                        style={styles.heroBarTouch}
+                                      >
+                                        <View
+                                          style={[styles.heroBar, isActive && styles.heroBarActive]}
+                                        />
+                                      </TouchableOpacity>
+                                    );
+                                  })}
+                                  <Text style={styles.heroCounterText}>
+                                    {String((heroSlideIndex % dynamicHeroSlides.length) + 1).padStart(2, '0')}/
+                                    {String(dynamicHeroSlides.length).padStart(2, '0')}
+                                  </Text>
+                                </View>
+                                <View style={{ flexDirection: 'row', gap: 4 }}>
+                                  <TouchableOpacity
+                                    style={styles.heroArrowBtn}
+                                    onPress={() =>
+                                      setHeroSlideIndex(
+                                        (prev) => (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
+                                      )
+                                    }
+                                  >
+                                    <Text style={styles.heroArrowText}>‹</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={styles.heroArrowBtn}
+                                    onPress={() =>
+                                      setHeroSlideIndex((prev) => (prev + 1) % dynamicHeroSlides.length)
+                                    }
+                                  >
+                                    <Text style={styles.heroArrowText}>›</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            )}
+                          </View>
+
                           <TouchableOpacity
-                            style={styles.heroArrowBtn}
-                            onPress={() =>
-                              setHeroSlideIndex(
-                                (prev) => (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
-                              )
-                            }
+                            activeOpacity={activeHeroSlide.featuredProduct ? 0.85 : 1}
+                            onPress={() => {
+                              if (activeHeroSlide.featuredProduct) {
+                                openProductDetails(activeHeroSlide.featuredProduct);
+                              }
+                            }}
+                            style={styles.heroImageFrame}
                           >
-                            <Text style={styles.heroArrowText}>‹</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.heroArrowBtn}
-                            onPress={() =>
-                              setHeroSlideIndex((prev) => (prev + 1) % dynamicHeroSlides.length)
-                            }
-                          >
-                            <Text style={styles.heroArrowText}>›</Text>
+                            <Image
+                              source={resolveImageSource(activeHeroSlide.image, apiBaseUrl)}
+                              style={styles.heroSplitImage}
+                              resizeMode="cover"
+                            />
                           </TouchableOpacity>
                         </View>
-                      </View>
-                    </View>
-                  </View>
 
-                  {/* Department Trending Items & Interactive "Pair This With" Outfit Suggestions */}
-                  {(heroTrendingItems.length > 0 || heroPairingItems.length > 0) && (
-                    <View style={styles.heroShelfContainer}>
-                      {/* Trending Items Shelf */}
-                      {heroTrendingItems.length > 0 && (
-                        <View style={styles.heroShelfBlock}>
-                          <View style={styles.heroShelfHeader}>
-                            <View style={styles.heroShelfTitleRow}>
-                              <Text style={styles.heroShelfEmoji}>🔥</Text>
-                              <Text style={styles.heroShelfTitle}>
-                                {language === 'en'
-                                  ? `Trending in ${heroFocusDept}`
-                                  : `በ${heroFocusDept === 'Women' ? 'ሴቶች' : heroFocusDept === 'Men' ? 'ወንዶች' : 'ልጆች'} ተፈላጊ`}
+                        {/* Clean Single-Line Trust Strip (no noisy emojis) */}
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          style={styles.trustStripBar}
+                          contentContainerStyle={styles.trustStripContent}
+                        >
+                          <View style={styles.trustStripItem}>
+                            <Text style={styles.trustStripText}>
+                              {language === 'en' ? 'Free Addis Delivery ETB 5,000+' : 'ከ5,000 ብር በላይ ነጻ ማድረስ'}
+                            </Text>
+                          </View>
+                          <Text style={styles.trustStripDot}>·</Text>
+                          <View style={styles.trustStripItem}>
+                            <Text style={styles.trustStripText}>
+                              {language === 'en' ? 'BELIKA10 · 10% Off' : 'ኮድ BELIKA10 · 10% ቅናሽ'}
+                            </Text>
+                          </View>
+                          <Text style={styles.trustStripDot}>·</Text>
+                          <View style={styles.trustStripItem}>
+                            <Text style={styles.trustStripText}>
+                              {language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}
+                            </Text>
+                          </View>
+                          <Text style={styles.trustStripDot}>·</Text>
+                          <View style={styles.trustStripItem}>
+                            <Text style={styles.trustStripText}>
+                              {getActivePaymentMethods(branches.Women, language, chapaConfigured)
+                                .map((m) => m.shortLabel)
+                                .join(' · ')}
+                            </Text>
+                          </View>
+                        </ScrollView>
+                      </View>
+                    )}
+
+                  {/* Horizontal Swipe Shelf 1: New Arrivals (matches Web order) */}
+                  {activeTab === 'shop' &&
+                    !query.trim() &&
+                    selectedCategory === 'All' &&
+                    !dealsOnly &&
+                    !trendingOnly &&
+                    !newArrivalsOnly &&
+                    (() => {
+                      const shelfItems = newArrivalsShelf.filter(
+                        (p) => p.id !== activeHeroSlide.featuredProduct?.id,
+                      );
+                      if (shelfItems.length === 0) return null;
+                      return (
+                        <View style={styles.newArrivalsShelf}>
+                          <View style={styles.newArrivalsShelfHeader}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={{ color: '#F97316', fontSize: 13 }}>✦</Text>
+                              <Text style={styles.sectionTitleSerif}>
+                                {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
                               </Text>
                             </View>
                             <TouchableOpacity
                               onPress={() => {
-                                setDepartment(heroFocusDept);
-                                setSortBy('bestselling');
+                                setNewArrivalsOnly(true);
+                                setSortBy('newest');
                               }}
+                              style={styles.newArrivalsSeeAllBtn}
                             >
-                              <Text style={styles.heroShelfLink}>
-                                {language === 'en' ? 'View trending' : 'ሁሉንም እይ'}
+                              <Text style={styles.newArrivalsSeeAllText}>
+                                {language === 'en' ? 'See All →' : 'ሁሉንም እይ →'}
                               </Text>
                             </TouchableOpacity>
                           </View>
-                          <View style={styles.heroShelfItemsRow}>
-                            {heroTrendingItems.map((item) => (
-                              <View key={`hero-trend-${item.id}`} style={styles.heroShelfCard}>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ paddingRight: 16 }}
+                          >
+                            {shelfItems.map((item) => {
+                              const disc =
+                                item.compareAtPrice && item.compareAtPrice > item.price
+                                  ? Math.round(
+                                      ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
+                                    )
+                                  : null;
+                              return (
                                 <TouchableOpacity
-                                  activeOpacity={0.85}
+                                  key={`new-shelf-${item.id}`}
+                                  style={styles.newArrivalMiniCard}
                                   onPress={() => openProductDetails(item)}
-                                  style={styles.heroShelfThumbWrap}
                                 >
+                                  <View style={styles.newArrivalMiniPhoto}>
+                                    <Image
+                                      source={resolveImageSource(item.images?.[0], apiBaseUrl)}
+                                      style={styles.productRealPhoto}
+                                      resizeMode="cover"
+                                    />
+                                    {disc ? (
+                                      <View style={[styles.badgeTag, { backgroundColor: '#EA580C' }]}>
+                                        <Text style={styles.badgeTagText}>−{disc}%</Text>
+                                      </View>
+                                    ) : item.isNew || item.badge === 'New' ? (
+                                      <View style={styles.badgeTag}>
+                                        <Text style={styles.badgeTagText}>
+                                          {language === 'en' ? 'NEW' : 'አዲስ'}
+                                        </Text>
+                                      </View>
+                                    ) : null}
+                                  </View>
+                                  <Text style={styles.newArrivalMiniName} numberOfLines={2}>
+                                    {language === 'en' ? item.name : item.nameAm}
+                                  </Text>
+                                  <View
+                                    style={{
+                                      flexDirection: 'row',
+                                      alignItems: 'baseline',
+                                      gap: 4,
+                                      marginTop: 2,
+                                      paddingHorizontal: 8,
+                                      paddingBottom: 8,
+                                    }}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.newArrivalMiniPrice,
+                                        disc ? { color: '#C2410C' } : null,
+                                      ]}
+                                    >
+                                      ETB {item.price.toLocaleString('en-US')}
+                                    </Text>
+                                    {item.compareAtPrice && item.compareAtPrice > item.price ? (
+                                      <Text style={[styles.strikePrice, { fontSize: 9.5 }]}>
+                                        {item.compareAtPrice.toLocaleString('en-US')}
+                                      </Text>
+                                    ) : null}
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      );
+                    })()}
+
+                  {/* Horizontal Swipe Shelf 2: Flash Deals with Isolated Countdown (matches Web borderless clean shelf) */}
+                  {activeTab === 'shop' &&
+                    !query.trim() &&
+                    selectedCategory === 'All' &&
+                    !dealsOnly &&
+                    !trendingOnly &&
+                    flashDrops.length > 0 && (
+                      <View style={styles.flashSectionBox}>
+                        <View style={styles.flashHeadRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={styles.sectionTitleSerif}>
+                              {language === 'en' ? 'Flash Deals' : 'ልዩ ቅናሾች'}
+                            </Text>
+                            <FlashCountdownBadge />
+                          </View>
+                          <TouchableOpacity onPress={() => setDealsOnly(true)}>
+                            <Text style={styles.newArrivalsSeeAllText}>
+                              {language === 'en' ? 'See All →' : 'ሁሉንም እይ →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ paddingRight: 16 }}
+                        >
+                          {flashDrops.map((item) => {
+                            const discountPct =
+                              item.compareAtPrice && item.compareAtPrice > item.price
+                                ? Math.round(
+                                    ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
+                                  )
+                                : null;
+                            return (
+                              <TouchableOpacity
+                                key={`flash-${item.id}`}
+                                style={styles.flashRailCard}
+                                onPress={() => openProductDetails(item)}
+                              >
+                                <View style={styles.flashRailPhotoWrap}>
                                   {item.images?.[0] ? (
                                     <Image
                                       source={resolveImageSource(item.images[0], apiBaseUrl)}
-                                      style={styles.heroShelfThumb}
+                                      style={styles.flashGridImage}
                                       resizeMode="cover"
                                     />
                                   ) : (
-                                    <View style={[styles.heroShelfThumb, { backgroundColor: item.tint, alignItems: 'center', justifyContent: 'center' }]}>
-                                      <Text style={{ fontSize: 20 }}>{item.emoji}</Text>
+                                    <View style={[styles.flashGridImage, { alignItems: 'center', justifyContent: 'center' }]}>
+                                      <Text style={styles.placardMonogram}>{monogramFor(item.name)}</Text>
                                     </View>
                                   )}
-                                </TouchableOpacity>
-                                <View style={styles.heroShelfCardContent}>
-                                  <TouchableOpacity
-                                    activeOpacity={0.7}
-                                    onPress={() => openProductDetails(item)}
-                                    style={{ flex: 1, minWidth: 0 }}
-                                  >
-                                    <Text style={styles.heroShelfItemName} numberOfLines={1}>
-                                      {language === 'en' ? item.name : item.nameAm}
-                                    </Text>
-                                    <Text style={styles.heroShelfItemPrice}>
+                                  {discountPct ? (
+                                    <View style={styles.crimsonBadgeTag}>
+                                      <Text style={styles.badgeTagText}>−{discountPct}%</Text>
+                                    </View>
+                                  ) : null}
+                                </View>
+                                <View style={{ padding: 9 }}>
+                                  <Text style={styles.featuredName} numberOfLines={2}>
+                                    {language === 'en' ? item.name : item.nameAm}
+                                  </Text>
+                                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 3 }}>
+                                    <Text style={[styles.featuredPrice, { color: '#C2410C' }]}>
                                       ETB {item.price.toLocaleString('en-US')}
                                     </Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity
-                                    style={styles.heroQuickAddBtn}
-                                    onPress={() => handleQuickAddRecommendation(item)}
-                                    accessibilityLabel={`Add ${item.name} to bag`}
-                                  >
-                                    <Text style={styles.heroQuickAddText}>+</Text>
-                                  </TouchableOpacity>
+                                    {item.compareAtPrice ? (
+                                      <Text style={styles.strikePrice}>
+                                        {item.compareAtPrice.toLocaleString('en-US')}
+                                      </Text>
+                                    ) : null}
+                                  </View>
                                 </View>
-                              </View>
-                            ))}
-                          </View>
-                        </View>
-                      )}
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+                    )}
 
-                      {/* Interactive "Pair This With" Outfit Suggestions */}
-                      {heroPairingItems.length > 0 && (
-                        <View style={[styles.heroShelfBlock, { borderTopWidth: 1, borderTopColor: '#E5E7EB' }]}>
-                          <View style={styles.heroShelfHeader}>
-                            <View style={styles.heroShelfTitleRow}>
-                              <Text style={styles.heroShelfEmoji}>✨</Text>
-                              <Text style={styles.heroShelfTitle}>
-                                {language === 'en' ? 'Pair This With' : 'ከዚህ ጋር የሚሄድ'}
-                              </Text>
-                            </View>
-                            <Text style={styles.heroShelfSub}>
-                              {language === 'en' ? 'Tap + to style your look' : 'ለመጨመር + ይንኩ'}
-                            </Text>
+                  {/* Visual Category Story Strip (matches Web order) */}
+                  {activeTab === 'shop' && (
+                    <View style={styles.categoryWrap}>
+                      <View style={styles.listHeading}>
+                        <Text style={styles.categoryHeadingCaps}>
+                          {t.categories.toUpperCase()} ({visibleCategories.length})
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setDrawerBrowseDep(department);
+                            setShowCategoryDrawer(true);
+                          }}
+                        >
+                          <Text style={styles.manageCatsLink}>
+                            {language === 'en' ? 'Browse All ›' : 'ሁሉንም እይ ›'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.circularCatRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setSelectedCategory('All');
+                            setSelectedSubcategory('All');
+                          }}
+                          style={styles.circularCatItem}
+                        >
+                          <View
+                            style={[
+                              styles.circularCatBubble,
+                              selectedCategory === 'All' && styles.circularCatBubbleActive,
+                            ]}
+                          >
+                            <BoutiqueCategoriesIcon
+                              color={selectedCategory === 'All' ? COLORS.gold : COLORS.ink}
+                            />
                           </View>
-                          <View style={styles.heroShelfItemsRow}>
-                            {heroPairingItems.map((pairItem) => (
-                              <View key={`hero-pair-${pairItem.id}`} style={styles.heroShelfCard}>
-                                <TouchableOpacity
-                                  activeOpacity={0.85}
-                                  onPress={() => openProductDetails(pairItem)}
-                                  style={styles.heroShelfThumbWrap}
-                                >
-                                  {pairItem.images?.[0] ? (
-                                    <Image
-                                      source={resolveImageSource(pairItem.images[0], apiBaseUrl)}
-                                      style={styles.heroShelfThumb}
-                                      resizeMode="cover"
-                                    />
-                                  ) : (
-                                    <View style={[styles.heroShelfThumb, { backgroundColor: pairItem.tint, alignItems: 'center', justifyContent: 'center' }]}>
-                                      <Text style={{ fontSize: 20 }}>{pairItem.emoji}</Text>
-                                    </View>
-                                  )}
-                                </TouchableOpacity>
-                                <View style={[styles.heroShelfCardContent, { flexDirection: 'column', alignItems: 'stretch', gap: 6 }]}>
-                                  <TouchableOpacity
-                                    activeOpacity={0.7}
-                                    onPress={() => openProductDetails(pairItem)}
-                                  >
-                                    <Text style={styles.heroShelfItemName} numberOfLines={1}>
-                                      {language === 'en' ? pairItem.name : pairItem.nameAm}
-                                    </Text>
-                                    <Text style={styles.heroShelfItemPrice}>
-                                      ETB {pairItem.price.toLocaleString('en-US')}
-                                    </Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity
-                                    style={styles.heroAddPairBtn}
-                                    onPress={() => handleQuickAddRecommendation(pairItem)}
-                                  >
-                                    <BoutiqueBagIcon color={COLORS.ink} />
-                                    <Text style={styles.heroAddPairText}>
-                                      {language === 'en' ? 'Add Pair' : 'ጨምር'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                </View>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.circularCatLabel,
+                              selectedCategory === 'All' && styles.circularCatLabelActive,
+                            ]}
+                          >
+                            {language === 'en' ? 'All Styles' : 'ሁሉም'}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {visibleCategories.map((cat) => {
+                          const isActive = selectedCategory === cat.name;
+                          const thumb = CATEGORY_THUMBNAILS[cat.name];
+                          return (
+                            <TouchableOpacity
+                              key={cat.id}
+                              onPress={() => {
+                                setSelectedCategory(isActive ? 'All' : cat.name);
+                                setSelectedSubcategory('All');
+                              }}
+                              style={styles.circularCatItem}
+                            >
+                              <View
+                                style={[
+                                  styles.circularCatBubble,
+                                  isActive && styles.circularCatBubbleActivePhoto,
+                                ]}
+                              >
+                                {thumb ? (
+                                  <Image
+                                    source={thumb}
+                                    style={styles.circularCatPhoto}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <Text style={styles.circularAllText}>
+                                    {cat.name.slice(0, 2).toUpperCase()}
+                                  </Text>
+                                )}
                               </View>
-                            ))}
-                          </View>
-                        </View>
+                              <Text
+                                numberOfLines={1}
+                                style={[styles.circularCatLabel, isActive && styles.circularCatLabelActive]}
+                              >
+                                {language === 'en' ? cat.name : cat.nameAm}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+
+                      {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                          <TouchableOpacity
+                            onPress={() => setSelectedSubcategory('All')}
+                            style={[styles.miniChip, selectedSubcategory === 'All' && styles.miniChipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.miniChipText,
+                                selectedSubcategory === 'All' && styles.miniChipTextActive,
+                              ]}
+                            >
+                              {t.all}
+                            </Text>
+                          </TouchableOpacity>
+                          {activeCategoryObj.subcategories.map((sub) => (
+                            <TouchableOpacity
+                              key={sub}
+                              onPress={() =>
+                                setSelectedSubcategory(selectedSubcategory === sub ? 'All' : sub)
+                              }
+                              style={[styles.miniChip, selectedSubcategory === sub && styles.miniChipActive]}
+                            >
+                              <Text
+                                style={[
+                                  styles.miniChipText,
+                                  selectedSubcategory === sub && styles.miniChipTextActive,
+                                ]}
+                              >
+                                {sub}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
                       )}
                     </View>
                   )}
 
-                  {/* 4-Column Ethiopian Boutique Service Strip (2x2 on mobile) */}
-                  <View style={styles.serviceGrid}>
-                    <View style={[styles.serviceCell, styles.serviceCellBorderRight, styles.serviceCellBorderBottom]}>
-                      <Text style={styles.serviceTitle}>
-                        {language === 'en' ? 'Same-Day Addis' : 'ፈጣን ማድረስ'}
+                  {/* Curated Boutique Feed Header */}
+                  <View style={styles.feedHeadingRow}>
+                    <View>
+                      <Text style={styles.sectionTitleSerif}>
+                        {activeTab === 'wishlist'
+                          ? t.wishlist
+                          : newArrivalsOnly
+                            ? language === 'en'
+                              ? 'New Arrivals'
+                              : 'አዲስ የገቡ'
+                            : trendingOnly
+                              ? language === 'en'
+                                ? 'Trending Now'
+                                : 'ተፈላጊ ምርቶች'
+                              : dealsOnly
+                                ? language === 'en'
+                                  ? 'Flash Deals'
+                                  : 'ቅናሾች'
+                                : selectedCategory !== 'All'
+                                  ? getLocalizedCategory(selectedCategory, language, categories)
+                                  : t.featured}
                       </Text>
-                      <Text style={styles.serviceSub}>Mela & Bike Courier</Text>
-                    </View>
-                    <View style={[styles.serviceCell, styles.serviceCellBorderBottom]}>
-                      <Text style={[styles.serviceTitle, { color: '#9A6B2F' }]}>
-                        {language === 'en' ? 'Free Delivery 5k+' : 'ከ5,000 በላይ ነጻ'}
-                      </Text>
-                      <Text style={styles.serviceSub}>Code BELIKA10 · 10% Off</Text>
-                    </View>
-                    <View style={[styles.serviceCell, styles.serviceCellBorderRight]}>
-                      <Text style={styles.serviceTitle}>
-                        {language === 'en' ? '7-Day Exchange' : 'የ7 ቀን መቀየሪያ'}
-                      </Text>
-                      <Text style={styles.serviceSub}>Megenagna · Genet 2F</Text>
-                    </View>
-                    <View style={styles.serviceCell}>
-                      <Text style={styles.serviceTitle}>
-                        {getActivePaymentMethods(branches.Women, language)
-                          .map((m) => m.shortLabel)
-                          .join(' · ')}
-                      </Text>
-                      <Text style={styles.serviceSub}>
-                        {language === 'en' ? 'Pay your preferred way' : 'በመረጡት መንገድ ይክፈሉ'}
+                      <Text style={styles.feedSubtitle}>
+                        {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
                       </Text>
                     </View>
+                    {activeFilterCount > 0 && (
+                      <TouchableOpacity onPress={resetFilters} style={styles.clearInlineBtn}>
+                        <Text style={styles.clearInlineText}>{t.clearFilters}</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
-              )}
-
-            {/* Department-Specific Store Directory Card (matches Web Belika Boutique card) */}
-            {activeTab === 'shop' && activeBranchInfo && (
-              <View style={styles.branchDirCard}>
-                <Text style={styles.wishlistEyebrow}>{departmentLabel(department).toUpperCase()}</Text>
-                <Text style={[styles.sectionTitleSerif, { fontSize: 21, marginTop: 2 }]}>
-                  {language === 'en' ? activeBranchInfo.title : activeBranchInfo.titleAm}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                  <BoutiquePinIcon color={COLORS.goldDark} />
-                  <Text style={styles.branchDirMetaLine}>
-                    {language === 'en' ? activeBranchInfo.address : activeBranchInfo.addressAm}
-                    {'  ·  '}
-                    {language === 'en' ? activeBranchInfo.hours : activeBranchInfo.hoursAm}
-                  </Text>
-                </View>
-                <View style={styles.branchActionRow}>
-                  <TouchableOpacity
-                    style={styles.branchActionBtn}
-                    onPress={() =>
-                      void openExternalUrl(`tel:${activeBranchInfo.salesPhone.replace(/\s+/g, '')}`, 'Call Sales')
-                    }
-                  >
-                    <BoutiquePhoneIcon color={COLORS.ink} />
-                    <Text style={styles.branchActionText}>{activeBranchInfo.salesPhone}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.branchActionBtn, { backgroundColor: COLORS.ink, borderColor: COLORS.ink }]}
-                    onPress={() => void openExternalUrl(activeBranchInfo.mapsUrl, 'Store Map')}
-                  >
-                    <BoutiqueExternalLinkIcon color={COLORS.white} />
-                    <Text style={[styles.branchActionText, { color: COLORS.white }]}>Maps</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {/* Visual Category Story Strip (Real Studio Garment Photos) */}
-            {activeTab === 'shop' && (
-              <View style={styles.categoryWrap}>
-                <View style={styles.listHeading}>
-                  <Text style={styles.categoryHeadingCaps}>
-                    {t.categories.toUpperCase()} ({visibleCategories.length})
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setDrawerBrowseDep(department);
-                      setShowCategoryDrawer(true);
-                    }}
-                  >
-                    <Text style={styles.manageCatsLink}>
-                      {language === 'en' ? 'Browse All ›' : 'ሁሉንም እይ ›'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.circularCatRow}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setSelectedCategory('All');
-                      setSelectedSubcategory('All');
-                    }}
-                    style={styles.circularCatItem}
-                  >
-                    <View
-                      style={[
-                        styles.circularCatBubble,
-                        selectedCategory === 'All' && styles.circularCatBubbleActive,
-                      ]}
-                    >
-                      <BoutiqueCategoriesIcon
-                        color={selectedCategory === 'All' ? COLORS.white : COLORS.ink}
-                      />
-                    </View>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.circularCatLabel,
-                        selectedCategory === 'All' && styles.circularCatLabelActive,
-                      ]}
-                    >
-                      {language === 'en' ? 'All Styles' : 'ሁሉም'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {visibleCategories.map((cat) => {
-                    const isActive = selectedCategory === cat.name;
-                    const thumb = CATEGORY_THUMBNAILS[cat.name];
-                    return (
-                      <TouchableOpacity
-                        key={cat.id}
-                        onPress={() => {
-                          setSelectedCategory(isActive ? 'All' : cat.name);
-                          setSelectedSubcategory('All');
-                        }}
-                        style={styles.circularCatItem}
-                      >
-                        <View
-                          style={[
-                            styles.circularCatBubble,
-                            isActive && styles.circularCatBubbleActivePhoto,
-                          ]}
-                        >
-                          {thumb ? (
-                            <Image
-                              source={thumb}
-                              style={styles.circularCatPhoto}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <Text style={styles.circularAllText}>
-                              {cat.name.slice(0, 2).toUpperCase()}
-                            </Text>
-                          )}
+              }
+              ListEmptyComponent={
+                <View style={{ paddingHorizontal: 14 }}>
+                  {catalogSyncing && activeTab === 'shop' ? (
+                    <View style={styles.grid}>
+                      {[0, 1, 2, 3].map((idx) => (
+                        <View key={`skel-${idx}`} style={styles.card}>
+                          <View style={[styles.productPhoto, { backgroundColor: COLORS.surfaceAlt }]} />
+                          <View style={[styles.skeletonLine, { width: '48%', marginTop: 10 }]} />
+                          <View style={[styles.skeletonLine, { width: '82%', height: 12, marginTop: 6 }]} />
+                          <View style={[styles.skeletonLine, { width: '40%', height: 12, marginTop: 8 }]} />
                         </View>
-                        <Text
-                          numberOfLines={1}
-                          style={[styles.circularCatLabel, isActive && styles.circularCatLabelActive]}
-                        >
-                          {language === 'en' ? cat.name : cat.nameAm}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.emptyBox}>
+                      <View style={styles.emptyBadge}>
+                        <Text style={styles.emptyIcon}>{activeTab === 'wishlist' ? '♡' : '✦'}</Text>
+                      </View>
+                      <Text style={styles.emptyText}>
+                        {activeTab === 'wishlist'
+                          ? t.wishlistEmpty
+                          : department === 'Kids' && activeFilterCount === 0
+                            ? t.kidsSoon
+                            : t.empty}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              }
+              ListFooterComponent={
+                <View style={{ paddingHorizontal: 14 }}>
+                  {results.length > 0 && results.length % 2 === 1 && (
                     <TouchableOpacity
-                      onPress={() => setSelectedSubcategory('All')}
-                      style={[styles.miniChip, selectedSubcategory === 'All' && styles.miniChipActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.miniChipText,
-                          selectedSubcategory === 'All' && styles.miniChipTextActive,
-                        ]}
-                      >
-                        {t.all}
-                      </Text>
-                    </TouchableOpacity>
-                    {activeCategoryObj.subcategories.map((sub) => (
-                      <TouchableOpacity
-                        key={sub}
-                        onPress={() =>
-                          setSelectedSubcategory(selectedSubcategory === sub ? 'All' : sub)
+                      style={styles.browseAllBannerBtn}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (activeFilterCount > 0 || department !== 'All' || Boolean(query.trim())) {
+                          resetFilters();
+                        } else {
+                          setShowCategoryDrawer(true);
                         }
-                        style={[styles.miniChip, selectedSubcategory === sub && styles.miniChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.miniChipText,
-                            selectedSubcategory === sub && styles.miniChipTextActive,
-                          ]}
-                        >
-                          {sub}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-            )}
-
-            {/* Flash Drops Carousel with Live Countdown */}
-            {activeTab === 'shop' &&
-              !query.trim() &&
-              department === 'All' &&
-              selectedCategory === 'All' &&
-              !dealsOnly &&
-              flashDrops.length > 0 && (() => {
-                const hrs = Math.floor(flashSecsLeft / 3600);
-                const mins = Math.floor((flashSecsLeft % 3600) / 60);
-                const secs = flashSecsLeft % 60;
-                const pad2 = (n: number) => String(n).padStart(2, '0');
-                return (
-                  <View style={styles.flashSectionBox}>
-                    <View style={styles.flashHeadRow}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Text style={styles.sectionTitleSerif}>{t.flashDrops}</Text>
-                        <View style={styles.countdownBadge}>
-                          <Text style={styles.countdownText}>
-                            {pad2(hrs)}:{pad2(mins)}:{pad2(secs)}
-                          </Text>
-                        </View>
-                      </View>
-                      <TouchableOpacity onPress={() => setDealsOnly(true)}>
-                        <Text style={styles.manageCatsLink}>
-                          {language === 'en' ? 'View all →' : 'ሁሉንም እይ →'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ gap: 10 }}
+                      }}
                     >
-                      {flashDrops.map((item) => {
-                        const discountPct =
-                          item.compareAtPrice && item.compareAtPrice > item.price
-                            ? Math.round(
-                                ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
-                              )
-                            : null;
-                        return (
-                          <TouchableOpacity
-                            key={`flash-${item.id}`}
-                            style={styles.flashRailCard}
-                            onPress={() => openProductDetails(item)}
-                          >
-                            <View style={styles.flashRailPhotoWrap}>
-                              {item.images?.[0] ? (
-                                <Image
-                                  source={resolveImageSource(item.images[0], apiBaseUrl)}
-                                  style={styles.flashGridImage}
-                                  resizeMode="cover"
-                                />
-                              ) : (
-                                <View style={[styles.flashGridImage, { alignItems: 'center', justifyContent: 'center' }]}>
-                                  <Text style={styles.placardMonogram}>{monogramFor(item.name)}</Text>
-                                </View>
-                              )}
-                              {discountPct ? (
-                                <View style={styles.crimsonBadgeTag}>
-                                  <Text style={styles.badgeTagText}>-{discountPct}%</Text>
-                                </View>
-                              ) : null}
-                            </View>
-                            <View style={{ padding: 9 }}>
-                              <Text style={styles.featuredName} numberOfLines={1}>
-                                {language === 'en' ? item.name : item.nameAm}
-                              </Text>
-                              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 3 }}>
-                                <Text style={[styles.featuredPrice, { color: COLORS.goldDark }]}>
-                                  ETB {item.price.toLocaleString('en-US')}
-                                </Text>
-                                {item.compareAtPrice ? (
-                                  <Text style={styles.strikePrice}>
-                                    {item.compareAtPrice.toLocaleString('en-US')}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                );
-              })()}
-
-            {/* Shein-Style Horizontal New Arrivals Shelf */}
-            {activeTab === 'shop' &&
-              !query.trim() &&
-              selectedCategory === 'All' &&
-              !dealsOnly &&
-              !trendingOnly &&
-              !newArrivalsOnly &&
-              (() => {
-                const shelfItems = newArrivalsShelf.filter(
-                  (p) => p.id !== activeHeroSlide.featuredProduct?.id,
-                );
-                if (shelfItems.length === 0) return null;
-                return (
-                  <View style={styles.newArrivalsShelf}>
-                    <View style={styles.newArrivalsShelfHeader}>
-                      <View>
-                        <Text style={styles.newArrivalsShelfTitle}>
-                          {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
-                        </Text>
-                        <Text style={styles.newArrivalsShelfSub}>
-                          {language === 'en'
-                            ? 'Swipe fresh boutique drops'
-                            : 'አዲስ የመጡ ልብሶችን ያንሸራትቱ'}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => {
-                          setNewArrivalsOnly(true);
-                          setSortBy('newest');
-                        }}
-                        style={styles.newArrivalsSeeAllBtn}
-                      >
-                        <Text style={styles.newArrivalsSeeAllText}>
-                          {language === 'en' ? 'See All →' : 'ሁሉንም →'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ paddingRight: 16 }}
-                    >
-                      {shelfItems.map((item) => {
-                        const disc =
-                          item.compareAtPrice && item.compareAtPrice > item.price
-                            ? Math.round(
-                                ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
-                              )
-                            : null;
-                        return (
-                          <TouchableOpacity
-                            key={`new-shelf-${item.id}`}
-                            style={styles.newArrivalMiniCard}
-                            onPress={() => openProductDetails(item)}
-                          >
-                            <View style={styles.newArrivalMiniPhoto}>
-                              <Image
-                                source={resolveImageSource(item.images?.[0], apiBaseUrl)}
-                                style={styles.productRealPhoto}
-                                resizeMode="cover"
-                              />
-                              {disc ? (
-                                <View style={[styles.badgeTag, { backgroundColor: COLORS.goldDark }]}>
-                                  <Text style={styles.badgeTagText}>-{disc}%</Text>
-                                </View>
-                              ) : item.isNew || item.badge === 'New' ? (
-                                <View style={styles.badgeTag}>
-                                  <Text style={styles.badgeTagText}>
-                                    {language === 'en' ? 'NEW' : 'አዲስ'}
-                                  </Text>
-                                </View>
-                              ) : null}
-                            </View>
-                            <Text style={styles.newArrivalMiniName} numberOfLines={1}>
-                              {language === 'en' ? item.name : item.nameAm}
-                            </Text>
-                            <View
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'baseline',
-                                gap: 4,
-                                marginTop: 2,
-                                paddingHorizontal: 6,
-                                paddingBottom: 8,
-                              }}
-                            >
-                              <Text
-                                style={[
-                                  styles.newArrivalMiniPrice,
-                                  disc ? { color: COLORS.goldDark } : null,
-                                ]}
-                              >
-                                ETB {item.price.toLocaleString('en-US')}
-                              </Text>
-                              {item.compareAtPrice && item.compareAtPrice > item.price ? (
-                                <Text style={[styles.strikePrice, { fontSize: 9.5 }]}>
-                                  {item.compareAtPrice.toLocaleString('en-US')}
-                                </Text>
-                              ) : null}
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                );
-              })()}
-
-            {/* Curated Boutique Feed Header */}
-            <View style={styles.feedHeadingRow}>
-              <View>
-                <Text style={styles.sectionTitleSerif}>
-                  {activeTab === 'wishlist'
-                    ? t.wishlist
-                    : newArrivalsOnly
-                      ? language === 'en'
-                        ? 'New Arrivals'
-                        : 'አዲስ የገቡ'
-                      : trendingOnly
-                        ? language === 'en'
-                          ? 'Trending Now'
-                          : 'ተፈላጊ ምርቶች'
-                        : dealsOnly
-                          ? language === 'en'
-                            ? 'Flash Deals'
-                            : 'ቅናሾች'
-                          : selectedCategory !== 'All'
-                            ? getLocalizedCategory(selectedCategory, language, categories)
-                            : t.featured}
-                </Text>
-                <Text style={styles.feedSubtitle}>
-                  {results.length} {language === 'en' ? 'styles' : 'ቅጦች'} · {t.demo}
-                </Text>
-              </View>
-              {activeFilterCount > 0 && (
-                <TouchableOpacity onPress={resetFilters} style={styles.clearInlineBtn}>
-                  <Text style={styles.clearInlineText}>{t.clearFilters}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {results.length === 0 && catalogSyncing && activeTab === 'shop' ? (
-              <View style={styles.grid}>
-                {[0, 1, 2, 3].map((idx) => (
-                  <View key={`skel-${idx}`} style={styles.card}>
-                    <View style={[styles.productPhoto, { backgroundColor: COLORS.surfaceAlt }]} />
-                    <View style={[styles.skeletonLine, { width: '48%', marginTop: 10 }]} />
-                    <View style={[styles.skeletonLine, { width: '82%', height: 12, marginTop: 6 }]} />
-                    <View style={[styles.skeletonLine, { width: '40%', height: 12, marginTop: 8 }]} />
-                  </View>
-                ))}
-              </View>
-            ) : results.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <View style={styles.emptyBadge}>
-                  <Text style={styles.emptyIcon}>{activeTab === 'wishlist' ? '♡' : '✦'}</Text>
-                </View>
-                <Text style={styles.emptyText}>
-                  {activeTab === 'wishlist'
-                    ? t.wishlistEmpty
-                    : department === 'Kids' && activeFilterCount === 0
-                      ? t.kidsSoon
-                      : t.empty}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.grid}>
-                {results.map((product) => {
-                  const isSaved = favorites.includes(product.id);
-                  const hasRealPhoto = Boolean(product.images && product.images.length > 0);
-                  const swatches =
-                    product.colorSwatches ??
-                    (product.imageLabels ?? []).map((name) => ({
-                      name,
-                      hex: colorSwatchHex(name),
-                    }));
-                  const discountPct =
-                    product.compareAtPrice && product.compareAtPrice > product.price
-                      ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
-                      : null;
-                  const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
-                  const previewColor = cardPreviewColors[product.id];
-                  const previewIdx = previewColor
-                    ? resolveImageIndexForColor(product, previewColor)
-                    : 0;
-                  const displayImg = product.images?.[previewIdx] ?? product.images?.[0];
-                  return (
-                    <View key={product.id} style={styles.card}>
-                      <View style={styles.productPhoto}>
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          style={styles.photoTapArea}
-                          onPress={() => openProductDetails(product, previewColor)}
-                        >
-                          {hasRealPhoto && displayImg ? (
-                            <Image
-                              source={resolveImageSource(displayImg, apiBaseUrl)}
-                              style={[styles.productRealPhoto, totalStock <= 0 && { opacity: 0.7 }]}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <View style={styles.placardWrap}>
-                              <View style={styles.placardHairline} />
-                              <Text style={styles.placardDept}>
-                                {departmentLabel(product.department).toUpperCase()}
-                              </Text>
-                              <View style={styles.placardMonogramCircle}>
-                                <Text style={styles.placardMonogram}>
-                                  {monogramFor(product.name)}
-                                </Text>
-                              </View>
-                              <Text style={styles.placardNote}>{t.samplePhoto}</Text>
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                        {totalStock <= 0 ? (
-                          <View style={styles.badgeTag}>
-                            <Text style={styles.badgeTagText}>
-                              {language === 'en' ? 'SOLD OUT' : 'አልቋል'}
-                            </Text>
-                          </View>
-                        ) : discountPct ? (
-                          <View style={[styles.badgeTag, { backgroundColor: COLORS.goldDark }]}>
-                            <Text style={styles.badgeTagText}>-{discountPct}%</Text>
-                          </View>
-                        ) : product.badge ? (
-                          <View style={styles.badgeTag}>
-                            <Text style={styles.badgeTagText}>{product.badge}</Text>
-                          </View>
-                        ) : null}
-                        <TouchableOpacity
-                          style={styles.heartButton}
-                          onPress={() => toggleFavorite(product.id)}
-                        >
-                          <Text style={[styles.heartText, isSaved && styles.heartTextActive]}>
-                            {isSaved ? '♥' : '♡'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <View style={styles.cardMetaTopRow}>
-                        <Text style={styles.cardMetaSource} numberOfLines={1}>
-                          {getLocalizedCategory(product.category, language, categories)}
-                        </Text>
-                        {product.rating ? (
-                          <Text style={styles.ratingMini} numberOfLines={1}>
-                            <Text style={{ color: COLORS.gold }}>★ </Text>
-                            {product.rating}
-                          </Text>
-                        ) : null}
-                      </View>
-
-                      <TouchableOpacity onPress={() => openProductDetails(product, previewColor)}>
-                        <Text style={styles.productName} numberOfLines={2}>
-                          {language === 'en' ? product.name : product.nameAm}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <View style={styles.swatchRow}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                          {swatches.slice(0, 4).map((sw) => {
-                            const activeSw = previewColor === sw.name;
-                            return (
-                              <TouchableOpacity
-                                key={sw.name}
-                                onPress={() =>
-                                  setCardPreviewColors((prev) => ({
-                                    ...prev,
-                                    [product.id]: sw.name,
-                                  }))
-                                }
-                                style={[
-                                  styles.cardSwatchDot,
-                                  { backgroundColor: sw.hex },
-                                  activeSw && { borderColor: COLORS.ink, borderWidth: 1.8 },
-                                ]}
-                              />
-                            );
-                          })}
-                        </View>
-                        <Text style={styles.cardSizeSummary} numberOfLines={1}>
-                          {getLocalizedSize(product.sizes, language)}
-                        </Text>
-                      </View>
-
-                      <View style={styles.cardBottom}>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, flexWrap: 'wrap' }}>
-                          <Text style={[styles.price, discountPct ? { color: COLORS.goldDark } : null]}>
-                            ETB {product.price.toLocaleString('en-US')}
-                          </Text>
-                          {product.compareAtPrice && product.compareAtPrice > product.price ? (
-                            <Text style={styles.strikePrice}>
-                              {product.compareAtPrice.toLocaleString('en-US')}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </View>
-
-                      <View style={styles.cardActionsRow}>
-                        <TouchableOpacity
-                          style={[
-                            styles.cardCompareSquare,
-                            compareIds.includes(product.id) && styles.cardComparePillActive,
-                          ]}
-                          onPress={() => toggleCompare(product.id)}
-                          accessibilityLabel="Compare item"
-                        >
-                          <Text
-                            style={[
-                              styles.cardComparePillText,
-                              compareIds.includes(product.id) && styles.cardComparePillTextActive,
-                            ]}
-                          >
-                            ⚖
-                          </Text>
-                        </TouchableOpacity>
-                        {totalStock <= 0 ? (
-                          <TouchableOpacity
-                            style={styles.cardNotifyPill}
-                            onPress={() => openProductDetails(product, previewColor)}
-                          >
-                            <Text style={styles.cardNotifyPillText} numberOfLines={1}>
-                              {language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}
-                            </Text>
-                          </TouchableOpacity>
-                        ) : (
-                          <TouchableOpacity
-                            style={styles.cardQuickAddPill}
-                            onPress={() => {
-                              const sizes = sizeOptions(product);
-                              const colors = colorOptions(product, sizes[0]);
-                              setSelectedSize(sizes[0] ?? null);
-                              setSelectedColor(
-                                previewColor && colors.includes(previewColor)
-                                  ? previewColor
-                                  : colors[0] ?? null,
-                              );
-                              setQuickAddProduct(product);
-                            }}
-                          >
-                            <Text style={styles.cardQuickAddPillText} numberOfLines={1}>
-                              {language === 'en' ? 'Quick Add' : 'ጨምር'}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    </View>
-                  );
-                })}
-                {results.length % 2 === 1 && (
-                  <TouchableOpacity
-                    style={[styles.card, styles.browseAllGridCard]}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      if (activeFilterCount > 0 || department !== 'All' || Boolean(query.trim())) {
-                        resetFilters();
-                      } else {
-                        setShowCategoryDrawer(true);
-                      }
-                    }}
-                  >
-                    <View style={styles.browseAllIconCircle}>
-                      <Text style={{ color: COLORS.white, fontSize: 18, fontWeight: '800' }}>→</Text>
-                    </View>
-                    <Text style={styles.browseAllTitle}>
-                      {language === 'en' ? 'Browse All Styles' : 'ሁሉንም ይመልከቱ'}
-                    </Text>
-                    <Text style={styles.browseAllSub}>
-                      {language === 'en'
-                        ? `${publishedProducts.length} curated pieces · Women, Men & Kids`
-                        : `${publishedProducts.length} ምርቶች · ሴቶች፣ ወንዶች እና ልጆች`}
-                    </Text>
-                    <View style={styles.browseAllCtaPill}>
-                      <Text style={styles.browseAllCtaText}>
+                      <Text style={styles.browseAllTitle}>
                         {activeFilterCount > 0 || department !== 'All' || Boolean(query.trim())
                           ? language === 'en'
-                            ? 'Show All Items'
-                            : 'ሁሉንም አሳይ'
+                            ? 'Show All Belika Collection →'
+                            : 'ሁሉንም የበሊካ ምርቶች አሳይ →'
                           : language === 'en'
-                            ? 'Explore Categories'
-                            : 'ምድቦችን ይዩ'}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
-            {/* Recently Viewed */}
-            {activeTab === 'shop' && recentlyViewedProducts.length > 0 && (
-              <View style={styles.featuredStrip}>
-                <Text style={styles.sectionTitle}>{t.recentlyViewed}</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.featuredRow}
-                >
-                  {recentlyViewedProducts.map((item) => (
-                    <TouchableOpacity
-                      key={`recent-${item.id}`}
-                      style={styles.featuredCard}
-                      onPress={() => openProductDetails(item)}
-                    >
-                      {item.images?.[0] ? (
-                        <Image
-                          source={resolveImageSource(item.images[0], apiBaseUrl)}
-                          style={styles.featuredImage}
-                          resizeMode="cover"
-                        />
-                      ) : null}
-                      <Text style={styles.featuredName} numberOfLines={1}>
-                        {language === 'en' ? item.name : item.nameAm}
-                      </Text>
-                      <Text style={styles.featuredPrice}>
-                        ETB {item.price.toLocaleString('en-US')}
+                            ? `Explore All ${publishedProducts.length} Curated Styles →`
+                            : `ሁሉንም ${publishedProducts.length} ምርቶች ይመልከቱ →`}
                       </Text>
                     </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
+                  )}
+
+                  {/* Recently Viewed */}
+                  {activeTab === 'shop' && recentlyViewedProducts.length > 0 && (
+                    <View style={styles.featuredStrip}>
+                      <Text style={styles.sectionTitle}>{t.recentlyViewed}</Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.featuredRow}
+                      >
+                        {recentlyViewedProducts.map((item) => (
+                          <TouchableOpacity
+                            key={`recent-${item.id}`}
+                            style={styles.featuredCard}
+                            onPress={() => openProductDetails(item)}
+                          >
+                            {item.images?.[0] ? (
+                              <Image
+                                source={resolveImageSource(item.images[0], apiBaseUrl)}
+                                style={styles.featuredImage}
+                                resizeMode="cover"
+                              />
+                            ) : null}
+                            <Text style={styles.featuredName} numberOfLines={1}>
+                              {language === 'en' ? item.name : item.nameAm}
+                            </Text>
+                            <Text style={styles.featuredPrice}>
+                              ETB {item.price.toLocaleString('en-US')}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
 
             {/* Customer Restock Waitlist Alerts (inside Wishlist tab) */}
             {activeTab === 'wishlist' && waitlistEntries.length > 0 && (
@@ -8480,7 +8697,7 @@ export default function App() {
                           style={{
                             fontSize: 10.5,
                             fontWeight: '800',
-                            color: wl.status === 'notified' ? COLORS.crimson : COLORS.muted,
+                            color: wl.status === 'notified' ? '#C2410C' : COLORS.muted,
                           }}
                         >
                           {wl.status === 'notified' ? 'RESTOCKED' : 'WAITING'}
@@ -8511,7 +8728,7 @@ export default function App() {
               </View>
             )}
 
-            {/* Upgraded Obsidian & Gold Luxury Dark Footer */}
+            {/* Upgraded Obsidian & Orange Editorial Dark Footer */}
             {(() => {
               const footDept: BranchDepartment = department === 'All' ? 'Women' : department;
               const footBranch = branches[footDept] ?? branches.Women;
@@ -8530,7 +8747,7 @@ export default function App() {
                 ? formatFooterBranchLines(activeStoreBranch, language)
                 : null;
               const footerCallPhone =
-                activeBranchDisplay?.phone || sanitizeRealBranchField(footBranch.salesPhone) || '0917229698';
+                activeBranchDisplay?.phone || sanitizeRealBranchField(footBranch.salesPhone) || '';
 
               const defaultHoursMatch =
                 !footBranch.hours ||
@@ -8548,13 +8765,32 @@ export default function App() {
               const activeFooterDeptLabel =
                 department === 'All'
                   ? language === 'en'
-                    ? 'Belika'
-                    : 'ቤሊካ'
-                  : department;
+                    ? 'All Shops'
+                    : 'ሁሉም'
+                  : department === 'Women'
+                    ? language === 'en'
+                      ? 'Women'
+                      : 'ሴቶች'
+                    : department === 'Men'
+                      ? language === 'en'
+                        ? 'Men'
+                        : 'ወንዶች'
+                      : language === 'en'
+                        ? 'Kids'
+                        : 'ልጆች';
+
+              const showAllTikTok = Boolean(branches.Women?.tiktokUrl || branches.Men?.tiktokUrl || branches.Kids?.tiktokUrl);
+              const showAllTelegram = Boolean(branches.Women?.telegramChannel || branches.Men?.telegramChannel || branches.Kids?.telegramChannel);
+              const showSingleTikTok = Boolean(footBranch.tiktokUrl);
+              const showSingleTelegram = Boolean(footBranch.telegramChannel);
+              const activeFooterPayments = [...getActivePaymentMethods(footBranch, language, chapaConfigured)].sort((a, b) => {
+                const rank = (id: PaymentMethod) => (id === 'telebirr' ? 0 : id === 'chapa' ? 1 : id === 'cod' ? 99 : 10);
+                return rank(a.id) - rank(b.id);
+              });
 
               return (
                 <View style={styles.upgradedFooterCard}>
-                  {/* 1. Top Brand & Department Indicator (Left) + We're Open (Right) */}
+                  {/* 1. Top Brand & Interactive Department Switcher (Left) + We're Open (Right) */}
                   <View style={styles.footerTopRow}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <TouchableOpacity
@@ -8564,7 +8800,9 @@ export default function App() {
                           setSelectedCategory('All');
                           setSelectedSubcategory('All');
                           setDealsOnly(false);
-                          mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+                          setShowFooterDeptMenu(false);
+                          setShowFooterBranchMenu(false);
+                          mainScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
                         }}
                         accessibilityLabel="Belika Home"
                       >
@@ -8574,11 +8812,20 @@ export default function App() {
                           resizeMode="contain"
                         />
                       </TouchableOpacity>
-                      <View style={styles.footerDeptBadge}>
+                      <TouchableOpacity
+                        style={[
+                          styles.footerDeptBadge,
+                          showFooterDeptMenu && { borderColor: '#F97316', backgroundColor: 'rgba(249, 115, 22, 0.18)' },
+                        ]}
+                        onPress={() => {
+                          setShowFooterDeptMenu((prev) => !prev);
+                          setShowFooterBranchMenu(false);
+                        }}
+                      >
                         <Text style={styles.footerDeptBadgeText}>
-                          {activeFooterDeptLabel.toUpperCase()}
+                          {activeFooterDeptLabel.toUpperCase()} ▾
                         </Text>
-                      </View>
+                      </TouchableOpacity>
                     </View>
 
                     <View style={{ alignItems: 'flex-end' }}>
@@ -8591,7 +8838,51 @@ export default function App() {
                     </View>
                   </View>
 
-                  {/* 2. Department-Aware Channels (TikTok & Telegram with Unfold) */}
+                  {/* Interactive Footer Department Switcher Dropdown */}
+                  {showFooterDeptMenu && (
+                    <View style={styles.footerDropdownBox}>
+                      {(['All', 'Women', 'Men', 'Kids'] as const).map((dep) => {
+                        const isSel = department === dep;
+                        const label =
+                          dep === 'All'
+                            ? language === 'en'
+                              ? 'All Shops'
+                              : 'ሁሉም ሱቆች'
+                            : dep === 'Women'
+                              ? language === 'en'
+                                ? 'Women'
+                                : 'የሴቶች'
+                              : dep === 'Men'
+                                ? language === 'en'
+                                  ? 'Men'
+                                  : 'የወንዶች'
+                                : language === 'en'
+                                  ? 'Kids'
+                                  : 'የልጆች';
+                        return (
+                          <TouchableOpacity
+                            key={`foot-dept-${dep}`}
+                            style={[styles.footerDropdownOption, isSel && styles.footerDropdownOptionActive]}
+                            onPress={() => {
+                              setDepartment(dep);
+                              setSelectedCategory('All');
+                              setSelectedSubcategory('All');
+                              setExpandedFooterChannel(null);
+                              setShowFooterDeptMenu(false);
+                              setShowFooterBranchMenu(false);
+                            }}
+                          >
+                            <Text style={[styles.footerDropdownText, isSel && styles.footerDropdownTextActive]}>
+                              {label}
+                            </Text>
+                            {isSel && <Text style={{ color: '#F97316', fontSize: 12, fontWeight: '800' }}>✓</Text>}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {/* 2. Department-Aware Channels (TikTok & Telegram with clean non-empty filtering) */}
                   <View style={styles.footerChannelsSection}>
                     <View style={styles.footerChannelsHeader}>
                       <Text style={styles.footerChannelsTitle}>
@@ -8615,121 +8906,233 @@ export default function App() {
                     </View>
 
                     <View style={styles.footerChannelsBtnsRow}>
-                      <TouchableOpacity
-                        style={[
-                          styles.footerChannelBtn,
-                          expandedFooterChannel === 'tiktok' && styles.footerChannelBtnActive,
-                        ]}
-                        onPress={() => {
-                          if (department !== 'All' && footBranch.tiktokUrl) {
-                            void openExternalUrl(footBranch.tiktokUrl, 'TikTok');
-                          } else {
-                            setExpandedFooterChannel((prev) => (prev === 'tiktok' ? null : 'tiktok'));
-                          }
-                        }}
-                      >
-                        <Text style={styles.footerChannelBtnIcon}>🎵</Text>
-                        <Text style={styles.footerChannelBtnText}>TikTok</Text>
-                      </TouchableOpacity>
+                      {(department === 'All' ? showAllTikTok : showSingleTikTok) && (
+                        <TouchableOpacity
+                          style={[
+                            styles.footerChannelBtn,
+                            expandedFooterChannel === 'tiktok' && styles.footerChannelBtnActive,
+                          ]}
+                          onPress={() => {
+                            if (department !== 'All' && footBranch.tiktokUrl) {
+                              void openExternalUrl(footBranch.tiktokUrl, 'TikTok');
+                            } else {
+                              setExpandedFooterChannel((prev) => (prev === 'tiktok' ? null : 'tiktok'));
+                            }
+                          }}
+                        >
+                          <View style={styles.footerMonochromeNoteBadge}>
+                            <Text style={styles.footerMonochromeNoteText}>♪</Text>
+                          </View>
+                          <Text style={styles.footerChannelBtnText}>TikTok</Text>
+                        </TouchableOpacity>
+                      )}
 
-                      <TouchableOpacity
-                        style={[
-                          styles.footerChannelBtn,
-                          styles.footerTelegramBtn,
-                          expandedFooterChannel === 'telegram' && styles.footerTelegramBtnActive,
-                        ]}
-                        onPress={() => {
-                          if (department !== 'All' && footBranch.telegramChannel) {
-                            void openExternalUrl(footBranch.telegramChannel, 'Telegram');
-                          } else {
-                            setExpandedFooterChannel((prev) => (prev === 'telegram' ? null : 'telegram'));
-                          }
-                        }}
-                      >
-                        <BoutiqueSendIcon color="#38BDF8" />
-                        <Text style={[styles.footerChannelBtnText, { color: '#38BDF8' }]}>Telegram</Text>
-                      </TouchableOpacity>
+                      {(department === 'All' ? showAllTelegram : showSingleTelegram) && (
+                        <TouchableOpacity
+                          style={[
+                            styles.footerChannelBtn,
+                            styles.footerTelegramBtn,
+                            expandedFooterChannel === 'telegram' && styles.footerTelegramBtnActive,
+                          ]}
+                          onPress={() => {
+                            if (department !== 'All' && footBranch.telegramChannel) {
+                              void openExternalUrl(footBranch.telegramChannel, 'Telegram');
+                            } else {
+                              setExpandedFooterChannel((prev) => (prev === 'telegram' ? null : 'telegram'));
+                            }
+                          }}
+                        >
+                          <BoutiqueSendIcon color="#38BDF8" />
+                          <Text style={[styles.footerChannelBtnText, { color: '#38BDF8' }]}>Telegram</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
 
+                    {((department === 'All' && !showAllTikTok && !showAllTelegram) ||
+                      (department !== 'All' && !showSingleTikTok && !showSingleTelegram)) && (
+                      <Text style={styles.footerChannelsSub}>
+                        {language === 'en' ? 'Social links coming soon.' : 'ማህበራዊ ሊንኮች በቅርቡ ይገኛሉ።'}
+                      </Text>
+                    )}
+
                     {/* Unfolded Channels Drawer for All Shops */}
-                    {expandedFooterChannel && (
-                      <View style={styles.footerUnfoldBox}>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 1 }}>
-                          {(['Women', 'Men', 'Kids'] as const).map((dep) => {
-                            const url =
-                              expandedFooterChannel === 'tiktok'
-                                ? branches[dep]?.tiktokUrl || `https://www.tiktok.com/@belika${dep.toLowerCase()}`
-                                : branches[dep]?.telegramChannel || `https://t.me/belika${dep.toLowerCase()}`;
+                    {expandedFooterChannel && (() => {
+                      const validDepts = (['Women', 'Men', 'Kids'] as const).filter((dep) => {
+                        const rawUrl =
+                          expandedFooterChannel === 'tiktok'
+                            ? branches[dep]?.tiktokUrl
+                            : branches[dep]?.telegramChannel;
+                        return Boolean(rawUrl && rawUrl.trim());
+                      });
+                      return (
+                        <View style={styles.footerUnfoldBox}>
+                          {validDepts.length > 0 ? (
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 1 }}>
+                              {validDepts.map((dep) => {
+                                const url =
+                                  expandedFooterChannel === 'tiktok'
+                                    ? branches[dep].tiktokUrl
+                                    : branches[dep].telegramChannel;
+                                return (
+                                  <TouchableOpacity
+                                    key={`unfold-link-${dep}`}
+                                    style={styles.footerUnfoldChip}
+                                    onPress={() => void openExternalUrl(url, `${dep} ${expandedFooterChannel}`)}
+                                  >
+                                    <Text style={styles.footerUnfoldChipText}>{dep} ↗</Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          ) : (
+                            <Text style={[styles.footerChannelsSub, { flex: 1 }]}>
+                              {language === 'en' ? 'No channel links set yet.' : 'ገና የተመዘገበ ሊንክ የለም።'}
+                            </Text>
+                          )}
+                          <TouchableOpacity
+                            style={styles.footerUnfoldCloseBtn}
+                            onPress={() => setExpandedFooterChannel(null)}
+                          >
+                            <Text style={styles.footerUnfoldCloseText}>
+                              ✕ {language === 'en' ? 'Close' : 'ዝጋ'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })()}
+                  </View>
+
+                  {/* 3. Admin-Synced Branch Location Card (Summary Drawer for All Shops, Inline Branch Selector + Map CTA for single dept) */}
+                  {department === 'All' && allFooterBranches.length > 1 ? (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      style={styles.footerBranchCard}
+                      onPress={() => {
+                        setBranchDrawerFilter('All');
+                        setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? 'megenagna');
+                        setShowBranchDrawer(true);
+                      }}
+                    >
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={styles.footerBranchCardTitle}>
+                            {activeBranchDisplay?.branchName || 'Megenagna Branch'}
+                          </Text>
+                          <View style={styles.footerBranchCountPill}>
+                            <Text style={styles.footerBranchCountText}>
+                              {language === 'en'
+                                ? `${allFooterBranches.length} Branches`
+                                : `${allFooterBranches.length} ቅርንጫፎች`}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.footerBranchCardSub} numberOfLines={1}>
+                          {[activeBranchDisplay?.buildingLine, activeBranchDisplay?.secondaryLine]
+                            .filter(Boolean)
+                            .join(' · ') || 'Genet Commercial Ctr, 2F · Addis Ababa'}
+                        </Text>
+                      </View>
+
+                      <View style={styles.footerBranchesCtaBtn}>
+                        <BoutiquePinIcon color={COLORS.white} />
+                        <Text style={styles.footerBranchesCtaText}>
+                          {language === 'en' ? 'Branches >' : 'ቅርንጫፎች >'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={[styles.footerBranchCard, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <TouchableOpacity
+                            disabled={footerBranches.length <= 1}
+                            onPress={() => setShowFooterBranchMenu((prev) => !prev)}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                          >
+                            <Text style={styles.footerBranchCardTitle}>
+                              {activeBranchDisplay?.branchName || 'Megenagna Branch'}
+                              {footerBranches.length > 1 ? ' ▾' : ''}
+                            </Text>
+                            {footerBranches.length > 1 && (
+                              <View style={styles.footerBranchCountPill}>
+                                <Text style={styles.footerBranchCountText}>
+                                  {footerBranches.length}
+                                </Text>
+                              </View>
+                            )}
+                          </TouchableOpacity>
+                          <Text style={styles.footerBranchCardSub} numberOfLines={2}>
+                            {[activeBranchDisplay?.buildingLine, activeBranchDisplay?.secondaryLine]
+                              .filter(Boolean)
+                              .join(' · ') || 'Genet Commercial Ctr, 2F · Addis Ababa'}
+                          </Text>
+                        </View>
+
+                        <TouchableOpacity
+                          style={styles.footerBranchesCtaBtn}
+                          onPress={() => {
+                            if (activeBranchDisplay?.mapsUrl) {
+                              void openExternalUrl(activeBranchDisplay.mapsUrl, activeBranchDisplay.branchName);
+                            } else {
+                              setBranchDrawerFilter(department === 'All' ? 'All' : department);
+                              setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? 'megenagna');
+                              setShowBranchDrawer(true);
+                            }
+                          }}
+                        >
+                          <BoutiquePinIcon color={COLORS.white} />
+                          <Text style={styles.footerBranchesCtaText}>
+                            {language === 'en' ? 'Location' : 'አቅጣጫ'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {showFooterBranchMenu && footerBranches.length > 1 && (
+                        <View style={[styles.footerDropdownBox, { marginTop: 8, marginBottom: 0 }]}>
+                          {footerBranches.map((loc) => {
+                            const disp = formatFooterBranchLines(loc, language);
+                            const isSel = loc.id === activeStoreBranch?.id;
                             return (
                               <TouchableOpacity
-                                key={`unfold-link-${dep}`}
-                                style={styles.footerUnfoldChip}
-                                onPress={() => void openExternalUrl(url, `${dep} ${expandedFooterChannel}`)}
+                                key={`foot-br-${loc.id}`}
+                                style={[styles.footerDropdownOption, isSel && styles.footerDropdownOptionActive]}
+                                onPress={() => {
+                                  setSelectedFooterBranchId(loc.id);
+                                  setShowFooterBranchMenu(false);
+                                }}
                               >
-                                <Text style={styles.footerUnfoldChipText}>{dep}</Text>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={[styles.footerDropdownText, isSel && styles.footerDropdownTextActive]}>
+                                    {disp.branchName}
+                                  </Text>
+                                  {disp.buildingLine ? (
+                                    <Text style={{ color: '#A1A1AA', fontSize: 10, marginTop: 1 }} numberOfLines={1}>
+                                      {disp.buildingLine}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                {isSel && <Text style={{ color: '#F97316', fontSize: 12, fontWeight: '800' }}>✓</Text>}
                               </TouchableOpacity>
                             );
                           })}
                         </View>
-                        <TouchableOpacity
-                          style={styles.footerUnfoldCloseBtn}
-                          onPress={() => setExpandedFooterChannel(null)}
-                        >
-                          <Text style={styles.footerUnfoldCloseText}>✕</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* 3. Admin-Synced Branch Location Card */}
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    style={styles.footerBranchCard}
-                    onPress={() => {
-                      setBranchDrawerFilter('All');
-                      setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? 'megenagna');
-                      setShowBranchDrawer(true);
-                    }}
-                  >
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Text style={styles.footerBranchCardTitle}>
-                          {activeBranchDisplay?.branchName || 'Megenagna Branch'}
-                        </Text>
-                        <View style={styles.footerBranchCountPill}>
-                          <Text style={styles.footerBranchCountText}>
-                            {language === 'en'
-                              ? `${allFooterBranches.length} Branches`
-                              : `${allFooterBranches.length} ቅርንጫፎች`}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.footerBranchCardSub} numberOfLines={1}>
-                        {[activeBranchDisplay?.buildingLine, activeBranchDisplay?.secondaryLine]
-                          .filter(Boolean)
-                          .join(' · ') || 'Genet Commercial Ctr, 2F · Addis Ababa'}
-                      </Text>
+                      )}
                     </View>
+                  )}
 
-                    <View style={styles.footerBranchesCtaBtn}>
-                      <BoutiquePinIcon color={COLORS.white} />
-                      <Text style={styles.footerBranchesCtaText}>
-                        {language === 'en' ? 'Branches >' : 'ቅርንጫፎች >'}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* 4. Call Store & Customer Support Buttons (Side-by-Side) */}
+                  {/* 4. Call Store (hidden when phone empty) & Customer Support Buttons */}
                   <View style={styles.footerActionRow}>
-                    <TouchableOpacity
-                      style={styles.footerCallStoreBtn}
-                      onPress={() => void Linking.openURL(`tel:${footerCallPhone}`)}
-                    >
-                      <BoutiquePhoneIcon color={COLORS.ink} />
-                      <Text style={styles.footerCallStoreText}>
-                        {language === 'en' ? 'Call Store' : 'ወደ ሱቅ ይደውሉ'}
-                      </Text>
-                    </TouchableOpacity>
+                    {Boolean(footerCallPhone) && (
+                      <TouchableOpacity
+                        style={styles.footerCallStoreBtn}
+                        onPress={() => void Linking.openURL(`tel:${footerCallPhone}`)}
+                      >
+                        <BoutiquePhoneIcon color={COLORS.ink} />
+                        <Text style={styles.footerCallStoreText}>
+                          {language === 'en' ? 'Call Store' : 'ወደ ሱቅ ይደውሉ'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
 
                     <TouchableOpacity
                       style={styles.footerCustSupportBtn}
@@ -8738,35 +9141,29 @@ export default function App() {
                         setShowSupportModal(true);
                       }}
                     >
-                      <BoutiqueMessageIcon color={COLORS.gold} />
+                      <BoutiqueMessageIcon color="#F97316" />
                       <Text style={styles.footerCustSupportText}>
                         {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
                       </Text>
                     </TouchableOpacity>
                   </View>
 
-                  {/* 5. Single-Line WE ACCEPT Badges & Bottom Copyright */}
+                  {/* 5. Dynamic WE ACCEPT Payment Badges & Bottom Copyright */}
                   <View style={styles.footerWeAcceptRow}>
                     <Text style={styles.footerWeAcceptLabel}>
                       {language === 'en' ? 'WE ACCEPT' : 'ክፍያ'}
                     </Text>
                     <View style={styles.footerBadgesWrap}>
-                      {/* Telebirr Badge */}
-                      <View style={[styles.footerPaymentBadge, { backgroundColor: '#0072CE' }]}>
-                        <Text style={styles.footerPaymentBadgeText}>Telebirr</Text>
-                      </View>
-                      {/* Chapa Badge */}
-                      <View style={[styles.footerPaymentBadge, { backgroundColor: '#0D9488' }]}>
-                        <Text style={styles.footerPaymentBadgeText}>Chapa</Text>
-                      </View>
-                      {/* BOA Badge */}
-                      <View style={[styles.footerPaymentBadge, { backgroundColor: '#881337', borderColor: '#FBBF24', borderWidth: 0.5 }]}>
-                        <Text style={[styles.footerPaymentBadgeText, { color: '#FBBF24' }]}>BOA</Text>
-                      </View>
-                      {/* COD Badge */}
-                      <View style={[styles.footerPaymentBadge, { backgroundColor: '#166534' }]}>
-                        <Text style={styles.footerPaymentBadgeText}>COD</Text>
-                      </View>
+                      {activeFooterPayments.map((pm) => (
+                        <View key={`foot-pm-${pm.id}`} style={styles.footerDynamicPaymentPill}>
+                          <View style={[styles.footerDynamicPaymentDot, { backgroundColor: pm.badgeBg }]}>
+                            <Text style={[styles.footerDynamicPaymentDotText, { color: pm.badgeAccent }]}>
+                              {pm.badgeLabel.slice(0, 2)}
+                            </Text>
+                          </View>
+                          <Text style={styles.footerPaymentBadgeText}>{pm.shortLabel}</Text>
+                        </View>
+                      ))}
                     </View>
                   </View>
 
@@ -8778,7 +9175,10 @@ export default function App() {
                 </View>
               );
             })()}
-          </ScrollView>
+                </View>
+              }
+            />
+          </View>
         ) : (
           /* Cart Tab View + Local Order History */
           <View style={styles.cartTabContainer}>
@@ -9145,8 +9545,8 @@ export default function App() {
               setShowCameraModal(true);
             }}
           >
-            <BoutiqueCameraIcon color={COLORS.goldDark} />
-            <Text style={[styles.bottomTabLabel, { color: COLORS.goldDark, fontWeight: '700' }]} numberOfLines={1}>
+            <BoutiqueCameraIcon color={COLORS.ink} />
+            <Text style={[styles.bottomTabLabel, { color: COLORS.ink, fontWeight: '700' }]} numberOfLines={1}>
               {language === 'en' ? 'Visual' : 'ካሜራ'}
             </Text>
           </TouchableOpacity>
@@ -9163,7 +9563,7 @@ export default function App() {
               <Text
                 style={[
                   styles.bottomHeartGlyph,
-                  activeTab === 'wishlist' && { color: COLORS.goldDark },
+                  activeTab === 'wishlist' && { color: COLORS.gold },
                 ]}
               >
                 {activeTab === 'wishlist' ? '♥' : '♡'}
@@ -9213,6 +9613,7 @@ export default function App() {
         </View>
 
         {/* Store Branches Slide-Up Modal */}
+        {showBranchDrawer && (
         <Modal
           visible={showBranchDrawer}
           transparent
@@ -9327,8 +9728,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Split-Rail Categories Directory Modal (Matches Web CategoryDrawer) */}
+        {showCategoryDrawer && (
         <Modal
           visible={showCategoryDrawer}
           animationType="slide"
@@ -9561,7 +9964,7 @@ export default function App() {
                                   )}
                                 </View>
                                 <Text
-                                  style={[styles.catGridLabel, activeCat && { color: COLORS.crimson }]}
+                                  style={[styles.catGridLabel, activeCat && { color: COLORS.goldDark }]}
                                   numberOfLines={2}
                                 >
                                   {language === 'en' ? cat.name : cat.nameAm}
@@ -9601,7 +10004,7 @@ export default function App() {
                                     )}
                                   </View>
                                   <View style={{ flex: 1 }}>
-                                    <Text style={[styles.staffCardTitle, activeCat && { color: COLORS.crimson }]}>
+                                    <Text style={[styles.staffCardTitle, activeCat && { color: COLORS.goldDark }]}>
                                       {language === 'en' ? cat.name : cat.nameAm}
                                     </Text>
                                     <Text style={styles.staffMeta}>
@@ -9707,8 +10110,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Quick-Add Sheet Modal */}
+        {quickAddProduct !== null && (
         <Modal
           visible={quickAddProduct !== null}
           transparent
@@ -9790,8 +10195,10 @@ export default function App() {
             )}
           </View>
         </Modal>
+        )}
 
         {/* Side-by-Side Comparison Modal */}
+        {showCompareModal && (
         <Modal
           visible={showCompareModal}
           animationType="slide"
@@ -9884,8 +10291,10 @@ export default function App() {
             </ScrollView>
           </View>
         </Modal>
+        )}
 
         {/* AI Camera Visual Search Modal */}
+        {showCameraModal && (
         <Modal
           visible={showCameraModal}
           transparent
@@ -10037,8 +10446,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Product Detail Modal */}
+        {selectedProduct !== null && (
         <Modal
           visible={selectedProduct !== null}
           animationType="slide"
@@ -10057,6 +10468,26 @@ export default function App() {
                     </TouchableOpacity>
                     <Text style={styles.detailHeaderTitle}>{t.details}</Text>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <TouchableOpacity
+                        onPress={() => toggleCompare(selectedProduct.id)}
+                        style={[
+                          styles.backButton,
+                          compareIds.includes(selectedProduct.id) && {
+                            backgroundColor: '#111111',
+                            borderColor: '#111111',
+                          },
+                        ]}
+                        accessibilityLabel="Compare item"
+                      >
+                        <Text
+                          style={[
+                            styles.heartText,
+                            compareIds.includes(selectedProduct.id) && { color: COLORS.white },
+                          ]}
+                        >
+                          ⚖
+                        </Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => void shareProduct(selectedProduct)}
                         style={styles.backButton}
@@ -10638,7 +11069,7 @@ export default function App() {
                             </Text>
                           </TouchableOpacity>
                           {bundleFeedback ? (
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1F5E3B', marginTop: 6 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534', marginTop: 6 }}>
                               ✓ {bundleFeedback}
                             </Text>
                           ) : null}
@@ -11247,8 +11678,10 @@ export default function App() {
             </View>
           </GestureHandlerRootView>
         </Modal>
+        )}
 
         {/* Two-Step Editorial Checkout Modal */}
+        {showOrderRequest && (
         <Modal
           visible={showOrderRequest}
           animationType="slide"
@@ -12022,8 +12455,10 @@ export default function App() {
             </ScrollView>
           </View>
         </Modal>
+        )}
 
         {/* Order Receipt & 4-Step Tracking Modal */}
+        {trackingOrder !== null && (
         <Modal
           visible={trackingOrder !== null}
           transparent
@@ -12173,8 +12608,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Role-Based Account Auth Modal (Customer / Merchant / Owner) */}
+        {showAuthModal && (
         <Modal
           visible={showAuthModal}
           transparent
@@ -12384,7 +12821,7 @@ export default function App() {
                           setShowStaff(true);
                         }}
                       >
-                        <Text style={{ fontSize: 11, color: '#B5B5B0' }}>Merchant Portal</Text>
+                        <Text style={{ fontSize: 11, color: '#A1A1AA' }}>Merchant Portal</Text>
                         <Text style={{ fontSize: 15, fontWeight: '800', color: COLORS.white, marginTop: 4 }}>
                           Studio →
                         </Text>
@@ -12417,18 +12854,18 @@ export default function App() {
                       backgroundColor: COLORS.sand,
                       borderWidth: 1,
                       borderColor: COLORS.line,
-                      borderRadius: 2,
+                      borderRadius: 4,
                       padding: 12,
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                       <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink }}>
-                        🔔 {language === 'en' ? 'Notifications' : 'ማሳወቂያዎች'}
+                        {language === 'en' ? 'Notifications' : 'ማሳወቂያዎች'}
                         {unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
                       </Text>
                       {unreadNotificationCount > 0 && (
                         <TouchableOpacity onPress={() => void markNotificationsRead()}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.crimson, textDecorationLine: 'underline' }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#C2410C', textDecorationLine: 'underline' }}>
                             {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
                           </Text>
                         </TouchableOpacity>
@@ -12448,10 +12885,10 @@ export default function App() {
                           style={{
                             marginTop: 8,
                             padding: 9,
-                            backgroundColor: item.isRead ? '#FFFFFF' : '#FFFDFB',
+                            backgroundColor: item.isRead ? '#FFFFFF' : '#FFF7ED',
                             borderWidth: 1,
-                            borderColor: item.isRead ? COLORS.line : COLORS.gold,
-                            borderRadius: 2,
+                            borderColor: item.isRead ? COLORS.line : '#FED7AA',
+                            borderRadius: 4,
                             flexDirection: 'row',
                             gap: 10,
                             alignItems: 'center',
@@ -12560,7 +12997,7 @@ export default function App() {
                     }}
                     style={{ alignSelf: 'center', marginTop: 4 }}
                   >
-                    <Text style={{ fontSize: 12, color: '#5E5E5B', textDecorationLine: 'underline' }}>
+                    <Text style={{ fontSize: 12, color: '#52525B', textDecorationLine: 'underline' }}>
                       {language === 'en' ? 'Back to Sign In' : 'ወደ መግቢያ ተመለስ'}
                     </Text>
                   </TouchableOpacity>
@@ -12626,7 +13063,7 @@ export default function App() {
                       onPress={() => setShowOwnerResetPasscode((v) => !v)}
                       style={{ position: 'absolute', right: 12, top: 12 }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#5E5E5B' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#52525B' }}>
                         {showOwnerResetPasscode ? (language === 'en' ? 'Hide' : 'ደብቅ') : (language === 'en' ? 'Show' : 'አሳይ')}
                       </Text>
                     </TouchableOpacity>
@@ -12644,7 +13081,7 @@ export default function App() {
                       onPress={() => setShowResetPassword((v) => !v)}
                       style={{ position: 'absolute', right: 12, top: 12 }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#5E5E5B' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#52525B' }}>
                         {showResetPassword ? (language === 'en' ? 'Hide' : 'ደብቅ') : (language === 'en' ? 'Show' : 'አሳይ')}
                       </Text>
                     </TouchableOpacity>
@@ -12669,7 +13106,7 @@ export default function App() {
                     }}
                     style={{ alignSelf: 'center', marginTop: 4 }}
                   >
-                    <Text style={{ fontSize: 12, color: '#5E5E5B', textDecorationLine: 'underline' }}>
+                    <Text style={{ fontSize: 12, color: '#52525B', textDecorationLine: 'underline' }}>
                       {language === 'en' ? 'Use Email Reset Code instead' : 'በኢሜይል ኮድ ተጠቀም'}
                     </Text>
                   </TouchableOpacity>
@@ -12681,14 +13118,14 @@ export default function App() {
                       <Text style={styles.errorBannerText}>{authError}</Text>
                     </View>
                   ) : null}
-                  <View style={{ backgroundColor: '#F4F2EE', padding: 12, borderRadius: 2 }}>
+                  <View style={{ backgroundColor: '#F4F4F5', padding: 12, borderRadius: 2 }}>
                     <Text style={{ fontSize: 12, color: COLORS.ink, fontWeight: '600' }}>
                       {language === 'en'
                         ? `Reset code sent to ${resetEmail}`
                         : `ኮድ ወደ ${resetEmail} ተልኳል`}
                     </Text>
                     {devResetHint ? (
-                      <Text style={{ fontSize: 11, color: '#C83228', marginTop: 6, fontWeight: '700' }}>
+                      <Text style={{ fontSize: 11, color: '#DC2626', marginTop: 6, fontWeight: '700' }}>
                         {language === 'en' ? `[Dev/Demo Code]: ${devResetHint}` : `[የሙከራ ኮድ]: ${devResetHint}`}
                       </Text>
                     ) : null}
@@ -12715,7 +13152,7 @@ export default function App() {
                       onPress={() => setShowResetPassword((v) => !v)}
                       style={{ position: 'absolute', right: 12, top: 12 }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#5E5E5B' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#52525B' }}>
                         {showResetPassword ? (language === 'en' ? 'Hide' : 'ደብቅ') : (language === 'en' ? 'Show' : 'አሳይ')}
                       </Text>
                     </TouchableOpacity>
@@ -12740,7 +13177,7 @@ export default function App() {
                     }}
                     style={{ alignSelf: 'center', marginTop: 4 }}
                   >
-                    <Text style={{ fontSize: 12, color: '#5E5E5B', textDecorationLine: 'underline' }}>
+                    <Text style={{ fontSize: 12, color: '#52525B', textDecorationLine: 'underline' }}>
                       {language === 'en' ? 'Cancel' : 'ሰርዝ'}
                     </Text>
                   </TouchableOpacity>
@@ -12779,8 +13216,8 @@ export default function App() {
                     <View
                       style={{
                         borderWidth: 1,
-                        borderColor: '#E3DFD8',
-                        backgroundColor: '#F7F5F0',
+                        borderColor: '#E5E7EB',
+                        backgroundColor: '#FAFAFA',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
@@ -12803,14 +13240,14 @@ export default function App() {
                     <View
                       style={{
                         borderWidth: 1,
-                        borderColor: '#E8D5B0',
-                        backgroundColor: '#FFF9EC',
+                        borderColor: '#FED7AA',
+                        backgroundColor: '#FFF7ED',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: '#7A5414', lineHeight: 16 }}>
+                      <Text style={{ fontSize: 11, color: '#C2410C', lineHeight: 16 }}>
                         {language === 'en'
                           ? 'Shared server unreachable or private. In AI Studio, click Share / Publish App and set visibility to "Anyone with the link".'
                           : 'ሰርቨሩ አልተገኘም። በAI Studio ውስጥ "Share / Publish App" የሚለውን "Anyone with the link" ያድርጉት።'}
@@ -12826,17 +13263,17 @@ export default function App() {
 
                   {showOtpStep ? (
                     <View style={{ gap: 12, marginTop: 10 }}>
-                      <View style={{ backgroundColor: '#F4F2EE', padding: 12, borderRadius: 2 }}>
+                      <View style={{ backgroundColor: '#F4F4F5', padding: 12, borderRadius: 2 }}>
                         <Text style={{ fontSize: 13, color: '#111', fontWeight: '600' }}>
                           {language === 'en' ? 'Check your email' : 'ኢሜይልዎን ይፈትሹ'}
                         </Text>
-                        <Text style={{ fontSize: 12, color: '#5E5E5B', marginTop: 4 }}>
+                        <Text style={{ fontSize: 12, color: '#52525B', marginTop: 4 }}>
                           {language === 'en'
                             ? `We sent a 6-digit verification code to ${pendingOtpEmail}.`
                             : `የ6 አሃዝ ማረጋገጫ ኮድ ወደ ${pendingOtpEmail} ልከናል።`}
                         </Text>
                         {devOtpHint ? (
-                          <Text style={{ fontSize: 11, color: '#C83228', marginTop: 6, fontWeight: '700' }}>
+                          <Text style={{ fontSize: 11, color: '#DC2626', marginTop: 6, fontWeight: '700' }}>
                             {language === 'en' ? `[Dev/Demo Code]: ${devOtpHint}` : `[የሙከራ ኮድ]: ${devOtpHint}`}
                           </Text>
                         ) : null}
@@ -12863,7 +13300,7 @@ export default function App() {
                         onPress={() => setShowOtpStep(false)}
                         style={{ alignSelf: 'center', marginTop: 4 }}
                       >
-                        <Text style={{ fontSize: 12, color: '#5E5E5B', textDecorationLine: 'underline' }}>
+                        <Text style={{ fontSize: 12, color: '#52525B', textDecorationLine: 'underline' }}>
                           {language === 'en' ? 'Back to registration details' : 'ወደ መለያ መሙያ ተመለስ'}
                         </Text>
                       </TouchableOpacity>
@@ -12920,7 +13357,7 @@ export default function App() {
                           onPress={() => setShowPassword(!showPassword)}
                           style={{ position: 'absolute', right: 12, top: 12 }}
                         >
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#5E5E5B' }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#52525B' }}>
                             {showPassword ? (language === 'en' ? 'Hide' : 'ደብቅ') : (language === 'en' ? 'Show' : 'አሳይ')}
                           </Text>
                         </TouchableOpacity>
@@ -12937,7 +13374,7 @@ export default function App() {
                           }}
                           style={{ alignSelf: 'flex-end', marginTop: 8 }}
                         >
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#5E5E5B', textDecorationLine: 'underline' }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#52525B', textDecorationLine: 'underline' }}>
                             {language === 'en' ? 'Forgot password?' : 'የይለፍ ቃል ረሱ?'}
                           </Text>
                         </TouchableOpacity>
@@ -13003,7 +13440,7 @@ export default function App() {
                         gap: 8,
                         borderWidth: 1,
                         borderColor: COLORS.lineStrong,
-                        backgroundColor: '#F7F7F5',
+                        backgroundColor: '#FAFAFA',
                         paddingVertical: 11,
                         borderRadius: 2,
                       }}
@@ -13014,7 +13451,7 @@ export default function App() {
                         setShowTrackLookupModal(true);
                       }}
                     >
-                      <BoutiquePackageIcon color={COLORS.crimson} />
+                      <BoutiquePackageIcon color={COLORS.ink} />
                       <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.ink }}>
                         {language === 'en'
                           ? 'Track an Order (Order ID + Phone)'
@@ -13028,8 +13465,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Direct Customer Support Modal */}
+        {showSupportModal && (
         <Modal
           visible={showSupportModal}
           transparent
@@ -13173,8 +13612,10 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
 
         {/* Staff Tools Modal */}
+        {showStaff && (
         <Modal
           visible={showStaff}
           animationType="slide"
@@ -13186,9 +13627,9 @@ export default function App() {
               contentContainerStyle={styles.staffContent}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Warm Ivory & Obsidian Workspace Header + CSV Export Toolbar */}
+              {/* Crisp Editorial Workspace Header + Owner Scope Filter + Primary & Secondary Section Tabs */}
               <View style={styles.staffWebHeaderWrap}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <TouchableOpacity onPress={() => setShowStaff(false)} style={styles.staffBackLink}>
                     <Text style={styles.staffBackLinkText}>
                       ← {language === 'en' ? 'Back to shop' : 'ወደ መደብር ተመለስ'}
@@ -13196,37 +13637,44 @@ export default function App() {
                   </TouchableOpacity>
                   <View
                     style={{
-                      backgroundColor: isOwnerUser ? COLORS.ink : COLORS.sand,
+                      backgroundColor: isOwnerUser ? '#111111' : '#FFF7ED',
                       borderWidth: 1,
-                      borderColor: isOwnerUser ? COLORS.gold : COLORS.lineStrong,
-                      paddingHorizontal: 8,
+                      borderColor: isOwnerUser ? '#F97316' : '#FED7AA',
+                      paddingHorizontal: 9,
                       paddingVertical: 4,
-                      borderRadius: 2,
+                      borderRadius: 6,
                     }}
                   >
                     <Text
                       style={{
                         fontSize: 10,
                         fontWeight: '800',
-                        color: isOwnerUser ? COLORS.gold : COLORS.ink,
+                        color: isOwnerUser ? '#F97316' : '#EA580C',
                       }}
                     >
                       {isOwnerUser
-                        ? 'OWNER ADMIN · ALL SHOPS'
+                        ? effectiveAdminBranch
+                          ? `OWNER · ${effectiveAdminBranch.toUpperCase()}`
+                          : 'OWNER ADMIN · ALL SHOPS'
                         : `${(scopedBranch ?? 'STAFF').toUpperCase()} STAFF`}
                     </Text>
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                  <Text style={[styles.staffWebTitle, { marginBottom: 0 }]}>{t.staffTitle}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <Text style={[styles.staffWebTitle, { marginBottom: 0 }]}>{t.staffTitle}</Text>
+                    <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 1 }}>
+                      {currentUser?.name || 'Admin'} · {currentUser?.jobTitle || (isOwnerUser ? 'Executive Owner' : 'Branch Merchant')}
+                    </Text>
+                  </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <TouchableOpacity
                       disabled={exportingCsvType !== null}
                       onPress={() => void exportCsvReport('sales')}
                       style={[
                         styles.secondarySmallButton,
-                        { minHeight: 36, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'sales' ? 0.6 : 1 },
+                        { minHeight: 34, borderRadius: 6, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'sales' ? 0.6 : 1 },
                       ]}
                     >
                       <Text style={styles.secondarySmallButtonText}>
@@ -13242,7 +13690,7 @@ export default function App() {
                       onPress={() => void exportCsvReport('inventory')}
                       style={[
                         styles.secondarySmallButton,
-                        { minHeight: 36, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'inventory' ? 0.6 : 1 },
+                        { minHeight: 34, borderRadius: 6, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'inventory' ? 0.6 : 1 },
                       ]}
                     >
                       <Text style={styles.secondarySmallButtonText}>
@@ -13256,6 +13704,38 @@ export default function App() {
                   </View>
                 </View>
 
+                {/* Owner Department Filter Pills */}
+                {isOwnerUser && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ marginBottom: 8 }}
+                    contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.subtle, marginRight: 2 }}>
+                      {language === 'en' ? 'SCOPE:' : 'ክፍል፦'}
+                    </Text>
+                    {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => {
+                      const activeScope = ownerAdminBranchFilter === dep;
+                      return (
+                        <TouchableOpacity
+                          key={`owner-scope-${dep}`}
+                          onPress={() => setOwnerAdminBranchFilter(dep)}
+                          style={[
+                            styles.miniChip,
+                            { borderRadius: 6, paddingVertical: 5, paddingHorizontal: 10 },
+                            activeScope && { backgroundColor: '#111111', borderColor: '#111111' },
+                          ]}
+                        >
+                          <Text style={[styles.miniChipText, activeScope && { color: '#FFFFFF' }]}>
+                            {dep === 'All' ? (language === 'en' ? 'All Shops' : 'ሁሉም') : departmentLabel(dep)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -13263,25 +13743,35 @@ export default function App() {
                 >
                   {(
                     [
+                      { id: 'hub', label: language === 'en' ? 'HUB' : 'ዳሽቦርድ', count: merchantMetrics.openOrders + pendingApprovalCount },
+                      {
+                        id: 'workspace',
+                        label: language === 'en' ? 'TASKS' : 'ተግባራት',
+                        count: workspaceTasks.filter((tk) => tk.status !== 'completed').length,
+                      },
+                      { id: 'orders', label: t.orders.toUpperCase(), count: scopedOrders.length },
                       { id: 'catalog', label: language === 'en' ? 'UPLOAD & AI' : 'ዕቃ ይጫኑ', count: scopedStaffProducts.length },
                       {
                         id: 'stock',
-                        label: language === 'en' ? 'INVENTORY' : 'ክምችት',
+                        label: language === 'en' ? 'STOCK' : 'ክምችት',
                         count: pendingApprovalCount > 0 ? pendingApprovalCount : scopedStaffProducts.length,
                       },
-                      { id: 'orders', label: t.orders.toUpperCase(), count: scopedOrders.length },
-                      { id: 'sales', label: language === 'en' ? 'WALK-IN SALES' : 'የመደብር ሽያጭ', count: scopedShopSales.length },
+                      { id: 'sales', label: language === 'en' ? 'WALK-IN POS' : 'የመደብር ሽያጭ', count: scopedShopSales.length },
+                      { id: 'categories', label: t.categories.toUpperCase(), count: scopedCategories.length },
                       {
                         id: 'waitlist',
                         label: language === 'en' ? 'WAITLIST' : 'ተጠባባቂ',
                         count: waitlistEntries.filter((w) => w.status === 'pending').length,
                       },
-                      { id: 'categories', label: t.categories.toUpperCase(), count: scopedCategories.length },
                       { id: 'promos', label: language === 'en' ? 'PROMOS' : 'ቅናሾች', count: promos.length },
                       { id: 'customers', label: language === 'en' ? 'CUSTOMERS' : 'ደንበኞች', count: registeredCustomers.length },
                       ...(isOwnerUser
-                        ? [{ id: 'admin' as const, label: language === 'en' ? 'ADMIN' : 'አስተዳዳሪ', count: undefined }]
+                        ? [
+                            { id: 'staff' as const, label: language === 'en' ? 'STAFF' : 'ሰራተኞች', count: staffAccounts.length },
+                            { id: 'store' as const, label: language === 'en' ? 'STORE' : 'መደብር', count: undefined },
+                          ]
                         : []),
+                      { id: 'profile', label: language === 'en' ? 'PROFILE' : 'መገለጫ', count: undefined },
                     ] as Array<{ id: StaffSection; label: string; count?: number }>
                   ).map((tab) => {
                     const isActive = staffSection === tab.id;
@@ -13290,9 +13780,10 @@ export default function App() {
                         key={tab.id}
                         onPress={() => {
                           setStaffSection(tab.id);
-                          if (tab.id === 'customers') {
-                            void loadCustomers();
-                          }
+                          if (tab.id === 'customers') void loadCustomers();
+                          if (tab.id === 'workspace') void loadWorkspaceOverview();
+                          if (tab.id === 'staff') void loadOwnerDirectory();
+                          if (tab.id === 'store') void loadSystemCapacity();
                         }}
                         style={[styles.studioUnderlineTab, isActive && styles.studioUnderlineTabActive]}
                       >
@@ -13314,31 +13805,34 @@ export default function App() {
                 </ScrollView>
               </View>
 
-              {/* Clickable Live Store Alerts Bar (Ref-linked to Order / Product / Sale / Support) */}
-              <View
-                style={{
-                  backgroundColor: COLORS.ink,
-                  borderRadius: 2,
-                  borderWidth: 1,
-                  borderColor: COLORS.gold,
-                  padding: 12,
-                  marginBottom: 12,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.8, color: COLORS.gold }}>
-                    🔔 LIVE STORE ALERTS ({unreadNotificationCount} UNREAD)
-                  </Text>
+              {/* Crisp Light Live Store Alerts Bar (Ref-linked to Order / Product / Sale / Support) */}
+              <View style={styles.adminAlertsBar}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: unreadNotificationCount > 0 ? '#F97316' : '#A1A1AA',
+                      }}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: '#111111' }}>
+                      {language === 'en'
+                        ? `LIVE STORE ALERTS (${unreadNotificationCount} UNREAD)`
+                        : `ቀጥታ ማሳወቂያዎች (${unreadNotificationCount})`}
+                    </Text>
+                  </View>
                   {unreadNotificationCount > 0 && (
                     <TouchableOpacity onPress={() => void markNotificationsRead()}>
-                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.white, textDecorationLine: 'underline' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#EA580C' }}>
                         {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
                       </Text>
                     </TouchableOpacity>
                   )}
                 </View>
                 {notifications.length === 0 ? (
-                  <Text style={{ fontSize: 11, color: '#B5B5B0' }}>
+                  <Text style={{ fontSize: 11.5, color: COLORS.muted }}>
                     {language === 'en'
                       ? 'Order, payment, walk-in sale, stock & approval alerts appear here. Tap any alert to jump straight to it.'
                       : 'የትዕዛዝ፣ የክፍያ እና የክምችት ማሳወቂያዎች እዚህ ይታያሉ።'}
@@ -13349,42 +13843,42 @@ export default function App() {
                       <TouchableOpacity
                         key={`staff-alert-${notif.id}`}
                         onPress={() => handleStaffNotificationPress(notif)}
-                        style={{
-                          width: 248,
-                          backgroundColor: notif.isRead ? '#1A1A18' : '#242119',
-                          borderWidth: 1,
-                          borderColor: notif.isRead ? 'rgba(255,255,255,0.14)' : COLORS.gold,
-                          borderRadius: 2,
-                          padding: 9,
-                          flexDirection: 'row',
-                          gap: 8,
-                          alignItems: 'center',
-                        }}
+                        style={[
+                          styles.adminAlertCard,
+                          !notif.isRead && styles.adminAlertCardUnread,
+                        ]}
                       >
                         {notif.itemSummary?.thumbnail ? (
                           <Image
                             source={resolveImageSource(notif.itemSummary.thumbnail, apiBaseUrl)}
-                            style={{ width: 42, height: 42, borderRadius: 2 }}
+                            style={{ width: 42, height: 42, borderRadius: 6 }}
                             resizeMode="cover"
                           />
                         ) : null}
                         <View style={{ flex: 1 }}>
-                          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '800', color: notif.isRead ? COLORS.white : COLORS.gold }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '800',
+                              color: !notif.isRead ? '#C2410C' : '#111111',
+                            }}
+                          >
                             {!notif.isRead ? '● ' : ''}
                             {language === 'en' ? notif.title : notif.titleAm}
                           </Text>
                           {notif.itemSummary ? (
-                            <Text numberOfLines={1} style={{ fontSize: 10, color: '#E5E2DC', marginTop: 2 }}>
+                            <Text numberOfLines={1} style={{ fontSize: 10.5, color: COLORS.muted, marginTop: 2 }}>
                               {notif.itemSummary.productName}
                               {notif.itemSummary.color ? ` · ${notif.itemSummary.color}` : ''}
                               {notif.itemSummary.quantity ? ` ×${notif.itemSummary.quantity}` : ''}
                             </Text>
                           ) : (
-                            <Text numberOfLines={1} style={{ fontSize: 10, color: '#B5B5B0', marginTop: 2 }}>
+                            <Text numberOfLines={1} style={{ fontSize: 10.5, color: COLORS.muted, marginTop: 2 }}>
                               {language === 'en' ? notif.body : notif.bodyAm}
                             </Text>
                           )}
-                          <Text style={{ fontSize: 9.5, fontWeight: '700', color: COLORS.gold, marginTop: 3 }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#F97316', marginTop: 3 }}>
                             {notif.department && notif.department !== 'All' ? `${notif.department.toUpperCase()} · ` : ''}
                             {notif.orderId ? `${notif.orderId} · ` : ''}
                             Tap to open ›
@@ -13396,47 +13890,602 @@ export default function App() {
                 )}
               </View>
 
-              {/* 2x2 Workspace KPI Grid (Semantic States + Tabular Figures) */}
-              <View style={styles.kpiGrid}>
-                <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>{language === 'en' ? 'TOTAL SALES (ONLINE+SHOP)' : 'አጠቃላይ ሽያጭ'}</Text>
-                  <Text style={styles.kpiVal}>ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}</Text>
-                </View>
-                <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>{language === 'en' ? 'OPEN ORDERS' : 'በሂደት ላይ ያሉ'}</Text>
-                  <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? COLORS.error : COLORS.ink }]}>
-                    {merchantMetrics.openOrders}
-                  </Text>
-                </View>
-                <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>
-                    {pendingApprovalCount > 0
-                      ? (language === 'en' ? 'PENDING APPROVAL' : 'ፍቃድ የሚጠብቁ')
-                      : (language === 'en' ? 'LOW STOCK' : 'አነስተኛ ክምችት')}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.kpiVal,
-                      {
-                        color:
-                          pendingApprovalCount > 0
-                            ? COLORS.amber
-                            : merchantMetrics.lowStockVariants > 0
-                              ? COLORS.amber
-                              : COLORS.emerald,
-                      },
-                    ]}
-                  >
-                    {pendingApprovalCount > 0 ? pendingApprovalCount : merchantMetrics.lowStockVariants}
-                  </Text>
-                </View>
-                <View style={styles.kpiCard}>
-                  <Text style={styles.kpiLabel}>{language === 'en' ? 'PUBLISHED' : 'የታተሙ ዕቃዎች'}</Text>
-                  <Text style={styles.kpiVal}>{merchantMetrics.publishedCount}</Text>
-                </View>
-              </View>
+              {staffSection === 'hub' && (() => {
+                const pendingApprovalProducts = scopedStaffProducts.filter((p) => p.approvalStatus === 'pending_approval');
+                const pendingPaymentOrders = scopedOrders.filter(
+                  (o) =>
+                    o.status !== 'cancelled' &&
+                    Boolean(o.paymentMethod) &&
+                    o.paymentMethod !== 'cod' &&
+                    o.paymentStatus !== 'merchant_verified' &&
+                    o.paymentStatus !== 'gateway_verified' &&
+                    o.paymentStatus !== 'rejected',
+                );
+                const openSupportList = scopedSupportMessages.filter((m) => m.status === 'open');
+                const lowStockList = scopedStaffProducts.flatMap((p) =>
+                  (p.variants ?? [])
+                    .filter((v) => v.stock <= 2)
+                    .map((v) => ({ product: p, variant: v })),
+                );
+                const actionTotal =
+                  pendingApprovalProducts.length +
+                  pendingPaymentOrders.length +
+                  openSupportList.length +
+                  lowStockList.length;
 
-              <Text style={styles.localWarning}>{t.localOnly}</Text>
+                return (
+                  <View style={{ gap: 12 }}>
+                    {/* 2x2 Executive KPI Grid */}
+                    <View style={styles.kpiGrid}>
+                      <View style={styles.kpiCard}>
+                        <Text style={styles.kpiLabel}>
+                          {language === 'en' ? 'TOTAL SALES (ONLINE+POS)' : 'ጠቅላላ ሽያጭ'}
+                        </Text>
+                        <Text style={styles.kpiVal}>ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}</Text>
+                        <Text style={styles.kpiSub}>
+                          Online {merchantMetrics.onlineRevenue.toLocaleString('en-US')} · Walk-in {merchantMetrics.walkInRevenue.toLocaleString('en-US')}
+                        </Text>
+                      </View>
+                      <View style={styles.kpiCard}>
+                        <Text style={styles.kpiLabel}>{language === 'en' ? 'ACTIVE ORDERS' : 'በሂደት ላይ ያሉ'}</Text>
+                        <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? '#EA580C' : COLORS.ink }]}>
+                          {merchantMetrics.openOrders}
+                        </Text>
+                        <Text style={styles.kpiSub}>
+                          {merchantMetrics.requestedCount} req · {merchantMetrics.confirmedCount} conf · {merchantMetrics.outForDeliveryCount} transit
+                        </Text>
+                      </View>
+                      <View style={styles.kpiCard}>
+                        <Text style={styles.kpiLabel}>
+                          {language === 'en' ? 'PENDING ACTIONS' : 'ተግባራት'}
+                        </Text>
+                        <Text style={[styles.kpiVal, { color: actionTotal > 0 ? '#DC2626' : '#166534' }]}>
+                          {actionTotal}
+                        </Text>
+                        <Text style={styles.kpiSub}>
+                          {pendingApprovalProducts.length} appr · {pendingPaymentOrders.length} pay · {lowStockList.length} low
+                        </Text>
+                      </View>
+                      <View style={styles.kpiCard}>
+                        <Text style={styles.kpiLabel}>{language === 'en' ? 'FULFILLMENT RATE' : 'የማድረስ መጠን'}</Text>
+                        <Text style={styles.kpiVal}>{merchantMetrics.fulfillmentRate}%</Text>
+                        <Text style={styles.kpiSub}>
+                          {merchantMetrics.completedCount} completed · {merchantMetrics.publishedCount} live items
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Collapsible Fulfillment Pipeline */}
+                    <View style={styles.adminSectionCard}>
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => setHubFulfillmentOpen((prev) => !prev)}
+                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+                      >
+                        <View>
+                          <Text style={styles.adminCardTitle}>
+                            {language === 'en' ? 'Fulfillment Pipeline' : 'የትዕዛዝ ሂደት'}
+                          </Text>
+                          <Text style={styles.kpiSub}>
+                            {language === 'en'
+                              ? 'Tap stage to manage orders · Tap header to expand/collapse'
+                              : 'ትዕዛዞችን ለማየት ይንኩ'}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink }}>
+                          {hubFulfillmentOpen ? 'Hide ▴' : 'Show ▾'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {hubFulfillmentOpen && (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                          {(
+                            [
+                              { label: t.requested, count: merchantMetrics.requestedCount, bg: '#FFF7ED', border: '#FED7AA', color: '#C2410C' },
+                              { label: t.confirmed, count: merchantMetrics.confirmedCount, bg: '#EFF6FF', border: '#BFDBFE', color: '#1D4ED8' },
+                              { label: t.outForDelivery, count: merchantMetrics.outForDeliveryCount, bg: '#FEFCE8', border: '#FDE047', color: '#A16207' },
+                              { label: t.completed, count: merchantMetrics.completedCount, bg: '#F0FDF4', border: '#BBF7D0', color: '#166534' },
+                            ]
+                          ).map((st) => (
+                            <TouchableOpacity
+                              key={`pipe-${st.label}`}
+                              onPress={() => setStaffSection('orders')}
+                              style={{
+                                width: '48%',
+                                backgroundColor: st.bg,
+                                borderWidth: 1,
+                                borderColor: st.border,
+                                borderRadius: 8,
+                                padding: 10,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: st.color }}>{st.label.toUpperCase()}</Text>
+                              <Text style={{ fontSize: 18, fontWeight: '900', color: COLORS.ink, marginTop: 2 }}>{st.count}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Action Queue Section */}
+                    <View style={styles.adminSectionCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                        <Text style={styles.adminCardTitle}>
+                          {language === 'en' ? `Action Queue (${actionTotal})` : `አፋጣኝ ተግባራት (${actionTotal})`}
+                        </Text>
+                        {merchantMetrics.pendingPayoutAmount > 0 && (
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#EA580C' }}>
+                            Pending: ETB {merchantMetrics.pendingPayoutAmount.toLocaleString('en-US')}
+                          </Text>
+                        )}
+                      </View>
+
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 6 }}>
+                        {(
+                          [
+                            { id: 'all', label: `All (${actionTotal})` },
+                            { id: 'approvals', label: `Approvals (${pendingApprovalProducts.length})` },
+                            { id: 'payments', label: `Payments (${pendingPaymentOrders.length})` },
+                            { id: 'support', label: `Support (${openSupportList.length})` },
+                            { id: 'stock', label: `Low Stock (${lowStockList.length})` },
+                          ] as const
+                        ).map((qf) => {
+                          const activeQ = hubQueueFilter === qf.id;
+                          return (
+                            <TouchableOpacity
+                              key={`hq-${qf.id}`}
+                              onPress={() => setHubQueueFilter(qf.id)}
+                              style={[styles.miniChip, { borderRadius: 6 }, activeQ && styles.miniChipActive]}
+                            >
+                              <Text style={[styles.miniChipText, activeQ && styles.miniChipTextActive]}>{qf.label}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+
+                      {actionTotal === 0 ? (
+                        <View style={{ backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', borderWidth: 1, borderRadius: 8, padding: 14, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#166534' }}>
+                            {language === 'en' ? '✓ All caught up!' : '✓ ሁሉም ተጠናቋል!'}
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.muted, marginTop: 3, textAlign: 'center' }}>
+                            {language === 'en'
+                              ? 'No pending product approvals, payment reviews, open support tickets, or critical low stock.'
+                              : 'ምንም የሚጠብቅ ፍቃድ፣ ክፍያ ወይም የድጋፍ መልዕክት የለም።'}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={{ gap: 8 }}>
+                          {(hubQueueFilter === 'all' || hubQueueFilter === 'approvals') &&
+                            pendingApprovalProducts.map((prod) => (
+                              <View key={`hq-ap-${prod.id}`} style={styles.adminQueueItemCard}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Text style={styles.adminQueueBadge}>APPROVAL NEEDED</Text>
+                                  <Text style={{ fontSize: 10.5, color: COLORS.muted }}>{prod.department}</Text>
+                                </View>
+                                <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>
+                                  {language === 'en' ? prod.name : prod.nameAm} · ETB {prod.price.toLocaleString('en-US')}
+                                </Text>
+                                <Text style={styles.staffMeta}>
+                                  {prod.submittedBy ? `Submitted by ${prod.submittedBy}` : prod.category}
+                                </Text>
+                                {isOwnerUser ? (
+                                  <View style={styles.staffActions}>
+                                    <TouchableOpacity
+                                      style={[styles.primarySmallButton, { backgroundColor: '#166534', borderRadius: 6 }]}
+                                      onPress={() => void approveProductOnServer(prod.id, 'approved')}
+                                    >
+                                      <Text style={styles.primarySmallButtonText}>✓ Approve</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#FECACA' }]}
+                                      onPress={() => void approveProductOnServer(prod.id, 'rejected', 'Needs catalog review')}
+                                    >
+                                      <Text style={[styles.secondarySmallButtonText, { color: '#DC2626' }]}>✕ Reject</Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                ) : (
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#EA580C', marginTop: 6 }}>
+                                    Waiting Owner Review
+                                  </Text>
+                                )}
+                              </View>
+                            ))}
+
+                          {(hubQueueFilter === 'all' || hubQueueFilter === 'payments') &&
+                            pendingPaymentOrders.map((ord) => (
+                              <View key={`hq-pay-${ord.id}`} style={styles.adminQueueItemCard}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Text style={[styles.adminQueueBadge, { backgroundColor: '#EFF6FF', color: '#1D4ED8' }]}>
+                                    PAYMENT VERIFICATION
+                                  </Text>
+                                  <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.ink }}>
+                                    ETB {ord.total.toLocaleString('en-US')}
+                                  </Text>
+                                </View>
+                                <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>
+                                  {ord.id} · {ord.customerName}
+                                </Text>
+                                <Text style={styles.staffMeta}>
+                                  {formatPaymentMethodLabel(ord.paymentMethod, language)}
+                                  {ord.paymentReference ? ` · Ref: ${ord.paymentReference}` : ''}
+                                </Text>
+                                <View style={styles.staffActions}>
+                                  <TouchableOpacity
+                                    style={[styles.primarySmallButton, { backgroundColor: '#166534', borderRadius: 6 }]}
+                                    onPress={() => void verifyOrderPayment(ord.id, 'verified')}
+                                  >
+                                    <Text style={styles.primarySmallButtonText}>Confirm Payment</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                                    onPress={() => void verifyOrderPayment(ord.id, 'rejected')}
+                                  >
+                                    <Text style={[styles.secondarySmallButtonText, { color: '#DC2626' }]}>Reject</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                                    onPress={() => {
+                                      setFocusedOrderId(ord.id);
+                                      setStaffSection('orders');
+                                    }}
+                                  >
+                                    <Text style={styles.secondarySmallButtonText}>Inspect ›</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ))}
+
+                          {(hubQueueFilter === 'all' || hubQueueFilter === 'support') &&
+                            openSupportList.map((msg) => (
+                              <View key={`hq-sup-${msg.id}`} style={styles.adminQueueItemCard}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Text style={[styles.adminQueueBadge, { backgroundColor: '#FEF2F2', color: '#DC2626' }]}>
+                                    OPEN SUPPORT TICKET
+                                  </Text>
+                                  <Text style={{ fontSize: 10.5, color: COLORS.muted }}>{msg.topic}</Text>
+                                </View>
+                                <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>
+                                  {msg.customerName} · {msg.contact}
+                                </Text>
+                                <Text style={styles.staffMeta}>{msg.message}</Text>
+                                {hubReplyMsgId === msg.id ? (
+                                  <View style={{ marginTop: 8, gap: 6 }}>
+                                    <TextInput
+                                      value={hubReplyDrafts[msg.id] ?? ''}
+                                      onChangeText={(txt) =>
+                                        setHubReplyDrafts((prev) => ({ ...prev, [msg.id]: txt }))
+                                      }
+                                      placeholder={language === 'en' ? 'Type quick reply…' : 'መልስ ይጻፉ…'}
+                                      placeholderTextColor={COLORS.muted}
+                                      style={[styles.formInput, { marginTop: 0 }]}
+                                    />
+                                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                                      <TouchableOpacity
+                                        style={[styles.primarySmallButton, { borderRadius: 6 }]}
+                                        onPress={() => {
+                                          const draft = (hubReplyDrafts[msg.id] ?? '').trim();
+                                          if (!draft) return;
+                                          void replySupportMessage(msg.id, draft);
+                                          setHubReplyMsgId(null);
+                                        }}
+                                      >
+                                        <Text style={styles.primarySmallButtonText}>Send Reply</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                                        onPress={() => setHubReplyMsgId(null)}
+                                      >
+                                        <Text style={styles.secondarySmallButtonText}>Cancel</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+                                ) : (
+                                  <View style={styles.staffActions}>
+                                    <TouchableOpacity
+                                      style={[styles.primarySmallButton, { borderRadius: 6 }]}
+                                      onPress={() => setHubReplyMsgId(msg.id)}
+                                    >
+                                      <Text style={styles.primarySmallButtonText}>Quick Reply</Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                )}
+                              </View>
+                            ))}
+
+                          {(hubQueueFilter === 'all' || hubQueueFilter === 'stock') &&
+                            lowStockList.slice(0, 12).map(({ product, variant }) => (
+                              <View key={`hq-stk-${product.id}-${variant.id}`} style={styles.adminQueueItemCard}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <View style={{ flex: 1, paddingRight: 8 }}>
+                                    <Text style={styles.staffCardTitle} numberOfLines={1}>
+                                      {language === 'en' ? product.name : product.nameAm}
+                                    </Text>
+                                    <Text style={styles.staffMeta}>
+                                      {variant.size} · {variant.color} · Remaining:{' '}
+                                      <Text style={{ fontWeight: '800', color: variant.stock <= 0 ? '#DC2626' : '#EA580C' }}>
+                                        {variant.stock}
+                                      </Text>
+                                    </Text>
+                                  </View>
+                                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                                    <TouchableOpacity
+                                      style={[styles.stockAdjustButton, { borderRadius: 6 }]}
+                                      onPress={() => adjustStock(product.id, variant.id, 1, 'restock')}
+                                    >
+                                      <Text style={styles.stockAdjustText}>+1</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      style={[styles.stockAdjustButton, { borderRadius: 6, paddingHorizontal: 8 }]}
+                                      onPress={() => adjustStock(product.id, variant.id, 5, 'restock')}
+                                    >
+                                      <Text style={styles.stockAdjustText}>+5</Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                </View>
+                              </View>
+                            ))}
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })()}
+
+              {staffSection === 'workspace' && (() => {
+                const filteredTasks = workspaceTasks.filter((tk) => {
+                  const matchesSeg =
+                    workspaceSegment === 'all' ||
+                    (workspaceSegment === 'urgent' && (tk.priority === 'urgent' || tk.status === 'urgent')) ||
+                    (workspaceSegment === 'in_progress' && tk.status === 'in_progress') ||
+                    (workspaceSegment === 'completed' && tk.status === 'completed');
+                  const matchesDept = workspaceDeptFilter === 'All' || tk.department === workspaceDeptFilter;
+                  return matchesSeg && matchesDept;
+                });
+
+                return (
+                  <View style={{ gap: 12 }}>
+                    <View style={styles.adminSectionCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.adminCardTitle}>
+                            {language === 'en' ? 'Team Workspace & Tasks' : 'የቡድን ተግባራት'}
+                          </Text>
+                          <Text style={styles.kpiSub}>
+                            {workspaceLoading
+                              ? 'Syncing workspace…'
+                              : `${workspaceTasks.filter((tItem) => tItem.status !== 'completed').length} active tasks · ${workspaceAudit.length} audit logs`}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          <TouchableOpacity
+                            style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => void loadWorkspaceOverview()}
+                          >
+                            <Text style={styles.secondarySmallButtonText}>↻ Sync</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#F97316' }]}
+                            onPress={() => setShowTaskCreator((prev) => !prev)}
+                          >
+                            <Text style={styles.primarySmallButtonText}>
+                              {showTaskCreator ? '✕ Close' : '+ New Task'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      {showTaskCreator && (
+                        <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.line }}>
+                          <Text style={styles.filterSubLabel}>Task Title</Text>
+                          <TextInput
+                            value={newTaskTitle}
+                            onChangeText={setNewTaskTitle}
+                            placeholder="e.g. Confirm Telebirr receipt & dispatch Bole order"
+                            placeholderTextColor={COLORS.muted}
+                            style={styles.formInput}
+                          />
+                          <Text style={styles.filterSubLabel}>Notes / Instructions</Text>
+                          <TextInput
+                            value={newTaskDesc}
+                            onChangeText={setNewTaskDesc}
+                            placeholder="Optional details…"
+                            placeholderTextColor={COLORS.muted}
+                            multiline
+                            style={[styles.formInput, { minHeight: 62, textAlignVertical: 'top' }]}
+                          />
+                          <Text style={[styles.filterSubLabel, { marginTop: 10 }]}>Department</Text>
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                            {STAFF_DEPARTMENTS.map((dep) => (
+                              <TouchableOpacity
+                                key={`nt-dep-${dep}`}
+                                onPress={() => setNewTaskDept(dep)}
+                                style={[styles.miniChip, newTaskDept === dep && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, newTaskDept === dep && styles.miniChipTextActive]}>{dep}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </ScrollView>
+                          <Text style={[styles.filterSubLabel, { marginTop: 6 }]}>Priority</Text>
+                          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                            {(['low', 'medium', 'high', 'urgent'] as const).map((prio) => (
+                              <TouchableOpacity
+                                key={`nt-pr-${prio}`}
+                                onPress={() => setNewTaskPriority(prio)}
+                                style={[styles.miniChip, newTaskPriority === prio && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, newTaskPriority === prio && styles.miniChipTextActive]}>
+                                  {prio.toUpperCase()}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          {workspaceTeam.length > 0 && (
+                            <>
+                              <Text style={[styles.filterSubLabel, { marginTop: 8 }]}>Assign To</Text>
+                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                                <TouchableOpacity
+                                  onPress={() => setNewTaskAssigneeId('')}
+                                  style={[styles.miniChip, newTaskAssigneeId === '' && styles.miniChipActive]}
+                                >
+                                  <Text style={[styles.miniChipText, newTaskAssigneeId === '' && styles.miniChipTextActive]}>Unassigned</Text>
+                                </TouchableOpacity>
+                                {workspaceTeam.map((tm) => (
+                                  <TouchableOpacity
+                                    key={`nt-as-${tm.id}`}
+                                    onPress={() => setNewTaskAssigneeId(tm.id)}
+                                    style={[styles.miniChip, newTaskAssigneeId === tm.id && styles.miniChipActive]}
+                                  >
+                                    <Text style={[styles.miniChipText, newTaskAssigneeId === tm.id && styles.miniChipTextActive]}>
+                                      {tm.name}
+                                    </Text>
+                                  </TouchableOpacity>
+                                ))}
+                              </ScrollView>
+                            </>
+                          )}
+                          <TouchableOpacity
+                            style={[styles.primaryButton, { borderRadius: 6, marginTop: 10 }]}
+                            onPress={() => void createWorkspaceTask()}
+                          >
+                            <Text style={styles.primaryButtonText}>Create Task</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+
+                      {/* Task Segment & Department Filters */}
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
+                        {(
+                          [
+                            { id: 'all', label: `All (${workspaceTasks.length})` },
+                            { id: 'urgent', label: 'Urgent' },
+                            { id: 'in_progress', label: 'In Progress' },
+                            { id: 'completed', label: 'Completed' },
+                          ] as const
+                        ).map((seg) => (
+                          <TouchableOpacity
+                            key={`ws-seg-${seg.id}`}
+                            onPress={() => setWorkspaceSegment(seg.id)}
+                            style={[styles.miniChip, { borderRadius: 6 }, workspaceSegment === seg.id && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, workspaceSegment === seg.id && styles.miniChipTextActive]}>
+                              {seg.label}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }} contentContainerStyle={{ gap: 6 }}>
+                        {(['All', ...STAFF_DEPARTMENTS] as const).map((dep) => (
+                          <TouchableOpacity
+                            key={`ws-dep-${dep}`}
+                            onPress={() => setWorkspaceDeptFilter(dep)}
+                            style={[
+                              styles.miniChip,
+                              { borderRadius: 6 },
+                              workspaceDeptFilter === dep && { backgroundColor: '#FFF7ED', borderColor: '#F97316' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.miniChipText,
+                                workspaceDeptFilter === dep && { color: '#C2410C' },
+                              ]}
+                            >
+                              {dep}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+
+                    {filteredTasks.length === 0 ? (
+                      <View style={styles.adminSectionCard}>
+                        <Text style={styles.emptyText}>
+                          {language === 'en' ? 'No tasks in this view. Tap "+ New Task" to create one.' : 'በዚህ ክፍል ምንም ተግባር የለም።'}
+                        </Text>
+                      </View>
+                    ) : (
+                      filteredTasks.map((tk) => {
+                        const statusBg =
+                          tk.status === 'completed'
+                            ? '#DCFCE7'
+                            : tk.status === 'in_progress'
+                              ? '#EFF6FF'
+                              : tk.status === 'urgent' || tk.priority === 'urgent'
+                                ? '#FEF2F2'
+                                : '#F4F4F5';
+                        const statusColor =
+                          tk.status === 'completed'
+                            ? '#166534'
+                            : tk.status === 'in_progress'
+                              ? '#1D4ED8'
+                              : tk.status === 'urgent' || tk.priority === 'urgent'
+                                ? '#DC2626'
+                                : '#111111';
+                        return (
+                          <View key={tk.id} style={styles.adminSectionCard}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <TouchableOpacity
+                                onPress={() => void cycleWorkspaceTaskStatus(tk)}
+                                style={{ backgroundColor: statusBg, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                              >
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: statusColor }}>
+                                  {tk.status.replace('_', ' ').toUpperCase()} ↻
+                                </Text>
+                              </TouchableOpacity>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#EA580C' }}>
+                                  {tk.priority.toUpperCase()} · {tk.department}
+                                </Text>
+                                <TouchableOpacity onPress={() => void deleteWorkspaceTask(tk.id)}>
+                                  <Text style={styles.deleteIconText}>🗑</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                            <Text style={[styles.staffCardTitle, { marginTop: 6, textDecorationLine: tk.status === 'completed' ? 'line-through' : 'none' }]}>
+                              {tk.title}
+                            </Text>
+                            {tk.description ? <Text style={styles.staffMeta}>{tk.description}</Text> : null}
+                            <Text style={{ fontSize: 10.5, color: COLORS.subtle, marginTop: 5 }}>
+                              {tk.assigneeName ? `Assignee: ${tk.assigneeName} · ` : ''}
+                              Branch: {tk.branch || 'All'} · Tap status pill to cycle
+                            </Text>
+                          </View>
+                        );
+                      })
+                    )}
+
+                    {/* Team Audit Activity Feed */}
+                    <View style={styles.adminSectionCard}>
+                      <Text style={styles.adminCardTitle}>
+                        {language === 'en' ? 'Recent Team Activity' : 'የቡድን እንቅስቃሴ መዝገብ'}
+                      </Text>
+                      {workspaceAudit.length === 0 ? (
+                        <Text style={[styles.staffMeta, { marginTop: 6 }]}>No recent team activity logged yet.</Text>
+                      ) : (
+                        workspaceAudit.slice(0, 12).map((act) => (
+                          <View
+                            key={act.id}
+                            style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: COLORS.line, marginTop: 6 }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.ink }}>
+                              {act.actorName} · {act.action}
+                            </Text>
+                            {act.detail ? (
+                              <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 1 }}>{act.detail}</Text>
+                            ) : null}
+                            <Text style={{ fontSize: 10, color: COLORS.subtle, marginTop: 2 }}>
+                              {act.department ? `${act.department} · ` : ''}
+                              {new Date(act.createdAt).toLocaleString()}
+                            </Text>
+                          </View>
+                        ))
+                      )}
+                    </View>
+                  </View>
+                );
+              })()}
 
               {staffSection === 'orders' && (
                 <>
@@ -13538,7 +14587,7 @@ export default function App() {
                                 marginTop: 6,
                                 borderWidth: 1,
                                 borderColor: COLORS.line,
-                                backgroundColor: '#FAFAF8',
+                                backgroundColor: '#FAFAFA',
                                 padding: 6,
                                 borderRadius: 2,
                               }}
@@ -13589,7 +14638,7 @@ export default function App() {
                           order.paymentStatus !== 'gateway_verified' && (
                             <View style={styles.staffActions}>
                               <TouchableOpacity
-                                style={[styles.primarySmallButton, { backgroundColor: '#1F5E3B' }]}
+                                style={[styles.primarySmallButton, { backgroundColor: '#166534' }]}
                                 onPress={() => void verifyOrderPayment(order.id, 'verified')}
                               >
                                 <Text style={styles.primarySmallButtonText}>
@@ -13675,7 +14724,7 @@ export default function App() {
                           <Text style={styles.staffMeta}>{msg.contact}</Text>
                           {msg.orderId ? (
                             <TouchableOpacity onPress={() => setFocusedOrderId(msg.orderId!)}>
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.crimson, textDecorationLine: 'underline' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#C2410C', textDecorationLine: 'underline' }}>
                                 Order: {msg.orderId} ↗
                               </Text>
                             </TouchableOpacity>
@@ -13936,7 +14985,7 @@ export default function App() {
                             style={{
                               fontSize: 10.5,
                               fontWeight: '800',
-                              color: wl.status === 'notified' ? '#1E6B47' : COLORS.crimson,
+                              color: wl.status === 'notified' ? '#166534' : '#C2410C',
                             }}
                           >
                             {wl.status.toUpperCase()}
@@ -14332,10 +15381,193 @@ export default function App() {
                 </>
               )}
 
-              {staffSection === 'admin' && currentUser?.role === 'owner' && (
+              {staffSection === 'staff' && currentUser?.role === 'owner' && (() => {
+                const filteredStaff = staffAccounts.filter((st) => {
+                  const q = staffSearch.trim().toLowerCase();
+                  const matchesQ =
+                    !q ||
+                    st.name.toLowerCase().includes(q) ||
+                    st.identifier.toLowerCase().includes(q) ||
+                    (st.jobTitle ?? '').toLowerCase().includes(q);
+                  const matchesDept = staffDeptFilter === 'All' || st.department === staffDeptFilter;
+                  return matchesQ && matchesDept;
+                });
+
+                return (
+                  <View style={{ gap: 12 }}>
+                    <View style={styles.adminSectionCard}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={styles.adminCardTitle}>
+                          {language === 'en' ? 'Team & Staff Directory' : 'የሰራተኞች ማውጫ'} ({staffAccounts.length})
+                        </Text>
+                        <TouchableOpacity
+                          style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                          onPress={() => void loadOwnerDirectory()}
+                        >
+                          <Text style={styles.secondarySmallButtonText}>↻ Refresh</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {adminFeedback ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{adminFeedback}</Text> : null}
+
+                      <TextInput
+                        value={staffSearch}
+                        onChangeText={setStaffSearch}
+                        placeholder={language === 'en' ? 'Search team by name, login, role…' : 'ሰራተኛ ይፈልጉ…'}
+                        placeholderTextColor={COLORS.muted}
+                        style={styles.formInput}
+                      />
+
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+                        {(['All', ...STAFF_DEPARTMENTS] as const).map((dep) => (
+                          <TouchableOpacity
+                            key={`sf-dep-${dep}`}
+                            onPress={() => setStaffDeptFilter(dep)}
+                            style={[styles.miniChip, { borderRadius: 6 }, staffDeptFilter === dep && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, staffDeptFilter === dep && styles.miniChipTextActive]}>{dep}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+
+                    {/* Add / Invite Merchant & Staff Form */}
+                    <View style={styles.adminSectionCard}>
+                      <Text style={styles.adminCardTitle}>
+                        {language === 'en' ? '+ Add Merchant / Staff Login' : '+ አዲስ ሰራተኛ ይጨምሩ'}
+                      </Text>
+                      <TextInput
+                        value={newStaffName}
+                        onChangeText={setNewStaffName}
+                        placeholder="Full Name"
+                        placeholderTextColor={COLORS.muted}
+                        style={styles.formInput}
+                      />
+                      <TextInput
+                        value={newStaffIdentifier}
+                        onChangeText={setNewStaffIdentifier}
+                        placeholder="Login Email or Phone (+2519…)"
+                        placeholderTextColor={COLORS.muted}
+                        autoCapitalize="none"
+                        style={styles.formInput}
+                      />
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TextInput
+                          value={newStaffJobTitle}
+                          onChangeText={setNewStaffJobTitle}
+                          placeholder="Job Title (e.g. Branch Merchant)"
+                          placeholderTextColor={COLORS.muted}
+                          style={[styles.formInput, { flex: 1 }]}
+                        />
+                        <TextInput
+                          value={newStaffPassword}
+                          onChangeText={setNewStaffPassword}
+                          placeholder="PIN / Password"
+                          placeholderTextColor={COLORS.muted}
+                          secureTextEntry
+                          style={[styles.formInput, { flex: 1 }]}
+                        />
+                      </View>
+                      <Text style={[styles.filterSubLabel, { marginTop: 10 }]}>Assigned Branch</Text>
+                      <View style={styles.sizeRow}>
+                        {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => (
+                          <TouchableOpacity
+                            key={`st-dep-${dep}`}
+                            onPress={() => setNewStaffBranch(dep)}
+                            style={[styles.miniChip, newStaffBranch === dep && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, newStaffBranch === dep && styles.miniChipTextActive]}>{dep}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <Text style={[styles.filterSubLabel, { marginTop: 8 }]}>Department</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                        {STAFF_DEPARTMENTS.map((dep) => (
+                          <TouchableOpacity
+                            key={`new-sd-${dep}`}
+                            onPress={() => setNewStaffDept(dep)}
+                            style={[styles.miniChip, newStaffDept === dep && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, newStaffDept === dep && styles.miniChipTextActive]}>{dep}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                      <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void createStaffAccount()}>
+                        <Text style={styles.primaryButtonText}>Create Staff Login</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Staff Directory Cards */}
+                    {filteredStaff.map((st) => (
+                      <View key={st.id} style={styles.adminSectionCard}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <View style={{ flex: 1, paddingRight: 8 }}>
+                            <Text style={styles.staffCardTitle}>
+                              {st.name}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: '#EA580C', fontWeight: '700', marginTop: 1 }}>
+                              {st.jobTitle || st.role.toUpperCase()} · {st.department ?? 'Operations'} · {st.assignedBranch}
+                            </Text>
+                          </View>
+                          <View
+                            style={{
+                              backgroundColor: st.active !== false ? '#DCFCE7' : '#FEF2F2',
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: st.active !== false ? '#166534' : '#DC2626' }}>
+                              {st.active !== false ? 'ACTIVE' : 'SUSPENDED'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.staffMeta, { marginTop: 4 }]}>{st.identifier}</Text>
+                        <View style={styles.staffActions}>
+                          <TouchableOpacity
+                            style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => {
+                              setEditingStaffMember(st);
+                              setEditStaffName(st.name);
+                              setEditStaffJobTitle(st.jobTitle ?? '');
+                              setEditStaffDept(st.department ?? 'Operations');
+                              setEditStaffBranch(st.assignedBranch ?? 'All');
+                              setEditStaffPin('');
+                            }}
+                          >
+                            <Text style={styles.secondarySmallButtonText}>✎ Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => void updateStaffMemberOnServer(st.id, { active: st.active === false })}
+                          >
+                            <Text style={styles.secondarySmallButtonText}>
+                              {st.active !== false ? 'Suspend' : 'Activate'}
+                            </Text>
+                          </TouchableOpacity>
+                          {st.id !== currentUser?.id && (
+                            <TouchableOpacity
+                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#FECACA' }]}
+                              onPress={() =>
+                                Alert.alert('Remove Staff Account?', `Remove ${st.name} from Belika team?`, [
+                                  { text: 'Cancel', style: 'cancel' },
+                                  { text: 'Remove', style: 'destructive', onPress: () => void deleteStaffMemberOnServer(st.id) },
+                                ])
+                              }
+                            >
+                              <Text style={[styles.secondarySmallButtonText, { color: '#DC2626' }]}>Remove</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                );
+              })()}
+
+              {staffSection === 'store' && currentUser?.role === 'owner' && (
                 <>
                   <Text style={styles.staffSectionTitle}>
-                    {language === 'en' ? 'Owner Admin Workspace' : 'የባለቤት መቆጣጠሪያ'}
+                    {language === 'en' ? 'Store Settings & Control' : 'የመደብር መቆጣጠሪያ'}
                   </Text>
                   {adminFeedback ? <Text style={styles.serverStatusText}>{adminFeedback}</Text> : null}
 
@@ -14347,21 +15579,27 @@ export default function App() {
                   >
                     {(
                       [
-                        { id: 'locations', label: language === 'en' ? 'Locations & Map' : 'አድራሻ እና ካርታ' },
-                        { id: 'payments', label: language === 'en' ? 'Banks & Telebirr' : 'ባንኮች እና ቴሌብር' },
-                        { id: 'social', label: language === 'en' ? 'Social & Support' : 'ማህበራዊ እና ድጋፍ' },
-                        { id: 'team', label: language === 'en' ? 'Team' : 'ሰራተኞች' },
+                        { id: 'locations', label: language === 'en' ? 'Locations & Branches' : 'አድራሻ እና ቅርንጫፎች' },
+                        { id: 'delivery', label: language === 'en' ? 'Delivery Pricing' : 'የማድረሻ ዋጋ' },
+                        { id: 'payments', label: language === 'en' ? 'Payments' : 'ክፍያዎች' },
+                        { id: 'social', label: language === 'en' ? 'Social & Phones' : 'ማህበራዊ እና ስልክ' },
+                        { id: 'hero', label: language === 'en' ? 'Hero Curation' : 'ዋና ገጽ ምርጫ' },
+                        { id: 'promos', label: language === 'en' ? 'Promos' : 'ቅናሾች' },
+                        { id: 'system', label: language === 'en' ? 'System' : 'ሲስተም' },
                       ] as const
                     ).map((sub) => (
                       <TouchableOpacity
                         key={sub.id}
-                        onPress={() => setAdminSubTab(sub.id)}
-                        style={[styles.sizeChip, adminSubTab === sub.id && styles.sizeChipActive]}
+                        onPress={() => {
+                          setStoreSubTab(sub.id);
+                          if (sub.id === 'system') void loadSystemCapacity();
+                        }}
+                        style={[styles.sizeChip, { borderRadius: 6 }, storeSubTab === sub.id && styles.sizeChipActive]}
                       >
                         <Text
                           style={[
                             styles.sizeChipText,
-                            adminSubTab === sub.id && styles.sizeChipTextActive,
+                            storeSubTab === sub.id && styles.sizeChipTextActive,
                           ]}
                         >
                           {sub.label}
@@ -14370,13 +15608,13 @@ export default function App() {
                     ))}
                   </ScrollView>
 
-                  {adminSubTab !== 'team' && (
+                  {storeSubTab !== 'promos' && storeSubTab !== 'system' && (
                     <View style={styles.sizeRow}>
                       {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((bDept) => (
                         <TouchableOpacity
                           key={`br-edit-${bDept}`}
                           onPress={() => setEditingBranchDept(bDept)}
-                          style={[styles.sizeChip, editingBranchDept === bDept && styles.sizeChipActive]}
+                          style={[styles.sizeChip, { borderRadius: 6 }, editingBranchDept === bDept && styles.sizeChipActive]}
                         >
                           <Text
                             style={[
@@ -14391,8 +15629,9 @@ export default function App() {
                     </View>
                   )}
 
-                  {adminSubTab === 'locations' && (() => {
+                  {storeSubTab === 'locations' && (() => {
                     const br = branches[editingBranchDept];
+                    const storeLocs = br.storeLocations && br.storeLocations.length > 0 ? br.storeLocations : DEFAULT_STORE_LOCATIONS;
                     const updateBr = (field: keyof BranchInfo, val: string) =>
                       setBranches((prev) => ({
                         ...prev,
@@ -14422,8 +15661,10 @@ export default function App() {
                           addressAm: src.addressAm,
                           landmark: src.landmark,
                           landmarkAm: src.landmarkAm,
+                          hours: src.hours,
                           mapsUrl: src.mapsUrl,
                           coords: { ...src.coords },
+                          storeLocations: src.storeLocations ? [...src.storeLocations] : prev.Women.storeLocations,
                         },
                         Men: {
                           ...prev.Men,
@@ -14431,8 +15672,10 @@ export default function App() {
                           addressAm: src.addressAm,
                           landmark: src.landmark,
                           landmarkAm: src.landmarkAm,
+                          hours: src.hours,
                           mapsUrl: src.mapsUrl,
                           coords: { ...src.coords },
+                          storeLocations: src.storeLocations ? [...src.storeLocations] : prev.Men.storeLocations,
                         },
                         Kids: {
                           ...prev.Kids,
@@ -14440,155 +15683,442 @@ export default function App() {
                           addressAm: src.addressAm,
                           landmark: src.landmark,
                           landmarkAm: src.landmarkAm,
+                          hours: src.hours,
                           mapsUrl: src.mapsUrl,
                           coords: { ...src.coords },
+                          storeLocations: src.storeLocations ? [...src.storeLocations] : prev.Kids.storeLocations,
                         },
                       }));
-                      setAdminFeedback('Copied address & Google Map pin to all 3 branches. Tap Save to publish.');
+                      setAdminFeedback('Copied address, branches & Google Map pin to all 3 departments. Tap Save to publish.');
+                    };
+                    const updateStoreLocField = (idx: number, patch: Partial<StoreBranchLocation>) => {
+                      const nextLocs = storeLocs.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: { ...prev[editingBranchDept], storeLocations: nextLocs },
+                      }));
+                    };
+                    const addPhysicalBranch = () => {
+                      const newBranch: StoreBranchLocation = {
+                        id: `branch-${Date.now()}`,
+                        name: `New Branch ${storeLocs.length + 1}`,
+                        nameAm: `አዲስ ቅርንጫፍ ${storeLocs.length + 1}`,
+                        buildingFloor: 'Commercial Ctr, 1F',
+                        shopNumber: '',
+                        cityArea: 'Addis Ababa',
+                        mapsUrl: br.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
+                        phone: br.salesPhone || '',
+                        coords: { ...br.coords },
+                        departments: ['Women', 'Men', 'Kids'],
+                      };
+                      const nextLocs = [...storeLocs, newBranch];
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: { ...prev[editingBranchDept], storeLocations: nextLocs },
+                      }));
+                      setExpandedAdminBranchIdx(nextLocs.length - 1);
+                    };
+                    const removePhysicalBranch = (idx: number) => {
+                      const nextLocs = storeLocs.filter((_, i) => i !== idx);
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: { ...prev[editingBranchDept], storeLocations: nextLocs },
+                      }));
+                      setExpandedAdminBranchIdx(null);
+                    };
+
+                    return (
+                      <View style={{ gap: 12 }}>
+                        <View style={styles.adminSectionCard}>
+                          <Text style={styles.adminCardTitle}>{editingBranchDept} Primary Address & Map Pin</Text>
+                          <Text style={styles.filterSubLabel}>Branch Address (English)</Text>
+                          <TextInput value={br.address} onChangeText={(v) => updateBr('address', v)} style={styles.formInput} />
+                          <Text style={styles.filterSubLabel}>Branch Address (Amharic)</Text>
+                          <TextInput value={br.addressAm} onChangeText={(v) => updateBr('addressAm', v)} style={styles.formInput} />
+                          <Text style={styles.filterSubLabel}>Landmark</Text>
+                          <TextInput value={br.landmark} onChangeText={(v) => updateBr('landmark', v)} style={styles.formInput} />
+                          <Text style={styles.filterSubLabel}>Opening Hours</Text>
+                          <TextInput value={br.hours} onChangeText={(v) => updateBr('hours', v)} style={styles.formInput} />
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.filterSubLabel}>Map Latitude</Text>
+                              <TextInput
+                                value={String(br.coords.lat)}
+                                onChangeText={(v) => updateCoord('lat', v)}
+                                keyboardType="numeric"
+                                style={styles.formInput}
+                              />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.filterSubLabel}>Map Longitude</Text>
+                              <TextInput
+                                value={String(br.coords.lng)}
+                                onChangeText={(v) => updateCoord('lng', v)}
+                                keyboardType="numeric"
+                                style={styles.formInput}
+                              />
+                            </View>
+                          </View>
+                          <Text style={styles.filterSubLabel}>Exact Google Maps URL</Text>
+                          <TextInput value={br.mapsUrl} onChangeText={(v) => updateBr('mapsUrl', v)} autoCapitalize="none" style={styles.formInput} />
+                          <View style={[styles.staffActions, { marginTop: 10 }]}>
+                            <TouchableOpacity
+                              style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                              onPress={() => void openExternalUrl(br.mapsUrl, 'Google Maps')}
+                            >
+                              <Text style={styles.secondarySmallButtonText}>Open Google Map ↗</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                              onPress={applyLocationAll}
+                            >
+                              <Text style={styles.secondarySmallButtonText}>Apply to All 3</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+
+                        {/* Multi-Branch Store Locations Manager */}
+                        <View style={styles.adminSectionCard}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                            <Text style={styles.adminCardTitle}>Physical Store Branches ({storeLocs.length})</Text>
+                            <TouchableOpacity
+                              style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#F97316' }]}
+                              onPress={addPhysicalBranch}
+                            >
+                              <Text style={styles.primarySmallButtonText}>+ Add Branch</Text>
+                            </TouchableOpacity>
+                          </View>
+                          {storeLocs.map((loc, idx) => {
+                            const isOpen = expandedAdminBranchIdx === idx;
+                            return (
+                              <View
+                                key={loc.id || `br-loc-${idx}`}
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: COLORS.line,
+                                  borderRadius: 8,
+                                  backgroundColor: '#FAFAFA',
+                                  marginBottom: 8,
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                <TouchableOpacity
+                                  onPress={() => setExpandedAdminBranchIdx(isOpen ? null : idx)}
+                                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 10 }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: COLORS.ink }}>{loc.name || 'Branch'}</Text>
+                                    <Text style={{ fontSize: 11, color: COLORS.muted }}>
+                                      {[loc.buildingFloor, loc.shopNumber, loc.cityArea].filter(Boolean).join(' · ')}
+                                    </Text>
+                                  </View>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#F97316' }}>{isOpen ? 'Hide ▴' : 'Edit ▾'}</Text>
+                                </TouchableOpacity>
+                                {isOpen && (
+                                  <View style={{ padding: 10, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: COLORS.line }}>
+                                    <Text style={styles.filterSubLabel}>Branch Name (EN)</Text>
+                                    <TextInput value={loc.name} onChangeText={(v) => updateStoreLocField(idx, { name: v })} style={styles.formInput} />
+                                    <Text style={styles.filterSubLabel}>Branch Name (AM)</Text>
+                                    <TextInput value={loc.nameAm ?? ''} onChangeText={(v) => updateStoreLocField(idx, { nameAm: v })} style={styles.formInput} />
+                                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.filterSubLabel}>Building & Floor</Text>
+                                        <TextInput value={loc.buildingFloor} onChangeText={(v) => updateStoreLocField(idx, { buildingFloor: v })} style={styles.formInput} />
+                                      </View>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.filterSubLabel}>Shop No.</Text>
+                                        <TextInput value={loc.shopNumber} onChangeText={(v) => updateStoreLocField(idx, { shopNumber: v })} style={styles.formInput} />
+                                      </View>
+                                    </View>
+                                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.filterSubLabel}>City / Area</Text>
+                                        <TextInput value={loc.cityArea} onChangeText={(v) => updateStoreLocField(idx, { cityArea: v })} style={styles.formInput} />
+                                      </View>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.filterSubLabel}>Phone</Text>
+                                        <TextInput value={loc.phone} onChangeText={(v) => updateStoreLocField(idx, { phone: v })} style={styles.formInput} />
+                                      </View>
+                                    </View>
+                                    <Text style={styles.filterSubLabel}>Google Maps URL</Text>
+                                    <TextInput value={loc.mapsUrl} onChangeText={(v) => updateStoreLocField(idx, { mapsUrl: v })} autoCapitalize="none" style={styles.formInput} />
+                                    <Text style={[styles.filterSubLabel, { marginTop: 8 }]}>Departments Served</Text>
+                                    <View style={styles.sizeRow}>
+                                      {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dOpt) => {
+                                        const hasD = (loc.departments ?? ['Women', 'Men', 'Kids']).includes(dOpt);
+                                        return (
+                                          <TouchableOpacity
+                                            key={`loc-d-${idx}-${dOpt}`}
+                                            onPress={() => {
+                                              const curDeps = loc.departments ?? ['Women', 'Men', 'Kids'];
+                                              const nextDeps = hasD ? curDeps.filter((x) => x !== dOpt) : [...curDeps, dOpt];
+                                              updateStoreLocField(idx, { departments: nextDeps.length > 0 ? nextDeps : [dOpt] });
+                                            }}
+                                            style={[styles.miniChip, hasD && styles.miniChipActive]}
+                                          >
+                                            <Text style={[styles.miniChipText, hasD && styles.miniChipTextActive]}>{dOpt}</Text>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </View>
+                                    {storeLocs.length > 1 && (
+                                      <TouchableOpacity
+                                        style={[styles.secondarySmallButton, { marginTop: 10, borderColor: '#FECACA', alignSelf: 'flex-start' }]}
+                                        onPress={() => removePhysicalBranch(idx)}
+                                      >
+                                        <Text style={[styles.secondarySmallButtonText, { color: '#DC2626' }]}>Delete Branch</Text>
+                                      </TouchableOpacity>
+                                    )}
+                                  </View>
+                                )}
+                              </View>
+                            );
+                          })}
+                          <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void saveBranchesToServer()}>
+                            <Text style={styles.primaryButtonText}>Save & Publish Directory</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })()}
+
+                  {storeSubTab === 'delivery' && (() => {
+                    const br = branches[editingBranchDept];
+                    const dp = br.deliveryPricing ?? DEFAULT_DELIVERY_PRICING;
+                    const updateDeliveryPricing = (patch: Partial<BranchDeliveryPricing>) => {
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: {
+                          ...prev[editingBranchDept],
+                          deliveryPricing: {
+                            ...(prev[editingBranchDept].deliveryPricing ?? DEFAULT_DELIVERY_PRICING),
+                            ...patch,
+                          },
+                        },
+                      }));
+                    };
+                    const addAreaRate = () => {
+                      const cleanArea = newAreaName.trim();
+                      const feeNum = Number(newAreaRate);
+                      if (!cleanArea || !Number.isFinite(feeNum) || feeNum < 0) return;
+                      updateDeliveryPricing({ areaRates: { ...(dp.areaRates ?? {}), [cleanArea]: feeNum } });
+                      setNewAreaName('');
+                      setNewAreaRate('');
+                    };
+                    const copyDeliveryAll = () => {
+                      const snapshot = {
+                        flatRate: dp.flatRate,
+                        freeThreshold: dp.freeThreshold,
+                        areaRates: { ...(dp.areaRates ?? {}) },
+                      };
+                      setBranches((prev) => ({
+                        Women: { ...prev.Women, deliveryPricing: { ...snapshot, areaRates: { ...snapshot.areaRates } } },
+                        Men: { ...prev.Men, deliveryPricing: { ...snapshot, areaRates: { ...snapshot.areaRates } } },
+                        Kids: { ...prev.Kids, deliveryPricing: { ...snapshot, areaRates: { ...snapshot.areaRates } } },
+                      }));
+                      setAdminFeedback('Copied delivery fees & area rates to all 3 departments. Tap Save to publish.');
                     };
                     return (
-                      <View style={styles.staffCard}>
-                        <Text style={styles.filterSubLabel}>Branch Address (English)</Text>
-                        <TextInput value={br.address} onChangeText={(v) => updateBr('address', v)} style={styles.formInput} />
-                        <Text style={styles.filterSubLabel}>Branch Address (Amharic)</Text>
-                        <TextInput value={br.addressAm} onChangeText={(v) => updateBr('addressAm', v)} style={styles.formInput} />
-                        <Text style={styles.filterSubLabel}>Landmark</Text>
-                        <TextInput value={br.landmark} onChangeText={(v) => updateBr('landmark', v)} style={styles.formInput} />
-                        <Text style={styles.filterSubLabel}>Opening Hours</Text>
-                        <TextInput value={br.hours} onChangeText={(v) => updateBr('hours', v)} style={styles.formInput} />
+                      <View style={styles.adminSectionCard}>
+                        <Text style={styles.adminCardTitle}>{editingBranchDept} Delivery Fees & Thresholds</Text>
                         <View style={{ flexDirection: 'row', gap: 8 }}>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.filterSubLabel}>Map Latitude</Text>
+                            <Text style={styles.filterSubLabel}>Flat Delivery Fee (ETB)</Text>
                             <TextInput
-                              value={String(br.coords.lat)}
-                              onChangeText={(v) => updateCoord('lat', v)}
+                              value={String(dp.flatRate ?? 200)}
                               keyboardType="numeric"
+                              onChangeText={(v) => updateDeliveryPricing({ flatRate: Math.max(0, Number(v.replace(/[^0-9]/g, '')) || 0) })}
                               style={styles.formInput}
                             />
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.filterSubLabel}>Map Longitude</Text>
+                            <Text style={styles.filterSubLabel}>Free Above (ETB)</Text>
                             <TextInput
-                              value={String(br.coords.lng)}
-                              onChangeText={(v) => updateCoord('lng', v)}
+                              value={String(dp.freeThreshold ?? 6500)}
                               keyboardType="numeric"
+                              onChangeText={(v) => updateDeliveryPricing({ freeThreshold: Math.max(0, Number(v.replace(/[^0-9]/g, '')) || 0) })}
                               style={styles.formInput}
                             />
                           </View>
                         </View>
-                        <Text style={styles.filterSubLabel}>Exact Google Maps URL</Text>
-                        <TextInput value={br.mapsUrl} onChangeText={(v) => updateBr('mapsUrl', v)} autoCapitalize="none" style={styles.formInput} />
-                        <View style={[styles.staffActions, { marginTop: 10 }]}>
-                          <TouchableOpacity
-                            style={styles.secondarySmallButton}
-                            onPress={() => void openExternalUrl(br.mapsUrl, 'Google Maps')}
+                        <Text style={[styles.filterSubLabel, { marginTop: 12 }]}>Custom Sub-City / Area Rates</Text>
+                        {Object.entries(dp.areaRates ?? {}).map(([area, fee]) => (
+                          <View
+                            key={`area-${area}`}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: COLORS.line }}
                           >
-                            <Text style={styles.secondarySmallButtonText}>Open Google Map ↗</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.secondarySmallButton}
-                            onPress={applyLocationAll}
-                          >
-                            <Text style={styles.secondarySmallButtonText}>Apply to All 3</Text>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.ink }}>{area}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#EA580C' }}>ETB {fee}</Text>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  const nextRates = { ...(dp.areaRates ?? {}) };
+                                  delete nextRates[area];
+                                  updateDeliveryPricing({ areaRates: nextRates });
+                                }}
+                              >
+                                <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 14 }}>×</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        ))}
+                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                          <TextInput
+                            value={newAreaName}
+                            onChangeText={setNewAreaName}
+                            placeholder="Area (e.g. Bole)"
+                            placeholderTextColor={COLORS.muted}
+                            style={[styles.inlineInput, { flex: 1 }]}
+                          />
+                          <TextInput
+                            value={newAreaRate}
+                            onChangeText={setNewAreaRate}
+                            placeholder="ETB"
+                            placeholderTextColor={COLORS.muted}
+                            keyboardType="numeric"
+                            style={[styles.inlineInput, { width: 70, textAlign: 'center' }]}
+                          />
+                          <TouchableOpacity style={[styles.primarySmallButton, { borderRadius: 6 }]} onPress={addAreaRate}>
+                            <Text style={styles.primarySmallButtonText}>+ Add</Text>
                           </TouchableOpacity>
                         </View>
-                        <TouchableOpacity style={styles.primaryButton} onPress={() => void saveBranchesToServer()}>
-                          <Text style={styles.primaryButtonText}>Save & Publish Directory</Text>
+                        <View style={[styles.staffActions, { marginTop: 12 }]}>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={copyDeliveryAll}>
+                            <Text style={styles.secondarySmallButtonText}>Copy Delivery to All 3</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void saveBranchesToServer()}>
+                          <Text style={styles.primaryButtonText}>Save Delivery Pricing</Text>
                         </TouchableOpacity>
                       </View>
                     );
                   })()}
 
-                  {adminSubTab === 'payments' && (() => {
+                  {storeSubTab === 'payments' && (() => {
                     const br = branches[editingBranchDept];
-                    const updateTelebirr = (val: string) =>
-                      setBranches((prev) => ({
-                        ...prev,
-                        [editingBranchDept]: { ...prev[editingBranchDept], telebirrAccount: val },
-                      }));
-                    const updateBank = (bankId: EthiopianBankId, val: string) =>
+                    const toggleMethodActive = (id: PaymentMethod) =>
                       setBranches((prev) => {
                         const cur = prev[editingBranchDept];
-                        const nextBanks = {
-                          ...createDefaultBankAccounts(),
-                          ...(cur.bankAccounts ?? {}),
-                          [bankId]: val,
-                        };
+                        const curActive = isPaymentMethodActive(cur, id);
                         return {
                           ...prev,
                           [editingBranchDept]: {
                             ...cur,
-                            bankAccounts: nextBanks,
-                            cbeAccount: bankId === 'cbe' ? val : cur.cbeAccount,
+                            paymentActive: { ...(cur.paymentActive ?? {}), [id]: !curActive },
                           },
                         };
                       });
+                    const updateMethodAccount = (id: PaymentMethod, val: string) =>
+                      setBranches((prev) => {
+                        const cur = prev[editingBranchDept];
+                        const nextBanks = { ...createDefaultBankAccounts(), ...(cur.bankAccounts ?? {}) };
+                        if (id === 'cbe' || id === 'boa' || id === 'apollo' || id === 'awash' || id === 'dashen') {
+                          nextBanks[id] = val;
+                        }
+                        return {
+                          ...prev,
+                          [editingBranchDept]: {
+                            ...cur,
+                            telebirrAccount: id === 'telebirr' ? val : cur.telebirrAccount,
+                            cbeAccount: id === 'cbe' ? val : cur.cbeAccount,
+                            bankAccounts: nextBanks,
+                            paymentAccounts: { ...(cur.paymentAccounts ?? {}), [id]: val },
+                          },
+                        };
+                      });
+                    const updateMethodHolder = (id: PaymentMethod, val: string) =>
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: {
+                          ...prev[editingBranchDept],
+                          paymentAccountNames: { ...(prev[editingBranchDept].paymentAccountNames ?? {}), [id]: val },
+                        },
+                      }));
                     const copyPaymentsAll = () => {
                       const src = branches[editingBranchDept];
-                      const nextBanks = {
-                        ...createDefaultBankAccounts(),
-                        ...(src.bankAccounts ?? {}),
-                      };
+                      const nextBanks = { ...createDefaultBankAccounts(), ...(src.bankAccounts ?? {}) };
+                      const nextActive = { ...(src.paymentActive ?? {}) };
+                      const nextAccts = { ...(src.paymentAccounts ?? {}) };
+                      const nextNames = { ...(src.paymentAccountNames ?? {}) };
                       setBranches((prev) => ({
-                        Women: { ...prev.Women, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks } },
-                        Men: { ...prev.Men, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks } },
-                        Kids: { ...prev.Kids, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks } },
+                        Women: { ...prev.Women, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks }, paymentActive: { ...nextActive }, paymentAccounts: { ...nextAccts }, paymentAccountNames: { ...nextNames } },
+                        Men: { ...prev.Men, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks }, paymentActive: { ...nextActive }, paymentAccounts: { ...nextAccts }, paymentAccountNames: { ...nextNames } },
+                        Kids: { ...prev.Kids, telebirrAccount: src.telebirrAccount, cbeAccount: nextBanks.cbe ?? '', bankAccounts: { ...nextBanks }, paymentActive: { ...nextActive }, paymentAccounts: { ...nextAccts }, paymentAccountNames: { ...nextNames } },
                       }));
-                      setAdminFeedback('Copied Telebirr & bank accounts to all 3 branches. Tap Save to publish.');
+                      setAdminFeedback('Copied all payment toggles, account numbers & holder names to all 3 branches. Tap Save to publish.');
                     };
+
                     return (
-                      <View style={styles.staffCard}>
+                      <View style={styles.adminSectionCard}>
                         <Text style={styles.staffMeta}>
-                          Only Telebirr and Ethiopian banks with a filled account number appear at checkout. Leave unused banks blank to keep them hidden.
+                          Toggle which payment methods appear in Checkout and the Storefront Footer. Non-COD/non-Chapa channels also need an account number to appear.
                         </Text>
-                        <Text style={styles.filterSubLabel}>Telebirr Account</Text>
-                        <TextInput
-                          value={br.telebirrAccount}
-                          onChangeText={updateTelebirr}
-                          placeholder="0917229698"
-                          placeholderTextColor={COLORS.muted}
-                          style={styles.formInput}
-                        />
-                        {ETHIOPIAN_BANKS.map((bank) => {
-                          const val = getBankAccountNumber(br, bank.id);
-                          const isActive = Boolean(val.trim());
+                        {PAYMENT_CATALOG.map((pm) => {
+                          const enabled = isPaymentMethodActive(br, pm.id);
+                          const acctVal = getPaymentAccountNumber(br, pm.id);
+                          const holderVal = br.paymentAccountNames?.[pm.id] ?? '';
                           return (
-                            <View key={`exp-bank-${bank.id}`} style={{ marginTop: 8 }}>
+                            <View
+                              key={`pm-cfg-${pm.id}`}
+                              style={{
+                                marginTop: 10,
+                                padding: 10,
+                                borderWidth: 1,
+                                borderColor: enabled ? '#FED7AA' : COLORS.line,
+                                backgroundColor: enabled ? '#FFF7ED' : '#FAFAFA',
+                                borderRadius: 8,
+                              }}
+                            >
                               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <Text style={styles.filterSubLabel}>{bank.name}</Text>
-                                <Text
+                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: COLORS.ink }}>{pm.name}</Text>
+                                <TouchableOpacity
+                                  onPress={() => toggleMethodActive(pm.id)}
                                   style={{
-                                    fontSize: 10,
-                                    fontWeight: '800',
-                                    color: isActive ? '#1F5E3B' : COLORS.muted,
+                                    backgroundColor: enabled ? '#166534' : '#E5E7EB',
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 4,
+                                    borderRadius: 999,
                                   }}
                                 >
-                                  {isActive ? 'ACTIVE' : 'HIDDEN'}
-                                </Text>
+                                  <Text style={{ fontSize: 10, fontWeight: '800', color: enabled ? '#FFFFFF' : '#52525B' }}>
+                                    {enabled ? 'ACTIVE' : 'HIDDEN'}
+                                  </Text>
+                                </TouchableOpacity>
                               </View>
-                              <TextInput
-                                value={val}
-                                onChangeText={(v) => updateBank(bank.id, v)}
-                                placeholder="Leave empty to hide"
-                                placeholderTextColor={COLORS.muted}
-                                style={[styles.formInput, { marginTop: 4 }]}
-                              />
+                              {pm.id !== 'cod' && pm.id !== 'chapa' && (
+                                <View style={{ marginTop: 6, gap: 6 }}>
+                                  <TextInput
+                                    value={acctVal}
+                                    onChangeText={(v) => updateMethodAccount(pm.id, v)}
+                                    placeholder="Account / Phone Number"
+                                    placeholderTextColor={COLORS.muted}
+                                    style={[styles.formInput, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
+                                  />
+                                  <TextInput
+                                    value={holderVal}
+                                    onChangeText={(v) => updateMethodHolder(pm.id, v)}
+                                    placeholder="Account Holder Name (Belika Online Store PLC)"
+                                    placeholderTextColor={COLORS.muted}
+                                    style={[styles.formInput, { marginTop: 0, backgroundColor: '#FFFFFF' }]}
+                                  />
+                                </View>
+                              )}
                             </View>
                           );
                         })}
-                        <View style={[styles.staffActions, { marginTop: 10 }]}>
-                          <TouchableOpacity style={styles.secondarySmallButton} onPress={copyPaymentsAll}>
-                            <Text style={styles.secondarySmallButtonText}>Copy Accounts to All 3</Text>
+                        <View style={[styles.staffActions, { marginTop: 12 }]}>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={copyPaymentsAll}>
+                            <Text style={styles.secondarySmallButtonText}>Copy Settings to All 3</Text>
                           </TouchableOpacity>
                         </View>
-                        <TouchableOpacity style={styles.primaryButton} onPress={() => void saveBranchesToServer()}>
-                          <Text style={styles.primaryButtonText}>Save Payment Accounts</Text>
+                        <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void saveBranchesToServer()}>
+                          <Text style={styles.primaryButtonText}>Save Payment Settings</Text>
                         </TouchableOpacity>
                       </View>
                     );
                   })()}
 
-                  {adminSubTab === 'social' && (() => {
+                  {storeSubTab === 'social' && (() => {
                     const br = branches[editingBranchDept];
                     const updateBr = (field: keyof BranchInfo, val: string) =>
                       setBranches((prev) => ({
@@ -14605,7 +16135,7 @@ export default function App() {
                       setAdminFeedback('Copied Sales & Support phone numbers to all 3 branches. Tap Save to publish.');
                     };
                     return (
-                      <View style={styles.staffCard}>
+                      <View style={styles.adminSectionCard}>
                         <Text style={styles.filterSubLabel}>Sales Phone</Text>
                         <TextInput value={br.salesPhone} onChangeText={(v) => updateBr('salesPhone', v)} style={styles.formInput} />
                         <Text style={styles.filterSubLabel}>Customer Support Phone</Text>
@@ -14630,79 +16160,312 @@ export default function App() {
                           style={styles.formInput}
                         />
                         <View style={[styles.staffActions, { marginTop: 10 }]}>
-                          <TouchableOpacity style={styles.secondarySmallButton} onPress={copyPhonesAll}>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={copyPhonesAll}>
                             <Text style={styles.secondarySmallButtonText}>Copy Phones to All 3</Text>
                           </TouchableOpacity>
                         </View>
-                        <TouchableOpacity style={styles.primaryButton} onPress={() => void saveBranchesToServer()}>
+                        <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void saveBranchesToServer()}>
                           <Text style={styles.primaryButtonText}>Save Social & Phones</Text>
                         </TouchableOpacity>
                       </View>
                     );
                   })()}
 
-                  {adminSubTab === 'team' && (
-                    <View>
-                      <Text style={styles.formLabel}>
-                        {language === 'en' ? 'Add Merchant / Staff Account' : 'አዲስ ነጋዴ / ሰራተኛ ጨምር'}
-                      </Text>
-                      <TextInput
-                        value={newStaffName}
-                        onChangeText={setNewStaffName}
-                        placeholder="Staff Name"
-                        placeholderTextColor={COLORS.muted}
-                        style={styles.formInput}
-                      />
-                      <TextInput
-                        value={newStaffIdentifier}
-                        onChangeText={setNewStaffIdentifier}
-                        placeholder="Login Email or Phone (+2519…)"
-                        placeholderTextColor={COLORS.muted}
-                        autoCapitalize="none"
-                        style={styles.formInput}
-                      />
-                      <TextInput
-                        value={newStaffPassword}
-                        onChangeText={setNewStaffPassword}
-                        placeholder="PIN or Password"
-                        placeholderTextColor={COLORS.muted}
-                        secureTextEntry
-                        style={styles.formInput}
-                      />
-                      <View style={styles.sizeRow}>
-                        {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => (
-                          <TouchableOpacity
-                            key={`st-dep-${dep}`}
-                            onPress={() => setNewStaffBranch(dep)}
-                            style={[styles.miniChip, newStaffBranch === dep && styles.miniChipActive]}
-                          >
-                            <Text style={[styles.miniChipText, newStaffBranch === dep && styles.miniChipTextActive]}>
-                              {dep}
-                            </Text>
+                  {storeSubTab === 'hero' && (() => {
+                    const br = branches[editingBranchDept];
+                    const deptItems = publishedProducts.filter((p) => p.department === editingBranchDept);
+                    const toggleHeroArrayId = (field: 'heroTrendingIds' | 'heroPairingIds', prodId: string) => {
+                      const current = br[field] ?? [];
+                      const exists = current.includes(prodId);
+                      const next = exists ? current.filter((x) => x !== prodId) : [...current, prodId].slice(0, 3);
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: { ...prev[editingBranchDept], [field]: next },
+                      }));
+                    };
+                    const resetHeroAuto = () => {
+                      setBranches((prev) => ({
+                        ...prev,
+                        [editingBranchDept]: {
+                          ...prev[editingBranchDept],
+                          heroFeaturedProductId: undefined,
+                          heroTrendingIds: [],
+                          heroPairingIds: [],
+                        },
+                      }));
+                      setAdminFeedback(`Reset ${editingBranchDept} Hero curation to automatic top-sellers. Tap Save to apply.`);
+                    };
+
+                    return (
+                      <View style={styles.adminSectionCard}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <Text style={styles.adminCardTitle}>{editingBranchDept} Hero & Shelves</Text>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={resetHeroAuto}>
+                            <Text style={styles.secondarySmallButtonText}>Reset Auto</Text>
                           </TouchableOpacity>
-                        ))}
-                        <TouchableOpacity
-                          onPress={() => setNewStaffRole((r) => (r === 'merchant' ? 'owner' : 'merchant'))}
-                          style={styles.miniChip}
-                        >
-                          <Text style={styles.miniChipText}>Role: {newStaffRole}</Text>
+                        </View>
+
+                        <Text style={styles.filterSubLabel}>1. Featured Spotlight Banner Item</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }} contentContainerStyle={{ gap: 6 }}>
+                          {deptItems.map((p) => {
+                            const sel = br.heroFeaturedProductId === p.id;
+                            return (
+                              <TouchableOpacity
+                                key={`hero-f-${p.id}`}
+                                onPress={() =>
+                                  setBranches((prev) => ({
+                                    ...prev,
+                                    [editingBranchDept]: { ...prev[editingBranchDept], heroFeaturedProductId: p.id },
+                                  }))
+                                }
+                                style={[styles.miniChip, { borderRadius: 6 }, sel && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, sel && styles.miniChipTextActive]} numberOfLines={1}>
+                                  {p.name}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+
+                        <Text style={[styles.filterSubLabel, { marginTop: 12 }]}>
+                          2. Trending Shelf (Select up to 3: {(br.heroTrendingIds ?? []).length}/3)
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                          {deptItems.map((p) => {
+                            const sel = (br.heroTrendingIds ?? []).includes(p.id);
+                            return (
+                              <TouchableOpacity
+                                key={`hero-tr-${p.id}`}
+                                onPress={() => toggleHeroArrayId('heroTrendingIds', p.id)}
+                                style={[styles.miniChip, { borderRadius: 6 }, sel && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, sel && styles.miniChipTextActive]}>
+                                  {sel ? '✓ ' : ''}{p.name}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+
+                        <Text style={[styles.filterSubLabel, { marginTop: 12 }]}>
+                          3. Complete The Look Pairings (Up to 3: {(br.heroPairingIds ?? []).length}/3)
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                          {deptItems.map((p) => {
+                            const sel = (br.heroPairingIds ?? []).includes(p.id);
+                            return (
+                              <TouchableOpacity
+                                key={`hero-pr-${p.id}`}
+                                onPress={() => toggleHeroArrayId('heroPairingIds', p.id)}
+                                style={[styles.miniChip, { borderRadius: 6 }, sel && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, sel && styles.miniChipTextActive]}>
+                                  {sel ? '✓ ' : ''}{p.name}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+
+                        <TouchableOpacity style={[styles.primaryButton, { borderRadius: 6 }]} onPress={() => void saveBranchesToServer()}>
+                          <Text style={styles.primaryButtonText}>Save Hero Curation</Text>
                         </TouchableOpacity>
                       </View>
-                      <TouchableOpacity style={styles.primaryButton} onPress={() => void createStaffAccount()}>
-                        <Text style={styles.primaryButtonText}>Create Merchant Login</Text>
-                      </TouchableOpacity>
+                    );
+                  })()}
 
-                      {staffAccounts.map((st) => (
-                        <View key={st.id} style={[styles.staffCard, { marginTop: 8 }]}>
-                          <Text style={styles.staffCardTitle}>
-                            {st.name} · {st.role.toUpperCase()} ({st.assignedBranch})
-                          </Text>
-                          <Text style={styles.staffMeta}>{st.identifier}</Text>
+                  {storeSubTab === 'promos' && (
+                    <View style={styles.adminSectionCard}>
+                      <Text style={styles.adminCardTitle}>
+                        {language === 'en' ? 'Promo Codes Manager' : 'የቅናሽ ኮዶች'}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                        <TextInput
+                          value={newPromoCode}
+                          onChangeText={setNewPromoCode}
+                          placeholder="CODE (BELIKA15)"
+                          placeholderTextColor={COLORS.muted}
+                          autoCapitalize="characters"
+                          style={[styles.inlineInput, { flex: 1 }]}
+                        />
+                        <TextInput
+                          value={newPromoValue}
+                          onChangeText={setNewPromoValue}
+                          placeholder={newPromoType === 'percent' ? '%' : 'ETB'}
+                          placeholderTextColor={COLORS.muted}
+                          keyboardType="numeric"
+                          style={[styles.inlineInput, { width: 65, textAlign: 'center' }]}
+                        />
+                        <TouchableOpacity
+                          style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                          onPress={() => setNewPromoType((pt) => (pt === 'percent' ? 'fixed' : 'percent'))}
+                        >
+                          <Text style={styles.secondarySmallButtonText}>{newPromoType === 'percent' ? '%' : 'ETB'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                        <TextInput
+                          value={newPromoMin}
+                          onChangeText={setNewPromoMin}
+                          placeholder="Min order ETB (optional)"
+                          placeholderTextColor={COLORS.muted}
+                          keyboardType="numeric"
+                          style={[styles.inlineInput, { flex: 1 }]}
+                        />
+                        <TouchableOpacity style={[styles.primarySmallButton, { borderRadius: 6 }]} onPress={createPromoCode}>
+                          <Text style={styles.primarySmallButtonText}>+ Promo</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {promos.map((pr) => (
+                        <View key={`st-pr-${pr.code}`} style={[styles.staffCard, { marginTop: 8, borderRadius: 8 }]}>
+                          <View style={styles.filterPanelHead}>
+                            <Text style={styles.staffCardTitle}>
+                              {pr.code} · {pr.type === 'percent' ? `${pr.value}%` : `ETB ${pr.value}`}
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                              <TouchableOpacity
+                                style={styles.foldToggleBadge}
+                                onPress={() =>
+                                  setPromos((prev) => {
+                                    const next = prev.map((x) => (x.code === pr.code ? { ...x, active: !x.active } : x));
+                                    syncPromosToServer(next);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <Text style={styles.foldToggleText}>{pr.active ? 'Active' : 'Paused'}</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.deleteIconBtn}
+                                onPress={() =>
+                                  setPromos((prev) => {
+                                    const next = prev.filter((x) => x.code !== pr.code);
+                                    syncPromosToServer(next);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <Text style={styles.deleteIconText}>🗑</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                          <Text style={styles.staffMeta}>{pr.label}</Text>
                         </View>
                       ))}
                     </View>
                   )}
+
+                  {storeSubTab === 'system' && (
+                    <View style={{ gap: 12 }}>
+                      <View style={styles.adminSectionCard}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                          <Text style={styles.adminCardTitle}>System Capacity & Database</Text>
+                          <TouchableOpacity
+                            style={[styles.secondarySmallButton, { borderRadius: 6 }]}
+                            onPress={() => void loadSystemCapacity()}
+                          >
+                            <Text style={styles.secondarySmallButtonText}>↻ Refresh</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {systemCapacity ? (
+                          <View style={{ gap: 8 }}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                              <View style={[styles.kpiCard, { width: '48%', borderRadius: 8 }]}>
+                                <Text style={styles.kpiLabel}>SQLITE SIZE</Text>
+                                <Text style={styles.kpiVal}>{(systemCapacity.sqliteBytes / 1024).toFixed(1)} KB</Text>
+                              </View>
+                              <View style={[styles.kpiCard, { width: '48%', borderRadius: 8 }]}>
+                                <Text style={styles.kpiLabel}>PRODUCTS</Text>
+                                <Text style={styles.kpiVal}>{systemCapacity.productsCount}</Text>
+                              </View>
+                              <View style={[styles.kpiCard, { width: '48%', borderRadius: 8 }]}>
+                                <Text style={styles.kpiLabel}>ORDERS</Text>
+                                <Text style={styles.kpiVal}>{systemCapacity.ordersCount}</Text>
+                              </View>
+                              <View style={[styles.kpiCard, { width: '48%', borderRadius: 8 }]}>
+                                <Text style={styles.kpiLabel}>ACCOUNTS</Text>
+                                <Text style={styles.kpiVal}>{systemCapacity.accountsCount}</Text>
+                              </View>
+                            </View>
+                            <Text style={styles.staffMeta}>
+                              Notifications: {systemCapacity.notificationsCount} · Support: {systemCapacity.supportCount} · Waitlist: {systemCapacity.waitlistCount}
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.staffMeta}>Tap Refresh to query server SQLite capacity.</Text>
+                        )}
+                      </View>
+
+                      <View style={styles.adminSectionCard}>
+                        <Text style={styles.adminCardTitle}>Exports & Backend Diagnostics</Text>
+                        <View style={[styles.staffActions, { marginTop: 10 }]}>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={() => void exportCsvReport('sales')}>
+                            <Text style={styles.secondarySmallButtonText}>↓ Export Sales CSV</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.secondarySmallButton, { borderRadius: 6 }]} onPress={() => void exportCsvReport('inventory')}>
+                            <Text style={styles.secondarySmallButtonText}>↓ Export Stock CSV</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.primarySmallButton, { borderRadius: 6 }]} onPress={() => void testServerConnection()}>
+                            <Text style={styles.primarySmallButtonText}>Test API Connection</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {serverTestMsg ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{serverTestMsg}</Text> : null}
+                      </View>
+                    </View>
+                  )}
                 </>
+              )}
+
+              {staffSection === 'profile' && (
+                <View style={{ gap: 12 }}>
+                  <View style={styles.adminSectionCard}>
+                    <Text style={styles.adminCardTitle}>
+                      {language === 'en' ? 'My Profile Details' : 'የግል መገለጫ'}
+                    </Text>
+                    <Text style={styles.kpiSub}>
+                      {currentUser?.role?.toUpperCase()} · {currentUser?.department ?? 'Operations'} · {currentUser?.assignedBranch ?? 'All'}
+                    </Text>
+                    {profileFeedback ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{profileFeedback}</Text> : null}
+
+                    <Text style={styles.filterSubLabel}>Display Name</Text>
+                    <TextInput value={profileName} onChangeText={setProfileName} style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>Job Title</Text>
+                    <TextInput value={profileJobTitle} onChangeText={setProfileJobTitle} placeholder="e.g. Store Director" style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>Email Address</Text>
+                    <TextInput value={profileEmail} onChangeText={setProfileEmail} autoCapitalize="none" keyboardType="email-address" style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>Phone Number</Text>
+                    <TextInput value={profilePhone} onChangeText={setProfilePhone} keyboardType="phone-pad" style={styles.formInput} />
+
+                    <TouchableOpacity
+                      disabled={profileSaving}
+                      style={[styles.primaryButton, { borderRadius: 6, opacity: profileSaving ? 0.6 : 1 }]}
+                      onPress={() => void saveProfileDetails()}
+                    >
+                      <Text style={styles.primaryButtonText}>{profileSaving ? 'Saving…' : 'Save Profile Details'}</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.adminSectionCard}>
+                    <Text style={styles.adminCardTitle}>
+                      {language === 'en' ? 'Security & PIN / Password' : 'የይለፍ ቃል ለውጥ'}
+                    </Text>
+                    <Text style={styles.filterSubLabel}>Current Password / PIN</Text>
+                    <TextInput value={profileCurrentPw} onChangeText={setProfileCurrentPw} secureTextEntry style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>New Password / PIN (4+ chars)</Text>
+                    <TextInput value={profileNewPw} onChangeText={setProfileNewPw} secureTextEntry style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>Confirm New Password / PIN</Text>
+                    <TextInput value={profileConfirmPw} onChangeText={setProfileConfirmPw} secureTextEntry style={styles.formInput} />
+
+                    <TouchableOpacity
+                      disabled={profileSaving}
+                      style={[styles.primaryButton, { borderRadius: 6, backgroundColor: '#EA580C', opacity: profileSaving ? 0.6 : 1 }]}
+                      onPress={() => void changeProfilePassword()}
+                    >
+                      <Text style={styles.primaryButtonText}>Update Password / PIN</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               )}
 
               {staffSection === 'catalog' && (
@@ -14804,18 +16567,18 @@ export default function App() {
                         style={{
                           marginTop: 10,
                           borderWidth: 1,
-                          borderColor: '#E8D5B0',
-                          backgroundColor: '#FFF9EC',
+                          borderColor: '#FED7AA',
+                          backgroundColor: '#FFF7ED',
                           padding: 10,
                           gap: 6,
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#7A5414' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#C2410C' }}>
                           {language === 'en'
                             ? 'AI Server Not Connected to Expo Go'
                             : 'የAI ሰርቨር ከExpo Go ጋር አልተገናኘም'}
                         </Text>
-                        <Text style={{ fontSize: 11, color: '#7A5414', lineHeight: 16 }}>
+                        <Text style={{ fontSize: 11, color: '#C2410C', lineHeight: 16 }}>
                           {language === 'en'
                             ? 'This AI Studio preview URL is behind Google login/cookie checks. Paste a public Cloud Run URL below (or run AI photo upload in Chrome Web Preview).'
                             : 'ይህ የAI Studio ሊንክ የGoogle መግቢያ ይጠይቃል። የCloud Run URL ከታች ያስገቡ ወይም በChrome Web Preview ይጠቀሙ።'}
@@ -15284,7 +17047,7 @@ export default function App() {
                                   style={[
                                     styles.stockCountPill,
                                     {
-                                      backgroundColor: apprStatus === 'rejected' ? COLORS.crimsonSoft : '#FFF9EC',
+                                      backgroundColor: apprStatus === 'rejected' ? COLORS.crimsonSoft : '#FFF7ED',
                                       borderColor: apprStatus === 'rejected' ? COLORS.crimsonBorder : COLORS.gold,
                                     },
                                   ]}
@@ -15292,7 +17055,7 @@ export default function App() {
                                   <Text
                                     style={[
                                       styles.stockCountPillText,
-                                      { color: apprStatus === 'rejected' ? COLORS.crimson : '#7A5414' },
+                                      { color: apprStatus === 'rejected' ? COLORS.crimson : '#C2410C' },
                                     ]}
                                   >
                                     {apprStatus === 'pending_approval' ? 'PENDING APPROVAL' : 'REJECTED'}
@@ -15473,7 +17236,7 @@ export default function App() {
                                       style={{
                                         marginTop: 8,
                                         borderWidth: 1,
-                                        borderColor: '#E8E2D9',
+                                        borderColor: '#E5E7EB',
                                         borderRadius: 10,
                                         overflow: 'hidden',
                                       }}
@@ -15507,7 +17270,7 @@ export default function App() {
                                             style={{
                                               fontSize: 12,
                                               fontWeight: '700',
-                                              color: sizeTotalStock > 0 ? '#1F5E3B' : COLORS.crimson,
+                                              color: sizeTotalStock > 0 ? '#166534' : COLORS.crimson,
                                             }}
                                           >
                                             Total: {sizeTotalStock}
@@ -15688,6 +17451,7 @@ export default function App() {
             </ScrollView>
 
             {/* Merchant Edit Product Modal */}
+            {editingProduct !== null && (
             <Modal
               visible={editingProduct !== null}
               transparent
@@ -15892,10 +17656,147 @@ export default function App() {
                 )}
               </View>
             </Modal>
+            )}
+
+            {/* Owner Edit Staff Member Modal */}
+            {editingStaffMember !== null && (
+            <Modal
+              visible={editingStaffMember !== null}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setEditingStaffMember(null)}
+            >
+              <View style={styles.quickModalOverlay}>
+                {editingStaffMember && (
+                  <View style={[styles.quickModalCard, { maxHeight: '85%' }]}>
+                    <View style={styles.filterPanelHead}>
+                      <Text style={styles.detailName} numberOfLines={1}>
+                        Edit Team Member
+                      </Text>
+                      <TouchableOpacity onPress={() => setEditingStaffMember(null)}>
+                        <Text style={styles.clearSearchText}>×</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                      <Text style={styles.formLabel}>Name</Text>
+                      <TextInput value={editStaffName} onChangeText={setEditStaffName} style={styles.formInput} />
+
+                      <Text style={styles.formLabel}>Job Title</Text>
+                      <TextInput value={editStaffJobTitle} onChangeText={setEditStaffJobTitle} placeholder="e.g. Store Supervisor" style={styles.formInput} />
+
+                      <Text style={styles.formLabel}>Department</Text>
+                      <View style={styles.sizeRow}>
+                        {STAFF_DEPARTMENTS.map((dep) => (
+                          <TouchableOpacity
+                            key={`ed-sd-${dep}`}
+                            onPress={() => setEditStaffDept(dep)}
+                            style={[styles.miniChip, editStaffDept === dep && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, editStaffDept === dep && styles.miniChipTextActive]}>{dep}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      <Text style={styles.formLabel}>Assigned Shop Branch</Text>
+                      <View style={styles.sizeRow}>
+                        {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => (
+                          <TouchableOpacity
+                            key={`ed-br-${dep}`}
+                            onPress={() => setEditStaffBranch(dep)}
+                            style={[styles.miniChip, editStaffBranch === dep && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, editStaffBranch === dep && styles.miniChipTextActive]}>{dep}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      <Text style={styles.formLabel}>Reset PIN / Password (optional)</Text>
+                      <TextInput
+                        value={editStaffPin}
+                        onChangeText={setEditStaffPin}
+                        placeholder="Leave blank to keep existing"
+                        placeholderTextColor={COLORS.muted}
+                        secureTextEntry
+                        style={styles.formInput}
+                      />
+
+                      <View style={[styles.staffActions, { marginTop: 16 }]}>
+                        <TouchableOpacity
+                          style={[styles.secondarySmallButton, { flex: 1, minHeight: 42, borderRadius: 6 }]}
+                          onPress={() => setEditingStaffMember(null)}
+                        >
+                          <Text style={styles.secondarySmallButtonText}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.primarySmallButton, { flex: 1, minHeight: 42, borderRadius: 6 }]}
+                          onPress={() =>
+                            void updateStaffMemberOnServer(editingStaffMember.id, {
+                              name: editStaffName.trim() || editingStaffMember.name,
+                              jobTitle: editStaffJobTitle.trim() || undefined,
+                              department: editStaffDept,
+                              assignedBranch: editStaffBranch,
+                              ...(editStaffPin.trim().length >= 4 ? { pin: editStaffPin.trim() } : {}),
+                            })
+                          }
+                        >
+                          <Text style={styles.primarySmallButtonText}>Save Member</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+            </Modal>
+            )}
+
+            {/* Sticky 5-Tab Mobile Bottom Admin Navigation Bar */}
+            <View style={styles.adminBottomNavBar}>
+              {(
+                [
+                  { id: 'hub', icon: '◫', label: language === 'en' ? 'Hub' : 'ዳሽቦርድ' },
+                  { id: 'workspace', icon: '☑', label: language === 'en' ? 'Tasks' : 'ተግባራት' },
+                  { id: 'orders', icon: '📦', label: language === 'en' ? 'Orders' : 'ትዕዛዝ', badge: merchantMetrics.openOrders },
+                  { id: 'catalog', icon: '✦', label: language === 'en' ? 'Catalog' : 'ምርት' },
+                  isOwnerUser
+                    ? { id: 'store', icon: '⚙', label: language === 'en' ? 'Store' : 'መደብር' }
+                    : { id: 'profile', icon: '👤', label: language === 'en' ? 'Profile' : 'መገለጫ' },
+                ] as Array<{ id: StaffSection; icon: string; label: string; badge?: number }>
+              ).map((navItem) => {
+                const isCur = staffSection === navItem.id;
+                return (
+                  <TouchableOpacity
+                    key={`adm-nav-${navItem.id}`}
+                    style={styles.adminBottomNavItem}
+                    onPress={() => {
+                      setStaffSection(navItem.id);
+                      if (navItem.id === 'workspace') void loadWorkspaceOverview();
+                      if (navItem.id === 'store') void loadSystemCapacity();
+                      staffScrollRef.current?.scrollTo({ y: 0, animated: true });
+                    }}
+                  >
+                    <View style={{ position: 'relative' }}>
+                      <Text style={[styles.adminBottomNavIcon, isCur && styles.adminBottomNavIconActive]}>
+                        {navItem.icon}
+                      </Text>
+                      {typeof navItem.badge === 'number' && navItem.badge > 0 && (
+                        <View style={styles.adminBottomNavBadge}>
+                          <Text style={styles.adminBottomNavBadgeText}>{navItem.badge > 9 ? '9+' : navItem.badge}</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={[styles.adminBottomNavLabel, isCur && styles.adminBottomNavLabelActive]}>
+                      {navItem.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         </Modal>
+        )}
 
         {/* Track Order Lookup Modal (matches Web Client Services Track Order) */}
+        {showTrackLookupModal && (
         <Modal
           visible={showTrackLookupModal}
           transparent
@@ -16046,6 +17947,7 @@ export default function App() {
             </View>
           </View>
         </Modal>
+        )}
       </View>
     </GestureHandlerRootView>
   );
@@ -16053,7 +17955,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   gestureRoot: { flex: 1 },
-  safe: { flex: 1, backgroundColor: COLORS.white, paddingTop: TOP_INSET },
+  safe: { flex: 1, backgroundColor: '#FAFAFA', paddingTop: TOP_INSET },
   header: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -16253,13 +18155,21 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   promoCloseText: {
-    color: '#B5B5B0',
+    color: '#A1A1AA',
     fontSize: 16,
     fontWeight: '700',
   },
 
-  /* Main Scroll Content */
+  /* Sticky Top Discovery & Main FlatList Layout */
+  stickyDiscoveryTop: {
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+    paddingHorizontal: 14,
+  },
   content: { paddingHorizontal: 14, paddingTop: 0, paddingBottom: 32 },
+  flatContent: { paddingTop: 12, paddingBottom: 28 },
+  gridFlatRow: { paddingHorizontal: 14, justifyContent: 'space-between' },
 
   /* Top Department Underline Tabs */
   deptUnderlineBar: {
@@ -16288,11 +18198,11 @@ const styles = StyleSheet.create({
   },
   deptUnderlineIndicator: {
     position: 'absolute',
-    left: 6,
-    right: 6,
+    left: 10,
+    right: 10,
     bottom: 0,
     height: 2,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.gold,
   },
 
   /* Search & Trending Strip */
@@ -16459,31 +18369,42 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  /* Asymmetric Editorial Split Hero + 2x2 Service Grid */
+  /* Compact Side-by-Side Split Hero + Single-Row Trust Strip (matches Web) */
   heroSection: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
   heroSplitCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
     borderWidth: 1,
     borderColor: COLORS.line,
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 4,
     overflow: 'hidden',
   },
   heroImageFrame: {
-    width: '100%',
-    height: 215,
+    flex: 5,
+    aspectRatio: 3 / 4,
     backgroundColor: COLORS.sand,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
+    borderLeftWidth: 1,
+    borderLeftColor: COLORS.line,
   },
   heroSplitImage: {
     width: '100%',
     height: '100%',
   },
   heroCopyPanel: {
-    padding: 16,
+    flex: 7,
+    padding: 13,
+    justifyContent: 'space-between',
     backgroundColor: COLORS.white,
+  },
+  heroKickerOrange: {
+    color: '#C2410C',
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
   },
   heroKickerRow: {
     flexDirection: 'row',
@@ -16502,52 +18423,80 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   heroSplitTitle: {
-    marginTop: 8,
+    marginTop: 5,
     color: COLORS.ink,
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
-    lineHeight: 27,
+    lineHeight: 22,
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   heroSplitSubtitle: {
-    marginTop: 6,
+    marginTop: 5,
     color: COLORS.muted,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 15,
   },
   heroActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 14,
-    marginTop: 14,
+    gap: 10,
+    marginTop: 10,
   },
   heroObsidianCtaBtn: {
-    minHeight: 44,
+    minHeight: 34,
     backgroundColor: COLORS.ink,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     justifyContent: 'center',
     borderRadius: 2,
   },
   heroObsidianCtaText: {
     color: COLORS.white,
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.9,
+    letterSpacing: 0.7,
   },
   heroVisualSearchBtn: {
-    minHeight: 44,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingHorizontal: 4,
   },
   heroVisualSearchText: {
     color: COLORS.ink,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     textDecorationLine: 'underline',
     textDecorationColor: COLORS.gold,
+  },
+  trustStripBar: {
+    marginTop: 6,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.white,
+    marginHorizontal: -14,
+  },
+  trustStripContent: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    gap: 16,
+    alignItems: 'center',
+  },
+  trustStripItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  trustStripDot: {
+    color: '#D4D4D8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  trustStripText: {
+    color: COLORS.muted,
+    fontSize: 11,
+    fontWeight: '600',
   },
   banner: {
     height: 290,
@@ -16584,10 +18533,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
   },
   heroBottomNav: {
-    marginTop: 14,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
+    borderTopColor: '#F4F4F5',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -16595,33 +18544,33 @@ const styles = StyleSheet.create({
   heroBarsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
   heroBarTouch: {
-    paddingVertical: 10,
+    paddingVertical: 8,
     paddingHorizontal: 2,
     justifyContent: 'center',
   },
   heroBar: {
-    width: 14,
+    width: 10,
     height: 2,
     backgroundColor: COLORS.line,
   },
   heroBarActive: {
-    width: 30,
-    backgroundColor: COLORS.ink,
+    width: 18,
+    backgroundColor: COLORS.gold,
   },
   heroCounterText: {
-    marginLeft: 6,
+    marginLeft: 4,
     color: COLORS.muted,
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     fontVariant: ['tabular-nums'],
   },
   heroArrowBtn: {
-    width: 36,
-    height: 36,
+    width: 26,
+    height: 26,
     borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.line,
@@ -16631,7 +18580,7 @@ const styles = StyleSheet.create({
   },
   heroArrowText: {
     color: COLORS.ink,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     marginTop: -2,
   },
@@ -16670,7 +18619,7 @@ const styles = StyleSheet.create({
   /* Legacy Hero Styles Retained for Compatibility */
   bannerBody: { flexDirection: 'row', alignItems: 'center', padding: 18, gap: 12 },
   bannerCopy: { flex: 1 },
-  bannerTop: { color: '#D4D4CE', fontSize: 11, fontWeight: '600', marginBottom: 8 },
+  bannerTop: { color: '#E5E7EB', fontSize: 11, fontWeight: '600', marginBottom: 8 },
   bannerTitle: {
     color: COLORS.white,
     fontSize: 27,
@@ -16683,7 +18632,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     minHeight: 42,
     backgroundColor: COLORS.ink,
-    borderRadius: 2,
+    borderRadius: 4,
     paddingHorizontal: 18,
     paddingVertical: 10,
     justifyContent: 'center',
@@ -16692,19 +18641,19 @@ const styles = StyleSheet.create({
   heroLookbookCard: {
     width: 108,
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 4,
     padding: 5,
   },
   heroLookbookImage: { width: '100%', height: 108, borderRadius: 2 },
   heroLookbookCaption: { paddingTop: 6, paddingBottom: 3, paddingHorizontal: 3 },
   heroLookbookName: { color: COLORS.ink, fontSize: 11, fontWeight: '700' },
-  heroLookbookPrice: { color: COLORS.crimson, fontSize: 11, fontWeight: '800', marginTop: 1 },
+  heroLookbookPrice: { color: '#C2410C', fontSize: 11, fontWeight: '800', marginTop: 1 },
   promoSlideBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#F97316',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 2,
+    borderRadius: 4,
     marginBottom: 8,
   },
   promoSlideBadgeText: {
@@ -16762,7 +18711,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
   },
   heroDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
-  heroDotActive: { width: 18, backgroundColor: COLORS.crimson },
+  heroDotActive: { width: 18, backgroundColor: '#F97316' },
 
   /* Category Story Rail */
   categoryWrap: { marginBottom: 14 },
@@ -16806,13 +18755,8 @@ const styles = StyleSheet.create({
   circularCatLabel: { fontSize: 10.5, fontWeight: '600', color: COLORS.muted, textAlign: 'center' },
   circularCatLabelActive: { color: COLORS.ink, fontWeight: '800' },
 
-  /* Flash Drops Countdown Band */
+  /* Flash Drops Countdown Band (clean borderless shelf matching Web) */
   flashSectionBox: {
-    backgroundColor: COLORS.sand,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    borderRadius: 2,
-    padding: 12,
     marginBottom: 18,
   },
   flashHeadRow: {
@@ -16820,13 +18764,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   countdownBadge: {
     backgroundColor: COLORS.ink,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 2,
+    borderRadius: 4,
   },
   countdownText: {
     color: COLORS.white,
@@ -16837,7 +18781,7 @@ const styles = StyleSheet.create({
   flashRailCard: {
     width: 152,
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: COLORS.line,
     marginRight: 10,
@@ -16853,15 +18797,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    backgroundColor: COLORS.goldDark,
+    backgroundColor: '#EA580C',
     paddingHorizontal: 6,
     paddingVertical: 2.5,
-    borderRadius: 2,
+    borderRadius: 4,
   },
   flashGridCard: {
     width: '48.5%',
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: COLORS.line,
     overflow: 'hidden',
@@ -16876,7 +18820,7 @@ const styles = StyleSheet.create({
   featuredCard: {
     width: 140,
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: COLORS.line,
     padding: 8,
@@ -16943,7 +18887,7 @@ const styles = StyleSheet.create({
   card: {
     width: '48.6%',
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: COLORS.line,
     padding: 8,
@@ -16952,8 +18896,8 @@ const styles = StyleSheet.create({
   productPhoto: {
     width: '100%',
     aspectRatio: 3 / 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.sand,
+    borderRadius: 4,
+    backgroundColor: COLORS.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -16992,7 +18936,7 @@ const styles = StyleSheet.create({
   placardHairline: {
     width: 34,
     height: 3,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#F97316',
     opacity: 0.7,
   },
   placardDept: { color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.2 },
@@ -17040,7 +18984,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heartText: { color: COLORS.ink, fontSize: 15 },
-  heartTextActive: { color: COLORS.crimson },
+  heartTextActive: { color: '#F97316' },
   cardMetaTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -17050,7 +18994,7 @@ const styles = StyleSheet.create({
   },
   cardMetaSource: { flex: 1, color: COLORS.subtle, fontSize: 10, fontWeight: '600' },
   cardSizeSummary: { color: COLORS.muted, fontSize: 10, fontWeight: '600' },
-  productName: { color: COLORS.ink, fontSize: 12.5, fontWeight: '700', marginTop: 3, minHeight: 33 },
+  productName: { color: COLORS.ink, fontSize: 12.5, fontWeight: '700', marginTop: 8, minHeight: 34, lineHeight: 17 },
   swatchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5 },
   cardSwatchDot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.2)' },
   ratingMini: { color: COLORS.ink, fontSize: 10, fontWeight: '700' },
@@ -17058,10 +19002,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 7,
-    paddingTop: 7,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.line,
+    marginTop: 6,
   },
   price: { color: COLORS.ink, fontSize: 13, fontWeight: '800' },
   strikePrice: { color: COLORS.subtle, fontSize: 10.5, textDecorationLine: 'line-through' },
@@ -17069,7 +19010,7 @@ const styles = StyleSheet.create({
   cardCompareSquare: {
     width: 34,
     height: 34,
-    borderRadius: 2,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
     backgroundColor: COLORS.white,
@@ -17079,7 +19020,7 @@ const styles = StyleSheet.create({
   cardComparePill: {
     flex: 1,
     minHeight: 34,
-    borderRadius: 2,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: COLORS.lineStrong,
     backgroundColor: COLORS.white,
@@ -17093,25 +19034,27 @@ const styles = StyleSheet.create({
   cardQuickAddPill: {
     flex: 1,
     minHeight: 34,
-    borderRadius: 2,
-    backgroundColor: COLORS.ink,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FAFAFA',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
-  cardQuickAddPillText: { color: COLORS.white, fontSize: 10.5, fontWeight: '800' },
+  cardQuickAddPillText: { color: '#111111', fontSize: 11, fontWeight: '700' },
   cardNotifyPill: {
     flex: 1,
     minHeight: 34,
-    borderRadius: 2,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: COLORS.ink,
+    borderColor: '#111111',
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
-  cardNotifyPillText: { color: COLORS.ink, fontSize: 10.5, fontWeight: '800' },
+  cardNotifyPillText: { color: '#111111', fontSize: 11, fontWeight: '700' },
   addButton: {
     width: 34,
     height: 34,
@@ -17122,7 +19065,7 @@ const styles = StyleSheet.create({
   },
   addButtonText: { color: COLORS.white, fontSize: 19, fontWeight: '700', marginTop: -2 },
   cardBrandText: {
-    color: COLORS.crimson,
+    color: '#C2410C',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
@@ -17153,7 +19096,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 10,
   },
-  emptyIcon: { fontSize: 22, color: COLORS.crimson },
+  emptyIcon: { fontSize: 22, color: '#F97316' },
   emptyText: { color: COLORS.muted, textAlign: 'center', fontSize: 13, lineHeight: 19 },
   demoNote: {
     color: COLORS.muted,
@@ -17196,7 +19139,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   stickyBagSub: {
-    color: '#D4D4CE',
+    color: '#A1A1AA',
     fontSize: 10,
     marginTop: 1,
   },
@@ -17238,7 +19181,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#F97316',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
@@ -17302,7 +19245,7 @@ const styles = StyleSheet.create({
     top: 8,
     bottom: 8,
     width: 3,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#F97316',
   },
   catRailText: {
     fontSize: 11.5,
@@ -17335,7 +19278,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   catShopAllCount: {
-    color: '#D4D4CE',
+    color: '#E5E7EB',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -17387,7 +19330,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   catGridPhotoBoxActive: {
-    borderColor: COLORS.crimson,
+    borderColor: '#F97316',
     borderWidth: 1.5,
   },
   catGridImg: {
@@ -17623,13 +19566,13 @@ const styles = StyleSheet.create({
   detailName: { color: COLORS.ink, fontSize: 21, fontWeight: '800' },
   detailPriceInline: { color: COLORS.ink, fontSize: 18, fontWeight: '900' },
   stockPill: {
-    backgroundColor: '#EFF7F2',
+    backgroundColor: '#DCFCE7',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 2,
     marginTop: 4,
   },
-  stockPillText: { color: '#1F5E3B', fontSize: 11, fontWeight: '800' },
+  stockPillText: { color: '#166534', fontSize: 11, fontWeight: '800' },
   stockPillEmpty: { backgroundColor: COLORS.crimsonSoft },
   stockPillEmptyText: { color: COLORS.crimson },
   detailSizeLabel: { color: COLORS.ink, fontSize: 13.5, fontWeight: '800', marginTop: 18 },
@@ -17753,7 +19696,7 @@ const styles = StyleSheet.create({
   cartItemInfo: { flex: 1, marginLeft: 12 },
   cartItemName: { color: COLORS.ink, fontSize: 13.5, fontWeight: '800' },
   cartItemMeta: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  customNoteTag: { color: COLORS.crimson, fontSize: 11, fontWeight: '600', marginTop: 3 },
+  customNoteTag: { color: '#C2410C', fontSize: 11, fontWeight: '600', marginTop: 3 },
   cartItemPrice: { color: COLORS.ink, fontSize: 13, fontWeight: '800', marginTop: 4 },
   cartControls: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   quantityButton: {
@@ -17933,23 +19876,23 @@ const styles = StyleSheet.create({
   staffTabBtnActive: { backgroundColor: COLORS.ink },
   staffTabBtnText: { color: COLORS.ink, fontSize: 11, fontWeight: '700' },
   staffTabBtnTextActive: { color: COLORS.white },
-  staffContent: { padding: 14, paddingBottom: 40 },
+  staffContent: { padding: 14, paddingBottom: 94 },
   staffWebHeaderWrap: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    borderRadius: 2,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingTop: 12,
-    marginBottom: 14,
+    marginBottom: 12,
     paddingBottom: 0,
   },
   staffBackLink: { paddingVertical: 4, alignSelf: 'flex-start' },
   staffBackLinkText: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
   staffWebTitle: {
     color: COLORS.ink,
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '800',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     marginTop: 2,
     marginBottom: 10,
@@ -17959,12 +19902,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     backgroundColor: COLORS.white,
-    borderRadius: 2,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: COLORS.line,
     padding: 6,
   },
-  staffWebTabBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 2 },
+  staffWebTabBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
   staffWebTabBtnActive: { backgroundColor: COLORS.ink },
   staffWebTabText: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
   staffWebTabTextActive: { color: COLORS.white },
@@ -17978,12 +19921,12 @@ const styles = StyleSheet.create({
   studioUnderlineTab: {
     paddingHorizontal: 10,
     paddingVertical: 10,
-    marginRight: 10,
+    marginRight: 8,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
   studioUnderlineTabActive: {
-    borderBottomColor: COLORS.ink,
+    borderBottomColor: '#F97316',
   },
   studioUnderlineText: {
     fontSize: 11,
@@ -17996,21 +19939,133 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   studioCountBadge: {
-    backgroundColor: COLORS.sand,
+    backgroundColor: COLORS.surfaceAlt,
     borderWidth: 1,
     borderColor: COLORS.line,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    borderRadius: 2,
+    borderRadius: 4,
   },
   studioCountBadgeActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
+    backgroundColor: '#F97316',
+    borderColor: '#F97316',
   },
   studioCountBadgeText: {
     fontSize: 10,
     fontWeight: '800',
     color: COLORS.ink,
+  },
+  adminAlertsBar: {
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    padding: 12,
+    marginBottom: 12,
+  },
+  adminAlertCard: {
+    width: 248,
+    backgroundColor: '#FAFAFA',
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 8,
+    padding: 9,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  adminAlertCardUnread: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+  },
+  adminSectionCard: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 10,
+    padding: 14,
+  },
+  adminCardTitle: {
+    color: COLORS.ink,
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  kpiSub: {
+    color: COLORS.muted,
+    fontSize: 10.5,
+    marginTop: 3,
+  },
+  adminQueueItemCard: {
+    backgroundColor: '#FAFAFA',
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 8,
+    padding: 10,
+  },
+  adminQueueBadge: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: '#C2410C',
+    backgroundColor: '#FFF7ED',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  adminBottomNavBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    backgroundColor: COLORS.white,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+    paddingBottom: Platform.OS === 'ios' ? 18 : 8,
+    paddingTop: 8,
+    paddingHorizontal: 6,
+    elevation: 10,
+  },
+  adminBottomNavItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  adminBottomNavIcon: {
+    fontSize: 16,
+    color: COLORS.subtle,
+    fontWeight: '700',
+  },
+  adminBottomNavIconActive: {
+    color: '#F97316',
+  },
+  adminBottomNavLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.subtle,
+  },
+  adminBottomNavLabelActive: {
+    color: '#111111',
+    fontWeight: '800',
+  },
+  adminBottomNavBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    backgroundColor: '#F97316',
+    borderRadius: 999,
+    minWidth: 15,
+    height: 15,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminBottomNavBadgeText: {
+    color: COLORS.white,
+    fontSize: 8.5,
+    fontWeight: '900',
   },
   studioUploadCard: {
     backgroundColor: COLORS.white,
@@ -18081,10 +20136,10 @@ const styles = StyleSheet.create({
   },
   staffCardTitle: { color: COLORS.ink, fontSize: 13.5, fontWeight: '800' },
   staffMeta: { color: COLORS.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
-  candidateTag: { color: COLORS.crimson, fontSize: 10, fontWeight: '900', letterSpacing: 0.4, marginBottom: 4 },
+  candidateTag: { color: '#C2410C', fontSize: 10, fontWeight: '900', letterSpacing: 0.4, marginBottom: 4 },
   candidateStatus: { color: COLORS.ink, fontSize: 11, fontWeight: '800', marginTop: 5 },
   compareLink: { paddingVertical: 6 },
-  compareLinkText: { color: COLORS.crimson, fontSize: 12, fontWeight: '800' },
+  compareLinkText: { color: '#C2410C', fontSize: 12, fontWeight: '800' },
   staffActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   staffProductHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   primarySmallButton: {
@@ -18123,24 +20178,24 @@ const styles = StyleSheet.create({
     minWidth: 42,
     minHeight: 36,
     borderRadius: 2,
-    backgroundColor: '#EFF7F2',
+    backgroundColor: '#DCFCE7',
     borderWidth: 1,
-    borderColor: '#C5E1CE',
+    borderColor: '#BBF7D0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stockAdjustText: { color: '#1F5E3B', fontSize: 12, fontWeight: '800' },
+  stockAdjustText: { color: '#166534', fontSize: 12, fontWeight: '800' },
   saleAdjustButton: {
     minWidth: 42,
     minHeight: 36,
     borderRadius: 2,
-    backgroundColor: COLORS.crimsonSoft,
+    backgroundColor: '#FFF7ED',
     borderWidth: 1,
-    borderColor: COLORS.crimsonBorder,
+    borderColor: '#FED7AA',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saleAdjustText: { color: COLORS.crimson, fontSize: 12, fontWeight: '800' },
+  saleAdjustText: { color: '#C2410C', fontSize: 12, fontWeight: '800' },
   batchAiButton: {
     marginTop: 8,
     minHeight: 38,
@@ -18233,14 +20288,14 @@ const styles = StyleSheet.create({
   },
   suggestionCatChipText: { fontSize: 12, fontWeight: '700', color: COLORS.ink },
   suggestionBrandChip: {
-    backgroundColor: COLORS.crimsonSoft,
+    backgroundColor: '#FFF7ED',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 2,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: COLORS.crimsonBorder,
+    borderColor: '#FED7AA',
   },
-  suggestionBrandChipText: { fontSize: 12, fontWeight: '700', color: COLORS.crimson },
+  suggestionBrandChipText: { fontSize: 12, fontWeight: '700', color: '#C2410C' },
   suggestionProdRow: { paddingVertical: 6 },
   suggestionProdText: { fontSize: 12, fontWeight: '600', color: COLORS.ink },
   stockCountPill: {
@@ -18341,8 +20396,8 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   compareTrayTitle: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
-  compareTraySub: { color: '#D4D4CE', fontSize: 11, marginTop: 2 },
-  compareNowBtn: { backgroundColor: COLORS.crimson, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 2 },
+  compareTraySub: { color: '#A1A1AA', fontSize: 11, marginTop: 2 },
+  compareNowBtn: { backgroundColor: '#F97316', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 4 },
   compareNowText: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
   compareClearBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   compareClearText: { color: COLORS.white, fontSize: 18, fontWeight: '700' },
@@ -18525,14 +20580,14 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#F97316',
   },
   trackerDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.line },
   trackerDotActive: { backgroundColor: COLORS.ink },
-  trackerDotCurrent: { backgroundColor: COLORS.crimson },
+  trackerDotCurrent: { backgroundColor: '#F97316' },
   trackerStepText: { color: COLORS.muted, fontSize: 13, fontWeight: '600' },
   trackerStepTextActive: { color: COLORS.ink, fontWeight: '800' },
-  trackerStepTextCurrent: { color: COLORS.crimson },
+  trackerStepTextCurrent: { color: '#C2410C' },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   kpiGrid: {
     flexDirection: 'row',
@@ -18939,6 +20994,69 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  footerDropdownBox: {
+    backgroundColor: '#18181B',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 8,
+    padding: 6,
+    marginTop: 8,
+    gap: 4,
+  },
+  footerDropdownOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 6,
+  },
+  footerDropdownOptionActive: {
+    backgroundColor: 'rgba(249, 115, 22, 0.14)',
+  },
+  footerDropdownText: {
+    color: '#E4E4E7',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  footerDropdownTextActive: {
+    color: '#F97316',
+  },
+  footerMonochromeNoteBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerMonochromeNoteText: {
+    color: COLORS.white,
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  footerDynamicPaymentPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  footerDynamicPaymentDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerDynamicPaymentDotText: {
+    fontSize: 7.5,
+    fontWeight: '900',
+  },
   footerBottomCopyright: {
     marginTop: 12,
     alignItems: 'center',
@@ -19096,7 +21214,7 @@ const styles = StyleSheet.create({
 
   /* Branch Directory & Checkout Proof */
   branchDirCard: {
-    backgroundColor: '#F7F7F5',
+    backgroundColor: '#FAFAFA',
     borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.line,
@@ -19131,15 +21249,15 @@ const styles = StyleSheet.create({
   authPromptTitle: { color: COLORS.ink, fontSize: 13, fontWeight: '800' },
   authPromptSub: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
   signedInPill: {
-    backgroundColor: '#EFF7F2',
+    backgroundColor: '#DCFCE7',
     borderWidth: 1,
-    borderColor: '#C5E1CE',
+    borderColor: '#BBF7D0',
     borderRadius: 2,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: 8,
   },
-  signedInText: { color: '#1F5E3B', fontSize: 12, fontWeight: '800' },
+  signedInText: { color: '#166534', fontSize: 12, fontWeight: '800' },
   proofPreviewThumb: {
     width: 90,
     height: 90,
@@ -19166,29 +21284,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.crimson,
+    backgroundColor: '#111111',
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   waitlistTopTitle: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
-  waitlistTopSub: { color: '#FDE8E6', fontSize: 10.5, fontWeight: '600' },
+  waitlistTopSub: { color: '#E5E7EB', fontSize: 10.5, fontWeight: '600' },
   waitlistTopViewBtn: {
     backgroundColor: COLORS.white,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 2,
+    borderRadius: 4,
     marginRight: 4,
   },
   waitlistTopViewText: { color: COLORS.ink, fontSize: 11, fontWeight: '800' },
   waitlistNotifyBox: {
     marginTop: 12,
     borderWidth: 1,
-    borderColor: COLORS.crimsonBorder,
-    backgroundColor: COLORS.crimsonSoft,
-    borderRadius: 2,
+    borderColor: '#FED7AA',
+    backgroundColor: '#FFF7ED',
+    borderRadius: 4,
     padding: 12,
   },
-  waitlistNotifyTitle: { color: COLORS.crimson, fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
+  waitlistNotifyTitle: { color: '#C2410C', fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
   footerSocialCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -19196,7 +21314,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
     backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 2,
+    borderRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 8,
@@ -19208,11 +21326,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 2,
+    borderRadius: 4,
   },
   footerSocialTitle: { color: COLORS.white, fontSize: 12.5, fontWeight: '800' },
-  footerSocialSub: { color: '#B5B5B0', fontSize: 10.5, marginTop: 1 },
-  footerSocialArrow: { color: '#8E8E89', fontSize: 14, fontWeight: '700', marginLeft: 8 },
+  footerSocialSub: { color: '#A1A1AA', fontSize: 10.5, marginTop: 1 },
+  footerSocialArrow: { color: '#71717A', fontSize: 14, fontWeight: '700', marginLeft: 8 },
   footerQuickLinksRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -19221,9 +21339,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 8,
   },
-  footerQuickLabel: { color: '#8E8E89', fontSize: 11, fontWeight: '600' },
+  footerQuickLabel: { color: '#71717A', fontSize: 11, fontWeight: '600' },
   footerQuickLinkText: {
-    color: '#D4D4D0',
+    color: '#E5E7EB',
     fontSize: 11,
     fontWeight: '700',
     textDecorationLine: 'underline',
@@ -19239,8 +21357,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-  footerBottomCopy: { color: '#8E8E89', fontSize: 11 },
-  footerBottomLink: { color: '#B5B5B0', fontSize: 11, fontWeight: '700' },
+  footerBottomCopy: { color: '#71717A', fontSize: 11 },
+  footerBottomLink: { color: '#A1A1AA', fontSize: 11, fontWeight: '700' },
 
   /* Synced Bag Summary, 2-Step Checkout, Places Search & Payment Cards */
   bagSummaryCard: {
@@ -19280,9 +21398,9 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   signedInBar: {
-    backgroundColor: '#EFF7F2',
+    backgroundColor: '#DCFCE7',
     borderWidth: 1,
-    borderColor: '#C5E1CE',
+    borderColor: '#BBF7D0',
     borderRadius: 2,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -19404,7 +21522,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.line,
   },
-  internationalToggleText: { color: COLORS.crimson, fontSize: 12, fontWeight: '700' },
+  internationalToggleText: { color: '#C2410C', fontSize: 12, fontWeight: '700' },
   internationalCard: {
     marginTop: 8,
     backgroundColor: '#FFF7ED',
@@ -19492,21 +21610,25 @@ const styles = StyleSheet.create({
 
   /* Step 1 & Step 2 Storefront + PDP Enhancements */
   quickFilterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
+    borderColor: COLORS.line,
     backgroundColor: COLORS.white,
   },
   quickFilterPillActive: {
     backgroundColor: COLORS.ink,
     borderColor: COLORS.ink,
   },
+  quickFilterPillOrangeActive: {
+    backgroundColor: COLORS.gold,
+    borderColor: COLORS.gold,
+  },
   quickFilterText: {
     color: COLORS.ink,
     fontSize: 11.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   quickFilterTextActive: {
     color: COLORS.white,
@@ -19581,7 +21703,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    borderRadius: 2,
+    borderRadius: 6,
     marginRight: 10,
     overflow: 'hidden',
   },
@@ -19805,5 +21927,17 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 12,
     fontWeight: '800',
+  },
+  browseAllBannerBtn: {
+    backgroundColor: '#FAFAFA',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#D4D4D8',
+    borderRadius: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
   },
 });

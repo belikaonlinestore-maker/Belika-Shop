@@ -1715,7 +1715,7 @@ export default function App() {
   };
 
   const handleShareProduct = async (product: Product) => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}?product=${encodeURIComponent(product.id)}`;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?dept=${encodeURIComponent(product.department)}&product=${encodeURIComponent(product.id)}`;
     const text = `${product.name} · ETB ${product.price.toLocaleString('en-US')} at Belika Online Store (Addis Ababa)`;
     try {
       if (navigator.share) {

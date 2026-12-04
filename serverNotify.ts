@@ -155,6 +155,45 @@ export async function sendFreeExpoPushNotification(params: {
   }
 }
 
+function escapeTelegramHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export async function sendFreeTelegramAlert(params: {
+  heading: string;
+  lines: string[];
+}): Promise<boolean> {
+  const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (!botToken || !chatId) {
+    return false;
+  }
+
+  const text = [
+    `<b>${escapeTelegramHtml(params.heading)}</b>`,
+    ...params.lines.map((line) => escapeTelegramHtml(line)),
+  ].join('\n');
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function buildBoutiqueEmailHtml(params: {
   eyebrow?: string;
   heading: string;
