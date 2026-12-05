@@ -1043,7 +1043,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(reuseRes.status).toBe(403);
   }, 15000);
 
-  it('recovers owner password with admin setup passcode and syncs BELIKA_OWNER_PASSWORD on startup', async () => {
+  it('recovers owner password with admin setup passcode and preserves existing owner credentials across restart when BELIKA_OWNER_PASSWORD is set', async () => {
     const initialToken = await claimOwner();
 
     // Wrong passcode is rejected
@@ -1087,24 +1087,33 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.user?.email).toBe('owner@belika.et');
 
-    // Startup sync with BELIKA_OWNER_PASSWORD persists across restarts
+    // v2.2 Owner credential preservation: setting BELIKA_OWNER_PASSWORD on restart MUST NOT overwrite existing active Owner
     const prevEnvPwd = process.env.BELIKA_OWNER_PASSWORD;
-    process.env.BELIKA_OWNER_PASSWORD = 'env-synced-owner-pass';
+    process.env.BELIKA_OWNER_PASSWORD = 'should-not-overwrite-owner';
     try {
       ctx.db.close();
       ctx = await createApp({
         dbPath: path.join(tempDir, 'test.sqlite'),
         attachVite: false,
       });
-      const envLoginRes = await request(ctx.app)
+      const overwrittenLogin = await request(ctx.app)
         .post('/api/auth/login')
         .set('X-Requested-With', 'XMLHttpRequest')
         .send({
           identifier: 'owner@belika.et',
-          password: 'env-synced-owner-pass',
+          password: 'should-not-overwrite-owner',
         });
-      expect(envLoginRes.status).toBe(200);
-      expect(envLoginRes.body.user?.role).toBe('owner');
+      expect(overwrittenLogin.status).toBe(401);
+
+      const preservedLogin = await request(ctx.app)
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          identifier: 'owner@belika.et',
+          password: 'new-owner-password-99',
+        });
+      expect(preservedLogin.status).toBe(200);
+      expect(preservedLogin.body.user?.role).toBe('owner');
     } finally {
       if (prevEnvPwd === undefined) {
         delete process.env.BELIKA_OWNER_PASSWORD;
@@ -1903,6 +1912,351 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send({ avatarUrl: '' });
     expect(clearAvatarRes.status).toBe(200);
     expect(clearAvatarRes.body.user.avatarUrl).toBeUndefined();
+  });
+
+  it('uses bounded trust proxy, hides unauthenticated ownerIdentifier, fails closed on Owner OTP without passcode, and suppresses dev OTP codes by default', async () => {
+    // 1. Express trust proxy must never be unbounded `true`
+    expect(ctx.app.get('trust proxy')).toBe(1);
+
+    const ownerToken = await claimOwner();
+
+    // 2. Unauthenticated /api/auth/status must NOT leak Owner email/identifier
+    const anonStatus = await request(ctx.app).get('/api/auth/status');
+    expect(anonStatus.status).toBe(200);
+    expect(anonStatus.body.hasOwner).toBe(true);
+    expect(anonStatus.body.ownerIdentifier).toBeNull();
+
+    // Authenticated Owner receives own identifier
+    const ownerStatus = await request(ctx.app)
+      .get('/api/auth/status')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerStatus.status).toBe(200);
+    expect(ownerStatus.body.ownerIdentifier).toBe('owner@belika.et');
+
+    // 3. Forgot-password must NOT leak devCode or target email by default
+    const prevAllowDemo = process.env.ALLOW_DEMO_OTP;
+    delete process.env.ALLOW_DEMO_OTP;
+    try {
+      const forgotRes = await request(ctx.app)
+        .post('/api/auth/forgot-password')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ identifier: 'owner@belika.et' });
+      expect(forgotRes.status).toBe(200);
+      expect(forgotRes.body.devCode).toBeUndefined();
+      expect(forgotRes.body.email).toBeUndefined();
+      expect(forgotRes.body.demoMode).toBe(false);
+    } finally {
+      if (prevAllowDemo === undefined) delete process.env.ALLOW_DEMO_OTP;
+      else process.env.ALLOW_DEMO_OTP = prevAllowDemo;
+    }
+
+    // 4. send-otp with isOwner=true MUST fail closed (403) when BELIKA_ADMIN_PASSCODE is unset
+    const prevPasscode = process.env.BELIKA_ADMIN_PASSCODE;
+    delete process.env.BELIKA_ADMIN_PASSCODE;
+    try {
+      const ownerOtpRes = await request(ctx.app)
+        .post('/api/auth/send-otp')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          email: 'attacker-owner@example.com',
+          password: 'password123',
+          isOwner: true,
+        });
+      expect(ownerOtpRes.status).toBe(403);
+    } finally {
+      if (prevPasscode === undefined) delete process.env.BELIKA_ADMIN_PASSCODE;
+      else process.env.BELIKA_ADMIN_PASSCODE = prevPasscode;
+    }
+  });
+
+  it('persists SQLite rate limits across restarts, enforces login lockout, and records atomic change_journal entries', async () => {
+    const dbFile = path.join(tempDir, 'test.sqlite');
+    await registerCustomer('0977112233', 'Lockout Tester');
+
+    // Hit persistent reset-owner-admin rate limit (6 per 15 min) across a restart
+    for (let i = 0; i < 6; i += 1) {
+      const r = await request(ctx.app)
+        .post('/api/auth/reset-owner-admin')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ passcode: 'wrong' });
+      expect(r.status).toBe(403);
+    }
+
+    // Restart server against the same SQLite DB; 7th request MUST still be rate-limited (429)
+    ctx.db.close();
+    ctx = await createApp({ dbPath: dbFile, attachVite: false });
+    const limitedAfterRestart = await request(ctx.app)
+      .post('/api/auth/reset-owner-admin')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ passcode: 'wrong' });
+    expect(limitedAfterRestart.status).toBe(429);
+
+    // 10 consecutive failed password attempts trigger persistent lockout (429 even with correct password)
+    for (let i = 0; i < 10; i += 1) {
+      const fail = await request(ctx.app)
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ identifier: '0977112233', password: 'wrong-password' });
+      expect(fail.status).toBe(401);
+    }
+    const lockedRes = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '0977112233', password: 'customer-password-123' });
+    expect(lockedRes.status).toBe(429);
+
+    // Change journal trigger captured account insertion without exposing password hashes/salts
+    const journal = ctx.db.getRecentChangeJournal(20);
+    expect(journal.length).toBeGreaterThan(0);
+    const accEntry = journal.find((j) => j.tableName === 'accounts' && j.action === 'INSERT');
+    expect(accEntry).toBeTruthy();
+    expect(JSON.stringify(accEntry?.payload)).not.toContain('passwordHash');
+    expect(JSON.stringify(accEntry?.payload)).not.toContain('salt');
+  });
+
+  it('hardens Chapa webhook against conflicting headers, currency/tx_ref/amount mismatch, duplicates, and insufficient stock', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0955112233', 'Chapa Hardening Buyer');
+    const origWebhookSecret = process.env.CHAPA_WEBHOOK_SECRET;
+    const origChapaSecret = process.env.CHAPA_SECRET_KEY;
+    const origFetch = globalThis.fetch;
+
+    try {
+      process.env.CHAPA_SECRET_KEY = 'chapa-secret-hard';
+      process.env.CHAPA_WEBHOOK_SECRET = 'chapa-webhook-hard';
+
+      let mockVerifyPayload: Record<string, unknown> = {
+        status: 'pending',
+        data: { status: 'pending', amount: 0, currency: 'ETB', tx_ref: 'BL-HARD-1' },
+      };
+
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify(mockVerifyPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })) as typeof fetch;
+
+      // Create Chapa order (cargo = ETB 4,500)
+      const orderRes = await request(ctx.app)
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${cust.token}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          customerName: 'Chapa Hardening Buyer',
+          customerPhone: '0955112233',
+          fulfillment: 'pickup',
+          paymentMethod: 'chapa',
+          paymentReference: 'BL-HARD-1',
+          items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+        });
+      expect(orderRes.status).toBe(201);
+      const orderId = orderRes.body.order.id as string;
+
+      const rawBody = JSON.stringify({ tx_ref: 'BL-HARD-1', status: 'success' });
+      const validSig = crypto
+        .createHmac('sha256', process.env.CHAPA_WEBHOOK_SECRET)
+        .update(rawBody)
+        .digest('hex');
+
+      // 1. Reject conflicting signature headers
+      const conflictRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .set('x-chapa-signature', '0'.repeat(validSig.length))
+        .send(rawBody);
+      expect(conflictRes.status).toBe(401);
+
+      // 2. Reject non-ETB currency
+      mockVerifyPayload = {
+        status: 'success',
+        data: { status: 'success', amount: 4500, currency: 'USD', tx_ref: 'BL-HARD-1' },
+      };
+      const usdRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .send(rawBody);
+      expect(usdRes.status).toBe(200);
+      expect(usdRes.body.verified).toBe(false);
+      expect(usdRes.body.reason).toBe('currency_mismatch');
+
+      // 3. Reject mismatched tx_ref
+      mockVerifyPayload = {
+        status: 'success',
+        data: { status: 'success', amount: 4500, currency: 'ETB', tx_ref: 'BL-DIFFERENT' },
+      };
+      const refMismatchRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .send(rawBody);
+      expect(refMismatchRes.body.verified).toBe(false);
+      expect(refMismatchRes.body.reason).toBe('tx_ref_mismatch');
+
+      // 4. Reject underpaid amount
+      mockVerifyPayload = {
+        status: 'success',
+        data: { status: 'success', amount: 100, currency: 'ETB', tx_ref: 'BL-HARD-1' },
+      };
+      const amountMismatchRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .send(rawBody);
+      expect(amountMismatchRes.body.verified).toBe(false);
+      expect(amountMismatchRes.body.reason).toBe('amount_mismatch');
+
+      // 5. Deplete stock to 0 before valid webhook arrives -> captured payment handled as safe stock conflict
+      const adjustRes = await request(ctx.app)
+        .post('/api/admin/stock-adjustments')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          productId: 'cargo',
+          variantId: 'cargo-v0-0',
+          difference: -4,
+          reason: 'Walk-in reserve depleted stock',
+        });
+      expect(adjustRes.status).toBe(200);
+
+      mockVerifyPayload = {
+        status: 'success',
+        data: { status: 'success', amount: 4500, currency: 'ETB', tx_ref: 'BL-HARD-1' },
+      };
+      const stockConflictRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .set('x-chapa-signature', validSig.toUpperCase())
+        .send(rawBody);
+      expect(stockConflictRes.status).toBe(200);
+      expect(stockConflictRes.body.verified).toBe(true);
+      expect(stockConflictRes.body.stockConflict).toBe(true);
+
+      // Order payment is captured, status held at 'requested', conflict note recorded, stock stays at 0 (no negative stock)
+      const ordersRes = await request(ctx.app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${ownerToken}`);
+      const storedOrder = (ordersRes.body.orders as Array<{ id: string; status: string; paymentStatus: string; note?: string }>).find(
+        (o) => o.id === orderId,
+      );
+      expect(storedOrder?.paymentStatus).toBe('gateway_verified');
+      expect(storedOrder?.status).toBe('requested');
+      expect(storedOrder?.note).toContain('STOCK CONFLICT');
+
+      // 6. Duplicate webhook delivery is idempotent
+      const dupRes = await request(ctx.app)
+        .post('/api/payments/chapa/webhook')
+        .set('Content-Type', 'application/json')
+        .set('chapa-signature', validSig)
+        .send(rawBody);
+      expect(dupRes.status).toBe(200);
+      expect(dupRes.body.alreadyVerified).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origWebhookSecret === undefined) delete process.env.CHAPA_WEBHOOK_SECRET;
+      else process.env.CHAPA_WEBHOOK_SECRET = origWebhookSecret;
+      if (origChapaSecret === undefined) delete process.env.CHAPA_SECRET_KEY;
+      else process.env.CHAPA_SECRET_KEY = origChapaSecret;
+    }
+  });
+
+  it('supports POST /api/orders/track with masked guest PII and requires Owner auth on raw Expo source exports', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0944556677', 'Selam Tesfaye');
+
+    const orderRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Selam Tesfaye',
+        customerPhone: '0944556677',
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        deliverySubcity: 'Bole',
+        deliveryAddress: 'Private Villa House #42, Bole',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+    const { id: orderId, trackingToken } = orderRes.body.order as { id: string; trackingToken: string };
+
+    // Unauthenticated POST lookup masks full name and omits exact street address
+    const guestTrack = await request(ctx.app)
+      .post('/api/orders/track')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ orderId, trackingToken });
+    expect(guestTrack.status).toBe(200);
+    expect(guestTrack.body.order.customerName).toBe('Selam T.');
+    expect(guestTrack.body.order.deliveryAddress).toBeUndefined();
+    expect(guestTrack.body.order.deliveryCity).toBe('Addis Ababa');
+    expect(guestTrack.body.order.deliverySubcity).toBe('Bole');
+
+    // Authenticated customer owner sees their own full delivery address
+    const ownerTrack = await request(ctx.app)
+      .post('/api/orders/track')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ orderId, trackingToken });
+    expect(ownerTrack.status).toBe(200);
+    expect(ownerTrack.body.order.customerName).toBe('Selam Tesfaye');
+    expect(ownerTrack.body.order.deliveryAddress).toBe('Private Villa House #42, Bole');
+
+    // Raw Expo source download routes must reject unauthenticated & customer callers with 403
+    for (const ep of ['/App.tsx', '/App.tsx.txt', '/api/export-expo/App.tsx', '/api/export-expo/App.tsx.txt']) {
+      expect((await request(ctx.app).get(ep)).status).toBe(403);
+      expect((await request(ctx.app).get(ep).set('Authorization', `Bearer ${cust.token}`)).status).toBe(403);
+    }
+    const ownerExpoTxt = await request(ctx.app)
+      .get('/api/export-expo/App.tsx.txt')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerExpoTxt.status).toBe(200);
+  });
+
+  it('enforces reply_support permission on support ticket status mutations without reply text', async () => {
+    const ownerToken = await claimOwner();
+
+    // Create Inventory staff without reply_support permission
+    const staffRes = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Dawit Stock',
+        identifier: 'dawit_stock@belika.et',
+        pin: '123456',
+        assignedBranch: 'All',
+        department: 'Inventory',
+        permissions: { reply_support: false },
+      });
+    expect(staffRes.status).toBe(201);
+
+    const staffLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'dawit_stock@belika.et', password: '123456' });
+    const staffToken = staffLogin.body.token as string;
+
+    const msgRes = await request(ctx.app)
+      .post('/api/support')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Abebe',
+        contact: '0933221100',
+        message: 'When will my delivery arrive?',
+      });
+    expect(msgRes.status).toBe(201);
+    const msgId = msgRes.body.supportMessage.id as string;
+
+    // Staff lacking reply_support MUST NOT be able to resolve ticket without reply
+    const closeAttempt = await request(ctx.app)
+      .patch(`/api/support/${msgId}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'resolved' });
+    expect(closeAttempt.status).toBe(403);
   });
 });
 

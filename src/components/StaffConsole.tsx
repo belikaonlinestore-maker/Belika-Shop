@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Briefcase,
   ClipboardCheck,
   LayoutDashboard,
@@ -189,6 +190,17 @@ export function StaffConsole({
   const [customersLoading, setCustomersLoading] = useState(false);
   const [staffCount, setStaffCount] = useState<number>(0);
   const [exportingCsvType, setExportingCsvType] = useState<'sales' | 'inventory' | null>(null);
+  const [openNotificationsSignal, setOpenNotificationsSignal] = useState<number>(0);
+
+  const unreadNotificationCount = useMemo(
+    () =>
+      notifications.filter((n) => {
+        if (n.isRead) return false;
+        if (!scopedBranch) return true;
+        return !n.department || n.department === 'All' || n.department === scopedBranch;
+      }).length,
+    [notifications, scopedBranch],
+  );
 
   const loadCustomers = useCallback(async () => {
     setCustomersLoading(true);
@@ -379,9 +391,9 @@ export function StaffConsole({
           }`}
         >
           {/* Editorial Brand Header */}
-          <div className="flex items-center justify-between border-b border-[#E7E1DA] bg-[#FAF7F2]/80 px-4 py-3.5">
-            <BelikaWordmark variant="light" size="sm" />
-            <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#70243A]">
+          <div className="flex items-center justify-between border-b border-[#C5A46D]/60 bg-[#70243A] px-4 py-3 text-white">
+            <BelikaWordmark variant="dark" size="sm" />
+            <span className="text-[10px] font-medium tracking-wide text-white/80">
               {isOwner
                 ? language === 'en'
                   ? 'Admin'
@@ -391,22 +403,22 @@ export function StaffConsole({
                   : 'ስቱዲዮ'}
             </span>
           </div>
-          <div className="h-[1px] w-full bg-gradient-to-r from-[#C5A46D]/60 via-[#C5A46D]/20 to-transparent" />
 
-          {/* Profile Card */}
+          {/* Compact Profile Card (Zero-Pill Metadata) */}
           <button
             type="button"
             onClick={() => setStaffTab('profile')}
-            className={`group flex w-full items-center gap-3 border-b border-[#E7E1DA] px-4 py-4 text-left transition-colors ${
-              staffTab === 'profile' ? 'bg-[#F0E4E7]' : 'hover:bg-[#FAF7F2]'
+            className={`group flex w-full items-center gap-3 border-b border-[#E7E1DA] px-4 py-3.5 text-left transition-colors ${
+              staffTab === 'profile' ? 'bg-[#F0E4E7]/70' : 'hover:bg-[#FAF7F2]'
             }`}
           >
             <div className="shrink-0">
-              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
+              <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[#E4CDD3] bg-[#70243A] text-xs font-bold text-white">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
                     alt={currentUser.name}
+                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -415,20 +427,19 @@ export function StaffConsole({
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-[#242024] group-hover:text-[#57192C]">
+              <p className="truncate text-sm font-semibold text-[#242024] group-hover:text-[#70243A]">
                 {currentUser.name}
               </p>
-              <p className="truncate text-[11px] font-medium text-[#71717A]">
-                {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
+              <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                {currentUser.jobTitle || (isOwner ? 'Store Owner' : 'Branch Merchant')}
+                <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                {currentUser.assignedBranch === 'All' ? 'All Shops' : currentUser.assignedBranch}
               </p>
-              <span className="mt-1 inline-block rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#70243A]">
-                {currentUser.assignedBranch} Branch
-              </span>
             </div>
           </button>
 
-          {/* 7 Clean Grouped Nav Items */}
-          <nav aria-label="Studio sections" className="flex-1 space-y-1 overflow-y-auto p-3">
+          {/* Clean Grouped Nav Items */}
+          <nav aria-label="Studio sections" className="flex-1 space-y-0.5 overflow-y-auto p-2.5">
             {navItems.map((tab) => {
               const active = staffTab === tab.id;
               return (
@@ -436,24 +447,24 @@ export function StaffConsole({
                   key={`side-${tab.id}`}
                   type="button"
                   onClick={() => setStaffTab(tab.id)}
-                  className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#242024] text-white'
+                      ? 'bg-[#70243A] text-white'
                       : 'text-[#52525B] hover:bg-[#FAF7F2] hover:text-[#242024]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-2.5 whitespace-nowrap">
                     {tab.icon}
                     <span>{tab.label}</span>
                   </span>
                   {tab.count !== null && (
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
                         active
-                          ? 'bg-[#70243A] text-white'
+                          ? 'text-[#F0E4E7]'
                           : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
-                            ? 'bg-[#FEF2F2] text-[#DC2626]'
-                            : 'bg-[#F4F4F5] text-[#52525B]'
+                            ? 'text-[#DC2626]'
+                            : 'text-[#71717A]'
                       }`}
                     >
                       {tab.count}
@@ -465,11 +476,11 @@ export function StaffConsole({
           </nav>
 
           {/* Footer Actions */}
-          <div className="space-y-1.5 border-t border-[#E5E7EB] p-3">
+          <div className="space-y-1.5 border-t border-[#E7E1DA] p-3">
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024]"
+              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -477,7 +488,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:bg-[#FEE2E2]"
+              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2]"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -491,64 +502,80 @@ export function StaffConsole({
             isModal ? 'h-full overflow-y-auto pb-20 lg:pb-8' : 'pb-24 lg:pb-8'
           }`}
         >
-          {/* Compact Mobile Admin Top Bar (Return to Shop + Profile + Sign Out) */}
-          <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#FFFFFF] px-3 py-2.5 lg:hidden">
-            <button
-              type="button"
-              onClick={onBackToShop}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
-            >
-              {isModal ? <X className="h-3.5 w-3.5 shrink-0" /> : <ArrowLeft className="h-3.5 w-3.5 shrink-0" />}
-              <span>{language === 'en' ? 'Shop' : 'መደብር'}</span>
-            </button>
+          {/* Single Compact 54px Sticky Burgundy Mobile Admin Top Bar (<= 15% sticky height cap with bottom nav) */}
+          <header className="sticky top-0 z-30 flex h-[54px] items-center justify-between gap-2 border-b border-[#C5A46D] bg-[#70243A] px-3 text-white lg:hidden">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onBackToShop}
+                aria-label={language === 'en' ? 'Return to storefront' : 'ወደ መደብር ተመለስ'}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none"
+              >
+                {isModal ? <X className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
+              </button>
+              <div className="min-w-0">
+                <BelikaWordmark variant="dark" size="sm" />
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setStaffTab('profile')}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 hover:border-[#70243A]"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F0E4E7] text-[10px] font-bold text-[#70243A]">
-                {currentUser.avatarUrl ? (
-                  <img
-                    src={currentUser.avatarUrl}
-                    alt={currentUser.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  userInitials
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setStaffTab('dashboard');
+                  setOpenNotificationsSignal((n) => n + 1);
+                }}
+                aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none"
+              >
+                <Bell className="h-[19px] w-[19px]" strokeWidth={1.85} />
+                {unreadNotificationCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#DC2626] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white ring-1 ring-[#70243A] tabular-nums">
+                    {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                  </span>
                 )}
-              </span>
-              <span className="whitespace-nowrap text-xs font-bold text-[#242024]">
-                {currentUser.name.split(' ')[0]}
-              </span>
-              <span className="whitespace-nowrap rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A]">
-                {activeDeptScope ? `Belika ${activeDeptScope}` : isOwner ? 'All Shops' : currentUser.assignedBranch}
-              </span>
-            </button>
+              </button>
 
-            <button
-              type="button"
-              onClick={onSignOut}
-              aria-label={language === 'en' ? 'Sign out' : 'ውጣ'}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-xs font-semibold text-[#DC2626]"
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" />
-              <span>{language === 'en' ? 'Exit' : 'ውጣ'}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setStaffTab('profile')}
+                aria-label={language === 'en' ? 'My Executive Profile' : 'የግል መገለጫ'}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none ${
+                  staffTab === 'profile' ? 'bg-white/15' : ''
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 items-center justify-center overflow-hidden rounded-md bg-white text-[10px] font-bold text-[#70243A] ${
+                    staffTab === 'profile' ? 'ring-2 ring-[#C5A46D]' : 'ring-1 ring-white/40'
+                  }`}
+                >
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.name}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    userInitials
+                  )}
+                </span>
+              </button>
+            </div>
+          </header>
 
           {isModal && (
-            <div className="hidden items-center justify-between border-b border-[#E5E7EB] bg-[#FFFFFF] px-6 py-2.5 lg:flex">
-              <span className="text-xs font-semibold text-[#52525B]">
+            <div className="hidden items-center justify-between border-b border-[#E7E1DA] bg-[#FFFFFF] px-6 py-2 lg:flex">
+              <span className="text-xs text-[#52525B]">
                 {language === 'en'
-                  ? 'Live Sync Mode — Updates to branches, channels, banks & hero pairings reflect immediately on the storefront'
-                  : 'ቀጥታ ማመሳሰያ — ለውጦች ወዲያውኑ በመደብሩ ላይ ይታያሉ'}
+                  ? 'Live Sync · Storefront updates immediately when saved'
+                  : 'ቀጥታ ማመሳሰያ · ለውጦች ወዲያውኑ ይታያሉ'}
               </span>
               <button
                 type="button"
                 onClick={onBackToShop}
                 aria-label="Close Admin Dashboard"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024]"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
@@ -623,6 +650,7 @@ export function StaffConsole({
               onAdjustStock={onAdjustStock}
               onMarkNotificationsRead={onMarkNotificationsRead}
               onDownloadCsvReport={handleDownloadCsvReport}
+              openNotificationsSignal={openNotificationsSignal}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
@@ -739,24 +767,26 @@ export function StaffConsole({
             />
           )}
 
-          {/* 8. My Profile & Security */}
+          {/* 8. My Profile & Security (Unified Executive Profile) */}
           {staffTab === 'profile' && (
             <ProfileSettingsModule
               language={language}
               currentUser={currentUser}
               onUpdateProfile={onUpdateProfile ?? (async () => ({ ok: true }))}
+              onBackToShop={onBackToShop}
+              onSignOut={onSignOut}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
         </div>
       </div>
 
-      {/* Dedicated Mobile Admin Bottom Navigation Bar */}
+      {/* Dedicated Compact Mobile Admin Bottom Navigation Bar (58px) */}
       <nav
         aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
         className={`${
           isModal ? 'sticky bottom-0 z-40 shrink-0' : 'fixed right-0 bottom-0 left-0 z-40'
-        } grid min-h-[64px] grid-cols-5 border-t border-[#E7E1DA] bg-[#FFFFFF]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(36,32,36,0.06)] backdrop-blur-md lg:hidden`}
+        } grid min-h-[58px] grid-cols-5 border-t border-[#E7E1DA] bg-[#FFFFFF]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden`}
       >
         {(
           [

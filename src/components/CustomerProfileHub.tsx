@@ -43,6 +43,8 @@ import {
   StoreOrder,
 } from '../data/belikaCatalog';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
+import { BelikaWordmark } from './BrandIcons';
+import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
 import belikaHeroEditorial from '../assets/images/belika_hero_editorial_1795607166084.jpg';
 
 export type HubSection =
@@ -102,19 +104,7 @@ export interface CustomerProfileHubProps {
   ) => Promise<{ ok: boolean; message?: string }>;
 }
 
-/** Authentic BELIKA interlocking geometric mark matching public/icon.svg and belika_logo_transparent.png. */
-function BelikaBrandMark({ className = 'h-9 w-9' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 256 320" aria-hidden="true" className={className}>
-      <path d="M24 64 H156 V100 H60 V208 L112 156 V206 L24 294 Z" fill="#FFFFFF" />
-      <path
-        d="M232 200 H100 V164 H196 V56 L144 108 V58 L232 -30 Z"
-        transform="translate(0, 48)"
-        fill="#C5A46D"
-      />
-    </svg>
-  );
-}
+
 
 function getInitials(name: string): string {
   const parts = name
@@ -225,9 +215,19 @@ export function CustomerProfileHub({
   onUpdateProfile,
 }: CustomerProfileHubProps) {
   const [section, setSection] = useState<HubSection>('overview');
+  const [profileViewMode, setProfileViewMode] = useState<'executive' | 'personal'>(() =>
+    isStaffUser ? 'executive' : 'personal',
+  );
+  const [execToast, setExecToast] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isStaffUser) {
+      setProfileViewMode('personal');
+    }
+  }, [isStaffUser]);
 
   // Track broken media URLs so every image slot renders a clean fallback
   const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
@@ -797,16 +797,11 @@ export function CustomerProfileHub({
       <header className="shrink-0 border-b-2 border-[#C5A46D] bg-[#70243A] px-4 py-3 text-white sm:px-6 sm:py-3.5">
         <div className="flex items-center justify-between gap-3">
           {section === 'overview' ? (
-            <div className="flex items-center gap-3">
-              <BelikaBrandMark className="h-9 w-8 shrink-0 sm:h-10 sm:w-9" />
-              <div className="leading-none">
-                <span className="block font-display text-[25px] font-bold tracking-[0.08em] text-white sm:text-[28px]">
-                  BELIKA
-                </span>
-                <span className="mt-0.5 block text-[11px] font-medium tracking-wide text-white/75">
-                  {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
-                </span>
-              </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <BelikaWordmark variant="dark" size="sm" />
+              <span className="text-[11px] font-medium tracking-wide text-white/75">
+                {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
+              </span>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-2.5">
@@ -868,25 +863,55 @@ export function CustomerProfileHub({
         </div>
       </header>
 
-      {/* Subtle Staff Portal Strip (preserves Owner Admin / Merchant access untouched) */}
+      {/* Unified Executive | Personal Mode Bar (Owner & Branch Merchants only; standard customers unchanged) */}
       {isStaffUser && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E4CDD3] bg-[#F0E4E7] px-4 py-2 text-xs sm:px-6">
-          <span className="truncate font-semibold text-[#70243A]">
-            {currentUser.role === 'owner'
-              ? isEn
-                ? 'Owner Admin account'
-                : 'የባለቤት አስተዳዳሪ መለያ'
-              : isEn
-                ? `Merchant · ${currentUser.assignedBranch} Branch`
-                : `ነጋዴ · ${currentUser.assignedBranch}`}
-          </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E4CDD3] bg-[#FFFFFF] px-4 py-2 sm:px-6">
+          <div
+            role="tablist"
+            aria-label={isEn ? 'Profile mode' : 'የመገለጫ ሁኔታ'}
+            className="grid grid-cols-2 gap-1 rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={profileViewMode === 'executive'}
+              onClick={() => {
+                setProfileViewMode('executive');
+                setSection('overview');
+              }}
+              className={`min-h-[34px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                profileViewMode === 'executive'
+                  ? 'bg-[#70243A] text-white'
+                  : 'text-[#52525B] hover:text-[#242024]'
+              }`}
+            >
+              {isEn ? 'Executive' : 'አስተዳዳሪ'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={profileViewMode === 'personal'}
+              onClick={() => {
+                setProfileViewMode('personal');
+                setSection('overview');
+              }}
+              className={`min-h-[34px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                profileViewMode === 'personal'
+                  ? 'bg-[#70243A] text-white'
+                  : 'text-[#52525B] hover:text-[#242024]'
+              }`}
+            >
+              {isEn ? 'Personal' : 'የግል ግዢ'}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onGoToStaff}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#70243A] px-3 py-1.5 text-[11px] font-semibold text-white whitespace-nowrap transition-colors duration-150 hover:bg-[#57192C] ${FOCUS_RING}`}
+            className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#242024] px-3 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#70243A] ${FOCUS_RING}`}
           >
-            <span>{isEn ? 'Open Admin Studio' : 'ስቱዲዮ ክፈት'}</span>
-            <ArrowRight className="h-3 w-3" />
+            <span>{isEn ? 'Admin Studio' : 'ስቱዲዮ ክፈት'}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
@@ -896,6 +921,46 @@ export function CustomerProfileHub({
         ref={scrollBodyRef}
         className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
       >
+        {execToast && isStaffUser && profileViewMode === 'executive' && (
+          <div
+            className={`mb-3 flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+              execToast.type === 'error'
+                ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+                : 'border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]'
+            }`}
+          >
+            <span>{execToast.text}</span>
+            <button
+              type="button"
+              onClick={() => setExecToast(null)}
+              className="shrink-0 whitespace-nowrap font-semibold underline"
+            >
+              {isEn ? 'Dismiss' : 'ዝጋ'}
+            </button>
+          </div>
+        )}
+
+        {isStaffUser && profileViewMode === 'executive' && section !== 'notifications' ? (
+          <ProfileSettingsModule
+            embedded
+            language={language}
+            currentUser={currentUser}
+            onUpdateProfile={
+              onUpdateProfile ??
+              (async () => ({
+                ok: false,
+                message: isEn ? 'Profile update unavailable.' : 'መገለጫ ማዘመን አልተቻለም።',
+              }))
+            }
+            onGoToStaff={onGoToStaff}
+            onSignOut={onSignOut}
+            onToast={(type, text) => {
+              setExecToast({ type, text });
+              window.setTimeout(() => setExecToast(null), 4000);
+            }}
+          />
+        ) : (
+        <>
         {section === 'overview' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
             {/* LEFT COLUMN: Identity, 4 Quick-Access Tiles, Quick Access List, Promo Banner */}
@@ -2600,6 +2665,8 @@ export function CustomerProfileHub({
               <span>{isEn ? 'Sign Out' : 'ውጣ'}</span>
             </button>
           </div>
+        )}
+        </>
         )}
       </div>
 

@@ -156,7 +156,13 @@ export type CreateAppOptions = {
 
 export async function createApp(options: CreateAppOptions = {}) {
   const app = express();
-  app.set('trust proxy', true);
+  const rawTrustProxy = (process.env.TRUST_PROXY_HOPS ?? '1').trim().toLowerCase();
+  if (rawTrustProxy === 'false' || rawTrustProxy === '0' || rawTrustProxy === 'off') {
+    app.set('trust proxy', false);
+  } else {
+    const parsedHops = Number.parseInt(rawTrustProxy, 10);
+    app.set('trust proxy', Number.isFinite(parsedHops) && parsedHops >= 1 && parsedHops <= 10 ? parsedHops : 1);
+  }
   const STORE_DATA_FILE = path.resolve(__dirname, '.belika_store_data.json');
 
   const DEFAULT_BANK_ACCOUNTS: Record<string, string> = createDefaultBankAccounts();
@@ -172,32 +178,17 @@ export async function createApp(options: CreateAppOptions = {}) {
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
   const db = new BelikaStoreDatabase(__dirname, DEFAULT_SERVER_BRANCHES, STORE_DATA_FILE, resolvedDbPath);
 
-  const rateLimitBuckets = new Map<string, number[]>();
   function checkRateLimit(bucketKey: string, maxRequests: number, windowMs: number): boolean {
-    const now = Date.now();
-    if (rateLimitBuckets.size > 1500) {
-      for (const [key, timestamps] of rateLimitBuckets.entries()) {
-        const fresh = timestamps.filter((ts) => now - ts < windowMs);
-        if (fresh.length === 0) rateLimitBuckets.delete(key);
-        else rateLimitBuckets.set(key, fresh);
-      }
-    }
-    const hits = (rateLimitBuckets.get(bucketKey) ?? []).filter((ts) => now - ts < windowMs);
-    if (hits.length >= maxRequests) {
-      rateLimitBuckets.set(bucketKey, hits);
-      return false;
-    }
-    hits.push(now);
-    rateLimitBuckets.set(bucketKey, hits);
-    return true;
+    return db.checkRateLimit(bucketKey, maxRequests, windowMs);
   }
 
   function getClientIp(req: express.Request): string {
     return req.ip || req.socket?.remoteAddress || 'unknown';
   }
 
+  // Strict opt-in demo OTP: never active in production, never active by default
   const allowDemoOtp = () =>
-    !hasFreeEmailProviderConfigured() && process.env.ALLOW_DEMO_OTP !== 'false';
+    !IS_PRODUCTION && !hasFreeEmailProviderConfigured() && process.env.ALLOW_DEMO_OTP === 'true';
 
   const getAdminPasscode = () => (process.env.BELIKA_ADMIN_PASSCODE || '').trim();
 
@@ -228,36 +219,25 @@ export async function createApp(options: CreateAppOptions = {}) {
     return scryptVerifyAsync(secret, salt, expectedHex, 64);
   }
 
+  // Bootstrap initial Owner account ONLY when no active Owner exists.
+  // Never overwrite an existing active Owner's password on server restart (v2.2 credential preservation).
   const envOwnerPassword = (process.env.BELIKA_OWNER_PASSWORD || '').trim();
   const envOwnerEmail = normalizeIdentifier(process.env.BELIKA_OWNER_EMAIL || '');
-  if (envOwnerPassword.length >= 6) {
-    const ownerAcc =
-      (envOwnerEmail ? db.findAccountByIdentifierOrEmail(envOwnerEmail) : null) ??
-      db.getAllAccounts().find((a) => a.role === 'owner' && a.active);
-    if (ownerAcc && ownerAcc.role === 'owner' && ownerAcc.active) {
-      const alreadyMatches = await verifySecret(envOwnerPassword, ownerAcc.salt, ownerAcc.passwordHash);
-      if (!alreadyMatches) {
-        const { salt, hash } = await hashSecret(envOwnerPassword);
-        ownerAcc.salt = salt;
-        ownerAcc.passwordHash = hash;
-        db.upsertAccount(ownerAcc);
-      }
-    } else if (!db.hasActiveOwner()) {
-      const { salt, hash } = await hashSecret(envOwnerPassword);
-      const created: StoredAccount = {
-        id: `usr-${Date.now()}`,
-        name: 'Belika Owner',
-        identifier: envOwnerEmail || 'owner@belika.et',
-        email: envOwnerEmail.includes('@') ? envOwnerEmail : 'owner@belika.et',
-        role: 'owner',
-        assignedBranch: 'All',
-        active: true,
-        salt,
-        passwordHash: hash,
-        createdAt: new Date().toISOString(),
-      };
-      db.upsertAccount(created);
-    }
+  if (envOwnerPassword.length >= 6 && !db.hasActiveOwner()) {
+    const { salt, hash } = await hashSecret(envOwnerPassword);
+    const created: StoredAccount = {
+      id: `usr-${Date.now()}`,
+      name: 'Belika Owner',
+      identifier: envOwnerEmail || 'owner@belika.et',
+      email: envOwnerEmail.includes('@') ? envOwnerEmail : 'owner@belika.et',
+      role: 'owner',
+      assignedBranch: 'All',
+      active: true,
+      salt,
+      passwordHash: hash,
+      createdAt: new Date().toISOString(),
+    };
+    db.upsertAccount(created);
   }
 
   function normalizeStaffDepartment(raw: unknown): StaffDepartment {
@@ -766,11 +746,17 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ branches: db.getBranches() });
   });
 
-  app.get('/api/auth/status', (_req, res) => {
+  app.get('/api/auth/status', (req, res) => {
     const hasOwner = db.hasActiveOwner();
-    const ownerAcc = hasOwner ? db.getAllAccounts().find((a) => a.role === 'owner' && a.active) : null;
+    const caller = getAuthAccount(req);
+    const ownerAcc =
+      hasOwner && caller?.role === 'owner'
+        ? db.getAllAccounts().find((a) => a.role === 'owner' && a.active)
+        : null;
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       hasOwner,
+      // Never expose Owner email/identifier to unauthenticated callers
       ownerIdentifier: ownerAcc ? (ownerAcc.email || ownerAcc.identifier) : null,
       passcodeRequired: Boolean(getAdminPasscode()),
       emailConfigured: hasFreeEmailProviderConfigured(),
@@ -780,6 +766,11 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   app.post('/api/auth/reset-owner-admin', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`reset-owner:${ip}`, 6, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many owner reset attempts. Please wait 15 minutes.' });
+      return;
+    }
     const adminPasscode = getAdminPasscode();
     if (!adminPasscode) {
       res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
@@ -839,6 +830,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       db.deleteAllSessionsForAccount(ownerAcc.id);
       return db.createSession(ownerAcc.id);
     });
+    db.clearAuthLockout(ownerAcc.identifier);
+    if (ownerAcc.email) db.clearAuthLockout(ownerAcc.email);
     setSessionCookie(req, res, token);
     res.json({ ok: true, token, user: toPublicUser(ownerAcc) });
   });
@@ -972,7 +965,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const wantsOwner = Boolean(req.body?.isOwner);
     const adminPasscode = getAdminPasscode();
-    if (wantsOwner && adminPasscode) {
+    if (wantsOwner) {
+      if (!adminPasscode) {
+        res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
+        return;
+      }
       const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
       if (!verifyPasscodeMatch(provided, adminPasscode)) {
         res.status(403).json({ error: 'Valid admin setup passcode is required to register as Owner Admin.' });
@@ -1038,7 +1035,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const name = String(data?.name ?? '').trim() || 'Belika Customer';
     const identifier = normalizeIdentifier(data?.identifier || email);
     const wantsOwner = Boolean(data?.isOwner);
-    const isOwner = wantsOwner && !db.hasActiveOwner();
+    const isOwner = wantsOwner && Boolean(getAdminPasscode()) && !db.hasActiveOwner();
 
     if (db.findAccountByIdentifierOrEmail(identifier)) {
       res.status(409).json({ error: 'An account with this phone or email already exists.' });
@@ -1132,14 +1129,11 @@ export async function createApp(options: CreateAppOptions = {}) {
       ok: true,
       emailSent: emailRes.sent,
       demoMode: allowDemoOtp(),
-      message: allowDemoOtp() ? `Reset code generated for ${targetEmail}.` : neutralMessage,
+      message: neutralMessage,
     };
-    if (allowDemoOtp()) {
-      responseBody.email = targetEmail;
-      if (!emailRes.sent) {
-        responseBody.devCode = code;
-        console.log(`[BELIKA RESET OTP for ${targetEmail}]: ${code}`);
-      }
+    if (!IS_PRODUCTION && allowDemoOtp() && !emailRes.sent) {
+      responseBody.devCode = code;
+      console.log(`[BELIKA RESET OTP (dev demo mode) for ${targetEmail}]: ${code}`);
     }
     res.json(responseBody);
   });
@@ -1172,6 +1166,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     account.passwordHash = hash;
     db.upsertAccount(account);
     db.deleteAllSessionsForAccount(account.id);
+    db.clearAuthLockout(account.identifier);
+    if (account.email) db.clearAuthLockout(account.email);
     const token = db.createSession(account.id);
     setSessionCookie(req, res, token);
     res.json({ ok: true, token, user: toPublicUser(account) });
@@ -1189,8 +1185,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Phone/email and password or PIN are required.' });
       return;
     }
+    const lockout = db.getAuthLockout(identifier);
+    if (lockout.locked) {
+      const waitMins = Math.max(1, Math.ceil(lockout.retryAfterMs / 60000));
+      res.status(429).json({
+        error: `Account temporarily locked due to repeated failed sign-ins. Try again in ${waitMins} minute(s).`,
+      });
+      return;
+    }
     const account = db.findAccountByIdentifierOrEmail(identifier);
     if (!account || !(await verifySecret(password, account.salt, account.passwordHash))) {
+      db.recordAuthFailure(identifier, 10, 15 * 60 * 1000);
       res.status(401).json({ error: 'Invalid login credentials.' });
       return;
     }
@@ -1198,6 +1203,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'This account is currently deactivated. Contact store admin.' });
       return;
     }
+    db.clearAuthLockout(identifier);
+    if (account.identifier !== identifier) db.clearAuthLockout(account.identifier);
     const loginAt = db.recordAccountLogin(account.id);
     account.lastLoginAt = loginAt;
     account.lastSeenAt = loginAt;
@@ -2599,7 +2606,11 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Payment verification permission required.' });
       return;
     }
-    if (!decision && req.body?.reply && !requireStaffPermission(acc, 'reply_support')) {
+    const touchesSupportFields =
+      typeof req.body?.reply === 'string' ||
+      req.body?.status === 'open' ||
+      req.body?.status === 'resolved';
+    if (!decision && touchesSupportFields && !requireStaffPermission(acc, 'reply_support')) {
       res.status(403).json({ error: 'Support reply permission required.' });
       return;
     }
@@ -4681,18 +4692,35 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
-    const signature = String(
-      req.headers['chapa-signature'] || req.headers['x-chapa-signature'] || '',
-    ).trim();
+    // Read both supported signature headers independently and reject conflicting values
+    const headerPrimary = req.headers['chapa-signature'];
+    const headerAlt = req.headers['x-chapa-signature'];
+    if (Array.isArray(headerPrimary) || Array.isArray(headerAlt)) {
+      res.status(401).json({ error: 'Multiple conflicting Chapa signature headers rejected.' });
+      return;
+    }
+    const sigPrimary = String(headerPrimary ?? '').trim().toLowerCase();
+    const sigAlt = String(headerAlt ?? '').trim().toLowerCase();
+    if (sigPrimary && sigAlt && sigPrimary !== sigAlt) {
+      res.status(401).json({ error: 'Conflicting Chapa signature headers rejected.' });
+      return;
+    }
+    const signature = sigPrimary || sigAlt;
+
+    // Strictly verify HMAC against the captured raw request body buffer
     const rawBuf = (req as express.Request & { rawBody?: Buffer }).rawBody;
-    const payloadToSign = rawBuf && rawBuf.length > 0 ? rawBuf : Buffer.from(JSON.stringify(req.body ?? {}));
+    if (!rawBuf || rawBuf.length === 0) {
+      res.status(400).json({ error: 'Missing raw request body for Chapa signature verification.' });
+      return;
+    }
     const expectedSig = crypto
       .createHmac('sha256', webhookSecret)
-      .update(payloadToSign)
-      .digest('hex');
+      .update(rawBuf)
+      .digest('hex')
+      .toLowerCase();
 
-    const sigBuf = Buffer.from(signature);
-    const expBuf = Buffer.from(expectedSig);
+    const sigBuf = Buffer.from(signature, 'utf8');
+    const expBuf = Buffer.from(expectedSig, 'utf8');
     if (sigBuf.length === 0 || sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       res.status(401).json({ error: 'Invalid Chapa webhook signature.' });
       return;
@@ -4710,6 +4738,18 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const existingOrder = db.getOrderById(verif.orderId);
+    if (existingOrder && existingOrder.paymentStatus === 'gateway_verified') {
+      res.status(200).json({
+        received: true,
+        matched: true,
+        verified: true,
+        alreadyVerified: true,
+        orderId: verif.orderId,
+      });
+      return;
+    }
+
     try {
       const verifyResp = await fetch(
         `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`,
@@ -4717,19 +4757,42 @@ export async function createApp(options: CreateAppOptions = {}) {
       );
       const verifyPayload = (await verifyResp.json().catch(() => ({}))) as {
         status?: string;
-        data?: { status?: string; amount?: number | string; tx_ref?: string };
+        data?: { status?: string; amount?: number | string; currency?: string; tx_ref?: string };
       };
-      const paidAmount = Number(verifyPayload?.data?.amount ?? 0);
+      const paidAmount = Number(verifyPayload?.data?.amount ?? NaN);
+      const verifiedTxRef = String(verifyPayload?.data?.tx_ref ?? '').trim();
+      const verifiedCurrency = verifyPayload?.data?.currency;
+      const currencyValid =
+        verifiedCurrency === undefined ||
+        String(verifiedCurrency).trim().toUpperCase() === 'ETB';
+      const refMatches = verifiedTxRef.length === 0 ? false : verifiedTxRef === txRef;
+      const exactAmountMatches =
+        Number.isFinite(paidAmount) && Math.abs(paidAmount - verif.expectedAmount) <= 0.01;
+
       if (
         !verifyResp.ok ||
         verifyPayload?.status !== 'success' ||
         verifyPayload?.data?.status !== 'success' ||
-        paidAmount < verif.expectedAmount
+        !currencyValid ||
+        !refMatches ||
+        !exactAmountMatches
       ) {
-        res.status(200).json({ received: true, matched: true, verified: false });
+        res.status(200).json({
+          received: true,
+          matched: true,
+          verified: false,
+          reason: !currencyValid
+            ? 'currency_mismatch'
+            : !refMatches
+              ? 'tx_ref_mismatch'
+              : !exactAmountMatches
+                ? 'amount_mismatch'
+                : 'gateway_not_confirmed',
+        });
         return;
       }
 
+      let stockConflict = false;
       const order = db.getOrderById(verif.orderId);
       if (order && order.paymentStatus !== 'gateway_verified') {
         const catalogSnapshot = getCatalogForServer();
@@ -4747,12 +4810,17 @@ export async function createApp(options: CreateAppOptions = {}) {
         const involvedDepts = Array.from(resolveOrderDepartments(order, catalogSnapshot));
 
         db.runInTransaction(() => {
-          order.paymentStatus = 'gateway_verified';
-          order.paymentVerifiedAt = new Date().toISOString();
-          order.paymentVerifiedBy = 'Chapa Webhook';
-          if (order.status === 'requested') {
+          // Re-read inside transaction to prevent concurrent double-deduction
+          const freshOrder = db.getOrderById(order.id);
+          if (!freshOrder || freshOrder.paymentStatus === 'gateway_verified') {
+            return;
+          }
+          freshOrder.paymentStatus = 'gateway_verified';
+          freshOrder.paymentVerifiedAt = new Date().toISOString();
+          freshOrder.paymentVerifiedBy = 'Chapa Webhook';
+          if (freshOrder.status === 'requested') {
             const currentCatalog = db.getProducts() ?? catalogSnapshot;
-            const enoughStock = order.items.every((line) => {
+            const enoughStock = freshOrder.items.every((line) => {
               const prod = currentCatalog.find((p) => p.id === line.productId);
               const variants = Array.isArray((prod as { variants?: unknown[] } | undefined)?.variants)
                 ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants)
@@ -4769,7 +4837,7 @@ export async function createApp(options: CreateAppOptions = {}) {
                 return {
                   ...prod,
                   variants: variants.map((variant) => {
-                    const line = order.items.find(
+                    const line = freshOrder.items.find(
                       (item) => item.productId === prod.id && item.variantId === variant.id,
                     );
                     if (!line) return variant;
@@ -4782,7 +4850,7 @@ export async function createApp(options: CreateAppOptions = {}) {
                       quantity: -line.quantity,
                       previousStock: prevStock,
                       newStock: nextStock,
-                      reason: `Order ${order.id} (Chapa confirmed)`,
+                      reason: `Order ${freshOrder.id} (Chapa confirmed)`,
                       staffLabel: 'Chapa Webhook',
                     });
                     return { ...variant, stock: nextStock };
@@ -4790,21 +4858,38 @@ export async function createApp(options: CreateAppOptions = {}) {
                 };
               });
               db.saveProducts(updatedProducts);
-              order.status = 'confirmed';
-              order.statusUpdatedAt = new Date().toISOString();
+              freshOrder.status = 'confirmed';
+              freshOrder.statusUpdatedAt = new Date().toISOString();
+            } else {
+              // Captured payment with insufficient stock: hold safely without negative/partial deduction
+              stockConflict = true;
+              const conflictTag =
+                '[STOCK CONFLICT] Chapa payment captured, but stock was insufficient for auto-confirmation. Review manual fulfillment or refund.';
+              freshOrder.note = freshOrder.note
+                ? `${freshOrder.note} | ${conflictTag}`
+                : conflictTag;
+              freshOrder.statusUpdatedAt = new Date().toISOString();
             }
           }
-          db.upsertOrder(order);
-          db.updatePaymentVerificationByOrder(order.id, 'gateway_verified', 'Chapa Webhook');
+          db.upsertOrder(freshOrder);
+          db.updatePaymentVerificationByOrder(freshOrder.id, 'gateway_verified', 'Chapa Webhook');
           db.createNotification({
-            userId: order.userId,
-            contact: order.customerEmail || order.customerPhone,
-            title: `Chapa Payment Confirmed: ${order.id}`,
-            titleAm: `የቻፓ ክፍያ ተረጋግጧል፦ ${order.id}`,
-            body: `Your ETB ${paidAmount.toLocaleString('en-US')} Chapa payment for Order ${order.id} is confirmed.`,
-            bodyAm: `ለትዕዛዝ ${order.id} የከፈሉት ETB ${paidAmount.toLocaleString('en-US')} በቻፓ ተረጋግጧል።`,
+            userId: freshOrder.userId,
+            contact: freshOrder.customerEmail || freshOrder.customerPhone,
+            title: stockConflict
+              ? `Payment Received — Stock Check: ${freshOrder.id}`
+              : `Chapa Payment Confirmed: ${freshOrder.id}`,
+            titleAm: stockConflict
+              ? `ክፍያ ደርሷል — የእቃ ማረጋገጫ፦ ${freshOrder.id}`
+              : `የቻፓ ክፍያ ተረጋግጧል፦ ${freshOrder.id}`,
+            body: stockConflict
+              ? `Your ETB ${paidAmount.toLocaleString('en-US')} Chapa payment for Order ${freshOrder.id} was received. Our team is confirming stock availability or will arrange a prompt refund.`
+              : `Your ETB ${paidAmount.toLocaleString('en-US')} Chapa payment for Order ${freshOrder.id} is confirmed.`,
+            bodyAm: stockConflict
+              ? `ለትዕዛዝ ${freshOrder.id} የከፈሉት ETB ${paidAmount.toLocaleString('en-US')} ደርሷል። ቡድናችን የእቃ ብዛት በማረጋገጥ ላይ ነው።`
+              : `ለትዕዛዝ ${freshOrder.id} የከፈሉት ETB ${paidAmount.toLocaleString('en-US')} በቻፓ ተረጋግጧል።`,
             kind: 'order',
-            orderId: order.id,
+            orderId: freshOrder.id,
             productId: firstLine?.productId,
             variantId: firstLine?.variantId,
             targetRole: 'customer',
@@ -4813,12 +4898,20 @@ export async function createApp(options: CreateAppOptions = {}) {
           });
           for (const dept of involvedDepts) {
             db.createNotification({
-              title: `Chapa Paid: ${order.id} (ETB ${paidAmount.toLocaleString('en-US')})`,
-              titleAm: `ቻፓ ተከፍሏል፦ ${order.id}`,
-              body: `Chapa webhook verified ${order.customerName}'s payment (${txRef}). Ready for packing.`,
-              bodyAm: `የ${order.customerName} የቻፓ ክፍያ (${txRef}) ተረጋግጧል።`,
+              title: stockConflict
+                ? `URGENT Stock Conflict (Paid): ${freshOrder.id}`
+                : `Chapa Paid: ${freshOrder.id} (ETB ${paidAmount.toLocaleString('en-US')})`,
+              titleAm: stockConflict
+                ? `አስቸኳይ የእቃ እጥረት (ተከፍሏል)፦ ${freshOrder.id}`
+                : `ቻፓ ተከፍሏል፦ ${freshOrder.id}`,
+              body: stockConflict
+                ? `Chapa captured ETB ${paidAmount.toLocaleString('en-US')} (${txRef}) for ${freshOrder.customerName}, but variant stock is insufficient. Do not double-deduct; restock or refund.`
+                : `Chapa webhook verified ${freshOrder.customerName}'s payment (${txRef}). Ready for packing.`,
+              bodyAm: stockConflict
+                ? `የ${freshOrder.customerName} የቻፓ ክፍያ (${txRef}) ተይዟል ነገር ግን እቃው በቂ አይደለም። እባክዎ ያረጋግጡ ወይም ገንዘብ ይመልሱ።`
+                : `የ${freshOrder.customerName} የቻፓ ክፍያ (${txRef}) ተረጋግጧል።`,
               kind: 'order',
-              orderId: order.id,
+              orderId: freshOrder.id,
               productId: firstLine?.productId,
               variantId: firstLine?.variantId,
               department: dept,
@@ -4827,19 +4920,28 @@ export async function createApp(options: CreateAppOptions = {}) {
               itemSummary: primarySummary,
             });
           }
+          order.status = freshOrder.status;
         });
         void sendFreeTelegramAlert({
-          heading: `Chapa Payment Confirmed · ${order.id}`,
+          heading: stockConflict
+            ? `URGENT Stock Conflict · Paid Order ${order.id}`
+            : `Chapa Payment Confirmed · ${order.id}`,
           lines: [
             `Customer: ${order.customerName} (${order.customerPhone})`,
             `Amount: ETB ${paidAmount.toLocaleString('en-US')}`,
             `Ref: ${txRef}`,
-            `Status: ${order.status}`,
+            `Status: ${order.status}${stockConflict ? ' (MANUAL REVIEW / REFUND)' : ''}`,
           ],
         });
       }
 
-      res.status(200).json({ received: true, matched: true, verified: true, orderId: verif.orderId });
+      res.status(200).json({
+        received: true,
+        matched: true,
+        verified: true,
+        stockConflict,
+        orderId: verif.orderId,
+      });
     } catch {
       res.status(502).json({ error: 'Could not reach Chapa verification API during webhook check.' });
     }
@@ -5294,15 +5396,24 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, order: txResult.order, products: txResult.products });
   });
 
-  app.get('/api/orders/track', (req, res) => {
+  function maskPersonName(raw: string | undefined): string | undefined {
+    const clean = String(raw ?? '').trim();
+    if (!clean) return undefined;
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return `${parts[0].slice(0, 1)}***`;
+    return `${parts[0]} ${parts[parts.length - 1].slice(0, 1)}.`;
+  }
+
+  const handleOrderTrackLookup = (req: express.Request, res: express.Response) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`track:${ip}`, 20, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many tracking lookups. Please wait a few minutes.' });
       return;
     }
-    const orderId = String(req.query.orderId ?? '').trim().toUpperCase();
-    const trackingToken = String(req.query.trackingToken ?? req.query.token ?? '').trim();
-    const phone = String(req.query.phone ?? '').trim();
+    const source = req.method === 'POST' ? (req.body ?? {}) : req.query;
+    const orderId = String(source.orderId ?? '').trim().toUpperCase();
+    const trackingToken = String(source.trackingToken ?? source.token ?? '').trim();
+    const phone = String(source.phone ?? '').trim();
     const phoneDigits = normalizePhoneDigits(phone);
 
     if (!orderId || (!trackingToken && phoneDigits.length < 7)) {
@@ -5316,16 +5427,27 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const caller = getAuthAccount(req);
+    const isAuthorizedViewer = Boolean(caller && accountOwnsOrManagesOrder(caller, order));
+
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       order: {
         id: order.id,
-        customerName: order.customerName,
+        // Mask personal customer name, exact street address, and rider phone on unauthenticated public tracking
+        customerName: isAuthorizedViewer ? order.customerName : maskPersonName(order.customerName),
         fulfillment: order.fulfillment,
         deliveryCity: order.deliveryCity,
         deliverySubcity: order.deliverySubcity,
-        deliveryAddress: order.deliveryAddress,
-        deliveryRiderName: order.deliveryRiderName,
-        deliveryRiderPhone: order.deliveryRiderPhone,
+        ...(isAuthorizedViewer
+          ? {
+              deliveryAddress: order.deliveryAddress,
+              deliveryRiderPhone: order.deliveryRiderPhone,
+            }
+          : {}),
+        deliveryRiderName: isAuthorizedViewer
+          ? order.deliveryRiderName
+          : maskPersonName(order.deliveryRiderName),
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         items: order.items,
@@ -5335,7 +5457,10 @@ export async function createApp(options: CreateAppOptions = {}) {
         createdAt: order.createdAt,
       },
     });
-  });
+  };
+
+  app.post('/api/orders/track', handleOrderTrackLookup);
+  app.get('/api/orders/track', handleOrderTrackLookup);
 
   type ExportTicketKind = 'project' | 'expo' | 'audit-md' | 'audit-pdf';
 
@@ -5647,8 +5772,17 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.send(pdfBuffer);
   });
 
-  // Direct plain text endpoints for Expo App.tsx (used by Termux curl / direct download)
-  const serveExpoAppTsx = (_req: express.Request, res: express.Response) => {
+  // Owner-only plain text endpoints for Expo App.tsx (requires Owner auth or one-time export ticket)
+  const serveExpoAppTsx = (req: express.Request, res: express.Response) => {
+    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
+      res.status(403).json({ error: 'Expo source export is disabled on this server.' });
+      return;
+    }
+    const acc = resolveExportOwner(req, 'expo');
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin authentication is required to export Expo source.' });
+      return;
+    }
     const expoAppPath = path.resolve(__dirname, 'expo/App.tsx');
     if (!fs.existsSync(expoAppPath)) {
       res.status(404).type('text/plain').send('expo/App.tsx not found.');
@@ -5657,6 +5791,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="App.tsx.txt"');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(expoAppPath);
   };
   app.get('/App.tsx.txt', serveExpoAppTsx);

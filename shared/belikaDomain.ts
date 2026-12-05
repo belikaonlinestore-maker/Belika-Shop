@@ -882,6 +882,7 @@ export type StoreOrder = {
   deliveryRiderName?: string;
   deliveryRiderPhone?: string;
   cancellationReason?: string;
+  note?: string;
   createdAt: string;
   statusUpdatedAt?: string;
 };

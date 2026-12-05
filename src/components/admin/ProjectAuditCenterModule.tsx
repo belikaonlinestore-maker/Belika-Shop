@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,11 +13,9 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AuthUser, Language } from '../../data/belikaCatalog';
-import {
-  BELIKA_AUDIT_REPORT,
+import type {
+  BelikaAuditReportData,
   FeatureImplementationStatus,
-  generateAuditMarkdownReport,
-  generateAuditPdfBytes,
 } from '../../../shared/belikaAuditReport';
 
 export interface ProjectAuditCenterModuleProps {
@@ -44,16 +42,90 @@ export function ProjectAuditCenterModule({
   authToken,
   onToast,
 }: ProjectAuditCenterModuleProps) {
-  // Strict Owner-only guard: never render audit telemetry or upgrade center to non-owners
-  if (currentUser.role !== 'owner') {
-    return null;
-  }
-
-  const report = BELIKA_AUDIT_REPORT;
+  const isOwner = currentUser.role === 'owner';
+  const [report, setReport] = useState<BelikaAuditReportData | null>(null);
+  const [loadingReport, setLoadingReport] = useState<boolean>(isOwner);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [section, setSection] = useState<AuditSectionTab>('scorecard');
   const [inventoryFilter, setInventoryFilter] = useState<'all' | FeatureImplementationStatus>('all');
   const [expandedPhases, setExpandedPhases] = useState<Record<number, boolean>>({ 1: true, 2: true });
   const [downloadingFormat, setDownloadingFormat] = useState<'md' | 'pdf' | null>(null);
+
+  const loadAuditReport = useCallback(async () => {
+    if (!isOwner) return;
+    setLoadingReport(true);
+    setLoadError(null);
+    try {
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/audit-report', {
+        credentials: 'include',
+        cache: 'no-store',
+        headers,
+      });
+      if (res.status === 401 || res.status === 403) {
+        setLoadError('Owner Admin authentication is required to view the audit report.');
+        setReport(null);
+        return;
+      }
+      if (!res.ok) {
+        setLoadError(`Could not load audit report (HTTP ${res.status}).`);
+        return;
+      }
+      const data = (await res.json()) as { report?: BelikaAuditReportData };
+      if (data?.report) {
+        setReport(data.report);
+      } else {
+        setLoadError('Audit report payload was empty.');
+      }
+    } catch {
+      setLoadError('Network error while loading Owner audit report.');
+    } finally {
+      setLoadingReport(false);
+    }
+  }, [authToken, isOwner]);
+
+  useEffect(() => {
+    void loadAuditReport();
+  }, [loadAuditReport]);
+
+  // Strict Owner-only guard: never render audit report to non-owners
+  if (!isOwner) {
+    return null;
+  }
+
+  if (loadingReport && !report) {
+    return (
+      <div className="rounded-2xl border border-[#E7E1DA] bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+        <p className="text-sm font-semibold text-[#242024]">
+          {language === 'en' ? 'Loading Owner Audit Report…' : 'የባለቤት ኦዲት ሪፖርት በመጫን ላይ…'}
+        </p>
+        <p className="mt-1 text-xs text-[#71717A]">
+          {language === 'en'
+            ? 'Fetched directly from the authenticated Owner API.'
+            : 'ከተረጋገጠው የባለቤት API በቀጥታ ይመጣል።'}
+        </p>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div className="rounded-2xl border border-[#E4CDD3] bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+        <ShieldAlert className="mx-auto h-8 w-8 text-[#70243A]" />
+        <p className="mt-3 text-sm font-semibold text-[#242024]">
+          {loadError || 'Audit report unavailable.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadAuditReport()}
+          className="mt-4 min-h-[40px] rounded-[2px] bg-[#70243A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#57192C]"
+        >
+          {language === 'en' ? 'Retry' : 'እንደገና ሞክር'}
+        </button>
+      </div>
+    );
+  }
 
   const togglePhase = (phaseNumber: number) => {
     setExpandedPhases((prev) => ({ ...prev, [phaseNumber]: !prev[phaseNumber] }));
@@ -78,24 +150,16 @@ export function ProjectAuditCenterModule({
         headers,
       });
 
-      let blob: Blob;
-      if (res.ok) {
-        blob = await res.blob();
-      } else if (res.status === 403) {
+      if (res.status === 401 || res.status === 403) {
         onToast('error', 'Owner Admin authentication is required to download this report.');
         return;
-      } else {
-        // Fallback to canonical client generator when preview proxy blocks binary/text streaming
-        blob =
-          format === 'md'
-            ? new Blob([generateAuditMarkdownReport(report)], {
-                type: 'text/markdown;charset=utf-8',
-              })
-            : new Blob([generateAuditPdfBytes(report).buffer as ArrayBuffer], {
-                type: 'application/pdf',
-              });
+      }
+      if (!res.ok) {
+        onToast('error', `Could not download ${filename} (HTTP ${res.status}).`);
+        return;
       }
 
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -111,23 +175,12 @@ export function ProjectAuditCenterModule({
           : `${filename} በተሳካ ሁኔታ ወርዷል።`,
       );
     } catch {
-      const fallbackBlob =
-        format === 'md'
-          ? new Blob([generateAuditMarkdownReport(report)], {
-              type: 'text/markdown;charset=utf-8',
-            })
-          : new Blob([generateAuditPdfBytes(report).buffer as ArrayBuffer], {
-              type: 'application/pdf',
-            });
-      const url = URL.createObjectURL(fallbackBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onToast('info', `Downloaded ${filename}`);
+      onToast(
+        'error',
+        language === 'en'
+          ? `Network error downloading ${filename}. Please retry.`
+          : `${filename} ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።`,
+      );
     } finally {
       setDownloadingFormat(null);
     }

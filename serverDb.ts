@@ -118,6 +118,7 @@ export type StoredOrder = {
   deliveryRiderName?: string;
   deliveryRiderPhone?: string;
   cancellationReason?: string;
+  note?: string;
   paymentMethod?: string;
   paymentReference?: string;
   paymentProofImage?: string;
@@ -692,6 +693,51 @@ export class BelikaStoreDatabase {
     } catch {
       // Ignore if index already exists
     }
+
+    // Additive atomic recovery change_journal triggers (non-sensitive metadata only — never password hashes/salts/tokens)
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS trg_cj_orders_insert AFTER INSERT ON orders
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'orders', NEW.id, json_object('status', NEW.status, 'userId', NEW.user_id), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_orders_update AFTER UPDATE ON orders
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'orders', NEW.id, json_object('prevStatus', OLD.status, 'status', NEW.status), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_orders_delete AFTER DELETE ON orders
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'DELETE', 'orders', OLD.id, json_object('status', OLD.status), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_payverif_insert AFTER INSERT ON payment_verifications
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'payment_verifications', NEW.id, json_object('orderId', NEW.order_id, 'method', NEW.payment_method, 'status', NEW.status, 'amount', NEW.expected_amount), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_payverif_update AFTER UPDATE ON payment_verifications
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'payment_verifications', NEW.id, json_object('orderId', NEW.order_id, 'prevStatus', OLD.status, 'status', NEW.status), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_accounts_insert AFTER INSERT ON accounts
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'accounts', NEW.id, json_object('role', NEW.role, 'active', NEW.active), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_accounts_delete AFTER DELETE ON accounts
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'DELETE', 'accounts', OLD.id, json_object('role', OLD.role), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+    `);
   }
 
   private migrateLegacyJsonIfNeeded(legacyJsonPath: string) {
@@ -994,6 +1040,148 @@ export class BelikaStoreDatabase {
     if (Number(expiredOtps?.cnt ?? 0) > 0) {
       this.db.prepare('DELETE FROM pending_otps WHERE expires_at < ?').run(now);
     }
+    const staleRateCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    this.db.prepare('DELETE FROM rate_limits WHERE updated_at < ?').run(staleRateCutoff);
+    this.db
+      .prepare('DELETE FROM auth_lockouts WHERE locked_until > 0 AND locked_until < ?')
+      .run(now);
+  }
+
+  // Persistent SQLite sliding-window rate limiter (survives server restarts)
+  checkRateLimit(bucketKey: string, maxRequests: number, windowMs: number): boolean {
+    const cleanKey = String(bucketKey ?? '').slice(0, 220);
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    return this.runInTransaction(() => {
+      const row = this.db
+        .prepare('SELECT hits_json FROM rate_limits WHERE key = ?')
+        .get(cleanKey) as { hits_json?: string } | undefined;
+
+      let hits: number[] = [];
+      if (row?.hits_json) {
+        try {
+          const parsed = JSON.parse(row.hits_json);
+          if (Array.isArray(parsed)) {
+            hits = parsed.filter((ts): ts is number => typeof ts === 'number' && now - ts < windowMs);
+          }
+        } catch {
+          hits = [];
+        }
+      }
+
+      if (hits.length >= maxRequests) {
+        this.db
+          .prepare(
+            `INSERT INTO rate_limits (key, hits_json, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET hits_json = excluded.hits_json, updated_at = excluded.updated_at`,
+          )
+          .run(cleanKey, JSON.stringify(hits), nowIso);
+        return false;
+      }
+
+      hits.push(now);
+      this.db
+        .prepare(
+          `INSERT INTO rate_limits (key, hits_json, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET hits_json = excluded.hits_json, updated_at = excluded.updated_at`,
+        )
+        .run(cleanKey, JSON.stringify(hits), nowIso);
+      return true;
+    });
+  }
+
+  // Persistent per-identifier failed login lockout
+  getAuthLockout(identifier: string): { locked: boolean; retryAfterMs: number; failedAttempts: number } {
+    const clean = String(identifier ?? '').trim().toLowerCase().slice(0, 180);
+    if (!clean) return { locked: false, retryAfterMs: 0, failedAttempts: 0 };
+    const row = this.db
+      .prepare('SELECT failed_attempts, locked_until FROM auth_lockouts WHERE identifier = ?')
+      .get(clean) as { failed_attempts?: number; locked_until?: number } | undefined;
+    if (!row) return { locked: false, retryAfterMs: 0, failedAttempts: 0 };
+    const now = Date.now();
+    const lockedUntil = Number(row.locked_until ?? 0);
+    if (lockedUntil > now) {
+      return {
+        locked: true,
+        retryAfterMs: lockedUntil - now,
+        failedAttempts: Number(row.failed_attempts ?? 0),
+      };
+    }
+    return {
+      locked: false,
+      retryAfterMs: 0,
+      failedAttempts: Number(row.failed_attempts ?? 0),
+    };
+  }
+
+  recordAuthFailure(identifier: string, maxFailures = 10, lockMs = 15 * 60 * 1000): { locked: boolean; failedAttempts: number } {
+    const clean = String(identifier ?? '').trim().toLowerCase().slice(0, 180);
+    if (!clean) return { locked: false, failedAttempts: 0 };
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    return this.runInTransaction(() => {
+      const row = this.db
+        .prepare('SELECT failed_attempts, locked_until FROM auth_lockouts WHERE identifier = ?')
+        .get(clean) as { failed_attempts?: number; locked_until?: number } | undefined;
+      const expiredLock = row && Number(row.locked_until ?? 0) > 0 && Number(row.locked_until ?? 0) <= now;
+      const nextCount = (expiredLock ? 0 : Number(row?.failed_attempts ?? 0)) + 1;
+      const lockedUntil = nextCount >= maxFailures ? now + lockMs : 0;
+      this.db
+        .prepare(
+          `INSERT INTO auth_lockouts (identifier, failed_attempts, locked_until, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(identifier) DO UPDATE SET
+             failed_attempts = excluded.failed_attempts,
+             locked_until = excluded.locked_until,
+             updated_at = excluded.updated_at`,
+        )
+        .run(clean, nextCount, lockedUntil, nowIso);
+      return { locked: lockedUntil > now, failedAttempts: nextCount };
+    });
+  }
+
+  clearAuthLockout(identifier: string) {
+    const clean = String(identifier ?? '').trim().toLowerCase().slice(0, 180);
+    if (!clean) return;
+    this.db.prepare('DELETE FROM auth_lockouts WHERE identifier = ?').run(clean);
+  }
+
+  getRecentChangeJournal(limit = 50): Array<{
+    id: string;
+    action: string;
+    tableName: string;
+    recordId: string;
+    payload: Record<string, unknown> | null;
+    createdAt: string;
+  }> {
+    const cap = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT id, action, table_name, record_id, payload_json, created_at FROM change_journal ORDER BY created_at DESC LIMIT ?')
+      .all(cap) as Array<{
+      id: string;
+      action: string;
+      table_name: string;
+      record_id: string;
+      payload_json?: string;
+      created_at: string;
+    }>;
+    return rows.map((r) => {
+      let payload: Record<string, unknown> | null = null;
+      if (r.payload_json) {
+        try {
+          payload = JSON.parse(r.payload_json) as Record<string, unknown>;
+        } catch {
+          payload = null;
+        }
+      }
+      return {
+        id: r.id,
+        action: r.action,
+        tableName: r.table_name,
+        recordId: r.record_id,
+        payload,
+        createdAt: r.created_at,
+      };
+    });
   }
 
   // Pending OTPs (hashed in SQLite)

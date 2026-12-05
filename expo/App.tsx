@@ -3245,11 +3245,18 @@ function TrackerStepRow({
   );
 }
 
+const computeEatRemainingSeconds = () => {
+  const eatOffsetMs = 3 * 60 * 60 * 1000;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const nowEat = Date.now() + eatOffsetMs;
+  return Math.max(0, Math.floor((msPerDay - (nowEat % msPerDay)) / 1000));
+};
+
 const FlashCountdownBadge = React.memo(function FlashCountdownBadge() {
-  const [secsLeft, setSecsLeft] = useState(2 * 3600 + 48 * 60 + 15);
+  const [secsLeft, setSecsLeft] = useState(computeEatRemainingSeconds);
   useEffect(() => {
     const timer = setInterval(() => {
-      setSecsLeft((prev) => (prev > 0 ? prev - 1 : 2 * 3600 + 48 * 60 + 15));
+      setSecsLeft(computeEatRemainingSeconds());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
@@ -3627,6 +3634,7 @@ export default function App() {
   const [customerHubTab, setCustomerHubTab] = useState<
     'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile'
   >('overview');
+  const [profileHubMode, setProfileHubMode] = useState<'executive' | 'personal'>('executive');
   const [hubWishlistNotice, setHubWishlistNotice] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
@@ -6283,7 +6291,18 @@ export default function App() {
     try {
       const base = apiBaseUrl.replace(/\/+$/, '');
       const data = await safeFetchJson<{ order?: StoreOrder }>(
-        `${base}/api/orders/track?orderId=${encodeURIComponent(idClean)}&phone=${encodeURIComponent(trackPhoneInput.trim())}`,
+        `${base}/api/orders/track`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            orderId: idClean,
+            phone: trackPhoneInput.trim(),
+          }),
+        },
       );
       if (data.order) {
         setTrackLookupResult(data.order);
@@ -8438,6 +8457,10 @@ export default function App() {
               style={styles.brandWordmarkImage}
               resizeMode="contain"
             />
+            <View style={styles.brandDivider} />
+            <Text style={styles.brandOnlineLabel} numberOfLines={1}>
+              ONLINE STORE
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.headerActions}>
@@ -9616,6 +9639,7 @@ export default function App() {
                   <View style={styles.footerTopRow}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center' }}
                         onPress={() => {
                           setActiveTab('shop');
                           setDepartment('All');
@@ -9626,13 +9650,18 @@ export default function App() {
                           setShowFooterBranchMenu(false);
                           mainScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
                         }}
-                        accessibilityLabel="Belika Home"
+                        accessibilityLabel="Belika Online Store Home"
                       >
-                        <Image
-                          source={BELIKA_LOGO_TRANSPARENT}
-                          style={styles.footerLogoWhite}
-                          resizeMode="contain"
-                        />
+                        <View style={styles.footerLogoBadge}>
+                          <Image
+                            source={BELIKA_LOGO_TRANSPARENT}
+                            style={styles.footerLogoWhite}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <Text style={styles.footerOnlineStoreLabel} numberOfLines={1}>
+                          ONLINE STORE
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[
@@ -13619,25 +13648,45 @@ export default function App() {
                   }}
                 >
                   {customerHubTab === 'overview' ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <HubDressEmblem color="#FFFFFF" />
-                      <View>
+                    <View style={{ gap: 3 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            borderRadius: 4,
+                            paddingHorizontal: 7,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <Image
+                            source={BELIKA_LOGO_TRANSPARENT}
+                            style={{ width: 82, height: 20 }}
+                            resizeMode="contain"
+                            accessibilityLabel="BELIKA"
+                          />
+                        </View>
+                        <View
+                          style={{
+                            width: 1,
+                            height: 15,
+                            backgroundColor: 'rgba(255,255,255,0.35)',
+                            marginHorizontal: 8,
+                          }}
+                        />
                         <Text
                           style={{
                             color: '#FFFFFF',
-                            fontSize: 25,
-                            fontWeight: '800',
-                            letterSpacing: 1.8,
-                            fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-                            lineHeight: 28,
+                            fontSize: 9.5,
+                            fontWeight: '700',
+                            letterSpacing: 1.5,
                           }}
                         >
-                          BELIKA
-                        </Text>
-                        <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 11, marginTop: 1 }}>
-                          {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
+                          ONLINE STORE
                         </Text>
                       </View>
+                      <Text style={{ color: 'rgba(255,255,255,0.82)', fontSize: 10.5 }}>
+                        {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
+                      </Text>
                     </View>
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -13722,38 +13771,89 @@ export default function App() {
                   </View>
                 </View>
 
-                {/* Staff Admin Studio Strip (preserves Owner Admin / Merchant access untouched) */}
+                {/* Unified Executive | Personal Mode Bar (Owner & Branch Merchants only; standard customers unchanged) */}
                 {isStaffUser && (
                   <View
                     style={{
-                      backgroundColor: HUB_COLORS.pinkSoft,
+                      backgroundColor: '#FFFFFF',
                       borderBottomWidth: 1,
-                      borderBottomColor: HUB_COLORS.pinkBorder,
-                      paddingHorizontal: 16,
+                      borderBottomColor: '#E4CDD3',
+                      paddingHorizontal: 14,
                       paddingVertical: 8,
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: 8,
                     }}
                   >
-                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: HUB_COLORS.wine }}>
-                      {currentUser.role === 'owner'
-                        ? isEn ? 'Owner Admin Account' : 'የባለቤት መለያ'
-                        : `${isEn ? 'Merchant' : 'ነጋዴ'} · ${currentUser.assignedBranch}`}
-                    </Text>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        backgroundColor: '#FAF7F2',
+                        borderWidth: 1,
+                        borderColor: '#E7E1DA',
+                        borderRadius: 8,
+                        padding: 2,
+                      }}
+                    >
+                      <TouchableOpacity
+                        onPress={() => {
+                          setProfileHubMode('executive');
+                          goHubTab('overview');
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          backgroundColor: profileHubMode === 'executive' ? '#70243A' : 'transparent',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: '700',
+                            color: profileHubMode === 'executive' ? '#FFFFFF' : '#52525B',
+                          }}
+                        >
+                          {isEn ? 'Executive' : 'አስተዳዳሪ'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setProfileHubMode('personal');
+                          goHubTab('overview');
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          backgroundColor: profileHubMode === 'personal' ? '#70243A' : 'transparent',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: '700',
+                            color: profileHubMode === 'personal' ? '#FFFFFF' : '#52525B',
+                          }}
+                        >
+                          {isEn ? 'Personal' : 'የግል ግዢ'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                     <TouchableOpacity
                       onPress={() => {
                         setShowAuthModal(false);
                         setShowStaff(true);
                       }}
                       style={{
-                        backgroundColor: HUB_COLORS.wine,
+                        backgroundColor: '#242024',
                         paddingHorizontal: 12,
-                        paddingVertical: 5,
-                        borderRadius: 14,
+                        paddingVertical: 7,
+                        borderRadius: 8,
                       }}
                     >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                      <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>
                         {isEn ? 'Admin Studio →' : 'ስቱዲዮ →'}
                       </Text>
                     </TouchableOpacity>
@@ -13764,10 +13864,243 @@ export default function App() {
                 <ScrollView
                   ref={hubScrollRef}
                   style={{ flex: 1 }}
-                  contentContainerStyle={{ padding: 14, gap: 13, paddingBottom: 26 }}
+                  contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 26 }}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                 >
+                  {isStaffUser && profileHubMode === 'executive' && customerHubTab !== 'inbox' ? (
+                    <View style={{ gap: 12 }}>
+                      {/* Executive Identity Sheet */}
+                      <View
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: '#E4CDD3',
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <View style={{ height: 4, backgroundColor: '#70243A' }} />
+                        <View style={{ padding: 14, gap: 12 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                            <TouchableOpacity
+                              disabled={avatarUploading}
+                              onPress={() => void pickAndSaveCustomerAvatar()}
+                              style={{ width: 68, height: 68, position: 'relative' }}
+                            >
+                              {currentUser.avatarUrl ? (
+                                <Image
+                                  source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
+                                  style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#E4CDD3' }}
+                                  resizeMode="cover"
+                                />
+                              ) : (
+                                <View
+                                  style={{
+                                    width: 68,
+                                    height: 68,
+                                    borderRadius: 10,
+                                    backgroundColor: '#70243A',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                                    {(currentUser.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                                  </Text>
+                                </View>
+                              )}
+                              <View
+                                style={{
+                                  position: 'absolute',
+                                  right: -4,
+                                  bottom: -4,
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 7,
+                                  backgroundColor: '#242024',
+                                  borderWidth: 2,
+                                  borderColor: '#FFFFFF',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 11 }}>📷</Text>
+                              </View>
+                            </TouchableOpacity>
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                numberOfLines={1}
+                                style={{
+                                  fontSize: 20,
+                                  fontWeight: '700',
+                                  color: '#242024',
+                                  fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                                }}
+                              >
+                                {currentUser.name}
+                              </Text>
+                              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#70243A', marginTop: 2 }}>
+                                {currentUser.jobTitle || (currentUser.role === 'owner' ? 'Store Owner' : 'Branch Merchant')}
+                                {' · '}
+                                {currentUser.assignedBranch === 'All' ? (isEn ? 'All Shops' : 'ሁሉም') : `Belika ${currentUser.assignedBranch}`}
+                              </Text>
+                              <Text numberOfLines={1} style={{ fontSize: 11, color: '#52525B', marginTop: 2 }}>
+                                {currentUser.email || currentUser.identifier}
+                                {currentUser.phone ? ` · ${currentUser.phone}` : ''}
+                              </Text>
+                              <Text style={{ fontSize: 10.5, color: currentUser.emailVerified ? '#16A34A' : '#71717A', marginTop: 3, fontWeight: '600' }}>
+                                {currentUser.emailVerified ? (isEn ? 'Verified email' : 'የተረጋገጠ ኢሜይል') : (isEn ? 'Email unverified' : 'ያልተረጋገጠ ኢሜይል')}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <TouchableOpacity
+                              onPress={() => {
+                                setShowAuthModal(false);
+                                setShowStaff(true);
+                              }}
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#70243A',
+                                borderRadius: 8,
+                                paddingVertical: 11,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+                                {isEn ? 'Open Admin Studio →' : 'ስቱዲዮ ክፈት →'}
+                              </Text>
+                            </TouchableOpacity>
+                            {currentUser.avatarUrl ? (
+                              <TouchableOpacity
+                                disabled={avatarUploading}
+                                onPress={() => void removeCustomerAvatar()}
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: '#FECACA',
+                                  backgroundColor: '#FEF2F2',
+                                  borderRadius: 8,
+                                  paddingHorizontal: 12,
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Text style={{ color: '#DC2626', fontSize: 11.5, fontWeight: '700' }}>
+                                  {isEn ? 'Remove' : 'አስወግድ'}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+
+                      {profileFeedback ? (
+                        <View style={{ backgroundColor: '#F0E4E7', borderWidth: 1, borderColor: '#E4CDD3', borderRadius: 8, padding: 10 }}>
+                          <Text style={{ fontSize: 11.5, color: '#70243A', fontWeight: '600' }}>{profileFeedback}</Text>
+                        </View>
+                      ) : null}
+
+                      {/* Personal & Contact Form */}
+                      <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024', marginBottom: 4 }}>
+                          {isEn ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
+                        </Text>
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Full Name' : 'ሙሉ ስም'}</Text>
+                        <TextInput value={profileName} onChangeText={setProfileName} style={styles.formInput} />
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Role Title' : 'የስራ መደብ'}</Text>
+                        <TextInput value={profileJobTitle} onChangeText={setProfileJobTitle} placeholder="Store Owner" style={styles.formInput} />
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Email Address' : 'ኢሜይል'}</Text>
+                        <TextInput value={profileEmail} onChangeText={setProfileEmail} autoCapitalize="none" keyboardType="email-address" style={styles.formInput} />
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Phone Number' : 'ስልክ ቁጥር'}</Text>
+                        <TextInput value={profilePhone} onChangeText={setProfilePhone} keyboardType="phone-pad" style={styles.formInput} />
+                        <TouchableOpacity
+                          disabled={profileSaving}
+                          onPress={() => void saveProfileDetails()}
+                          style={{
+                            marginTop: 6,
+                            backgroundColor: '#70243A',
+                            borderRadius: 8,
+                            paddingVertical: 11,
+                            alignItems: 'center',
+                            opacity: profileSaving ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+                            {profileSaving ? (isEn ? 'Saving…' : 'በማስቀመጥ ላይ…') : (isEn ? 'Save Profile' : 'መገለጫ አስቀምጥ')}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Password & Security */}
+                      <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024' }}>
+                          {isEn ? 'Password & Security' : 'የይለፍ ቃል እና ደህንነት'}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#71717A', marginBottom: 4 }}>
+                          {currentUser.role === 'owner'
+                            ? isEn ? 'Minimum 6 characters required for Owner credentials.' : 'ቢያንስ 6 ቁምፊ ያስፈልጋል።'
+                            : isEn ? 'Minimum 4 characters for quick staff PIN.' : 'ቢያንስ 4 ቁምፊ።'}
+                        </Text>
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Current Password' : 'የአሁኑ የይለፍ ቃል'}</Text>
+                        <TextInput value={profileCurrentPw} onChangeText={setProfileCurrentPw} secureTextEntry style={styles.formInput} />
+                        <Text style={styles.filterSubLabel}>{isEn ? 'New Password' : 'አዲስ የይለፍ ቃል'}</Text>
+                        <TextInput value={profileNewPw} onChangeText={setProfileNewPw} secureTextEntry style={styles.formInput} />
+                        <Text style={styles.filterSubLabel}>{isEn ? 'Confirm New Password' : 'አዲሱን ያረጋግጡ'}</Text>
+                        <TextInput value={profileConfirmPw} onChangeText={setProfileConfirmPw} secureTextEntry style={styles.formInput} />
+                        <TouchableOpacity
+                          disabled={profileSaving}
+                          onPress={() => void changeProfilePassword()}
+                          style={{
+                            marginTop: 6,
+                            borderWidth: 1,
+                            borderColor: '#242024',
+                            backgroundColor: '#FAF7F2',
+                            borderRadius: 8,
+                            paddingVertical: 11,
+                            alignItems: 'center',
+                            opacity: profileSaving ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ color: '#242024', fontSize: 12.5, fontWeight: '700' }}>
+                            {isEn ? 'Update Password' : 'የይለፍ ቃል ቀይር'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Access & Permissions Summary */}
+                      <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024' }}>
+                          {isEn ? 'Access & Permissions' : 'ፈቃዶች እና መዳረሻ'}
+                        </Text>
+                        {(currentUser.role === 'owner'
+                          ? ['All branches (Men, Women, Kids)', 'Approve & publish catalog items', 'Verify bank, Telebirr & Chapa payments', 'Manage staff roles & permissions', 'Configure store banks, hero & promos', 'Export CSV reports & audit downloads']
+                          : Object.entries(currentUser.permissions ?? {}).filter(([, ok]) => Boolean(ok)).map(([perm]) => perm.replace(/_/g, ' '))
+                        ).map((cap) => (
+                          <Text key={`exec-cap-${cap}`} style={{ fontSize: 12, color: '#242024', paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
+                            ✓  {cap}
+                          </Text>
+                        ))}
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={handleLogout}
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: '#FECACA',
+                          borderRadius: 10,
+                          paddingVertical: 12,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#DC2626', fontSize: 12.5, fontWeight: '700' }}>
+                          {isEn ? 'Sign Out of Account' : 'ከመለያ ውጣ'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                  <>
                   {customerHubTab === 'overview' && (
                     <>
                       {/* 1. Soft Pink Customer Identity Card */}
@@ -15550,6 +15883,8 @@ export default function App() {
                       </TouchableOpacity>
                     </View>
                   )}
+                  </>
+                  )}
                 </ScrollView>
 
                 {/* Fixed 5-Item Bottom Navigation Bar */}
@@ -16496,113 +16831,179 @@ export default function App() {
               contentContainerStyle={styles.staffContent}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Crisp Editorial Workspace Header + Owner Scope Filter + Primary & Secondary Section Tabs */}
-              <View style={styles.staffWebHeaderWrap}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <TouchableOpacity onPress={() => setShowStaff(false)} style={styles.staffBackLink}>
-                    <Text style={styles.staffBackLinkText}>
-                      ← {language === 'en' ? 'Back to shop' : 'ወደ መደብር ተመለስ'}
-                    </Text>
-                  </TouchableOpacity>
-                  <View
-                    style={{
-                      backgroundColor: isOwnerUser ? '#242024' : '#F0E4E7',
-                      borderWidth: 1,
-                      borderColor: isOwnerUser ? '#70243A' : '#E4CDD3',
-                      paddingHorizontal: 9,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                    }}
+              {/* Compact Single Burgundy Brand Header + Inline Command Title & 4-Segment Branch Switcher */}
+              <View
+                style={{
+                  backgroundColor: '#70243A',
+                  borderBottomWidth: 1.5,
+                  borderBottomColor: '#C5A46D',
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginHorizontal: -12,
+                  marginTop: -12,
+                  marginBottom: 12,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <TouchableOpacity
+                    onPress={() => setShowStaff(false)}
+                    accessibilityLabel={language === 'en' ? 'Back to shop' : 'ወደ መደብር ተመለስ'}
+                    style={{ width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}
                   >
-                    <Text
-                      style={{
-                        fontSize: 10,
-                        fontWeight: '800',
-                        color: isOwnerUser ? '#70243A' : '#57192C',
-                      }}
-                    >
-                      {isOwnerUser
-                        ? effectiveAdminBranch
-                          ? `OWNER · ${effectiveAdminBranch.toUpperCase()}`
-                          : 'OWNER ADMIN · ALL SHOPS'
-                        : `${(scopedBranch ?? 'STAFF').toUpperCase()} STAFF`}
-                    </Text>
+                    <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>←</Text>
+                  </TouchableOpacity>
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2.5 }}>
+                    <Image
+                      source={BELIKA_LOGO_TRANSPARENT}
+                      style={{ width: 76, height: 18 }}
+                      resizeMode="contain"
+                      accessibilityLabel="BELIKA"
+                    />
                   </View>
+                  <View style={{ width: 1, height: 14, backgroundColor: 'rgba(255,255,255,0.35)' }} />
+                  <Text style={{ color: '#FFFFFF', fontSize: 9, fontWeight: '700', letterSpacing: 1.3 }}>
+                    ONLINE STORE
+                  </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                  <View style={{ flex: 1, minWidth: 160 }}>
-                    <Text style={[styles.staffWebTitle, { marginBottom: 0 }]}>{t.staffTitle}</Text>
-                    <Text style={{ fontSize: 11, color: COLORS.muted, marginTop: 1 }}>
-                      {currentUser?.name || 'Admin'} · {currentUser?.jobTitle || (isOwnerUser ? 'Executive Owner' : 'Branch Merchant')}
+                <TouchableOpacity
+                  onPress={() => setStaffSection('profile')}
+                  accessibilityLabel={language === 'en' ? 'My Executive Profile' : 'የግል መገለጫ'}
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 7,
+                    overflow: 'hidden',
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: staffSection === 'profile' ? 2 : 1,
+                    borderColor: staffSection === 'profile' ? '#C5A46D' : 'rgba(255,255,255,0.45)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {currentUser?.avatarUrl ? (
+                    <Image
+                      source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
+                      style={{ width: 34, height: 34 }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={{ color: '#70243A', fontSize: 11, fontWeight: '800' }}>
+                      {(currentUser?.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.staffWebHeaderWrap}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#70243A' }}>
+                      {isOwnerUser ? (language === 'en' ? 'Store Owner' : 'ባለቤት') : (language === 'en' ? 'Branch Merchant' : 'ነጋዴ')}
+                      {' · '}
+                      <Text style={{ color: '#52525B', fontWeight: '500' }}>
+                        {effectiveAdminBranch ? `Belika ${effectiveAdminBranch}` : (language === 'en' ? 'All Shops (ETB)' : 'ሁሉም (ETB)')}
+                      </Text>
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 21,
+                        fontWeight: '700',
+                        color: '#242024',
+                        fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                        marginTop: 1,
+                      }}
+                    >
+                      {isOwnerUser ? (language === 'en' ? 'Owner Command Center' : 'የባለቤት መቆጣጠሪያ') : t.staffTitle}
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <TouchableOpacity
                       disabled={exportingCsvType !== null}
                       onPress={() => void exportCsvReport('sales')}
-                      style={[
-                        styles.secondarySmallButton,
-                        { minHeight: 34, borderRadius: 6, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'sales' ? 0.6 : 1 },
-                      ]}
+                      style={{
+                        minHeight: 36,
+                        paddingHorizontal: 10,
+                        borderRadius: 7,
+                        borderWidth: 1,
+                        borderColor: '#E7E1DA',
+                        backgroundColor: '#FFFFFF',
+                        justifyContent: 'center',
+                        opacity: exportingCsvType === 'sales' ? 0.6 : 1,
+                      }}
                     >
-                      <Text style={styles.secondarySmallButtonText}>
-                        {exportingCsvType === 'sales'
-                          ? 'Exporting…'
-                          : language === 'en'
-                            ? '↓ Sales CSV'
-                            : '↓ የሽያጭ CSV'}
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024' }}>
+                        {exportingCsvType === 'sales' ? '…' : '↓ Sales'}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       disabled={exportingCsvType !== null}
                       onPress={() => void exportCsvReport('inventory')}
-                      style={[
-                        styles.secondarySmallButton,
-                        { minHeight: 34, borderRadius: 6, borderColor: COLORS.lineStrong, opacity: exportingCsvType === 'inventory' ? 0.6 : 1 },
-                      ]}
+                      style={{
+                        minHeight: 36,
+                        paddingHorizontal: 10,
+                        borderRadius: 7,
+                        borderWidth: 1,
+                        borderColor: '#E7E1DA',
+                        backgroundColor: '#FFFFFF',
+                        justifyContent: 'center',
+                        opacity: exportingCsvType === 'inventory' ? 0.6 : 1,
+                      }}
                     >
-                      <Text style={styles.secondarySmallButtonText}>
-                        {exportingCsvType === 'inventory'
-                          ? 'Exporting…'
-                          : language === 'en'
-                            ? '↓ Stock CSV'
-                            : '↓ የክምችት CSV'}
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024' }}>
+                        {exportingCsvType === 'inventory' ? '…' : '↓ Stock'}
                       </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                {/* Owner Department Filter Pills */}
+                {/* Single-Row 4-Segment Branch Scope Switcher (Zero orphan wrap) */}
                 {isOwnerUser && (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={{ marginBottom: 8 }}
-                    contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: '#E7E1DA',
+                      borderRadius: 8,
+                      padding: 3,
+                      gap: 3,
+                      marginBottom: 10,
+                    }}
                   >
-                    <Text style={{ fontSize: 10, fontWeight: '800', color: COLORS.subtle, marginRight: 2 }}>
-                      {language === 'en' ? 'SCOPE:' : 'ክፍል፦'}
-                    </Text>
-                    {(['All', 'Women', 'Men', 'Kids'] as Department[]).map((dep) => {
+                    {(['All', 'Men', 'Women', 'Kids'] as Department[]).map((dep) => {
                       const activeScope = ownerAdminBranchFilter === dep;
                       return (
                         <TouchableOpacity
                           key={`owner-scope-${dep}`}
                           onPress={() => setOwnerAdminBranchFilter(dep)}
-                          style={[
-                            styles.miniChip,
-                            { borderRadius: 6, paddingVertical: 5, paddingHorizontal: 10 },
-                            activeScope && { backgroundColor: '#242024', borderColor: '#242024' },
-                          ]}
+                          style={{
+                            flex: 1,
+                            minHeight: 36,
+                            borderRadius: 6,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: activeScope ? '#70243A' : 'transparent',
+                          }}
                         >
-                          <Text style={[styles.miniChipText, activeScope && { color: '#FFFFFF' }]}>
-                            {dep === 'All' ? (language === 'en' ? 'All Shops' : 'ሁሉም') : departmentLabel(dep)}
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: '700',
+                              color: activeScope ? '#FFFFFF' : '#52525B',
+                            }}
+                          >
+                            {dep === 'All' ? (language === 'en' ? 'All' : 'ሁሉም') : departmentLabel(dep)}
                           </Text>
                         </TouchableOpacity>
                       );
                     })}
-                  </ScrollView>
+                  </View>
                 )}
 
                 <ScrollView
@@ -16778,51 +17179,132 @@ export default function App() {
                     .filter((v) => v.stock <= 2)
                     .map((v) => ({ product: p, variant: v })),
                 );
+                const stockConflictList = scopedOrders.filter(
+                  (o) =>
+                    o.status === 'requested' &&
+                    o.paymentStatus === 'gateway_verified' &&
+                    typeof (o as StoreOrder & { note?: string }).note === 'string' &&
+                    String((o as StoreOrder & { note?: string }).note).includes('STOCK CONFLICT'),
+                );
                 const actionTotal =
                   pendingApprovalProducts.length +
                   pendingPaymentOrders.length +
+                  stockConflictList.length +
                   openSupportList.length +
                   lowStockList.length;
 
                 return (
                   <View style={{ gap: 12 }}>
-                    {/* 2x2 Executive KPI Grid */}
-                    <View style={styles.kpiGrid}>
-                      <View style={styles.kpiCard}>
-                        <Text style={styles.kpiLabel}>
-                          {language === 'en' ? 'TOTAL SALES (ONLINE+POS)' : 'ጠቅላላ ሽያጭ'}
-                        </Text>
-                        <Text style={styles.kpiVal}>ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}</Text>
-                        <Text style={styles.kpiSub}>
-                          Online {merchantMetrics.onlineRevenue.toLocaleString('en-US')} · Walk-in {merchantMetrics.walkInRevenue.toLocaleString('en-US')}
-                        </Text>
+                    {/* Hairline-Ruled 2x2 Executive KPI Grid (Zero Clipping) */}
+                    <View
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: '#E7E1DA',
+                        borderRadius: 12,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E7E1DA' }}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => setStaffSection('sales')}
+                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#E7E1DA', minHeight: 96, justifyContent: 'space-between' }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
+                              {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
+                            </Text>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#16A34A' }}>
+                              {language === 'en' ? 'Live' : 'ቀጥታ'}
+                            </Text>
+                          </View>
+                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                            ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
+                            Onl {merchantMetrics.onlineRevenue.toLocaleString('en-US')} · POS {merchantMetrics.walkInRevenue.toLocaleString('en-US')}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => setStaffSection('orders')}
+                          style={{ flex: 1, padding: 13, minHeight: 96, justifyContent: 'space-between' }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
+                              {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
+                            </Text>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: merchantMetrics.requestedCount > 0 ? '#D97706' : '#16A34A' }}>
+                              {merchantMetrics.requestedCount > 0 ? `${merchantMetrics.requestedCount} new` : (language === 'en' ? 'On track' : 'በጥሩ')}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                            {merchantMetrics.openOrders}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
+                            {merchantMetrics.confirmedCount} pack · {merchantMetrics.outForDeliveryCount} transit
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                      <View style={styles.kpiCard}>
-                        <Text style={styles.kpiLabel}>{language === 'en' ? 'ACTIVE ORDERS' : 'በሂደት ላይ ያሉ'}</Text>
-                        <Text style={[styles.kpiVal, { color: merchantMetrics.openOrders > 0 ? '#57192C' : COLORS.ink }]}>
-                          {merchantMetrics.openOrders}
-                        </Text>
-                        <Text style={styles.kpiSub}>
-                          {merchantMetrics.requestedCount} req · {merchantMetrics.confirmedCount} conf · {merchantMetrics.outForDeliveryCount} transit
-                        </Text>
-                      </View>
-                      <View style={styles.kpiCard}>
-                        <Text style={styles.kpiLabel}>
-                          {language === 'en' ? 'PENDING ACTIONS' : 'ተግባራት'}
-                        </Text>
-                        <Text style={[styles.kpiVal, { color: actionTotal > 0 ? '#DC2626' : '#166534' }]}>
-                          {actionTotal}
-                        </Text>
-                        <Text style={styles.kpiSub}>
-                          {pendingApprovalProducts.length} appr · {pendingPaymentOrders.length} pay · {lowStockList.length} low
-                        </Text>
-                      </View>
-                      <View style={styles.kpiCard}>
-                        <Text style={styles.kpiLabel}>{language === 'en' ? 'FULFILLMENT RATE' : 'የማድረስ መጠን'}</Text>
-                        <Text style={styles.kpiVal}>{merchantMetrics.fulfillmentRate}%</Text>
-                        <Text style={styles.kpiSub}>
-                          {merchantMetrics.completedCount} completed · {merchantMetrics.publishedCount} live items
-                        </Text>
+
+                      <View style={{ flexDirection: 'row' }}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => setHubQueueFilter('payments')}
+                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#E7E1DA', minHeight: 96, justifyContent: 'space-between' }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
+                              {language === 'en' ? 'Pending Payouts' : 'ክፍያ ማጣሪያ'}
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: 10,
+                                fontWeight: '700',
+                                color: stockConflictList.length > 0 ? '#DC2626' : pendingPaymentOrders.length > 0 ? '#D97706' : '#16A34A',
+                              }}
+                            >
+                              {stockConflictList.length > 0
+                                ? `${stockConflictList.length} conflict`
+                                : pendingPaymentOrders.length > 0
+                                  ? `${pendingPaymentOrders.length} checks`
+                                  : (language === 'en' ? 'Clear' : 'ንጹህ')}
+                            </Text>
+                          </View>
+                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                            ETB {merchantMetrics.pendingPayoutAmount.toLocaleString('en-US')}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4 }}>
+                            {stockConflictList.length > 0
+                              ? (language === 'en' ? 'Paid Chapa stock check' : 'የቻፓ ክምችት ማጣሪያ')
+                              : pendingPaymentOrders.length > 0
+                                ? (language === 'en' ? 'Transfers awaiting review' : 'ማረጋገጫ የሚጠብቁ')
+                                : (language === 'en' ? 'All transfers reconciled' : 'ሁሉም ተረጋግጠዋል')}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => setStaffSection('customers')}
+                          style={{ flex: 1, padding: 13, minHeight: 96, justifyContent: 'space-between' }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
+                              {language === 'en' ? 'Fulfillment' : 'የማድረስ ምጣኔ'}
+                            </Text>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#70243A', fontVariant: ['tabular-nums'] }}>
+                              {merchantMetrics.publishedCount} live
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                            {merchantMetrics.fulfillmentRate}%
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
+                            {merchantMetrics.completedCount} done · {registeredCustomers.length} acc
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     </View>
 
@@ -16891,14 +17373,15 @@ export default function App() {
                         )}
                       </View>
 
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 6 }}>
+                      {/* Single-Row 5-Tab Underline Filter Bar (Zero clipping) */}
+                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E7E1DA', marginBottom: 10 }}>
                         {(
                           [
-                            { id: 'all', label: `All (${actionTotal})` },
-                            { id: 'approvals', label: `Approvals (${pendingApprovalProducts.length})` },
-                            { id: 'payments', label: `Payments (${pendingPaymentOrders.length})` },
-                            { id: 'support', label: `Support (${openSupportList.length})` },
-                            { id: 'stock', label: `Low Stock (${lowStockList.length})` },
+                            { id: 'all', label: 'All', count: actionTotal },
+                            { id: 'approvals', label: 'Appr', count: pendingApprovalProducts.length },
+                            { id: 'payments', label: 'Pay', count: pendingPaymentOrders.length + stockConflictList.length },
+                            { id: 'support', label: 'Disp', count: openSupportList.length },
+                            { id: 'stock', label: 'Stock', count: lowStockList.length },
                           ] as const
                         ).map((qf) => {
                           const activeQ = hubQueueFilter === qf.id;
@@ -16906,27 +17389,96 @@ export default function App() {
                             <TouchableOpacity
                               key={`hq-${qf.id}`}
                               onPress={() => setHubQueueFilter(qf.id)}
-                              style={[styles.miniChip, { borderRadius: 6 }, activeQ && styles.miniChipActive]}
+                              style={{
+                                flex: 1,
+                                minHeight: 36,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderBottomWidth: activeQ ? 2 : 0,
+                                borderBottomColor: '#70243A',
+                              }}
                             >
-                              <Text style={[styles.miniChipText, activeQ && styles.miniChipTextActive]}>{qf.label}</Text>
+                              <Text
+                                numberOfLines={1}
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: '700',
+                                  color: activeQ ? '#70243A' : '#71717A',
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {qf.label}{qf.count > 0 ? ` ${qf.count}` : ''}
+                              </Text>
                             </TouchableOpacity>
                           );
                         })}
-                      </ScrollView>
+                      </View>
 
                       {actionTotal === 0 ? (
-                        <View style={{ backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', borderWidth: 1, borderRadius: 8, padding: 14, alignItems: 'center' }}>
-                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#166534' }}>
-                            {language === 'en' ? '✓ All caught up!' : '✓ ሁሉም ተጠናቋል!'}
-                          </Text>
-                          <Text style={{ fontSize: 11.5, color: COLORS.muted, marginTop: 3, textAlign: 'center' }}>
-                            {language === 'en'
-                              ? 'No pending product approvals, payment reviews, open support tickets, or critical low stock.'
-                              : 'ምንም የሚጠብቅ ፍቃድ፣ ክፍያ ወይም የድጋፍ መልዕክት የለም።'}
-                          </Text>
+                        <View
+                          style={{
+                            backgroundColor: '#FAF7F2',
+                            borderColor: '#E7E1DA',
+                            borderWidth: 1,
+                            borderRadius: 8,
+                            paddingHorizontal: 12,
+                            paddingVertical: 10,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                          }}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#242024' }}>
+                              ✓  {language === 'en' ? 'All clear' : 'ሁሉም ንጹህ ነው'}
+                            </Text>
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: '#71717A', marginTop: 1 }}>
+                              {language === 'en'
+                                ? 'No pending approvals, transfers, disputes, or low stock.'
+                                : 'ምንም የሚጠበቅ አፋጣኝ ስራ የለም።'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity onPress={() => setStaffSection('catalog')} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#70243A' }}>
+                              {language === 'en' ? 'Add item →' : 'እቃ ጨምር →'}
+                            </Text>
+                          </TouchableOpacity>
                         </View>
                       ) : (
                         <View style={{ gap: 8 }}>
+                          {(hubQueueFilter === 'all' || hubQueueFilter === 'payments') &&
+                            stockConflictList.map((ord) => (
+                              <View
+                                key={`hq-sc-${ord.id}`}
+                                style={{
+                                  backgroundColor: '#FEF2F2',
+                                  borderWidth: 1,
+                                  borderColor: '#FECACA',
+                                  borderRadius: 8,
+                                  padding: 11,
+                                  gap: 4,
+                                }}
+                              >
+                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#DC2626' }}>
+                                  {language === 'en' ? 'Paid · Stock conflict · Review required' : 'ተከፍሏል · የክምችት ግጭት'} · #{ord.id}
+                                </Text>
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: '#242024', fontVariant: ['tabular-nums'] }}>
+                                  {ord.customerName} · ETB {ord.total.toLocaleString('en-US')}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#52525B' }}>
+                                  {(ord as StoreOrder & { note?: string }).note}
+                                </Text>
+                                <TouchableOpacity
+                                  onPress={() => setStaffSection('orders')}
+                                  style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#70243A', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                >
+                                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                    {language === 'en' ? 'Review Order →' : 'ትዕዛዝ እይ →'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            ))}
                           {(hubQueueFilter === 'all' || hubQueueFilter === 'approvals') &&
                             pendingApprovalProducts.map((prod) => (
                               <View key={`hq-ap-${prod.id}`} style={styles.adminQueueItemCard}>
@@ -19549,52 +20101,166 @@ export default function App() {
 
               {staffSection === 'profile' && (
                 <View style={{ gap: 12 }}>
+                  {/* Executive Identity Banner */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4CDD3', borderRadius: 12, overflow: 'hidden' }}>
+                    <View style={{ height: 4, backgroundColor: '#70243A' }} />
+                    <View style={{ padding: 14, gap: 12 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <TouchableOpacity
+                          disabled={avatarUploading}
+                          onPress={() => void pickAndSaveCustomerAvatar()}
+                          style={{ width: 68, height: 68, position: 'relative' }}
+                        >
+                          {currentUser?.avatarUrl ? (
+                            <Image
+                              source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
+                              style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#E4CDD3' }}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View style={{ width: 68, height: 68, borderRadius: 10, backgroundColor: '#70243A', alignItems: 'center', justifyContent: 'center' }}>
+                              <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                                {(profileName || currentUser?.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                          <View style={{ position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 7, backgroundColor: '#242024', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                            <Text style={{ color: '#FFFFFF', fontSize: 11 }}>📷</Text>
+                          </View>
+                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 20, fontWeight: '700', color: '#242024', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                            {profileName || currentUser?.name || 'Admin'}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#70243A', marginTop: 2 }}>
+                            {profileJobTitle || (isOwnerUser ? 'Store Owner' : 'Branch Merchant')}
+                            {' · '}
+                            {currentUser?.assignedBranch === 'All' ? (language === 'en' ? 'All Shops' : 'ሁሉም') : `Belika ${currentUser?.assignedBranch}`}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 11, color: '#52525B', marginTop: 2 }}>
+                            {currentUser?.email || currentUser?.identifier}
+                            {currentUser?.phone ? ` · ${currentUser.phone}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setShowStaff(false);
+                            setProfileHubMode('personal');
+                            setCustomerHubTab('overview');
+                            setShowAuthModal(true);
+                          }}
+                          style={{ flex: 1, borderWidth: 1, borderColor: '#E7E1DA', backgroundColor: '#FAF7F2', borderRadius: 8, paddingVertical: 9, alignItems: 'center' }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#242024' }}>
+                            {language === 'en' ? 'Personal Shopping Mode →' : 'የግል ግዢ ሁኔታ →'}
+                          </Text>
+                        </TouchableOpacity>
+                        {currentUser?.avatarUrl ? (
+                          <TouchableOpacity
+                            disabled={avatarUploading}
+                            onPress={() => void removeCustomerAvatar()}
+                            style={{ borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2', borderRadius: 8, paddingHorizontal: 12, justifyContent: 'center' }}
+                          >
+                            <Text style={{ color: '#DC2626', fontSize: 11.5, fontWeight: '700' }}>
+                              {language === 'en' ? 'Remove' : 'አስወግድ'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    </View>
+                  </View>
+
                   <View style={styles.adminSectionCard}>
                     <Text style={styles.adminCardTitle}>
-                      {language === 'en' ? 'My Profile Details' : 'የግል መገለጫ'}
+                      {language === 'en' ? 'Personal & Contact Details' : 'የግል መገለጫ'}
                     </Text>
                     <Text style={styles.kpiSub}>
-                      {currentUser?.role?.toUpperCase()} · {currentUser?.department ?? 'Operations'} · {currentUser?.assignedBranch ?? 'All'}
+                      {currentUser?.department ?? 'Operations'} · {currentUser?.emailVerified ? (language === 'en' ? 'Verified email' : 'የተረጋገጠ ኢሜይል') : (language === 'en' ? 'Email unverified' : 'ያልተረጋገጠ ኢሜይል')}
                     </Text>
                     {profileFeedback ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{profileFeedback}</Text> : null}
 
-                    <Text style={styles.filterSubLabel}>Display Name</Text>
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Display Name' : 'ሙሉ ስም'}</Text>
                     <TextInput value={profileName} onChangeText={setProfileName} style={styles.formInput} />
-                    <Text style={styles.filterSubLabel}>Job Title</Text>
-                    <TextInput value={profileJobTitle} onChangeText={setProfileJobTitle} placeholder="e.g. Store Director" style={styles.formInput} />
-                    <Text style={styles.filterSubLabel}>Email Address</Text>
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Role Title' : 'የስራ መደብ'}</Text>
+                    <TextInput value={profileJobTitle} onChangeText={setProfileJobTitle} placeholder="e.g. Store Owner" style={styles.formInput} />
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Email Address' : 'ኢሜይል'}</Text>
                     <TextInput value={profileEmail} onChangeText={setProfileEmail} autoCapitalize="none" keyboardType="email-address" style={styles.formInput} />
-                    <Text style={styles.filterSubLabel}>Phone Number</Text>
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Phone Number' : 'ስልክ ቁጥር'}</Text>
                     <TextInput value={profilePhone} onChangeText={setProfilePhone} keyboardType="phone-pad" style={styles.formInput} />
 
                     <TouchableOpacity
                       disabled={profileSaving}
-                      style={[styles.primaryButton, { borderRadius: 6, opacity: profileSaving ? 0.6 : 1 }]}
+                      style={[styles.primaryButton, { borderRadius: 8, opacity: profileSaving ? 0.6 : 1 }]}
                       onPress={() => void saveProfileDetails()}
                     >
-                      <Text style={styles.primaryButtonText}>{profileSaving ? 'Saving…' : 'Save Profile Details'}</Text>
+                      <Text style={styles.primaryButtonText}>
+                        {profileSaving ? (language === 'en' ? 'Saving…' : 'በማስቀመጥ ላይ…') : (language === 'en' ? 'Save Profile' : 'መገለጫ አስቀምጥ')}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
                   <View style={styles.adminSectionCard}>
                     <Text style={styles.adminCardTitle}>
-                      {language === 'en' ? 'Security & PIN / Password' : 'የይለፍ ቃል ለውጥ'}
+                      {language === 'en' ? 'Password & Security' : 'የይለፍ ቃል ለውጥ'}
                     </Text>
-                    <Text style={styles.filterSubLabel}>Current Password / PIN</Text>
+                    <Text style={styles.kpiSub}>
+                      {isOwnerUser
+                        ? language === 'en' ? 'Minimum 6 characters required for Owner credentials.' : 'ቢያንስ 6 ቁምፊ ያስፈልጋል።'
+                        : language === 'en' ? 'Update password or quick merchant PIN (4+ chars).' : 'ቢያንስ 4 ቁምፊ።'}
+                    </Text>
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Current Password / PIN' : 'የአሁኑ የይለፍ ቃል'}</Text>
                     <TextInput value={profileCurrentPw} onChangeText={setProfileCurrentPw} secureTextEntry style={styles.formInput} />
-                    <Text style={styles.filterSubLabel}>New Password / PIN (4+ chars)</Text>
+                    <Text style={styles.filterSubLabel}>
+                      {isOwnerUser ? (language === 'en' ? 'New Password (6+ chars)' : 'አዲስ የይለፍ ቃል (6+)') : (language === 'en' ? 'New Password / PIN (4+ chars)' : 'አዲስ የይለፍ ቃል (4+)')}
+                    </Text>
                     <TextInput value={profileNewPw} onChangeText={setProfileNewPw} secureTextEntry style={styles.formInput} />
-                    <Text style={styles.filterSubLabel}>Confirm New Password / PIN</Text>
+                    <Text style={styles.filterSubLabel}>{language === 'en' ? 'Confirm New Password / PIN' : 'አዲሱን ያረጋግጡ'}</Text>
                     <TextInput value={profileConfirmPw} onChangeText={setProfileConfirmPw} secureTextEntry style={styles.formInput} />
 
                     <TouchableOpacity
                       disabled={profileSaving}
-                      style={[styles.primaryButton, { borderRadius: 6, backgroundColor: '#57192C', opacity: profileSaving ? 0.6 : 1 }]}
+                      style={[styles.primaryButton, { borderRadius: 8, backgroundColor: '#242024', opacity: profileSaving ? 0.6 : 1 }]}
                       onPress={() => void changeProfilePassword()}
                     >
-                      <Text style={styles.primaryButtonText}>Update Password / PIN</Text>
+                      <Text style={styles.primaryButtonText}>{language === 'en' ? 'Update Password' : 'የይለፍ ቃል ቀይር'}</Text>
                     </TouchableOpacity>
                   </View>
+
+                  {/* Clean Access & Permissions Ledger */}
+                  <View style={styles.adminSectionCard}>
+                    <Text style={styles.adminCardTitle}>
+                      {language === 'en' ? 'Access & Permissions' : 'ፈቃዶች እና መዳረሻ'}
+                    </Text>
+                    <View style={{ marginTop: 6 }}>
+                      {(isOwnerUser
+                        ? ['All branches (Men, Women, Kids)', 'Approve & publish catalog items', 'Verify bank, Telebirr & Chapa payments', 'Manage staff roles & permissions', 'Configure store banks, hero & promos', 'Export CSV reports & audit downloads']
+                        : Object.entries(currentUser?.permissions ?? {}).filter(([, ok]) => Boolean(ok)).map(([perm]) => perm.replace(/_/g, ' '))
+                      ).map((cap) => (
+                        <Text key={`st-cap-${cap}`} style={{ fontSize: 12, color: '#242024', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
+                          ✓  {cap}
+                        </Text>
+                      ))}
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={handleLogout}
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: '#FECACA',
+                      borderRadius: 10,
+                      paddingVertical: 12,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ color: '#DC2626', fontSize: 12.5, fontWeight: '700' }}>
+                      {language === 'en' ? 'Sign Out of Account' : 'ከመለያ ውጣ'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -23874,10 +24540,24 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     marginTop: 14,
   },
+  footerLogoBadge: {
+    backgroundColor: COLORS.white,
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   footerLogoWhite: {
-    width: 112,
-    height: 28,
-    tintColor: COLORS.white,
+    width: 96,
+    height: 24,
+  },
+  footerOnlineStoreLabel: {
+    marginLeft: 8,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.3,
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   footerTopRow: {
     flexDirection: 'row',

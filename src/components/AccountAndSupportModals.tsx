@@ -637,8 +637,14 @@ export function AuthAccountModal({
         className="max-h-[92vh] w-full max-w-md overflow-y-auto border border-[#E5E7EB] bg-white p-5 md:p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <img src={logoSrc} alt="Belika" className="h-8 w-auto object-contain" />
+          <div className="flex flex-col gap-2">
+            <div className="inline-flex items-center gap-2">
+              <img src={logoSrc} alt="BELIKA" className="h-7 w-auto shrink-0 object-contain" />
+              <span aria-hidden="true" className="h-4 w-px bg-[#D6CFC7]" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#52525B]">
+                Online Store
+              </span>
+            </div>
             <div>
               <h3 className="font-display text-lg font-bold text-[#242024]">
                 {resetStep
@@ -1736,9 +1742,17 @@ export function TrackOrderLookupModal({
 
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/orders/track?orderId=${encodeURIComponent(cleanId)}&phone=${encodeURIComponent(phoneInput.trim())}`,
-      );
+      const res = await fetch('/api/orders/track', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          orderId: cleanId,
+          phone: phoneInput.trim(),
+        }),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data?.order) {

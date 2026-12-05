@@ -1,4 +1,5 @@
 import React from 'react';
+import belikaLogoTransparent from '../assets/belika_logo_transparent.png';
 
 interface IconProps extends React.SVGProps<SVGSVGElement> {
   className?: string;
@@ -63,57 +64,66 @@ export function GoogleMapsIcon({ className = 'h-4 w-4', size, ...props }: IconPr
 }
 
 /**
- * Vector BELIKA interlocking geometric emblem in primary burgundy (#70243A)
- * and sparing champagne gold (#C5A46D), or inverted white + champagne gold on dark headers.
+ * Protected official BELIKA brand lockup using the original, unaltered
+ * `src/assets/belika_logo_transparent.png` image asset paired with a separate
+ * "Online Store" text element. Never redraws, recolors, crops, or distorts the logo.
  */
-export function BelikaLogoMark({
-  className = 'h-7 w-6',
-  variant = 'light',
-}: {
-  className?: string;
-  variant?: 'light' | 'dark';
-}) {
-  const primaryFill = variant === 'dark' ? '#FFFFFF' : '#70243A';
-  return (
-    <svg viewBox="0 0 256 320" aria-hidden="true" className={className}>
-      <path d="M24 64 H156 V100 H60 V208 L112 156 V206 L24 294 Z" fill={primaryFill} />
-      <path
-        d="M232 200 H100 V164 H196 V56 L144 108 V58 L232 -30 Z"
-        transform="translate(0, 48)"
-        fill="#C5A46D"
-      />
-    </svg>
-  );
-}
-
 export function BelikaWordmark({
   variant = 'light',
   size = 'md',
+  showSubtitle = true,
+  className = '',
 }: {
   variant?: 'light' | 'dark';
   size?: 'sm' | 'md' | 'lg';
+  showSubtitle?: boolean;
+  className?: string;
 }) {
-  const markSize =
+  const imgHeight =
     size === 'sm'
-      ? 'h-5 w-4'
+      ? 'h-5 sm:h-6'
       : size === 'lg'
-        ? 'h-8 w-7'
-        : 'h-6 w-5 sm:h-7 sm:w-6';
-  const textSize =
+        ? 'h-9 sm:h-10'
+        : 'h-6 sm:h-7';
+  const dividerClass =
+    variant === 'dark' ? 'bg-white/25' : 'bg-[#D6CFC7]';
+  const labelSize =
     size === 'sm'
-      ? 'text-[18px] tracking-[0.14em]'
+      ? 'text-[9px] tracking-[0.14em]'
       : size === 'lg'
-        ? 'text-[26px] tracking-[0.12em]'
-        : 'text-[21px] sm:text-[24px] tracking-[0.13em]';
-  const textColor = variant === 'dark' ? 'text-white' : 'text-[#242024]';
+        ? 'text-[11px] tracking-[0.16em]'
+        : 'text-[9px] sm:text-[10px] tracking-[0.15em]';
+  const labelColor =
+    variant === 'dark' ? 'text-white/85' : 'text-[#52525B]';
+
+  const logoImg = (
+    <img
+      src={belikaLogoTransparent}
+      alt="BELIKA"
+      className={`${imgHeight} w-auto shrink-0 object-contain`}
+      draggable={false}
+    />
+  );
 
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 select-none">
-      <BelikaLogoMark className={`${markSize} shrink-0`} variant={variant} />
-      <span className={`font-display leading-none font-bold ${textSize} ${textColor}`}>
-        BELIKA
-      </span>
+    <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap select-none sm:gap-2.5 ${className}`}>
+      {variant === 'dark' ? (
+        <span className="inline-flex shrink-0 items-center rounded-[4px] bg-white px-2 py-1 shadow-xs">
+          {logoImg}
+        </span>
+      ) : (
+        logoImg
+      )}
+      {showSubtitle && (
+        <>
+          <span aria-hidden="true" className={`h-4 w-px shrink-0 ${dividerClass}`} />
+          <span className={`font-sans font-semibold uppercase leading-none ${labelSize} ${labelColor}`}>
+            Online Store
+          </span>
+        </>
+      )}
     </span>
   );
 }
 
+export const BelikaBrandLockup = BelikaWordmark;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -25,7 +25,6 @@ import {
   Tag,
   TrendingUp,
   Truck,
-  UserCheck,
   Users,
   X,
   XCircle,
@@ -119,6 +118,7 @@ export interface AdminDashboardModuleProps {
   ) => { ok: boolean; message?: string };
   onMarkNotificationsRead?: (id?: string) => void;
   onDownloadCsvReport: (reportType: 'sales' | 'inventory') => Promise<void>;
+  openNotificationsSignal?: number;
   onToast: (type: 'info' | 'error', text: string) => void;
 }
 
@@ -150,6 +150,7 @@ export function AdminDashboardModule({
   onAdjustStock,
   onMarkNotificationsRead,
   onDownloadCsvReport,
+  openNotificationsSignal,
   onToast,
 }: AdminDashboardModuleProps) {
   const isOwner = currentUser.role === 'owner';
@@ -177,6 +178,12 @@ export function AdminDashboardModule({
   const [proofPreviewOrder, setProofPreviewOrder] = useState<StoreOrder | null>(null);
   const [quickReplyDrafts, setQuickReplyDrafts] = useState<Record<string, string>>({});
   const [replyOpenMsgId, setReplyOpenMsgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openNotificationsSignal && openNotificationsSignal > 0) {
+      setShowNotificationsSheet(true);
+    }
+  }, [openNotificationsSignal]);
 
   const resolvePaymentLogo = (method?: string): string | undefined => {
     if (!branches || !method) return undefined;
@@ -316,15 +323,28 @@ export function AdminDashboardModule({
     [scopedSupport],
   );
 
+  const stockConflictOrders = useMemo(
+    () =>
+      scopedOrders.filter(
+        (o) =>
+          o.status === 'requested' &&
+          o.paymentStatus === 'gateway_verified' &&
+          typeof o.note === 'string' &&
+          o.note.includes('STOCK CONFLICT'),
+      ),
+    [scopedOrders],
+  );
+
   const queueCounts = useMemo(
     () => ({
       approvals: pendingApprovalProducts.length,
-      payments: metrics.pendingVerificationOrders.length,
+      payments: metrics.pendingVerificationOrders.length + stockConflictOrders.length,
       disputes: openDisputes.length,
       stock: lowStockItems.length + rejectedOrFlaggedProducts.length,
       all:
         pendingApprovalProducts.length +
         metrics.pendingVerificationOrders.length +
+        stockConflictOrders.length +
         openDisputes.length +
         lowStockItems.length +
         rejectedOrFlaggedProducts.length,
@@ -332,6 +352,7 @@ export function AdminDashboardModule({
     [
       pendingApprovalProducts.length,
       metrics.pendingVerificationOrders.length,
+      stockConflictOrders.length,
       openDisputes.length,
       lowStockItems.length,
       rejectedOrFlaggedProducts.length,
@@ -467,175 +488,145 @@ export function AdminDashboardModule({
   return (
     <div className="min-h-full bg-[#FAF7F2] text-[#242024]">
       {/* Sticky Top Workspace Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[#70243A]">
-              {language === 'en' ? 'Live Store' : 'ቀጥታ መደብር'}
-              <span className="mx-1.5 text-[#C5A46D]">·</span>
-              <span className="font-medium normal-case tracking-normal text-[#52525B]">
-                {scopedBranch ? `Belika ${scopedBranch}` : 'All Shops (Men · Women · Kids)'}
-              </span>
-            </p>
-            <h1 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-[#242024] sm:text-[1.65rem]">
-              {isOwner
-                ? language === 'en'
-                  ? 'Owner Command Center'
-                  : 'የባለቤት መቆጣጠሪያ'
-                : language === 'en'
-                  ? `${currentUser.assignedBranch} Merchant Hub`
-                  : 'የነጋዴ ማዕከል'}
-            </h1>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Notifications Drawer Trigger */}
-            <button
-              type="button"
-              onClick={() => setShowNotificationsSheet(true)}
-              aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
-              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#57192C] active:scale-[0.98]"
-            >
-              <Bell className="h-5 w-5" />
-              {unreadNotifications.length > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#70243A] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
-                  {unreadNotifications.length > 99 ? '99+' : unreadNotifications.length}
+      <div className="mx-auto max-w-6xl space-y-4 px-3.5 py-3.5 sm:px-6 sm:py-5">
+        {/* 0. Crisp Inline Command Header + Single-Row 4-Segment Branch Switcher */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11px] font-medium text-[#70243A]">
+                {isOwner
+                  ? language === 'en'
+                    ? 'Store Owner'
+                    : 'ባለቤት'
+                  : language === 'en'
+                    ? 'Branch Merchant'
+                    : 'ነጋዴ'}
+                <span className="mx-1.5 text-[#C5A46D]" aria-hidden="true">·</span>
+                <span className="text-[#52525B]">
+                  {scopedBranch
+                    ? `Belika ${scopedBranch}`
+                    : language === 'en'
+                      ? 'All Shops (ETB)'
+                      : 'ሁሉም ቅርንጫፎች (ETB)'}
                 </span>
-              )}
-            </button>
-
-            {/* Quick-Action + Button */}
-            <button
-              type="button"
-              onClick={() => setShowQuickActionSheet(true)}
-              className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#57192C] active:scale-[0.98]"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>{language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-6">
-        {/* 0. Top Owner Profile Summary & Branch Switcher Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="shrink-0">
-                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] text-sm font-extrabold text-[#70243A]">
-                  {currentUser.avatarUrl ? (
-                    <img
-                      src={currentUser.avatarUrl}
-                      alt={currentUser.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    (currentUser.name || 'BL')
-                      .trim()
-                      .split(/\s+/)
-                      .map((p) => p[0])
-                      .join('')
-                      .slice(0, 2)
-                      .toUpperCase()
-                  )}
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="text-sm font-bold text-[#242024]">{currentUser.name}</p>
-                  <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
-                    {currentUser.jobTitle || (isOwner ? 'Owner Admin' : 'Branch Merchant')}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#71717A]">
-                  {isOwner
-                    ? 'Managing Belika Men, Belika Women & Belika Kids (ETB)'
-                    : `Assigned to Belika ${currentUser.assignedBranch}`}
-                </p>
-              </div>
+              </p>
+              <h1 className="truncate font-display text-[1.45rem] font-bold leading-tight tracking-tight text-[#242024] [text-wrap:balance] sm:text-[1.85rem]">
+                {isOwner
+                  ? language === 'en'
+                    ? 'Owner Command Center'
+                    : 'የባለቤት መቆጣጠሪያ'
+                  : language === 'en'
+                    ? `${currentUser.assignedBranch} Merchant Hub`
+                    : 'የነጋዴ ማዕከል'}
+              </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigateTab('profile')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
-              >
-                <UserCheck className="h-3.5 w-3.5 text-[#70243A]" />
-                <span>My Profile</span>
-              </button>
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => onNavigateTab('workspace')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E7E1DA] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A] sm:inline-flex"
               >
                 <Briefcase className="h-3.5 w-3.5 text-[#70243A]" />
-                <span>Shift Tasks</span>
+                <span>{language === 'en' ? 'Shift Tasks' : 'ተግባራት'}</span>
+              </button>
+
+              {/* Desktop Notifications Bell (Mobile Bell sits in the compact burgundy top bar) */}
+              <button
+                type="button"
+                onClick={() => setShowNotificationsSheet(true)}
+                aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
+                className="relative hidden h-10 w-10 items-center justify-center rounded-lg border border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A] lg:inline-flex"
+              >
+                <Bell className="h-[18px] w-[18px]" />
+                {unreadNotifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#70243A] px-1 py-0.5 font-mono text-[9.5px] font-bold leading-none text-white tabular-nums">
+                    {unreadNotifications.length > 99 ? '99+' : unreadNotifications.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Single Primary CTA */}
+              <button
+                type="button"
+                onClick={() => setShowQuickActionSheet(true)}
+                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#70243A] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">{language === 'en' ? 'Action' : 'ተግባር'}</span>
+                <span className="hidden sm:inline">
+                  {language === 'en' ? 'Quick Action' : 'ፈጣን ተግባር'}
+                </span>
               </button>
             </div>
           </div>
 
-          {isOwner && onChangeBranchFilter ? (
-            <div className="mt-3.5 border-t border-[#E5E7EB] pt-3">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-[#52525B]">
-                Branch Scope
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'All' as Department, label: 'All Shops' },
-                    { id: 'Men' as Department, label: 'Belika Men' },
-                    { id: 'Women' as Department, label: 'Belika Women' },
-                    { id: 'Kids' as Department, label: 'Belika Kids' },
-                  ] as const
-                ).map((branchBtn) => {
-                  const active = activeBranchFilter === branchBtn.id;
-                  return (
-                    <button
-                      key={`hub-branch-${branchBtn.id}`}
-                      type="button"
-                      onClick={() => onChangeBranchFilter(branchBtn.id)}
-                      className={`inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'border-[#242024] bg-[#242024] text-white'
-                          : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#70243A]'
-                      }`}
-                    >
-                      {branchBtn.label}
-                    </button>
-                  );
-                })}
-              </div>
+          {/* Single-Row 4-Segment Branch Scope Switcher (Zero orphan wrap on mobile) */}
+          {isOwner && onChangeBranchFilter && (
+            <div
+              role="group"
+              aria-label={language === 'en' ? 'Branch scope' : 'የቅርንጫፍ ምርጫ'}
+              className="grid grid-cols-4 gap-1 rounded-lg border border-[#E7E1DA] bg-[#FFFFFF] p-1 sm:inline-grid sm:w-auto sm:min-w-[380px]"
+            >
+              {(
+                [
+                  { id: 'All' as Department, short: language === 'en' ? 'All' : 'ሁሉም', full: language === 'en' ? 'All Shops' : 'ሁሉም' },
+                  { id: 'Men' as Department, short: language === 'en' ? 'Men' : 'ወንድ', full: language === 'en' ? 'Men' : 'ወንድ' },
+                  { id: 'Women' as Department, short: language === 'en' ? 'Women' : 'ሴት', full: language === 'en' ? 'Women' : 'ሴት' },
+                  { id: 'Kids' as Department, short: language === 'en' ? 'Kids' : 'ልጆች', full: language === 'en' ? 'Kids' : 'ልጆች' },
+                ] as const
+              ).map((branchBtn) => {
+                const active = activeBranchFilter === branchBtn.id;
+                return (
+                  <button
+                    key={`hub-branch-${branchBtn.id}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeBranchFilter(branchBtn.id)}
+                    className={`min-h-[38px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors sm:px-3.5 ${
+                      active
+                        ? 'bg-[#70243A] text-white'
+                        : 'text-[#52525B] hover:bg-[#FAF7F2] hover:text-[#242024]'
+                    }`}
+                  >
+                    <span className="sm:hidden">{branchBtn.short}</span>
+                    <span className="hidden sm:inline">{branchBtn.full}</span>
+                  </button>
+                );
+              })}
             </div>
-          ) : null}
+          )}
         </section>
 
-        {/* 1. Horizontal Swipeable KPI Strip (4 Cards) */}
-        <section aria-label={language === 'en' ? 'Key Performance Indicators' : 'ዋና አመልካቾች'}>
-          <div className="scrollbar-none -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
-            {/* KPI 1: Revenue */}
+        {/* 1. Full-Bleed Hairline-Ruled 2x2 KPI Grid (4x1 on Desktop) — Zero Clipping */}
+        <section
+          aria-label={language === 'en' ? 'Key Performance Indicators' : 'ዋና አመልካቾች'}
+          className="overflow-hidden rounded-xl border border-[#E7E1DA] bg-[#FFFFFF]"
+        >
+          <div className="grid grid-cols-2 divide-[#E7E1DA] lg:grid-cols-4">
+            {/* KPI 1: Gross Revenue */}
             <button
               type="button"
               onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="group flex min-h-[106px] flex-col justify-between border-r border-b border-[#E7E1DA] p-3.5 text-left transition-colors hover:bg-[#FAF7F2] sm:p-4 lg:border-b-0"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#71717A]">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="truncate text-[11px] font-medium text-[#52525B]">
                   {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#166534]">
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-[#16A34A]">
                   <TrendingUp className="h-3 w-3" />
-                  Live
+                  <span>{language === 'en' ? 'Live' : 'ቀጥታ'}</span>
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
-                ETB {metrics.totalRevenue.toLocaleString('en-US')}
+              <p className="mt-1.5 truncate font-mono text-[1.15rem] font-bold tracking-tight text-[#242024] tabular-nums sm:text-2xl">
+                <span className="mr-1 text-[11px] font-semibold text-[#71717A] sm:text-xs">ETB</span>
+                {metrics.totalRevenue.toLocaleString('en-US')}
               </p>
-              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
-                Online {metrics.onlineRevenue.toLocaleString('en-US')} · POS{' '}
-                {metrics.walkInRevenue.toLocaleString('en-US')}
+              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                {language === 'en' ? 'Onl' : 'ኦንላይን'} {metrics.onlineRevenue.toLocaleString('en-US')}
+                <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                POS {metrics.walkInRevenue.toLocaleString('en-US')}
               </p>
             </button>
 
@@ -643,119 +634,133 @@ export function AdminDashboardModule({
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="min-w-[230px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="group flex min-h-[106px] flex-col justify-between border-b border-[#E7E1DA] p-3.5 text-left transition-colors hover:bg-[#FAF7F2] sm:p-4 lg:border-r lg:border-b-0"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#52525B]">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="truncate text-[11px] font-medium text-[#52525B]">
                   {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
                 </span>
                 <span
-                  className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    metrics.requestedCount > 0
-                      ? 'bg-[#FEF3C7] text-[#92400E]'
-                      : 'bg-[#DCFCE7] text-[#166534]'
+                  className={`shrink-0 whitespace-nowrap text-[10px] font-semibold tabular-nums ${
+                    metrics.requestedCount > 0 ? 'text-[#D97706]' : 'text-[#16A34A]'
                   }`}
                 >
                   {metrics.requestedCount > 0
-                    ? `${metrics.requestedCount} New`
+                    ? `${metrics.requestedCount} ${language === 'en' ? 'new' : 'አዲስ'}`
                     : language === 'en'
-                      ? 'On Track'
-                      : 'በጥሩ ሁኔታ'}
+                      ? 'On track'
+                      : 'በጥሩ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
+              <p className="mt-1.5 font-mono text-[1.15rem] font-bold tracking-tight text-[#242024] tabular-nums sm:text-2xl">
                 {metrics.activeOrdersCount}
               </p>
-              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
-                {metrics.confirmedCount} Packing · {metrics.outForDeliveryCount} Out for delivery
+              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                {metrics.confirmedCount} {language === 'en' ? 'pack' : 'ዝግጅት'}
+                <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                {metrics.outForDeliveryCount} {language === 'en' ? 'transit' : 'በመንገድ'}
               </p>
             </button>
 
-            {/* KPI 3: Pending Payouts / Transfer Review */}
+            {/* KPI 3: Pending Payouts & Stock Conflicts */}
             <button
               type="button"
               onClick={() => {
                 setQueueFilter('payments');
                 setQueueOpen(true);
               }}
-              className="min-w-[240px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="group flex min-h-[106px] flex-col justify-between border-r border-[#E7E1DA] p-3.5 text-left transition-colors hover:bg-[#FAF7F2] sm:p-4"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#52525B]">
-                  {language === 'en' ? 'Pending Payouts' : 'ክፍያ ማረጋገጫ'}
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="truncate text-[11px] font-medium text-[#52525B]">
+                  {language === 'en' ? 'Pending Payouts' : 'ክፍያ ማጣሪያ'}
                 </span>
                 <span
-                  className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                    metrics.pendingVerificationOrders.length > 0
-                      ? 'bg-[#FEF3C7] text-[#92400E]'
-                      : 'bg-[#DCFCE7] text-[#166534]'
+                  className={`shrink-0 whitespace-nowrap text-[10px] font-semibold tabular-nums ${
+                    stockConflictOrders.length > 0
+                      ? 'text-[#DC2626]'
+                      : metrics.pendingVerificationOrders.length > 0
+                        ? 'text-[#D97706]'
+                        : 'text-[#16A34A]'
                   }`}
                 >
-                  {metrics.pendingVerificationOrders.length}{' '}
-                  {language === 'en' ? 'Checks' : 'ማጣሪያ'}
+                  {stockConflictOrders.length > 0
+                    ? `${stockConflictOrders.length} ${language === 'en' ? 'conflict' : 'ግጭት'}`
+                    : metrics.pendingVerificationOrders.length > 0
+                      ? `${metrics.pendingVerificationOrders.length} ${language === 'en' ? 'checks' : 'ማጣሪያ'}`
+                      : language === 'en'
+                        ? 'Clear'
+                        : 'ንጹህ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
-                ETB {metrics.pendingPayoutAmount.toLocaleString('en-US')}
+              <p className="mt-1.5 truncate font-mono text-[1.15rem] font-bold tracking-tight text-[#242024] tabular-nums sm:text-2xl">
+                <span className="mr-1 text-[11px] font-semibold text-[#71717A] sm:text-xs">ETB</span>
+                {metrics.pendingPayoutAmount.toLocaleString('en-US')}
               </p>
-              <p className="mt-1.5 text-[11px] text-[#52525B]">
-                {metrics.pendingVerificationOrders.length > 0
+              <p className="mt-1.5 truncate text-[11px] text-[#71717A]">
+                {stockConflictOrders.length > 0
                   ? language === 'en'
-                    ? 'Telebirr / Bank transfers awaiting review'
-                    : 'የባንክ/ቴሌብር ማረጋገጫ የሚጠብቁ'
-                  : language === 'en'
-                    ? 'All non-COD transfers reconciled'
-                    : 'ሁሉም ክፍያዎች ተረጋግጠዋል'}
+                    ? 'Paid Chapa stock check'
+                    : 'የቻፓ ክምችት ማጣሪያ'
+                  : metrics.pendingVerificationOrders.length > 0
+                    ? language === 'en'
+                      ? 'Transfers awaiting review'
+                      : 'ማረጋገጫ የሚጠብቁ'
+                    : language === 'en'
+                      ? 'All transfers reconciled'
+                      : 'ሁሉም ተረጋግጠዋል'}
               </p>
             </button>
 
-            {/* KPI 4: Conversion & Fulfillment */}
+            {/* KPI 4: Fulfillment & Conversion */}
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
-              className="min-w-[220px] shrink-0 snap-start rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 text-left shadow-[0_1px_2px_rgba(36,32,36,0.04)] transition-colors hover:border-[#70243A] sm:min-w-0"
+              className="group flex min-h-[106px] flex-col justify-between p-3.5 text-left transition-colors hover:bg-[#FAF7F2] sm:p-4"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#52525B]">
-                  {language === 'en' ? 'Conversion Rate' : 'የግዢ ምጣኔ'}
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="truncate text-[11px] font-medium text-[#52525B]">
+                  {language === 'en' ? 'Fulfillment' : 'የማድረስ ምጣኔ'}
                 </span>
-                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A] tabular-nums">
-                  {metrics.fulfillmentRate}% Fulfilled
+                <span className="shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold text-[#70243A] tabular-nums">
+                  {metrics.conversionRate}% {language === 'en' ? 'conv' : 'ግዢ'}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-[#242024] tabular-nums">
-                {metrics.conversionRate}%
+              <p className="mt-1.5 font-mono text-[1.15rem] font-bold tracking-tight text-[#242024] tabular-nums sm:text-2xl">
+                {metrics.fulfillmentRate}%
               </p>
-              <p className="mt-1.5 text-[11px] text-[#52525B] tabular-nums">
-                {metrics.uniqueBuyerCount} active buyers · {registeredCustomers.length} accounts
+              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                {metrics.uniqueBuyerCount} {language === 'en' ? 'buyers' : 'ገዢ'}
+                <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                {registeredCustomers.length} {language === 'en' ? 'accounts' : 'መለያ'}
               </p>
             </button>
           </div>
         </section>
 
+        {/* Asymmetric Desktop Operations Split (Mobile: Pipeline -> Queue -> Tools | Desktop: Queue 7/12 Left, Pipeline + Tools 5/12 Right) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
         {/* 2. Order Fulfillment Progress Bar Card */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+        <section className="rounded-xl border border-[#E7E1DA] bg-[#FFFFFF] lg:col-span-5 lg:col-start-8 lg:row-start-1">
           <button
             type="button"
             onClick={() => setFulfillmentOpen((prev) => !prev)}
-            className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
+            className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAF7F2] sm:px-5"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
-                <Truck className="h-4 w-4" />
-              </div>
+              <Truck className="h-4 w-4 shrink-0 text-[#70243A]" />
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#242024]">
-                  {language === 'en' ? 'Order Fulfillment Pipeline' : 'የትዕዛዝ አፈጻጸም ሂደት'}
+                <h2 className="truncate text-sm font-semibold text-[#242024]">
+                  {language === 'en' ? 'Fulfillment Pipeline' : 'የትዕዛዝ አፈጻጸም'}
                 </h2>
-                <p className="text-xs text-[#52525B] tabular-nums">
-                  {metrics.completedCount} of {metrics.totalNonCancelled} active orders completed (
-                  {metrics.fulfillmentRate}%)
+                <p className="truncate text-xs text-[#71717A] tabular-nums">
+                  {metrics.completedCount} / {metrics.totalNonCancelled}{' '}
+                  {language === 'en' ? 'completed' : 'ተጠናቀዋል'}
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full bg-[#F0E4E7] px-2.5 py-1 font-mono text-xs font-bold text-[#70243A] tabular-nums">
+              <span className="font-mono text-xs font-bold text-[#70243A] tabular-nums">
                 {metrics.fulfillmentRate}%
               </span>
               {fulfillmentOpen ? (
@@ -871,43 +876,38 @@ export function AdminDashboardModule({
           )}
         </section>
 
-        {/* 3. Action-Required Queue (Approvals, Payments, Disputes, Flagged / Low Stock) */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
-          <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+        {/* 3. Action-Required Queue (Approvals, Payments & Chapa Stock Conflicts, Disputes, Low Stock) */}
+        <section className="rounded-xl border border-[#E7E1DA] bg-[#FFFFFF] lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
             <button
               type="button"
               onClick={() => setQueueOpen((prev) => !prev)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              className="flex min-w-0 flex-1 items-center justify-between gap-2.5 text-left"
             >
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                  queueCounts.all > 0
-                    ? 'bg-[#FEF2F2] text-[#DC2626]'
-                    : 'bg-[#DCFCE7] text-[#166534]'
-                }`}
-              >
-                <AlertTriangle className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-[#242024]">
-                    {language === 'en' ? 'Action-Required Queue' : 'አፋጣኝ እርምጃ የሚጠብቁ'}
+              <div className="flex min-w-0 items-center gap-2.5">
+                <AlertTriangle
+                  className={`h-4 w-4 shrink-0 ${
+                    queueCounts.all > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-[#242024]">
+                    {language === 'en' ? 'Action Queue' : 'አፋጣኝ ተግባራት'}
+                    <span className="mx-1.5 text-[#C5A46D]" aria-hidden="true">·</span>
+                    <span
+                      className={`font-mono text-xs font-bold tabular-nums ${
+                        queueCounts.all > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                      }`}
+                    >
+                      {queueCounts.all}
+                    </span>
                   </h2>
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                      queueCounts.all > 0
-                        ? 'bg-[#FEF2F2] text-[#DC2626]'
-                        : 'bg-[#DCFCE7] text-[#166534]'
-                    }`}
-                  >
-                    {queueCounts.all}
-                  </span>
+                  <p className="truncate text-xs text-[#71717A]">
+                    {language === 'en'
+                      ? 'Approvals, transfers, disputes & low stock'
+                      : 'ማረጋገጫዎች፣ ክፍያዎች፣ ጥያቄዎች እና ክምችት'}
+                  </p>
                 </div>
-                <p className="text-xs text-[#52525B]">
-                  {language === 'en'
-                    ? 'Approvals, transfer proofs, customer disputes & flagged stock'
-                    : 'የእቃ ማረጋገጫ፣ የክፍያ ማጣሪያ፣ ጥያቄዎች እና ክምችት'}
-                </p>
               </div>
               {queueOpen ? (
                 <ChevronUp className="h-4 w-4 shrink-0 text-[#71717A]" />
@@ -918,57 +918,120 @@ export function AdminDashboardModule({
           </div>
 
           {queueOpen && (
-            <div className="border-t border-[#E5E7EB] px-4 pt-3 pb-4 sm:px-5">
-              {/* Filter Tabs */}
-              <div className="scrollbar-none -mx-1 mb-3.5 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            <div className="border-t border-[#E7E1DA] px-4 pt-2 pb-4 sm:px-5">
+              {/* Crisp Single-Row Underline Filter Tabs (Zero mid-word edge clipping on 360px+) */}
+              <div
+                role="tablist"
+                aria-label={language === 'en' ? 'Filter action queue' : 'ተግባራትን አጣራ'}
+                className="mb-3 grid grid-cols-5 border-b border-[#E7E1DA]"
+              >
                 {(
                   [
-                    { id: 'all', label: 'All', count: queueCounts.all },
-                    { id: 'approvals', label: 'Approvals', count: queueCounts.approvals },
-                    { id: 'payments', label: 'Transfers', count: queueCounts.payments },
-                    { id: 'disputes', label: 'Disputes', count: queueCounts.disputes },
-                    { id: 'stock', label: 'Flagged Stock', count: queueCounts.stock },
+                    { id: 'all', short: 'All', full: 'All', count: queueCounts.all },
+                    { id: 'approvals', short: 'Appr', full: 'Approvals', count: queueCounts.approvals },
+                    { id: 'payments', short: 'Pay', full: 'Transfers', count: queueCounts.payments },
+                    { id: 'disputes', short: 'Disp', full: 'Disputes', count: queueCounts.disputes },
+                    { id: 'stock', short: 'Stock', full: 'Stock', count: queueCounts.stock },
                   ] as const
-                ).map((pill) => {
-                  const active = queueFilter === pill.id;
+                ).map((tab) => {
+                  const active = queueFilter === tab.id;
                   return (
                     <button
-                      key={pill.id}
+                      key={tab.id}
+                      role="tab"
+                      aria-selected={active}
                       type="button"
-                      onClick={() => setQueueFilter(pill.id)}
-                      className={`inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-[#70243A] text-white'
-                          : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:border-[#242024] hover:text-[#242024]'
+                      onClick={() => setQueueFilter(tab.id)}
+                      className={`relative flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap px-1 text-[11px] font-semibold transition-colors sm:text-xs ${
+                        active ? 'text-[#70243A]' : 'text-[#71717A] hover:text-[#242024]'
                       }`}
                     >
-                      <span className="whitespace-nowrap shrink-0">{pill.label}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#242024]'
-                        }`}
-                      >
-                        {pill.count}
-                      </span>
+                      <span className="sm:hidden">{tab.short}</span>
+                      <span className="hidden sm:inline">{tab.full}</span>
+                      {tab.count > 0 && (
+                        <span
+                          className={`font-mono text-[10px] font-bold tabular-nums ${
+                            active ? 'text-[#70243A]' : 'text-[#DC2626]'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                      {active && (
+                        <span className="absolute right-1.5 bottom-0 left-1.5 h-[2px] bg-[#70243A]" />
+                      )}
                     </button>
                   );
                 })}
               </div>
 
               {queueCounts.all === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAF7F2] px-4 py-8 text-center">
-                  <CheckCircle2 className="h-8 w-8 text-[#166534]" />
-                  <p className="mt-2 text-sm font-bold text-[#242024]">
-                    {language === 'en' ? 'Queue is completely clear' : 'ሁሉም ስራዎች ተጠናቀዋል'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#71717A]">
-                    {language === 'en'
-                      ? 'No pending approvals, unverified transfers, open disputes, or critical low-stock variants.'
-                      : 'ምንም የሚጠበቅ ማረጋገጫ ወይም አስቸኳይ ክምችት የለም።'}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#16A34A]" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#242024]">
+                        {language === 'en' ? 'All clear' : 'ሁሉም ንጹህ ነው'}
+                      </p>
+                      <p className="truncate text-[11px] text-[#71717A]">
+                        {language === 'en'
+                          ? 'No pending approvals, transfers, disputes, or low stock.'
+                          : 'ምንም የሚጠበቅ አፋጣኝ ስራ የለም።'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('inventory', { focusUpload: true })}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-[#70243A] hover:text-[#57192C]"
+                  >
+                    <span>{language === 'en' ? 'Add item' : 'እቃ ጨምር'}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-2.5">
+                  {/* 0. Urgent Captured Chapa Payments with Insufficient Stock */}
+                  {(queueFilter === 'all' || queueFilter === 'payments') &&
+                    stockConflictOrders.map((order) => (
+                      <div
+                        key={`queue-conflict-${order.id}`}
+                        className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-semibold text-[#DC2626]">
+                              {language === 'en'
+                                ? 'Paid · Stock conflict · Review required'
+                                : 'ተከፍሏል · የክምችት ግጭት · ማጣሪያ ያስፈልጋል'}
+                              <span className="mx-1.5 text-[#DC2626]/50" aria-hidden="true">·</span>
+                              <span className="font-mono text-[#242024]">#{order.id}</span>
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-[#242024]">
+                              {order.customerName}
+                              <span className="mx-1.5 text-[#C5A46D]" aria-hidden="true">·</span>
+                              <span className="font-mono text-[#70243A] tabular-nums">
+                                ETB {order.total.toLocaleString('en-US')}
+                              </span>
+                            </p>
+                            <p className="mt-1 text-xs text-[#52525B]">{order.note}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onNavigateTab('orders', {
+                                ordersSubTab: 'orders',
+                                focusedOrderId: order.id,
+                              })
+                            }
+                            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#70243A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#57192C]"
+                          >
+                            <span>{language === 'en' ? 'Review Order' : 'ትዕዛዝ እይ'}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   {/* A. Pending Merchant Product Approvals (Clickable Product Card + Preview Modal) */}
                   {(queueFilter === 'all' || queueFilter === 'approvals') &&
                     pendingApprovalProducts.map((prod) => {
@@ -1399,10 +1462,10 @@ export function AdminDashboardModule({
           )}
         </section>
 
-        {/* 4. Folded Quick Management & Exports Folder */}
+        {/* 4. Compact Management & CSV Tools Drawer */}
         <section
           aria-label={language === 'en' ? 'Secondary Tools & Exports' : 'ተጨማሪ መሳሪያዎች'}
-          className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
+          className="overflow-hidden rounded-xl border border-[#E7E1DA] bg-[#FFFFFF] lg:col-span-5 lg:col-start-8 lg:row-start-2"
         >
           <button
             type="button"
@@ -1410,25 +1473,33 @@ export function AdminDashboardModule({
             className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAF7F2] sm:px-5"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F4F5] text-[#242024]">
-                {quickToolsOpen ? (
-                  <FolderOpen className="h-4 w-4 text-[#70243A]" />
-                ) : (
-                  <FolderClosed className="h-4 w-4 text-[#70243A]" />
-                )}
-              </div>
+              {quickToolsOpen ? (
+                <FolderOpen className="h-4 w-4 shrink-0 text-[#70243A]" />
+              ) : (
+                <FolderClosed className="h-4 w-4 shrink-0 text-[#70243A]" />
+              )}
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#242024]">
-                  {language === 'en' ? 'Quick Management & CSV Tools' : 'ፈጣን አስተዳደር እና ሪፖርቶች'}
+                <h2 className="truncate text-sm font-semibold text-[#242024]">
+                  {language === 'en' ? 'Management & CSV Tools' : 'አስተዳደር እና CSV ሪፖርቶች'}
                 </h2>
-                <p className="text-xs text-[#71717A] tabular-nums">
-                  {publishedProductsCount} Live · {scopedShopSales.length} POS Sales · {activePromosCount} Active Promos
+                <p className="truncate text-xs text-[#71717A] tabular-nums">
+                  {publishedProductsCount} {language === 'en' ? 'live' : 'ንቁ'}
+                  <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                  {scopedShopSales.length} POS
+                  <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                  {activePromosCount} {language === 'en' ? 'promos' : 'ቅናሾች'}
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11px] font-semibold text-[#242024]">
-                {quickToolsOpen ? 'Hide Tools' : 'Open Folder'}
+            <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#70243A]">
+              <span className="whitespace-nowrap">
+                {quickToolsOpen
+                  ? language === 'en'
+                    ? 'Hide'
+                    : 'ደብቅ'
+                  : language === 'en'
+                    ? 'Open'
+                    : 'ክፈት'}
               </span>
               {quickToolsOpen ? (
                 <ChevronUp className="h-4 w-4 text-[#71717A]" />
@@ -1626,6 +1697,7 @@ export function AdminDashboardModule({
             </div>
           )}
         </section>
+        </div>
       </div>
 
       {/* Bottom Sheet: Notifications Center */}

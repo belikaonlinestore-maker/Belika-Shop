@@ -418,16 +418,22 @@ export default function App() {
   const [detailInitialColor, setDetailInitialColor] = useState<string | null>(null);
   const [detailInitialSize, setDetailInitialSize] = useState<string | null>(null);
 
-  // Flash Sale Countdown Timer
-  const [flashTime, setFlashTime] = useState({ hours: 2, minutes: 48, seconds: 15 });
+  // Daily Seasonal Offer Countdown anchored to real Addis Ababa (EAT, UTC+3) midnight
+  const computeEatDayRemaining = () => {
+    const eatOffsetMs = 3 * 60 * 60 * 1000;
+    const nowEat = Date.now() + eatOffsetMs;
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const remainingSec = Math.max(0, Math.floor((msPerDay - (nowEat % msPerDay)) / 1000));
+    return {
+      hours: Math.floor(remainingSec / 3600),
+      minutes: Math.floor((remainingSec % 3600) / 60),
+      seconds: remainingSec % 60,
+    };
+  };
+  const [flashTime, setFlashTime] = useState(computeEatDayRemaining);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setFlashTime((prev) => {
-        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
-        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
-        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        return { hours: 3, minutes: 59, seconds: 59 };
-      });
+      setFlashTime(computeEatDayRemaining());
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
