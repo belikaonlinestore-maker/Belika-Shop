@@ -26,6 +26,7 @@ import {
   COPY,
   Department,
   formatPaymentMethodLabel,
+  getProductThumbnail,
   Language,
   OrderStatus,
   PaymentMethod,
@@ -354,19 +355,19 @@ export function OrdersInboxModule({
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#242024]">
+    <div className="min-h-screen bg-background pb-24 text-charcoal">
       {/* Sticky Header & 4 Unified CRM/Dispatch Sub-Tabs */}
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-6xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
+                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
                   {language === 'en' ? 'Fulfillment & CRM Hub' : 'ትዕዛዝ እና ደንበኛ ማዕከል'}
                 </span>
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
+              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
                 {subTab === 'orders'
                   ? language === 'en'
                     ? 'Customer Orders & Rider Dispatch'
@@ -390,7 +391,7 @@ export function OrdersInboxModule({
                 type="button"
                 disabled={customersLoading}
                 onClick={() => void onRefreshCustomers()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${customersLoading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -404,8 +405,8 @@ export function OrdersInboxModule({
               onClick={() => setSubTab('orders')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'orders'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
@@ -416,8 +417,8 @@ export function OrdersInboxModule({
               onClick={() => setSubTab('messages')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'messages'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5 shrink-0" />
@@ -436,8 +437,8 @@ export function OrdersInboxModule({
               }}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'customers'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <Users className="h-3.5 w-3.5 shrink-0" />
@@ -448,8 +449,8 @@ export function OrdersInboxModule({
               onClick={() => setSubTab('waitlist')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'waitlist'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -479,13 +480,13 @@ export function OrdersInboxModule({
                       ? 'Search support inquiries by customer, topic, or message…'
                       : 'Search customers by name, phone (+2519…), or email…'
                 }
-                className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-white py-2 pr-9 pl-10 text-xs text-[#242024] shadow-[0_1px_2px_rgba(36,32,36,0.03)] focus:border-[#70243A] focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-white py-2 pr-9 pl-10 text-xs text-charcoal shadow-[0_1px_2px_rgba(36,36,44,0.03)] focus:border-accent-strong focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#71717A] hover:text-[#242024]"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#71717A] hover:text-charcoal"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -510,8 +511,8 @@ export function OrdersInboxModule({
                     onClick={() => setStatusFilter(pill.id)}
                     className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                       statusFilter === pill.id
-                        ? 'bg-[#70243A] text-white'
-                        : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-[#242024]'
+                        ? 'bg-charcoal text-white'
+                        : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-charcoal'
                     }`}
                   >
                     <span className="whitespace-nowrap shrink-0">{pill.label}</span>
@@ -528,7 +529,7 @@ export function OrdersInboxModule({
             {filteredOrders.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-12 text-center lg:col-span-2">
                 <ShoppingBag className="mx-auto h-8 w-8 text-[#A1A1AA]" />
-                <p className="mt-2 text-sm font-bold text-[#242024]">
+                <p className="mt-2 text-sm font-bold text-charcoal">
                   {t.noOrders}
                 </p>
                 <p className="mt-1 text-xs text-[#71717A]">
@@ -543,9 +544,9 @@ export function OrdersInboxModule({
                   <article
                     key={order.id}
                     id={`staff-order-${order.id}`}
-                    className={`rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5 ${
+                    className={`rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5 ${
                       isFocused
-                        ? 'border-[#70243A] ring-2 ring-[#70243A]/20'
+                        ? 'border-accent-strong ring-2 ring-accent-strong/20'
                         : 'border-[#E5E7EB]'
                     }`}
                   >
@@ -559,20 +560,20 @@ export function OrdersInboxModule({
                           setDetailOrderId(order.id);
                         }
                       }}
-                      className="flex cursor-pointer flex-wrap items-start justify-between gap-3 rounded-xl border-b border-[#E5E7EB] pb-3 transition-colors hover:bg-[#FAF7F2]/70"
+                      className="flex cursor-pointer flex-wrap items-start justify-between gap-3 rounded-xl border-b border-[#E5E7EB] pb-3 transition-colors hover:bg-background/70"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-[#242024]">
+                          <span className="font-mono text-xs font-bold text-charcoal">
                             #{order.id}
                           </span>
-                          <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
+                          <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold uppercase text-accent-strong">
                             {order.fulfillment === 'pickup' ? t.pickup : t.delivery}
                           </span>
                           <span
                             className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                               order.status === 'completed'
-                                ? 'bg-[#DCFCE7] text-[#166534]'
+                                ? 'bg-[#DCFCE7] text-success'
                                 : order.status === 'cancelled'
                                   ? 'bg-[#FEF2F2] text-[#DC2626]'
                                   : 'bg-[#FEF3C7] text-[#92400E]'
@@ -581,7 +582,7 @@ export function OrdersInboxModule({
                             {order.status}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs font-bold text-[#242024]">
+                        <p className="mt-1 text-xs font-bold text-charcoal">
                           {order.customerName} ·{' '}
                           <span className="font-mono font-medium text-[#52525B]">
                             {order.customerPhone}
@@ -594,7 +595,7 @@ export function OrdersInboxModule({
                               customLogoUrl={resolveOrderBranchLogo(order, order.paymentMethod)}
                               size="xs"
                             />
-                            <span className="font-semibold text-[#242024]">
+                            <span className="font-semibold text-charcoal">
                               {formatPaymentMethodLabel(order.paymentMethod, language)}
                             </span>
                             {order.paymentReference && (
@@ -607,7 +608,7 @@ export function OrdersInboxModule({
                                 className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                   order.paymentStatus === 'merchant_verified' ||
                                   order.paymentStatus === 'gateway_verified'
-                                    ? 'bg-[#DCFCE7] text-[#166534]'
+                                    ? 'bg-[#DCFCE7] text-success'
                                     : order.paymentStatus === 'rejected'
                                       ? 'bg-[#FEF2F2] text-[#DC2626]'
                                       : 'bg-[#FEF3C7] text-[#92400E]'
@@ -626,13 +627,13 @@ export function OrdersInboxModule({
                       </div>
 
                       <div className="shrink-0 text-right tabular-nums">
-                        <p className="font-mono text-sm font-bold text-[#242024]">
+                        <p className="font-mono text-sm font-bold text-charcoal">
                           ETB {order.total.toLocaleString('en-US')}
                         </p>
                         <p className="text-[10px] text-[#71717A]">
                           {new Date(order.createdAt).toLocaleString()}
                         </p>
-                        <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#70243A]">
+                        <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-accent-strong">
                           <Eye className="h-3 w-3" />
                           <span>Tap for dispatch details</span>
                         </span>
@@ -642,7 +643,7 @@ export function OrdersInboxModule({
                     {/* Delivery Address & GPS Pin */}
                     {order.fulfillment === 'delivery' &&
                       (order.deliveryAddress || order.deliveryCity || order.deliverySubcity) && (
-                        <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#52525B]">
+                        <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
                           <p>
                             {order.deliveryProvider ? `[${order.deliveryProvider.toUpperCase()}] ` : ''}
                             {order.deliveryCity ? `${order.deliveryCity} · ` : ''}
@@ -655,7 +656,7 @@ export function OrdersInboxModule({
                               href={`https://www.google.com/maps/search/?api=1&query=${order.deliveryCoords.lat},${order.deliveryCoords.lng}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="mt-1 inline-flex items-center gap-1 font-semibold text-[#70243A] underline"
+                              className="mt-1 inline-flex items-center gap-1 font-semibold text-accent-strong underline"
                             >
                               <MapPin className="h-3 w-3" />
                               <span>
@@ -671,7 +672,7 @@ export function OrdersInboxModule({
                     <div className="mt-3 space-y-2">
                       {order.items.map((line) => {
                         const product = products.find((p) => p.id === line.productId);
-                        const thumb = product?.images?.[0];
+                        const thumb = getProductThumbnail(product, 0);
                         const unitPrice = product?.price ?? 0;
                         return (
                           <div
@@ -690,8 +691,8 @@ export function OrdersInboxModule({
                                 });
                               }
                             }}
-                            className={`flex items-center gap-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-2.5 transition-colors ${
-                              product ? 'cursor-pointer hover:border-[#70243A] hover:bg-white' : ''
+                            className={`flex items-center gap-3 rounded-xl border border-[#E5E7EB] bg-background p-2.5 transition-colors ${
+                              product ? 'cursor-pointer hover:border-accent-strong hover:bg-white' : ''
                             }`}
                           >
                             <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
@@ -699,6 +700,10 @@ export function OrdersInboxModule({
                                 <img
                                   src={thumb}
                                   alt={product?.name ?? 'Item'}
+                                  width={48}
+                                  height={48}
+                                  loading="lazy"
+                                  decoding="async"
                                   referrerPolicy="no-referrer"
                                   className="h-full w-full object-cover"
                                 />
@@ -710,7 +715,7 @@ export function OrdersInboxModule({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="text-xs font-bold text-[#242024]">
+                                <p className="text-xs font-bold text-charcoal">
                                   {product
                                     ? language === 'en'
                                       ? product.name
@@ -718,7 +723,7 @@ export function OrdersInboxModule({
                                     : line.productId}
                                 </p>
                                 {product && (
-                                  <span className="whitespace-nowrap rounded bg-[#F0E4E7] px-1.5 py-0.5 text-[9px] font-bold text-[#70243A]">
+                                  <span className="whitespace-nowrap rounded bg-accent-soft px-1.5 py-0.5 text-[9px] font-bold text-accent-strong">
                                     {product.department}
                                   </span>
                                 )}
@@ -732,13 +737,13 @@ export function OrdersInboxModule({
                                   {line.color} · Size {line.size} · Qty {line.quantity}
                                 </span>
                                 {unitPrice > 0 && (
-                                  <span className="font-mono font-bold text-[#242024] tabular-nums">
+                                  <span className="font-mono font-bold text-charcoal tabular-nums">
                                     ETB {(unitPrice * line.quantity).toLocaleString('en-US')}
                                   </span>
                                 )}
                               </div>
                               {line.customNote && (
-                                <p className="mt-0.5 text-[11px] font-medium text-[#70243A]">
+                                <p className="mt-0.5 text-[11px] font-medium text-accent-strong">
                                   Note: {line.customNote}
                                 </p>
                               )}
@@ -760,9 +765,9 @@ export function OrdersInboxModule({
                                     })
                                   }
                                   aria-label={`Preview ${product.name}`}
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#242024] hover:border-[#70243A]"
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                                 >
-                                  <Eye className="h-3 w-3 text-[#70243A]" />
+                                  <Eye className="h-3 w-3 text-accent-strong" />
                                   <span>View</span>
                                 </button>
                                 {onInspectProduct && (
@@ -770,7 +775,7 @@ export function OrdersInboxModule({
                                     type="button"
                                     onClick={() => onInspectProduct(product.id)}
                                     aria-label={`Edit ${product.name}`}
-                                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] font-semibold text-[#242024] hover:border-[#70243A]"
+                                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                                   >
                                     <Pencil className="h-3 w-3" />
                                     <span className="hidden sm:inline">Edit</span>
@@ -785,22 +790,22 @@ export function OrdersInboxModule({
 
                     {/* Transfer Proof */}
                     {order.paymentProofImage && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F0E4E7]/50 p-3">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-accent-soft/50 p-3">
                         <div className="flex items-center gap-2">
                           <PaymentLogoBadge
                             method={order.paymentMethod}
                             customLogoUrl={resolveOrderBranchLogo(order, order.paymentMethod)}
                             size="xs"
                           />
-                          <CreditCard className="h-4 w-4 text-[#70243A]" />
-                          <span className="text-xs font-bold text-[#242024]">
+                          <CreditCard className="h-4 w-4 text-accent-strong" />
+                          <span className="text-xs font-bold text-charcoal">
                             Transfer Receipt Uploaded
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setProofModalOrder(order)}
-                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
+                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                         >
                           Inspect Slip
                         </button>
@@ -809,7 +814,7 @@ export function OrdersInboxModule({
 
                     {/* Assigned Rider */}
                     {order.deliveryRiderName && (
-                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#DCFCE7] bg-[#DCFCE7]/50 px-3 py-2 text-xs text-[#166534]">
+                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#DCFCE7] bg-[#DCFCE7]/50 px-3 py-2 text-xs text-success">
                         <Truck className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           Rider: <strong>{order.deliveryRiderName}</strong> (
@@ -820,7 +825,7 @@ export function OrdersInboxModule({
 
                     {/* Rider Inputs for Confirmed Orders */}
                     {order.status === 'confirmed' && (
-                      <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3 sm:grid-cols-2">
+                      <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E5E7EB] bg-background p-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-[10px] font-bold uppercase text-[#71717A]">
                             Assign Delivery Rider
@@ -842,7 +847,7 @@ export function OrdersInboxModule({
                                 },
                               }));
                             }}
-                            className="mt-1 min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs focus:border-[#70243A] focus:outline-none"
+                            className="mt-1 min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs focus:border-accent-strong focus:outline-none"
                           />
                         </div>
                         <div>
@@ -870,7 +875,7 @@ export function OrdersInboxModule({
                                 },
                               }));
                             }}
-                            className="mt-1 min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs focus:border-[#70243A] focus:outline-none"
+                            className="mt-1 min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs focus:border-accent-strong focus:outline-none"
                           />
                         </div>
                       </div>
@@ -888,7 +893,7 @@ export function OrdersInboxModule({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handlePaymentVerify(order.id, 'verified')}
-                            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#166534] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             <span>Confirm Payment</span>
@@ -900,7 +905,7 @@ export function OrdersInboxModule({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleStatusTransition(order.id, 'confirmed')}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                         >
                           {t.confirmOrder}
                         </button>
@@ -920,7 +925,7 @@ export function OrdersInboxModule({
                               riderPhone: rider.phone.trim() || '0917229698',
                             });
                           }}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                         >
                           <Truck className="h-3.5 w-3.5" />
                           <span>{t.dispatchOrder}</span>
@@ -932,7 +937,7 @@ export function OrdersInboxModule({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleStatusTransition(order.id, 'completed')}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#166534] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-success px-3.5 text-xs font-semibold text-white disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>{t.completeOrder}</span>
@@ -954,15 +959,15 @@ export function OrdersInboxModule({
                         <button
                           type="button"
                           onClick={() => setDetailOrderId(order.id)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
-                          <Eye className="h-3.5 w-3.5 text-[#70243A]" />
+                          <Eye className="h-3.5 w-3.5 text-accent-strong" />
                           <span>Details</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleCopyOrderSummary(order)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           <span>Copy</span>
@@ -982,7 +987,7 @@ export function OrdersInboxModule({
             {filteredMessages.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-12 text-center md:col-span-2">
                 <MessageSquare className="mx-auto h-8 w-8 text-[#A1A1AA]" />
-                <p className="mt-2 text-sm font-bold text-[#242024]">
+                <p className="mt-2 text-sm font-bold text-charcoal">
                   No customer inquiries recorded
                 </p>
                 <p className="mt-1 text-xs text-[#71717A]">
@@ -993,13 +998,13 @@ export function OrdersInboxModule({
               filteredMessages.map((msg) => (
                 <article
                   key={msg.id}
-                  className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5"
+                  className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
                     <div>
-                      <h3 className="text-xs font-bold text-[#242024]">
+                      <h3 className="text-xs font-bold text-charcoal">
                         {msg.customerName} ·{' '}
-                        <span className="font-mono text-[#70243A]">{msg.contact}</span>
+                        <span className="font-mono text-accent-strong">{msg.contact}</span>
                       </h3>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#71717A]">
                         <span>{msg.topic}</span>
@@ -1010,7 +1015,7 @@ export function OrdersInboxModule({
                               setSubTab('orders');
                               setFocusedOrderId(msg.orderId!);
                             }}
-                            className="rounded bg-[#F0E4E7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#70243A] underline"
+                            className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-strong underline"
                           >
                             #{msg.orderId}
                           </button>
@@ -1021,7 +1026,7 @@ export function OrdersInboxModule({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                         msg.status === 'resolved'
-                          ? 'bg-[#DCFCE7] text-[#166534]'
+                          ? 'bg-[#DCFCE7] text-success'
                           : 'bg-[#FEF3C7] text-[#92400E]'
                       }`}
                     >
@@ -1029,12 +1034,12 @@ export function OrdersInboxModule({
                     </span>
                   </div>
 
-                  <p className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#242024]">
+                  <p className="rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs text-charcoal">
                     {msg.message}
                   </p>
 
                   {msg.reply && (
-                    <div className="rounded-xl bg-[#F0E4E7] p-3 text-xs text-[#70243A]">
+                    <div className="rounded-xl bg-accent-soft p-3 text-xs text-accent-strong">
                       <strong>Staff Reply:</strong> {msg.reply}
                     </div>
                   )}
@@ -1046,7 +1051,7 @@ export function OrdersInboxModule({
                         setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
                       }
                       placeholder="Write customer reply…"
-                      className="min-h-[40px] flex-1 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                      className="min-h-[40px] flex-1 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1063,7 +1068,7 @@ export function OrdersInboxModule({
                           onToast('error', res.error || 'Could not send reply.');
                         }
                       }}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white hover:bg-[#57192C]"
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <span>Resolve</span>
@@ -1081,19 +1086,19 @@ export function OrdersInboxModule({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Total Customers</p>
-                <p className="mt-1 font-mono text-xl font-bold text-[#242024] tabular-nums">
+                <p className="mt-1 font-mono text-xl font-bold text-charcoal tabular-nums">
                   {registeredCustomers.length}
                 </p>
               </div>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Active Accounts</p>
-                <p className="mt-1 font-mono text-xl font-bold text-[#166534] tabular-nums">
+                <p className="mt-1 font-mono text-xl font-bold text-success tabular-nums">
                   {registeredCustomers.filter((c) => c.active !== false).length}
                 </p>
               </div>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Repeat Buyers</p>
-                <p className="mt-1 font-mono text-xl font-bold text-[#70243A] tabular-nums">
+                <p className="mt-1 font-mono text-xl font-bold text-accent-strong tabular-nums">
                   {
                     registeredCustomers.filter(
                       (c) => (customerStatsMap.get(c.id)?.orderCount ?? 0) >= 2,
@@ -1103,7 +1108,7 @@ export function OrdersInboxModule({
               </div>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Customer Gross LTV</p>
-                <p className="mt-1 font-mono text-xl font-bold text-[#242024] tabular-nums">
+                <p className="mt-1 font-mono text-xl font-bold text-charcoal tabular-nums">
                   ETB {totalCustomerLtv.toLocaleString('en-US')}
                 </p>
               </div>
@@ -1112,7 +1117,7 @@ export function OrdersInboxModule({
             {filteredCustomers.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white p-12 text-center">
                 <Users className="mx-auto h-8 w-8 text-[#A1A1AA]" />
-                <p className="mt-2 text-sm font-bold text-[#242024]">
+                <p className="mt-2 text-sm font-bold text-charcoal">
                   {searchQuery ? 'No matching customer accounts' : 'No registered customers yet'}
                 </p>
                 <p className="mt-1 text-xs text-[#71717A]">
@@ -1120,10 +1125,10 @@ export function OrdersInboxModule({
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E5E7EB] bg-[#FAF7F2] text-[11px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
+                    <thead className="border-b border-[#E5E7EB] bg-background text-[11px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
                       <tr>
                         <th className="px-4 py-3 sm:px-5">Customer</th>
                         <th className="px-4 py-3 sm:px-5">Contact</th>
@@ -1148,14 +1153,14 @@ export function OrdersInboxModule({
                           .toUpperCase();
 
                         return (
-                          <tr key={cust.id} className="hover:bg-[#FAF7F2]">
+                          <tr key={cust.id} className="hover:bg-background">
                             <td className="px-4 py-3.5 sm:px-5">
                               <div className="flex items-center gap-3">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] font-mono text-xs font-bold text-[#70243A]">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft font-mono text-xs font-bold text-accent-strong">
                                   {initials}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="truncate font-bold text-[#242024]">
+                                  <p className="truncate font-bold text-charcoal">
                                     {cust.name || 'Customer'}
                                   </p>
                                   <p className="font-mono text-[10px] text-[#71717A]">
@@ -1167,7 +1172,7 @@ export function OrdersInboxModule({
                             <td className="px-4 py-3.5 sm:px-5">
                               <div className="space-y-0.5">
                                 {cust.email && (
-                                  <p className="font-mono text-[11px] text-[#242024]">
+                                  <p className="font-mono text-[11px] text-charcoal">
                                     {cust.email}
                                   </p>
                                 )}
@@ -1180,10 +1185,10 @@ export function OrdersInboxModule({
                               </div>
                             </td>
                             <td className="px-4 py-3.5 sm:px-5">
-                              <p className="font-mono font-bold text-[#242024] tabular-nums">
+                              <p className="font-mono font-bold text-charcoal tabular-nums">
                                 {stats.orderCount} {stats.orderCount === 1 ? 'order' : 'orders'}
                               </p>
-                              <p className="font-mono text-[11px] font-semibold text-[#70243A] tabular-nums">
+                              <p className="font-mono text-[11px] font-semibold text-accent-strong tabular-nums">
                                 ETB {stats.totalSpent.toLocaleString('en-US')}
                               </p>
                             </td>
@@ -1196,7 +1201,7 @@ export function OrdersInboxModule({
                               <span
                                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                                   cust.active !== false
-                                    ? 'bg-[#DCFCE7] text-[#166534]'
+                                    ? 'bg-[#DCFCE7] text-success'
                                     : 'bg-[#FEF2F2] text-[#DC2626]'
                                 }`}
                               >
@@ -1216,7 +1221,7 @@ export function OrdersInboxModule({
 
         {/* ================= RESTOCK WAITLIST ================= */}
         {subTab === 'waitlist' && (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-5">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5">
             <WaitlistManager
               mode="staff"
               language={language}
@@ -1231,7 +1236,7 @@ export function OrdersInboxModule({
       {/* Order Dispatch & Customer Details Modal */}
       {activeDetailOrder && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Order ${activeDetailOrder.id} Details`}
@@ -1244,16 +1249,16 @@ export function OrdersInboxModule({
             <div className="flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono text-xs font-bold text-[#242024]">
+                  <span className="font-mono text-xs font-bold text-charcoal">
                     #{activeDetailOrder.id}
                   </span>
-                  <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
+                  <span className="whitespace-nowrap rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold uppercase text-accent-strong">
                     {activeDetailOrder.fulfillment === 'pickup' ? t.pickup : t.delivery}
                   </span>
                   <span
                     className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                       activeDetailOrder.status === 'completed'
-                        ? 'bg-[#DCFCE7] text-[#166534]'
+                        ? 'bg-[#DCFCE7] text-success'
                         : activeDetailOrder.status === 'cancelled'
                           ? 'bg-[#FEF2F2] text-[#DC2626]'
                           : 'bg-[#FEF3C7] text-[#92400E]'
@@ -1270,7 +1275,7 @@ export function OrdersInboxModule({
                 type="button"
                 onClick={() => setDetailOrderId(null)}
                 aria-label="Close order details"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] text-[#242024]"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-background text-charcoal"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1279,16 +1284,16 @@ export function OrdersInboxModule({
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               {/* Customer & Contact */}
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5 text-xs">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-background p-3.5 text-xs">
                   <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
                     Customer & Contact
                   </p>
-                  <p className="mt-1 text-sm font-bold text-[#242024]">
+                  <p className="mt-1 text-sm font-bold text-charcoal">
                     {activeDetailOrder.customerName}
                   </p>
                   <a
                     href={`tel:${activeDetailOrder.customerPhone}`}
-                    className="mt-1 inline-flex items-center gap-1.5 font-mono font-semibold text-[#70243A] underline"
+                    className="mt-1 inline-flex items-center gap-1.5 font-mono font-semibold text-accent-strong underline"
                   >
                     <Phone className="h-3.5 w-3.5" />
                     <span>{activeDetailOrder.customerPhone}</span>
@@ -1301,11 +1306,11 @@ export function OrdersInboxModule({
                 </div>
 
                 {/* Payment Summary */}
-                <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5 text-xs">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-background p-3.5 text-xs">
                   <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
                     Payment & Total
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold text-[#242024] tabular-nums">
+                  <p className="mt-1 font-mono text-lg font-bold text-charcoal tabular-nums">
                     ETB {activeDetailOrder.total.toLocaleString('en-US')}
                   </p>
                   {activeDetailOrder.paymentMethod && (
@@ -1318,7 +1323,7 @@ export function OrdersInboxModule({
                         )}
                         size="xs"
                       />
-                      <span className="font-semibold text-[#242024]">
+                      <span className="font-semibold text-charcoal">
                         {formatPaymentMethodLabel(activeDetailOrder.paymentMethod, language)}
                       </span>
                       {activeDetailOrder.paymentReference && (
@@ -1329,7 +1334,7 @@ export function OrdersInboxModule({
                     </div>
                   )}
                   {activeDetailOrder.promoCode && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#166534]">
+                    <p className="mt-1 text-[11px] font-semibold text-success">
                       Promo {activeDetailOrder.promoCode} (−ETB{' '}
                       {(activeDetailOrder.discountAmount ?? 0).toLocaleString('en-US')})
                     </p>
@@ -1338,7 +1343,7 @@ export function OrdersInboxModule({
               </div>
 
               {/* Delivery Location / Pickup Info */}
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5 text-xs text-[#242024]">
+              <div className="rounded-2xl border border-[#E5E7EB] bg-background p-3.5 text-xs text-charcoal">
                 <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
                   {activeDetailOrder.fulfillment === 'pickup'
                     ? 'Store Pickup Details'
@@ -1372,7 +1377,7 @@ export function OrdersInboxModule({
                         href={`https://www.google.com/maps/search/?api=1&query=${activeDetailOrder.deliveryCoords.lat},${activeDetailOrder.deliveryCoords.lng}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-[#70243A] underline"
+                        className="inline-flex items-center gap-1 font-semibold text-accent-strong underline"
                       >
                         <MapPin className="h-3.5 w-3.5" />
                         <span>
@@ -1394,7 +1399,7 @@ export function OrdersInboxModule({
                 </p>
                 {activeDetailOrder.items.map((line) => {
                   const product = products.find((p) => p.id === line.productId);
-                  const thumb = product?.images?.[0];
+                  const thumb = getProductThumbnail(product, 0);
                   return (
                     <button
                       key={`det-${activeDetailOrder.id}-${line.id}`}
@@ -1414,13 +1419,17 @@ export function OrdersInboxModule({
                           });
                         }
                       }}
-                      className="flex w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-[#70243A] disabled:cursor-default"
+                      className="flex w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-accent-strong disabled:cursor-default"
                     >
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#FAF7F2]">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-background">
                         {thumb ? (
                           <img
                             src={thumb}
                             alt={product?.name ?? 'Item'}
+                            width={48}
+                            height={48}
+                            loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="h-full w-full object-cover"
                           />
@@ -1431,7 +1440,7 @@ export function OrdersInboxModule({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#242024]">
+                        <p className="text-xs font-bold text-charcoal">
                           {product
                             ? language === 'en'
                               ? product.name
@@ -1443,13 +1452,13 @@ export function OrdersInboxModule({
                           {line.color} · Size {line.size} · Qty {line.quantity}
                         </p>
                         {line.customNote && (
-                          <p className="mt-0.5 text-[11px] font-medium text-[#70243A]">
+                          <p className="mt-0.5 text-[11px] font-medium text-accent-strong">
                             Note: {line.customNote}
                           </p>
                         )}
                       </div>
                       {product && (
-                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F0E4E7] px-2.5 py-1 text-[11px] font-bold text-[#70243A]">
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-accent-soft px-2.5 py-1 text-[11px] font-bold text-accent-strong">
                           <Eye className="h-3 w-3" />
                           <span>Preview</span>
                         </span>
@@ -1460,14 +1469,14 @@ export function OrdersInboxModule({
               </div>
 
               {activeDetailOrder.paymentProofImage && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F0E4E7]/50 p-3">
-                  <span className="text-xs font-bold text-[#242024]">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-accent-soft/50 p-3">
+                  <span className="text-xs font-bold text-charcoal">
                     Transfer Receipt Image Attached
                   </span>
                   <button
                     type="button"
                     onClick={() => setProofModalOrder(activeDetailOrder)}
-                    className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
+                    className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                   >
                     Inspect Slip
                   </button>
@@ -1475,7 +1484,7 @@ export function OrdersInboxModule({
               )}
 
               {activeDetailOrder.deliveryRiderName && (
-                <div className="flex items-center gap-2 rounded-xl border border-[#DCFCE7] bg-[#DCFCE7]/50 px-3 py-2 text-xs text-[#166534]">
+                <div className="flex items-center gap-2 rounded-xl border border-[#DCFCE7] bg-[#DCFCE7]/50 px-3 py-2 text-xs text-success">
                   <Truck className="h-4 w-4 shrink-0" />
                   <span>
                     Assigned Rider: <strong>{activeDetailOrder.deliveryRiderName}</strong> (
@@ -1489,7 +1498,7 @@ export function OrdersInboxModule({
               <button
                 type="button"
                 onClick={() => void handleCopyOrderSummary(activeDetailOrder)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
               >
                 <Copy className="h-3.5 w-3.5" />
                 <span>Copy Summary</span>
@@ -1497,7 +1506,7 @@ export function OrdersInboxModule({
               <button
                 type="button"
                 onClick={() => setDetailOrderId(null)}
-                className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C]"
+                className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
               >
                 Close
               </button>
@@ -1509,7 +1518,7 @@ export function OrdersInboxModule({
       {/* Transfer Receipt Preview Modal */}
       {proofModalOrder && proofModalOrder.paymentProofImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#242024]/60 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 p-4 backdrop-blur-[1px]"
           onClick={() => setProofModalOrder(null)}
         >
           <div
@@ -1526,7 +1535,7 @@ export function OrdersInboxModule({
                   )}
                   size="xs"
                 />
-                <p className="font-mono text-xs font-bold text-[#242024]">
+                <p className="font-mono text-xs font-bold text-charcoal">
                   #{proofModalOrder.id} · Transfer Receipt
                 </p>
               </div>
@@ -1538,10 +1547,14 @@ export function OrdersInboxModule({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="bg-[#FAF7F2] p-3">
+            <div className="bg-background p-3">
               <img
                 src={proofModalOrder.paymentProofImage}
                 alt="Payment Slip"
+                width={600}
+                height={800}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="max-h-[60vh] w-full rounded-xl object-contain"
               />
@@ -1555,7 +1568,7 @@ export function OrdersInboxModule({
                     setProofModalOrder(null);
                     void handlePaymentVerify(id, 'verified');
                   }}
-                  className="min-h-[44px] flex-1 whitespace-nowrap rounded-xl bg-[#70243A] text-xs font-semibold text-white hover:bg-[#57192C]"
+                  className="min-h-[44px] flex-1 whitespace-nowrap rounded-xl bg-charcoal text-xs font-semibold text-white hover:bg-accent-strong"
                 >
                   Verify Payment
                 </button>

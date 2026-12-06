@@ -210,16 +210,24 @@ export function buildBoutiqueEmailHtml(params: {
 
 export function buildOtpEmailHtml(params: {
   code: string;
-  purpose: 'register' | 'reset-password';
+  purpose: 'register' | 'reset-password' | 'owner-verify-email';
 }) {
   const heading =
     params.purpose === 'reset-password'
       ? 'Reset Your Belika Password'
-      : 'Verify Your Belika Account';
+      : params.purpose === 'owner-verify-email'
+        ? 'Verify Your Belika Owner Email'
+        : 'Verify Your Belika Account';
   const subtitle =
     params.purpose === 'reset-password'
       ? 'Use the 6-digit verification code below to set a new password:'
-      : 'Use the 6-digit verification code below to finish creating your Belika Store account:';
+      : params.purpose === 'owner-verify-email'
+        ? 'Use the 6-digit verification code below to confirm your Belika Store Owner email address:'
+        : 'Use the 6-digit verification code below to finish creating your Belika Store account:';
+  const expiryText =
+    params.purpose === 'owner-verify-email'
+      ? 'This code expires in 15 minutes. If you did not request this, you can safely ignore this email.'
+      : 'This code expires in 10 minutes. If you did not request this, you can safely ignore this email.';
   return buildBoutiqueEmailHtml({
     heading,
     bodyHtml: `
@@ -228,6 +236,6 @@ export function buildOtpEmailHtml(params: {
         <span style="font-size:30px;font-weight:700;letter-spacing:7px;color:#0B0B0A;">${params.code}</span>
       </div>
     `,
-    footerNote: 'This code expires in 10 minutes. If you did not request this, you can safely ignore this email.',
+    footerNote: expiryText,
   });
 }

@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { Banknote } from 'lucide-react';
+import { OFFICIAL_PAYMENT_LOGO_MAP } from '../assets/payments';
 import { getPaymentMethodEntry, PaymentMethod } from '../data/belikaCatalog';
 
 export interface PaymentLogoBadgeProps {
   method?: PaymentMethod | string;
   customLogoUrl?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  variant?: 'square' | 'chip';
   className?: string;
+  imgClassName?: string;
   title?: string;
 }
 
@@ -14,6 +18,20 @@ const SIZE_CLASSES: Record<NonNullable<PaymentLogoBadgeProps['size']>, string> =
   sm: 'h-8 w-8 rounded-lg',
   md: 'h-9 w-9 rounded-xl',
   lg: 'h-11 w-11 rounded-xl',
+};
+
+const CHIP_SIZE_CLASSES: Record<NonNullable<PaymentLogoBadgeProps['size']>, string> = {
+  xs: 'h-6 min-w-[42px] max-w-[68px] rounded-[5px] px-1.5 py-0.5',
+  sm: 'h-8 min-w-[58px] max-w-[92px] rounded-[6px] px-2 py-1',
+  md: 'h-10 min-w-[72px] max-w-[116px] rounded-[6px] px-2.5 py-1.5',
+  lg: 'h-12 min-w-[96px] max-w-[160px] rounded-[8px] px-3 py-1.5',
+};
+
+const CHIP_IMG_MAX_H: Record<NonNullable<PaymentLogoBadgeProps['size']>, string> = {
+  xs: 'max-h-[16px]',
+  sm: 'max-h-[22px]',
+  md: 'max-h-[26px]',
+  lg: 'max-h-[32px]',
 };
 
 /**
@@ -343,7 +361,7 @@ function BerhanVectorLogo() {
   );
 }
 
-function GenericBankVectorLogo({ label, bg = '#242024', accent = '#C5A46D' }: { label: string; bg?: string; accent?: string }) {
+function GenericBankVectorLogo({ label, bg = 'var(--color-charcoal, #24242C)', accent = 'var(--color-accent, #F5A25A)' }: { label: string; bg?: string; accent?: string }) {
   const displayLabel = (label || 'BANK').toUpperCase().slice(0, 5);
   return (
     <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-full w-full">
@@ -392,8 +410,8 @@ export function renderPaymentVectorLogo(methodKey: string) {
     default: {
       const entry = getPaymentMethodEntry(key);
       const label = entry ? entry.shortName : key;
-      const bg = entry ? entry.badgeBg : '#242024';
-      const accent = entry ? entry.badgeAccent : '#C5A46D';
+      const bg = entry ? entry.badgeBg : 'var(--color-charcoal, #24242C)';
+      const accent = entry ? entry.badgeAccent : 'var(--color-accent, #F5A25A)';
       return <GenericBankVectorLogo label={label} bg={bg} accent={accent} />;
     }
   }
@@ -401,45 +419,101 @@ export function renderPaymentVectorLogo(methodKey: string) {
 
 /**
  * PaymentLogoBadge:
- * Displays crisp, authentic Ethiopian brand vector SVGs modeled after Logo.et by default.
- * If an admin optionally uploads a custom image file, it displays that image with a vector fallback.
+ * Reuses the exact official Ethiopian payment logo files from src/assets/payments/ on a crisp white chip.
+ * If an admin uploads a custom image file override, it displays that image inside the same white chip.
  */
 export function PaymentLogoBadge({
   method = 'cod',
   customLogoUrl,
   size = 'sm',
+  variant = 'square',
   className = '',
+  imgClassName = '',
   title,
 }: PaymentLogoBadgeProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [customImgFailed, setCustomImgFailed] = useState(false);
   const key = String(method || 'cod').trim().toLowerCase();
   const entry = getPaymentMethodEntry(key);
   const label = entry ? entry.name : key.toUpperCase();
+  const officialLogo =
+    key in OFFICIAL_PAYMENT_LOGO_MAP
+      ? OFFICIAL_PAYMENT_LOGO_MAP[key as keyof typeof OFFICIAL_PAYMENT_LOGO_MAP]
+      : undefined;
 
-  // If a custom image was uploaded and hasn't failed, render it
-  if (customLogoUrl && !imgFailed) {
+  const isChip = variant === 'chip';
+  const boxClass = isChip ? CHIP_SIZE_CLASSES[size] : SIZE_CLASSES[size];
+  const maxHClass =
+    imgClassName ||
+    (isChip
+      ? key === 'dashen' && size === 'md'
+        ? 'max-h-[30px]'
+        : key === 'dashen' && size === 'lg'
+          ? 'max-h-[32px]'
+          : CHIP_IMG_MAX_H[size]
+      : 'h-full w-full');
+
+  // If a custom image override was uploaded and hasn't failed, render it on a white rounded chip
+  if (customLogoUrl && !customImgFailed) {
     return (
       <span
         title={title || label}
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white p-0.5 shadow-xs select-none ${SIZE_CLASSES[size]} ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white shadow-xs select-none ${
+          isChip ? boxClass : `p-0.5 ${boxClass}`
+        } ${className}`}
       >
         <img
           src={customLogoUrl}
-          alt={`${label} logo`}
+          alt={label}
           referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="h-full w-full rounded-[inherit] object-contain"
+          onError={() => setCustomImgFailed(true)}
+          className={`h-auto w-auto max-w-full object-contain ${maxHClass}`}
+          draggable={false}
         />
       </span>
     );
   }
 
-  // Authentic brand vector SVG badge modeled after official Ethiopian brand logos from Logo.et
+  // Reuse the exact official PNG logo files used by the footer on a white rounded chip
+  if (officialLogo) {
+    return (
+      <span
+        title={title || officialLogo.name}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#E5E7EB] bg-white select-none ${
+          isChip ? boxClass : `px-1 py-0.5 ${boxClass}`
+        } ${className}`}
+      >
+        <img
+          src={officialLogo.src}
+          alt={officialLogo.name}
+          className={`h-auto w-auto max-w-full object-contain ${maxHClass}`}
+          draggable={false}
+        />
+      </span>
+    );
+  }
+
+  if (key === 'cod' && isChip) {
+    return (
+      <span
+        title={title || label}
+        aria-label={label}
+        className={`inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden border border-[#E5E7EB] bg-white text-charcoal select-none ${boxClass} ${className}`}
+      >
+        <Banknote className="h-4 w-4 shrink-0 text-[#D9741F]" aria-hidden="true" />
+        <span className="text-[11px] font-bold tracking-tight whitespace-nowrap text-charcoal">
+          COD
+        </span>
+      </span>
+    );
+  }
+
   return (
     <span
       title={title || label}
-      aria-label={`${label} official logo`}
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden select-none transition-transform ${SIZE_CLASSES[size]} ${className}`}
+      aria-label={`${label} logo`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden select-none transition-transform ${
+        isChip ? `border border-[#E5E7EB] bg-white ${boxClass}` : boxClass
+      } ${className}`}
     >
       {renderPaymentVectorLogo(key)}
     </span>

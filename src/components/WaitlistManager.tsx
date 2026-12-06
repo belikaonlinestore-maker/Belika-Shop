@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getProductThumbnail,
   Language,
   Product,
   ProductVariant,
@@ -524,7 +525,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
     if (compact) {
       if (existingSub) {
         return (
-          <div className="flex-1 rounded-[2px] border border-[#166534]/20 bg-[#DCFCE7] px-3 py-2.5 text-center text-xs font-bold leading-snug text-[#166534]">
+          <div className="flex-1 rounded-[2px] border border-success/20 bg-[#DCFCE7] px-3 py-2.5 text-center text-xs font-bold leading-snug text-success">
             {language === 'en'
               ? `✓ Alert set for ${existingSub.email}`
               : `✓ ለ${existingSub.email} ተመዝግቧል`}
@@ -544,11 +545,11 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                 onError?.(null);
               }}
               placeholder={language === 'en' ? 'Email for restock alert' : 'ኢሜይል ያስገቡ'}
-              className="h-11 min-w-0 flex-1 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#242024] focus:outline-none"
+              className="h-11 min-w-0 flex-1 rounded-[2px] border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-charcoal focus:outline-none"
             />
             <button
               type="submit"
-              className="h-11 shrink-0 rounded-[2px] bg-[#70243A] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] hover:text-white"
+              className="h-11 shrink-0 rounded-[2px] bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent-strong hover:text-white"
             >
               {language === 'en' ? 'Send' : 'ላክ'}
             </button>
@@ -577,7 +578,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
             <Heart
               onAnimationEnd={() => setHeartPop(false)}
               className={`h-4 w-4 transition-transform duration-200 ${
-                isFavorite ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
+                isFavorite ? 'fill-accent-strong text-accent-strong' : 'text-charcoal'
               } ${heartPop ? 'animate-heart-pop' : ''}`}
             />
           </button>
@@ -587,7 +588,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
               setShowNotifyForm(true);
               onError?.(null);
             }}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[2px] bg-[#70243A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] hover:text-white"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[2px] bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong hover:text-white"
           >
             <Bell className="h-4 w-4" />
             <span>{language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}</span>
@@ -597,10 +598,10 @@ export function WaitlistManager(props: WaitlistManagerProps) {
     }
 
     return (
-      <div className="mt-5 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-4">
+      <div className="mt-5 rounded-[2px] border border-[#E5E7EB] bg-background p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-[#242024]">
+            <p className="text-xs font-bold text-charcoal">
               {language === 'en'
                 ? `Out of Stock · ${selectedSize || 'Standard'} / ${selectedColor || 'Default'}`
                 : 'ይህ መጠን እና ቀለም አልቋል'}
@@ -614,7 +615,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
         </div>
 
         {existingSub ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#166534]/25 bg-[#DCFCE7] p-3 text-xs font-semibold text-[#166534]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-success/25 bg-[#DCFCE7] p-3 text-xs font-semibold text-success">
             <span>
               {language === 'en'
                 ? `✓ Alert set for ${existingSub.email} (${existingSub.size} · ${existingSub.color}).`
@@ -630,7 +631,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
           </div>
         ) : showNotifyForm ? (
           <form onSubmit={handleSubmit} className="mt-3 space-y-2 border-t border-[#E5E7EB] pt-3">
-            <label className="block text-[11px] font-semibold text-[#242024]">
+            <label className="block text-[11px] font-semibold text-charcoal">
               {language === 'en'
                 ? `Email for ${selectedSize || 'Standard'} / ${selectedColor || 'Default'} restock alert`
                 : 'ለማሳወቂያ ኢሜይል ያስገቡ'}
@@ -648,12 +649,12 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                     onError?.(null);
                   }}
                   placeholder={language === 'en' ? 'you@example.com' : 'ኢሜይል (you@example.com)'}
-                  className="h-10 w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-[#242024] focus:border-[#242024] focus:outline-none"
+                  className="h-10 w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-charcoal focus:border-charcoal focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="h-10 shrink-0 rounded-[2px] bg-[#70243A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] hover:text-white"
+                className="h-10 shrink-0 rounded-[2px] bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong hover:text-white"
               >
                 {language === 'en' ? 'Send Alert' : 'ላክ'}
               </button>
@@ -664,7 +665,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   onError?.(null);
                 }}
                 aria-label="Cancel restock alert"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024] hover:text-[#242024]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal hover:text-charcoal"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -676,12 +677,12 @@ export function WaitlistManager(props: WaitlistManagerProps) {
               type="button"
               onClick={() => onToggleFavorite(product.id)}
               aria-label="Toggle wishlist"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#242024] transition-transform hover:border-[#242024] active:scale-95"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-charcoal transition-transform hover:border-charcoal active:scale-95"
             >
               <Heart
                 onAnimationEnd={() => setHeartPop(false)}
                 className={`h-5 w-5 transition-transform duration-200 ${
-                  isFavorite ? 'fill-[#70243A] text-[#70243A]' : ''
+                  isFavorite ? 'fill-accent-strong text-accent-strong' : ''
                 } ${heartPop ? 'animate-heart-pop' : ''}`}
               />
             </button>
@@ -691,7 +692,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                 setShowNotifyForm(true);
                 onError?.(null);
               }}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] bg-[#70243A] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#57192C] hover:text-white"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] bg-charcoal px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-strong hover:text-white"
             >
               <Bell className="h-4 w-4" />
               <span>{language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}</span>
@@ -708,12 +709,12 @@ export function WaitlistManager(props: WaitlistManagerProps) {
     const { language, onOpenProduct } = props;
 
     return (
-      <div className="border-b border-[#166534]/25 bg-[#DCFCE7] px-4 py-2.5 text-xs text-[#166534]">
+      <div className="border-b border-success/25 bg-[#DCFCE7] px-4 py-2.5 text-xs text-success">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           {restockedAlerts.slice(0, 2).map((alert) => (
             <div key={alert.id} className="flex flex-1 flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 shrink-0 text-[#166534]" />
+                <Sparkles className="h-4 w-4 shrink-0 text-success" />
                 <span>
                   <strong className="font-bold">
                     {language === 'en' ? 'Back in Stock:' : 'ክምችት ገብቷል:'}
@@ -733,7 +734,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                       onOpenProduct(alert.product!, alert.color, alert.size);
                       dismissRestockAlert(alert.id);
                     }}
-                    className="inline-flex items-center gap-1 rounded-[2px] bg-[#166534] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#242024]"
+                    className="inline-flex items-center gap-1 rounded-[2px] bg-success px-3 py-1 text-[11px] font-semibold text-white hover:bg-charcoal"
                   >
                     <span>{language === 'en' ? 'Shop Variant' : 'እቃውን እይ'}</span>
                     <ArrowRight className="h-3 w-3" />
@@ -743,7 +744,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   type="button"
                   onClick={() => dismissRestockAlert(alert.id)}
                   aria-label="Dismiss restock alert"
-                  className="p-1 text-[#166534] hover:text-[#242024]"
+                  className="p-1 text-success hover:text-charcoal"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -765,11 +766,11 @@ export function WaitlistManager(props: WaitlistManagerProps) {
       <section className="mt-12 border-t border-[#E5E7EB] pt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-[#70243A]" />
-            <h2 className="font-display text-2xl font-semibold text-[#242024]">
+            <Bell className="h-4 w-4 text-accent-strong" />
+            <h2 className="font-display text-2xl font-semibold text-charcoal">
               {language === 'en' ? 'Restock Alert Subscriptions' : 'የክምችት ማሳወቂያ ዝርዝር'}
             </h2>
-            <span className="rounded-[2px] bg-[#242024] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+            <span className="rounded-[2px] bg-charcoal px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
               {customerSubscriptions.length}
             </span>
           </div>
@@ -782,11 +783,15 @@ export function WaitlistManager(props: WaitlistManagerProps) {
               className="flex flex-col justify-between rounded-[2px] border border-[#E5E7EB] bg-white p-4"
             >
               <div className="flex items-start gap-3">
-                <div className="h-16 w-12 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2]">
+                <div className="h-16 w-12 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background">
                   {entry.product?.images?.[0] ? (
                     <img
-                      src={entry.product.images[0]}
+                      src={getProductThumbnail(entry.product, 0)}
                       alt={entry.productName}
+                      width={56}
+                      height={72}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -796,7 +801,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold leading-snug text-[#242024]">{entry.productName}</p>
+                  <p className="text-xs font-bold leading-snug text-charcoal">{entry.productName}</p>
                   <p className="mt-0.5 text-[11px] text-[#52525B]">
                     {entry.size} · {entry.color}
                   </p>
@@ -806,8 +811,8 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   <span
                     className={`mt-2 inline-block rounded-[2px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                       entry.isVariantInStock
-                        ? 'bg-[#DCFCE7] text-[#166534]'
-                        : 'bg-[#F0E4E7] text-[#70243A]'
+                        ? 'bg-[#DCFCE7] text-success'
+                        : 'bg-accent-soft text-accent-strong'
                     }`}
                   >
                     {entry.isVariantInStock
@@ -826,7 +831,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   <button
                     type="button"
                     onClick={() => onOpenProduct(entry.product!, entry.color, entry.size)}
-                    className="rounded-[2px] border border-[#242024] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#242024] hover:bg-[#242024] hover:text-white"
+                    className="rounded-[2px] border border-charcoal bg-white px-3 py-1.5 text-[11px] font-semibold text-charcoal hover:bg-charcoal hover:text-white"
                   >
                     {entry.isVariantInStock
                       ? language === 'en'
@@ -896,11 +901,11 @@ export function WaitlistManager(props: WaitlistManagerProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#E5E7EB] bg-white p-4">
         <div>
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-[#70243A]" />
-            <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-[#242024]">
+            <Bell className="h-4 w-4 text-accent-strong" />
+            <h2 className="text-sm font-bold uppercase tracking-[0.08em] text-charcoal">
               {language === 'en' ? 'Restock Waitlist Manager' : 'የተጠባባቂ ዝርዝር እና የደንበኞች ፍላጎት'}
             </h2>
-            <span className="rounded-[2px] bg-[#242024] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+            <span className="rounded-[2px] bg-charcoal px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
               {filteredEntries.length}
             </span>
           </div>
@@ -923,7 +928,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                     : `ለ${count} ደንበኞች የክምችት ማሳወቂያ ተልኳል።`,
                 );
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#166534] px-3 text-xs font-semibold text-white hover:bg-[#242024]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-success px-3 text-xs font-semibold text-white hover:bg-charcoal"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>
@@ -945,11 +950,11 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                   ? 'Search product, email, size, color…'
                   : 'ምርት፣ ኢሜይል ወይም ስልክ ፈልግ…'
               }
-              className="h-9 w-full rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] pr-3 pl-8 text-xs text-[#242024] focus:border-[#242024] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-[2px] border border-[#E5E7EB] bg-background pr-3 pl-8 text-xs text-charcoal focus:border-charcoal focus:bg-white focus:outline-none"
             />
           </div>
 
-          <div className="flex flex-wrap rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-0.5 text-xs font-semibold">
+          <div className="flex flex-wrap rounded-[2px] border border-[#E5E7EB] bg-background p-0.5 text-xs font-semibold">
             {(
               [
                 { id: 'all', label: language === 'en' ? 'All' : 'ሁሉም' },
@@ -976,8 +981,8 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                 onClick={() => setStaffStatusFilter(st.id)}
                 className={`rounded-[2px] px-3 py-1 transition-colors ${
                   staffStatusFilter === st.id
-                    ? 'bg-[#242024] text-white'
-                    : 'text-[#52525B] hover:text-[#242024]'
+                    ? 'bg-charcoal text-white'
+                    : 'text-[#52525B] hover:text-charcoal'
                 }`}
               >
                 {st.label}
@@ -990,7 +995,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
       {filteredEntries.length === 0 ? (
         <div className="rounded-[2px] border border-[#E5E7EB] bg-white p-12 text-center">
           <Bell className="mx-auto h-8 w-8 text-[#A1A1AA]" />
-          <p className="mt-3 text-sm font-bold text-[#242024]">
+          <p className="mt-3 text-sm font-bold text-charcoal">
             {language === 'en' ? 'No waitlist entries found' : 'ምንም የተጠባባቂ መረጃ አልተገኘም'}
           </p>
           <p className="mt-1 text-xs text-[#52525B]">
@@ -1005,15 +1010,19 @@ export function WaitlistManager(props: WaitlistManagerProps) {
             return (
               <div
                 key={entry.id}
-                className="rounded-[2px] border border-[#E5E7EB] bg-white p-4 transition-colors hover:border-[#242024]"
+                className="rounded-[2px] border border-[#E5E7EB] bg-white p-4 transition-colors hover:border-charcoal"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
-                    <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2]">
+                    <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background">
                       {entry.product?.images?.[0] ? (
                         <img
-                          src={entry.product.images[0]}
+                          src={getProductThumbnail(entry.product, 0)}
                           alt={entry.productName}
+                          width={48}
+                          height={64}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -1025,12 +1034,12 @@ export function WaitlistManager(props: WaitlistManagerProps) {
 
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-[#242024]">{entry.productName}</h3>
+                        <h3 className="text-sm font-bold text-charcoal">{entry.productName}</h3>
                         <span
                           className={`rounded-[2px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             entry.status === 'pending'
-                              ? 'bg-[#F0E4E7] text-[#70243A]'
-                              : 'bg-[#DCFCE7] text-[#166534]'
+                              ? 'bg-accent-soft text-accent-strong'
+                              : 'bg-[#DCFCE7] text-success'
                           }`}
                         >
                           {entry.status === 'pending'
@@ -1044,7 +1053,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                         <span
                           className={`rounded-[2px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider tabular-nums ${
                             entry.isVariantInStock
-                              ? 'bg-[#DCFCE7] text-[#166534]'
+                              ? 'bg-[#DCFCE7] text-success'
                               : 'bg-[#FEF2F2] text-[#DC2626]'
                           }`}
                         >
@@ -1060,14 +1069,14 @@ export function WaitlistManager(props: WaitlistManagerProps) {
 
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#52525B]">
                         <span>
-                          <strong className="text-[#242024]">
+                          <strong className="text-charcoal">
                             {language === 'en' ? 'Size:' : 'መጠን:'}
                           </strong>{' '}
                           {entry.size}
                         </span>
                         <span>·</span>
                         <span>
-                          <strong className="text-[#242024]">
+                          <strong className="text-charcoal">
                             {language === 'en' ? 'Color:' : 'ቀለም:'}
                           </strong>{' '}
                           {entry.color}
@@ -1086,7 +1095,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                       <div className="mt-1.5 flex items-center gap-2">
                         {entry.email ? (
                           <>
-                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#242024]">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-charcoal">
                               <Mail className="h-3.5 w-3.5 text-[#52525B]" />
                               {entry.email}
                             </span>
@@ -1096,14 +1105,14 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                                 navigator.clipboard.writeText(entry.email!);
                                 onToast?.(`Email ${entry.email} copied to clipboard!`);
                               }}
-                              className="text-[10px] font-semibold text-[#71717A] hover:text-[#242024] hover:underline"
+                              className="text-[10px] font-semibold text-[#71717A] hover:text-charcoal hover:underline"
                             >
                               {language === 'en' ? 'Copy' : 'ቅዳ'}
                             </button>
                           </>
                         ) : (
                           <>
-                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#242024] tabular-nums">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-charcoal tabular-nums">
                               <Phone className="h-3.5 w-3.5 text-[#52525B]" />
                               {entry.phone}
                             </span>
@@ -1114,7 +1123,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                                   navigator.clipboard.writeText(entry.phone!);
                                   onToast?.(`Phone ${entry.phone} copied to clipboard!`);
                                 }}
-                                className="text-[10px] font-semibold text-[#71717A] hover:text-[#242024] hover:underline"
+                                className="text-[10px] font-semibold text-[#71717A] hover:text-charcoal hover:underline"
                               >
                                 {language === 'en' ? 'Copy' : 'ቅዳ'}
                               </button>
@@ -1144,7 +1153,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                             );
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-[2px] border border-[#166534] bg-[#DCFCE7] px-3 py-1.5 text-xs font-semibold text-[#166534] hover:bg-[#166534] hover:text-white"
+                        className="inline-flex items-center gap-1 rounded-[2px] border border-success bg-[#DCFCE7] px-3 py-1.5 text-xs font-semibold text-success hover:bg-success hover:text-white"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>{language === 'en' ? 'Restock +1' : '+1 ጨምር'}</span>
@@ -1154,17 +1163,17 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                     {entry.email ? (
                       <a
                         href={`mailto:${entry.email}?subject=${encodeURIComponent(`Restock Alert: ${entry.productName} (${entry.size} / ${entry.color})`)}`}
-                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#242024] bg-white px-3 py-1.5 text-xs font-semibold text-[#242024] hover:bg-[#FAF7F2]"
+                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-charcoal bg-white px-3 py-1.5 text-xs font-semibold text-charcoal hover:bg-background"
                       >
-                        <Mail className="h-3.5 w-3.5 text-[#242024]" />
+                        <Mail className="h-3.5 w-3.5 text-charcoal" />
                         <span>{language === 'en' ? 'Email Shopper' : 'ኢሜይል ላክ'}</span>
                       </a>
                     ) : entry.phone ? (
                       <a
                         href={`tel:${entry.phone}`}
-                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#242024] bg-white px-3 py-1.5 text-xs font-semibold text-[#242024] hover:bg-[#FAF7F2]"
+                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-charcoal bg-white px-3 py-1.5 text-xs font-semibold text-charcoal hover:bg-background"
                       >
-                        <Phone className="h-3.5 w-3.5 text-[#242024]" />
+                        <Phone className="h-3.5 w-3.5 text-charcoal" />
                         <span>{language === 'en' ? 'Call Shopper' : 'ደውል'}</span>
                       </a>
                     ) : null}
@@ -1181,8 +1190,8 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                       }}
                       className={`rounded-[2px] px-3 py-1.5 text-xs font-semibold ${
                         entry.status === 'pending'
-                          ? 'bg-[#70243A] text-white hover:bg-[#57192C]'
-                          : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                          ? 'bg-charcoal text-white hover:bg-accent-strong'
+                          : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
                       }`}
                     >
                       {entry.status === 'pending'

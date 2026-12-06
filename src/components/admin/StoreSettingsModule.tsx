@@ -211,6 +211,9 @@ export function StoreSettingsModule({
 
   const toggleMethodActive = (m: PaymentMethod) => {
     const current = isPaymentMethodActive(b, m);
+    if (!current && m !== 'cod' && !getMethodAccount(m).trim()) {
+      return;
+    }
     const nextActiveMap = { ...(b.paymentActive ?? {}), [m]: !current };
     patchBranch({ paymentActive: nextActiveMap });
   };
@@ -222,6 +225,14 @@ export function StoreSettingsModule({
   const setMethodAccount = (m: PaymentMethod, val: string) => {
     const nextAccounts = { ...(b.paymentAccounts ?? {}), [m]: val };
     const patch: Partial<BranchInfo> = { paymentAccounts: nextAccounts };
+    if (m !== 'cod') {
+      const hasValue = Boolean(val.trim());
+      if (!hasValue) {
+        patch.paymentActive = { ...(b.paymentActive ?? {}), [m]: false };
+      } else if (b.paymentActive?.[m] === undefined) {
+        patch.paymentActive = { ...(b.paymentActive ?? {}), [m]: false };
+      }
+    }
     if (m === 'telebirr') {
       patch.telebirrAccount = val;
     } else if (m === 'cbe') {
@@ -554,10 +565,10 @@ export function StoreSettingsModule({
     ...(isOwner
       ? [
           { id: 'location' as const, label: 'Locations & Map', icon: <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" /> },
-          { id: 'delivery' as const, label: 'Delivery Pricing', icon: <Truck className="h-3.5 w-3.5 text-[#166534]" /> },
+          { id: 'delivery' as const, label: 'Delivery Pricing', icon: <Truck className="h-3.5 w-3.5 text-success" /> },
           { id: 'payments' as const, label: 'Banks & Payments', icon: <CreditCard className="h-3.5 w-3.5 text-[#2563EB]" /> },
           { id: 'social' as const, label: 'Call & Channels', icon: <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" /> },
-          { id: 'hero' as const, label: 'Hero & Pairings', icon: <Sparkles className="h-3.5 w-3.5 text-[#70243A]" /> },
+          { id: 'hero' as const, label: 'Hero & Pairings', icon: <Sparkles className="h-3.5 w-3.5 text-accent-strong" /> },
         ]
       : []),
     { id: 'promos', label: `Promos (${promos.length})`, icon: <Tag className="h-3.5 w-3.5" /> },
@@ -568,18 +579,18 @@ export function StoreSettingsModule({
     subTab === 'location' || subTab === 'delivery' || subTab === 'payments' || subTab === 'social' || subTab === 'hero';
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#242024]">
+    <div className="min-h-screen bg-background pb-24 text-charcoal">
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-6xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
+                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
                   {language === 'en' ? 'Store & Promotions' : 'መደብር እና ቅናሾች'}
                 </span>
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
+              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
                 {language === 'en' ? 'Store Control, Banks & Vouchers' : 'የመደብር፣ ባንክ እና ቅናሽ መቆጣጠሪያ'}
               </h1>
             </div>
@@ -589,7 +600,7 @@ export function StoreSettingsModule({
                 type="button"
                 disabled={savingBranches}
                 onClick={() => void handleCommitBranches()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
                 <Shield className="h-3.5 w-3.5" />
                 <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
@@ -607,8 +618,8 @@ export function StoreSettingsModule({
                   onClick={() => setSubTab(item.id)}
                   className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#242024] text-white'
-                      : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                      ? 'bg-charcoal text-white'
+                      : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
                   }`}
                 >
                   {item.icon}
@@ -622,9 +633,9 @@ export function StoreSettingsModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
         {isOwner && isBranchEditorTab && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
             <span className="text-xs font-semibold text-[#52525B]">Editing Branch:</span>
-            <div className="scrollbar-none flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-1">
+            <div className="scrollbar-none flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#E5E7EB] bg-background p-1">
               {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
                 <button
                   key={dep}
@@ -632,8 +643,8 @@ export function StoreSettingsModule({
                   onClick={() => setEditingBranchTab(dep)}
                   className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-xs font-bold transition-colors ${
                     editingBranchTab === dep
-                      ? 'bg-[#242024] text-white'
-                      : 'text-[#52525B] hover:text-[#242024]'
+                      ? 'bg-charcoal text-white'
+                      : 'text-[#52525B] hover:text-charcoal'
                   }`}
                 >
                   Belika {dep}
@@ -647,14 +658,14 @@ export function StoreSettingsModule({
         {isOwner && subTab === 'location' && (
           <div className="space-y-5">
             {/* 1. TOP: Google Map Search & Location Activation */}
-            <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold text-[#242024]">
+                    <h2 className="text-sm font-bold text-charcoal">
                       1. Search &amp; Activate Store Location on Map
                     </h2>
-                    <span className="rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold text-[#70243A]">
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-strong">
                       Map-First Setup
                     </span>
                   </div>
@@ -689,10 +700,10 @@ export function StoreSettingsModule({
 
               {/* Post-Activation Step: Minimal Optional Shop Number & Phone Number */}
               {activatedMapDraft && (
-                <div className="space-y-3 rounded-xl border border-[#E4CDD3] bg-[#F0E4E7]/70 p-4">
+                <div className="space-y-3 rounded-xl border border-accent-border bg-accent-soft/70 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold text-[#70243A]">
+                      <p className="text-xs font-bold text-accent-strong">
                         Location Ready · {activatedMapDraft.name || 'New Branch'}
                       </p>
                       <p className="mt-0.5 text-xs text-[#52525B]">
@@ -704,7 +715,7 @@ export function StoreSettingsModule({
                     <button
                       type="button"
                       onClick={() => setActivatedMapDraft(null)}
-                      className="text-xs font-semibold text-[#71717A] hover:text-[#242024]"
+                      className="text-xs font-semibold text-[#71717A] hover:text-charcoal"
                     >
                       Cancel
                     </button>
@@ -723,7 +734,7 @@ export function StoreSettingsModule({
                           )
                         }
                         placeholder="e.g. Jemo Branch"
-                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                     </div>
                     <div>
@@ -738,7 +749,7 @@ export function StoreSettingsModule({
                           )
                         }
                         placeholder="Leave blank if none"
-                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                     </div>
                     <div>
@@ -753,7 +764,7 @@ export function StoreSettingsModule({
                           )
                         }
                         placeholder="e.g. 0917229698"
-                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                     </div>
                   </div>
@@ -784,8 +795,8 @@ export function StoreSettingsModule({
                             }
                             className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
                               selected
-                                ? 'border-[#70243A] bg-[#70243A] text-white'
-                                : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
+                                ? 'border-charcoal bg-charcoal text-white'
+                                : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal'
                             }`}
                           >
                             {dep}
@@ -803,7 +814,7 @@ export function StoreSettingsModule({
                           type="button"
                           disabled={savingBranches}
                           onClick={() => void handleSaveActivatedMapBranch('update')}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#242024] bg-white px-3.5 text-xs font-semibold text-[#242024] transition hover:bg-[#FAF7F2] disabled:opacity-50"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-charcoal bg-white px-3.5 text-xs font-semibold text-charcoal transition hover:bg-background disabled:opacity-50"
                         >
                           <span>
                             Update {storeLocationsDraft[expandedBranchIdx].name || 'Selected Branch'}
@@ -814,7 +825,7 @@ export function StoreSettingsModule({
                         type="button"
                         disabled={savingBranches}
                         onClick={() => void handleSaveActivatedMapBranch('add')}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white transition hover:bg-[#57192C] disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white transition hover:bg-accent-strong disabled:opacity-50"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>{savingBranches ? 'Saving…' : 'Add & Sync Branch'}</span>
@@ -826,14 +837,14 @@ export function StoreSettingsModule({
             </section>
 
             {/* 2. SAVED BRANCHES LIST: Compact Collapsed Rows (Click to Expand & Edit) */}
-            <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+            <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3.5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold text-[#242024]">
+                    <h2 className="text-sm font-bold text-charcoal">
                       2. Saved Store Branches
                     </h2>
-                    <span className="rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[11px] font-bold text-[#70243A]">
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-strong">
                       {storeLocationsDraft.length === 1
                         ? '1 Branch Active'
                         : `${storeLocationsDraft.length} Branches Active`}
@@ -847,7 +858,7 @@ export function StoreSettingsModule({
                 <button
                   type="button"
                   onClick={addStoreBranchLocation}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition hover:border-[#70243A]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal transition hover:border-accent-strong"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add Blank Branch</span>
@@ -862,17 +873,17 @@ export function StoreSettingsModule({
                   return (
                     <div key={loc.id || `branch-edit-${idx}`} className="bg-white">
                       {/* Compact Collapsed Header Row */}
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-3 transition hover:bg-[#FAF7F2]">
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-3 transition hover:bg-background">
                         <button
                           type="button"
                           aria-expanded={isExpanded}
                           onClick={() => setExpandedBranchIdx(isExpanded ? null : idx)}
                           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                         >
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#242024] text-[11px] font-bold text-white">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-charcoal text-[11px] font-bold text-white">
                             {idx + 1}
                           </span>
-                          <span className="truncate text-xs font-bold text-[#242024] sm:text-sm">
+                          <span className="truncate text-xs font-bold text-charcoal sm:text-sm">
                             {branchTitle}
                           </span>
                           {loc.departments && loc.departments.length > 0 && loc.departments.length < 3 && (
@@ -901,7 +912,7 @@ export function StoreSettingsModule({
 
                       {/* Expanded Full Editor Panel */}
                       {isExpanded && (
-                        <div className="space-y-3 border-t border-[#E5E7EB] bg-[#FAF7F2] p-4">
+                        <div className="space-y-3 border-t border-[#E5E7EB] bg-background p-4">
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                               <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
@@ -913,7 +924,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { name: e.target.value })
                                 }
                                 placeholder="e.g. Megenagna Branch"
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
 
@@ -927,7 +938,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { buildingFloor: e.target.value })
                                 }
                                 placeholder="e.g. Genet Commercial Ctr, 2F"
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
 
@@ -941,7 +952,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { shopNumber: e.target.value })
                                 }
                                 placeholder="Leave blank if none"
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
 
@@ -955,7 +966,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { cityArea: e.target.value })
                                 }
                                 placeholder="e.g. Addis Ababa"
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
 
@@ -969,7 +980,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { mapsUrl: e.target.value })
                                 }
                                 placeholder="https://www.google.com/maps/..."
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
 
@@ -983,7 +994,7 @@ export function StoreSettingsModule({
                                   patchStoreBranchLocation(idx, { phone: e.target.value })
                                 }
                                 placeholder="e.g. 0917229698"
-                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                                className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                               />
                             </div>
                           </div>
@@ -1011,8 +1022,8 @@ export function StoreSettingsModule({
                                     }}
                                     className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
                                       selected
-                                        ? 'border-[#70243A] bg-[#70243A] text-white'
-                                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
+                                        ? 'border-charcoal bg-charcoal text-white'
+                                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal'
                                     }`}
                                   >
                                     {dep}
@@ -1031,9 +1042,9 @@ export function StoreSettingsModule({
                                   });
                                   onToast('info', 'Copied active map pin link to this branch.');
                                 }}
-                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#242024] hover:border-[#70243A]"
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                               >
-                                <MapPin className="h-3 w-3 text-[#70243A]" />
+                                <MapPin className="h-3 w-3 text-accent-strong" />
                                 <span>Copy Active Map Pin</span>
                               </button>
 
@@ -1041,17 +1052,17 @@ export function StoreSettingsModule({
                                 type="button"
                                 disabled={savingBranches}
                                 onClick={() => void handleCommitBranches()}
-                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#70243A] px-3 text-[11px] font-semibold text-white transition hover:bg-[#57192C] disabled:opacity-50"
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-charcoal px-3 text-[11px] font-semibold text-white transition hover:bg-accent-strong disabled:opacity-50"
                               >
                                 <span>{savingBranches ? 'Saving…' : 'Save Changes'}</span>
                               </button>
                             </div>
                           </div>
 
-                          <div className="rounded-lg border border-[#E5E7EB] bg-[#242024] px-3.5 py-2.5 text-white">
+                          <div className="rounded-lg border border-[#E5E7EB] bg-charcoal px-3.5 py-2.5 text-white">
                             <div className="flex items-center justify-between gap-2">
                               <div className="min-w-0 space-y-0.5 text-[11px]">
-                                <p className="font-bold text-[#70243A]">
+                                <p className="font-bold text-accent-strong">
                                   Footer Card Preview{preview.branchName ? ` · ${preview.branchName}` : ''}
                                 </p>
                                 {preview.buildingLine && (
@@ -1067,7 +1078,7 @@ export function StoreSettingsModule({
                                 )}
                               </div>
                               {preview.mapsUrl && (
-                                <span className="shrink-0 rounded-md bg-[#70243A] px-2.5 py-1 text-[10px] font-bold text-white">
+                                <span className="shrink-0 rounded-md bg-charcoal px-2.5 py-1 text-[10px] font-bold text-white">
                                   Location
                                 </span>
                               )}
@@ -1082,14 +1093,14 @@ export function StoreSettingsModule({
             </section>
 
             {/* 3. Department Hours & Pickup Settings (Collapsible below Saved Branches) */}
-            <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+            <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
               <button
                 type="button"
                 onClick={() => setShowLegacyDeptDetails((prev) => !prev)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#FAF7F2]"
+                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-background"
               >
                 <div>
-                  <h2 className="text-sm font-bold text-[#242024]">
+                  <h2 className="text-sm font-bold text-charcoal">
                     {editingBranchTab} · Opening Hours &amp; Pickup Header Settings
                   </h2>
                   <p className="text-xs text-[#71717A]">
@@ -1109,7 +1120,7 @@ export function StoreSettingsModule({
                     <button
                       type="button"
                       onClick={() => handleApplySharedToAll('location')}
-                      className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                      className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                     >
                       Apply to All 3 Branches
                     </button>
@@ -1120,7 +1131,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.title}
                         onChange={(e) => patchBranch({ title: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1128,7 +1139,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.address}
                         onChange={(e) => patchBranch({ address: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1136,7 +1147,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.landmark}
                         onChange={(e) => patchBranch({ landmark: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1144,7 +1155,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.hours}
                         onChange={(e) => patchBranch({ hours: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1157,18 +1168,18 @@ export function StoreSettingsModule({
         {/* TAB 2: Delivery Pricing & Area Rates */}
         {isOwner && subTab === 'delivery' && (
           <div className="space-y-5">
-            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#166534]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-success">
                     <Truck className="h-5 w-5" />
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-bold text-[#242024] sm:text-base">
+                      <h2 className="text-sm font-bold text-charcoal sm:text-base">
                         Belika {editingBranchTab} · Delivery Pricing &amp; Area Rates
                       </h2>
-                      <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold text-[#166534]">
+                      <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold text-success">
                         Exact Fee Pricing
                       </span>
                     </div>
@@ -1181,7 +1192,7 @@ export function StoreSettingsModule({
                 <button
                   type="button"
                   onClick={() => handleApplySharedToAll('delivery')}
-                  className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#166534]"
+                  className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-success"
                 >
                   Copy Delivery Pricing to All 3 Branches
                 </button>
@@ -1189,8 +1200,8 @@ export function StoreSettingsModule({
 
               {/* Primary Flat Rate & Free Delivery Threshold */}
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-4">
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">
+                <div className="rounded-xl border border-[#E5E7EB] bg-background p-4">
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
                     Default Addis Ababa Flat Rate (ETB)
                   </label>
                   <p className="mb-2.5 text-[11px] text-[#71717A]">
@@ -1206,13 +1217,13 @@ export function StoreSettingsModule({
                       onChange={(e) =>
                         patchDeliveryPricing({ flatRate: Math.max(0, Number(e.target.value)) })
                       }
-                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-[#242024] focus:border-[#166534] focus:outline-none"
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-4">
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">
+                <div className="rounded-xl border border-[#E5E7EB] bg-background p-4">
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
                     Free Addis Delivery Threshold (ETB)
                   </label>
                   <p className="mb-2.5 text-[11px] text-[#71717A]">
@@ -1228,7 +1239,7 @@ export function StoreSettingsModule({
                       onChange={(e) =>
                         patchDeliveryPricing({ freeThreshold: Math.max(0, Number(e.target.value)) })
                       }
-                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-[#242024] focus:border-[#166534] focus:outline-none"
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1238,7 +1249,7 @@ export function StoreSettingsModule({
               <div className="mt-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#242024]">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-charcoal">
                       Exact Area &amp; Condominium Rates
                     </h3>
                     <p className="text-[11px] text-[#71717A]">
@@ -1254,11 +1265,11 @@ export function StoreSettingsModule({
                   {Object.entries(currentDeliveryPricing.areaRates ?? {}).map(([area, rate]) => (
                     <div
                       key={area}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-background p-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold capitalize text-[#242024] truncate">{area}</p>
-                        <p className="font-mono text-[11px] text-[#166534] font-bold">
+                        <p className="font-semibold capitalize text-charcoal truncate">{area}</p>
+                        <p className="font-mono text-[11px] text-success font-bold">
                           ETB {rate.toLocaleString('en-US')}
                         </p>
                       </div>
@@ -1267,7 +1278,7 @@ export function StoreSettingsModule({
                           type="number"
                           value={rate}
                           onChange={(e) => updateAreaRate(area, Math.max(0, Number(e.target.value)))}
-                          className="h-8 w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-xs text-[#242024] text-right focus:border-[#166534] focus:outline-none"
+                          className="h-8 w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-xs text-charcoal text-right focus:border-success focus:outline-none"
                         />
                         <button
                           type="button"
@@ -1283,12 +1294,12 @@ export function StoreSettingsModule({
                 </div>
 
                 {/* Add New Area Rate Form */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#FAF7F2] p-3">
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-background p-3">
                   <input
                     value={newAreaName}
                     onChange={(e) => setNewAreaName(e.target.value)}
                     placeholder="Area / Condominium (e.g. Bole Atlas, Summit, Goro)"
-                    className="min-h-[38px] flex-1 min-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#166534] focus:outline-none"
+                    className="min-h-[38px] flex-1 min-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-success focus:outline-none"
                   />
                   <div className="relative w-28">
                     <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A]">
@@ -1299,13 +1310,13 @@ export function StoreSettingsModule({
                       value={newAreaRate}
                       onChange={(e) => setNewAreaRate(e.target.value)}
                       placeholder="180"
-                      className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-2 font-mono text-xs font-bold text-[#242024] focus:border-[#166534] focus:outline-none"
+                      className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-2 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleAddAreaRate}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#242024] px-3.5 text-xs font-semibold text-white transition hover:bg-[#166534]"
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-charcoal px-3.5 text-xs font-semibold text-white transition hover:bg-success"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Add Area Rate</span>
@@ -1318,15 +1329,11 @@ export function StoreSettingsModule({
 
         {/* TAB 3: Banks & Payments (Active-Only Configuration for All 8 Approved Methods) */}
         {isOwner && subTab === 'payments' && (() => {
-          const activeCount = PAYMENT_CATALOG.filter((p) => {
-            if (!getMethodActive(p.id)) return false;
-            if (p.id === 'cod' || p.id === 'chapa') return true;
-            return Boolean(getMethodAccount(p.id).trim());
-          }).length;
+          const activeCount = PAYMENT_CATALOG.filter((p) => getMethodActive(p.id)).length;
 
           return (
             <section className="space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
                 <div className="flex w-full flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
@@ -1334,10 +1341,10 @@ export function StoreSettingsModule({
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-sm font-bold text-[#242024] sm:text-base">
+                        <h2 className="text-sm font-bold text-charcoal sm:text-base">
                           Banks &amp; Payment Accounts
                         </h2>
-                        <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#166534] tabular-nums">
+                        <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] font-bold text-success tabular-nums">
                           {activeCount} Active at Checkout
                         </span>
                       </div>
@@ -1350,7 +1357,7 @@ export function StoreSettingsModule({
                   <button
                     type="button"
                     onClick={() => handleApplySharedToAll('payments')}
-                    className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#242024] hover:border-[#2563EB]"
+                    className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-[#2563EB]"
                   >
                     Copy Accounts &amp; Logos to All 3 Branches
                   </button>
@@ -1360,84 +1367,92 @@ export function StoreSettingsModule({
                   <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                     {PAYMENT_CATALOG.map((entry) => {
                       const id = entry.id;
-                      const active = getMethodActive(id);
                       const account = getMethodAccount(id);
                       const accountName = getMethodAccountName(id);
                       const customLogo = b.paymentLogos?.[id];
                       const isCod = id === 'cod';
                       const isChapa = id === 'chapa';
-
-                      const isReadyAtCheckout = active && (isCod || isChapa || Boolean(account.trim()));
+                      const needsAccount = !isCod && !account.trim();
+                      const active = !needsAccount && getMethodActive(id);
 
                       return (
                         <div
                           key={id}
                           className={`rounded-2xl border p-4 transition-colors ${
-                            isReadyAtCheckout
+                            active
                               ? 'border-[#BBF7D0] bg-[#F0FDF4]/40'
-                              : active
-                                ? 'border-[#E4CDD3] bg-[#F0E4E7]/30'
-                                : 'border-[#E5E7EB] bg-[#FAF7F2]'
+                              : needsAccount
+                                ? 'border-[#E5E7EB] bg-background'
+                                : 'border-[#E5E7EB] bg-background'
                           }`}
                         >
-                          {/* Method Header: Logo, Name, and Active Toggle */}
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <PaymentLogoBadge
-                                method={id}
-                                customLogoUrl={customLogo}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#242024] truncate">{entry.name}</p>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-                                  <span className="text-[#71717A] truncate">{entry.nameAm}</span>
-                                  <span className="text-[#D4D4D8]">·</span>
-                                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#166534]">
-                                    <Check className="h-3 w-3 text-[#166534]" />
-                                    {customLogo ? 'Custom Logo' : 'Official Vector Active'}
-                                  </span>
-                                </div>
+                          {/* Top Row: Official Logo on White Rounded Chip + Status / Toggle */}
+                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                            <PaymentLogoBadge
+                              method={id}
+                              customLogoUrl={customLogo}
+                              variant="chip"
+                              size="lg"
+                              className="h-12 min-w-[96px] max-w-[168px] rounded-lg px-3 py-1.5"
+                              imgClassName="max-h-[32px]"
+                            />
+
+                            <div className="flex flex-col items-end gap-1">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={needsAccount}
+                                  onClick={() => toggleMethodActive(id)}
+                                  aria-disabled={needsAccount}
+                                  className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition ${
+                                    needsAccount
+                                      ? 'cursor-not-allowed border border-[#E2E8F0] bg-[#F1F5F9] text-[#94A3B8]'
+                                      : active
+                                        ? 'bg-success text-white hover:bg-[#15803D]'
+                                        : 'border border-[#CBD5E1] bg-white text-[#64748B] hover:border-charcoal'
+                                  }`}
+                                >
+                                  {active ? 'Active' : 'Inactive'}
+                                </button>
+
+                                <span
+                                  className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
+                                    active
+                                      ? 'bg-[#DCFCE7] text-success'
+                                      : needsAccount
+                                        ? 'bg-[#FEF3C7] text-[#B45309]'
+                                        : 'bg-[#F1F5F9] text-[#64748B]'
+                                  }`}
+                                >
+                                  {active
+                                    ? 'Active in Checkout'
+                                    : needsAccount
+                                      ? 'NEEDS ACCOUNT #'
+                                      : 'Hidden'}
+                                </span>
                               </div>
+                              {needsAccount && (
+                                <p className="text-[10.5px] font-medium text-[#B45309]">
+                                  Add an account number to activate
+                                </p>
+                              )}
                             </div>
+                          </div>
 
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => toggleMethodActive(id)}
-                                className={`min-h-[28px] rounded-lg px-2.5 text-[11px] font-bold transition ${
-                                  active
-                                    ? 'bg-[#166534] text-white hover:bg-[#15803D]'
-                                    : 'border border-[#CBD5E1] bg-white text-[#64748B] hover:border-[#242024]'
-                                }`}
-                              >
-                                {active ? 'Active' : 'Inactive'}
-                              </button>
-
-                              <span
-                                className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
-                                  isReadyAtCheckout
-                                    ? 'bg-[#DCFCE7] text-[#166534]'
-                                    : active
-                                      ? 'bg-[#FEF3C7] text-[#B45309]'
-                                      : 'bg-[#F1F5F9] text-[#64748B]'
-                                }`}
-                              >
-                                {isReadyAtCheckout
-                                  ? 'Active in Checkout'
-                                  : active
-                                    ? 'Needs Account #'
-                                    : 'Hidden'}
-                              </span>
-                            </div>
+                          {/* Method Title */}
+                          <div className="mt-2.5 min-w-0">
+                            <p className="truncate text-xs font-bold text-charcoal">{entry.name}</p>
+                            <p className="mt-0.5 truncate text-[10.5px] text-[#71717A]">
+                              {entry.nameAm}
+                            </p>
                           </div>
 
                           {/* Inputs: Account/Merchant Number and Account Name */}
                           {!isCod ? (
-                            <div className="mt-3.5 space-y-2.5">
+                            <div className="mt-3 space-y-2.5">
                               <div>
                                 <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                                  {isChapa ? 'Merchant / Transaction Reference (Optional)' : 'Account / Merchant Number'}
+                                  Account / Merchant Number
                                 </label>
                                 <input
                                   value={account}
@@ -1447,9 +1462,11 @@ export function StoreSettingsModule({
                                       ? '+251 9... / Telebirr account'
                                       : id === 'cbe'
                                         ? '1000... CBE account'
-                                        : `${entry.shortName} account number`
+                                        : isChapa
+                                          ? 'Chapa merchant / account number'
+                                          : `${entry.shortName} account number`
                                   }
-                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#242024] focus:border-[#2563EB] focus:outline-none"
+                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal focus:border-[#2563EB] focus:outline-none"
                                 />
                               </div>
 
@@ -1461,25 +1478,29 @@ export function StoreSettingsModule({
                                   value={accountName}
                                   onChange={(e) => setMethodAccountName(id, e.target.value)}
                                   placeholder="Belika Online Store PLC"
-                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#2563EB] focus:outline-none"
+                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-[#2563EB] focus:outline-none"
                                 />
                               </div>
                             </div>
                           ) : (
-                            <div className="mt-3.5 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-[11px] text-[#52525B]">
+                            <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-[11px] text-[#52525B]">
                               Cash on Delivery is available directly for Addis Ababa couriers &amp; store pickup when toggled Active.
                             </div>
                           )}
 
-                          {/* Official Brand Vector Assigned & Optional Custom Logo Upload */}
+                          {/* Optional Custom Logo Upload Override */}
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB]/70 pt-2.5">
-                            <div className="flex items-center gap-1.5 text-[10px] text-[#52525B]">
-                              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#166534]" />
-                              <span>{customLogo ? 'Custom image overrides vector logo' : 'Official brand vector logo (Logo.et) active'}</span>
-                            </div>
+                            {customLogo ? (
+                              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[#52525B]">
+                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success" />
+                                Custom logo active
+                              </span>
+                            ) : (
+                              <span />
+                            )}
 
                             <div className="flex items-center gap-1.5">
-                              <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[10px] font-semibold text-[#242024] hover:border-[#2563EB]">
+                              <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[10px] font-semibold text-charcoal hover:border-[#2563EB]">
                                 <ImagePlus className="h-3 w-3 text-[#2563EB]" />
                                 <span>{customLogo ? 'Change Custom Logo' : 'Upload Custom File (Optional)'}</span>
                                 <input
@@ -1495,10 +1516,10 @@ export function StoreSettingsModule({
                                   type="button"
                                   onClick={() => handleResetPaymentLogo(id)}
                                   className="inline-flex min-h-[28px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2 text-[10px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                                  title="Revert to official brand vector logo"
+                                  title="Revert to official logo"
                                 >
                                   <RotateCcw className="h-3 w-3" />
-                                  <span>Use Official Vector</span>
+                                  <span>Use Official Logo</span>
                                 </button>
                               )}
                             </div>
@@ -1515,10 +1536,10 @@ export function StoreSettingsModule({
 
         {/* TAB 3: Channels & Store Call Number */}
         {isOwner && subTab === 'social' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
               <div>
-                <h2 className="text-sm font-bold text-[#242024]">
+                <h2 className="text-sm font-bold text-charcoal">
                   {editingBranchTab} · Store Call Number, Telegram & TikTok
                 </h2>
                 <p className="text-xs text-[#71717A]">
@@ -1528,7 +1549,7 @@ export function StoreSettingsModule({
               <button
                 type="button"
                 onClick={() => handleApplySharedToAll('contacts')}
-                className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
               >
                 Copy Store Call Number to All 3 Branches
               </button>
@@ -1544,7 +1565,7 @@ export function StoreSettingsModule({
                   value={b.salesPhone}
                   onChange={(e) => patchBranch({ salesPhone: e.target.value })}
                   placeholder="0917229698"
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
@@ -1559,7 +1580,7 @@ export function StoreSettingsModule({
                       patchBranch({ telegramChannel: e.target.value, telegramSupport: e.target.value })
                     }
                     placeholder="https://t.me/belika"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] pr-20 pl-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background pr-20 pl-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                   {b.telegramChannel && (
                     <a
@@ -1575,7 +1596,7 @@ export function StoreSettingsModule({
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
-                  <TikTokIcon className="h-4 w-4 text-[#242024]" />
+                  <TikTokIcon className="h-4 w-4 text-charcoal" />
                   <span>TikTok Account URL</span>
                 </label>
                 <div className="relative">
@@ -1583,14 +1604,14 @@ export function StoreSettingsModule({
                     value={b.tiktokUrl}
                     onChange={(e) => patchBranch({ tiktokUrl: e.target.value })}
                     placeholder="https://www.tiktok.com/@belika"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] pr-20 pl-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background pr-20 pl-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                   {b.tiktokUrl && (
                     <a
                       href={b.tiktokUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-[#242024]/10 px-2 py-1 text-[11px] font-bold text-[#242024] hover:bg-[#242024]/20"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-charcoal/10 px-2 py-1 text-[11px] font-bold text-charcoal hover:bg-charcoal/20"
                     >
                       Test
                     </a>
@@ -1613,10 +1634,10 @@ export function StoreSettingsModule({
           const selectedPairings = Array.isArray(b.heroPairingIds) ? b.heroPairingIds : [];
 
           return (
-            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
-                  <h2 className="text-sm font-bold text-[#242024]">
+                  <h2 className="text-sm font-bold text-charcoal">
                     Belika {editingBranchTab} · Hero Banner, Trending & “Pair This With”
                   </h2>
                   <p className="text-xs text-[#71717A]">
@@ -1632,27 +1653,27 @@ export function StoreSettingsModule({
                       heroPairingIds: [],
                     })
                   }
-                  className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                  className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                 >
                   Reset {editingBranchTab} to Auto
                 </button>
               </div>
 
               {deptProducts.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAF7F2] py-8 text-center text-xs text-[#71717A]">
+                <p className="rounded-xl border border-dashed border-[#E5E7EB] bg-background py-8 text-center text-xs text-[#71717A]">
                   No published products found in Belika {editingBranchTab} yet.
                 </p>
               ) : (
                 <>
                   {/* Hero Featured Product Picker */}
                   <div>
-                    <label className="mb-1.5 block text-xs font-bold text-[#242024]">
+                    <label className="mb-1.5 block text-xs font-bold text-charcoal">
                       Hero Featured Garment
                     </label>
                     <select
                       value={b.heroFeaturedProductId ?? ''}
                       onChange={(e) => patchBranch({ heroFeaturedProductId: e.target.value })}
-                      className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                      className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     >
                       <option value="">Auto (Newest Drop in {editingBranchTab})</option>
                       {deptProducts.map((p) => (
@@ -1666,10 +1687,10 @@ export function StoreSettingsModule({
                   {/* Trending Items Multi-Select (up to 3) */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#242024]">
+                      <span className="text-xs font-bold text-charcoal">
                         Trending Items in {editingBranchTab} (max 3)
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-[#70243A] tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-accent-strong tabular-nums">
                         {selectedTrending.length}/3 selected
                       </span>
                     </div>
@@ -1684,8 +1705,8 @@ export function StoreSettingsModule({
                             onClick={() => toggleHeroProductList('heroTrendingIds', prod.id, 3)}
                             className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                               active
-                                ? 'border-[#242024] bg-[#242024] text-white'
-                                : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#70243A]'
+                                ? 'border-charcoal bg-charcoal text-white'
+                                : 'border-[#E5E7EB] bg-background text-charcoal hover:border-accent-strong'
                             }`}
                           >
                             <div className="h-11 w-9 shrink-0 overflow-hidden rounded-lg bg-white">
@@ -1702,14 +1723,14 @@ export function StoreSettingsModule({
                               <p className="truncate text-xs font-semibold">{prod.name}</p>
                               <p
                                 className={`text-[11px] font-mono tabular-nums ${
-                                  active ? 'text-[#E4CDD3]' : 'text-[#52525B]'
+                                  active ? 'text-accent-border' : 'text-[#52525B]'
                                 }`}
                               >
                                 ETB {prod.price.toLocaleString('en-US')}
                               </p>
                             </div>
                             {active && (
-                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#70243A] font-mono text-[10px] font-bold text-white tabular-nums">
+                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-charcoal font-mono text-[10px] font-bold text-white tabular-nums">
                                 {idx + 1}
                               </span>
                             )}
@@ -1722,10 +1743,10 @@ export function StoreSettingsModule({
                   {/* Pair This With Outfit Suggestions (up to 3) */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#242024]">
+                      <span className="text-xs font-bold text-charcoal">
                         “Pair This With” Outfit Suggestions (max 3)
                       </span>
-                      <span className="font-mono text-[11px] font-semibold text-[#70243A] tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-accent-strong tabular-nums">
                         {selectedPairings.length}/3 selected
                       </span>
                     </div>
@@ -1740,8 +1761,8 @@ export function StoreSettingsModule({
                             onClick={() => toggleHeroProductList('heroPairingIds', prod.id, 3)}
                             className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                               active
-                                ? 'border-[#70243A] bg-[#F0E4E7] text-[#242024]'
-                                : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024]'
+                                ? 'border-accent-strong bg-accent-soft text-charcoal'
+                                : 'border-[#E5E7EB] bg-background text-charcoal hover:border-charcoal'
                             }`}
                           >
                             <div className="h-11 w-9 shrink-0 overflow-hidden rounded-lg bg-white">
@@ -1761,7 +1782,7 @@ export function StoreSettingsModule({
                               </p>
                             </div>
                             {active && (
-                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#70243A] font-mono text-[10px] font-bold text-white tabular-nums">
+                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-charcoal font-mono text-[10px] font-bold text-white tabular-nums">
                                 {idx + 1}
                               </span>
                             )}
@@ -1778,9 +1799,9 @@ export function StoreSettingsModule({
 
         {/* TAB 4: Promos & Vouchers */}
         {subTab === 'promos' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
             <div className="border-b border-[#E5E7EB] pb-3.5">
-              <h2 className="text-sm font-bold text-[#242024]">Promo & Voucher Code Manager</h2>
+              <h2 className="text-sm font-bold text-charcoal">Promo & Voucher Code Manager</h2>
               <p className="text-xs text-[#71717A]">
                 Create percentage or ETB checkout vouchers synced live to storefront & mobile app.
               </p>
@@ -1792,12 +1813,12 @@ export function StoreSettingsModule({
                 onChange={(e) => setPromoCodeInput(e.target.value)}
                 placeholder="CODE (BELIKA15)"
                 required
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs font-bold uppercase text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs font-bold uppercase text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
               />
               <select
                 value={promoType}
                 onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed')}
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
+                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
               >
                 <option value="percent">% Discount</option>
                 <option value="fixed">ETB Fixed Off</option>
@@ -1808,17 +1829,17 @@ export function StoreSettingsModule({
                 onChange={(e) => setPromoValue(e.target.value)}
                 placeholder="Value"
                 required
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
               />
               <input
                 value={promoLabel}
                 onChange={(e) => setPromoLabel(e.target.value)}
                 placeholder="Display Label (Optional)"
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add Promo</span>
@@ -1832,17 +1853,17 @@ export function StoreSettingsModule({
                 promos.map((p) => (
                   <div
                     key={p.code}
-                    className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-[#FAF7F2]"
+                    className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-background"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#242024]">{p.code}</span>
-                        <span className="rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A]">
+                        <span className="font-mono text-xs font-bold text-charcoal">{p.code}</span>
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
                           {p.type === 'percent' ? `${p.value}% Off` : `ETB ${p.value} Off`}
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            p.active ? 'bg-[#DCFCE7] text-[#166534]' : 'bg-[#F4F4F5] text-[#71717A]'
+                            p.active ? 'bg-[#DCFCE7] text-success' : 'bg-[#F4F4F5] text-[#71717A]'
                           }`}
                         >
                           {p.active ? 'Active' : 'Paused'}
@@ -1858,7 +1879,7 @@ export function StoreSettingsModule({
                       <button
                         type="button"
                         onClick={() => handleTogglePromo(p.code)}
-                        className="min-h-[34px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                        className="min-h-[34px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                       >
                         {p.active ? 'Pause' : 'Enable'}
                       </button>
@@ -1881,10 +1902,10 @@ export function StoreSettingsModule({
         {/* TAB 5: System Capacity & Downloads */}
         {isOwner && subTab === 'system' && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
                 <div>
-                  <h2 className="text-sm font-bold text-[#242024]">Reports & Mobile Export</h2>
+                  <h2 className="text-sm font-bold text-charcoal">Reports & Mobile Export</h2>
                   <p className="text-xs text-[#71717A]">
                     Download Google-Sheets-ready CSV spreadsheets or mobile Expo project source.
                   </p>
@@ -1894,7 +1915,7 @@ export function StoreSettingsModule({
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('sales')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'sales' ? 'Exporting…' : 'Sales CSV'}</span>
@@ -1903,7 +1924,7 @@ export function StoreSettingsModule({
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('inventory')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'inventory' ? 'Exporting…' : 'Inventory CSV'}</span>
@@ -1912,7 +1933,7 @@ export function StoreSettingsModule({
                     <button
                       type="button"
                       onClick={onOpenDownloads}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C]"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Expo / Project ZIP</span>
@@ -1922,7 +1943,7 @@ export function StoreSettingsModule({
                     <button
                       type="button"
                       onClick={onOpenAuditCenter}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] px-4 text-xs font-bold text-[#70243A] hover:border-[#70243A]"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-accent-border bg-accent-soft px-4 text-xs font-bold text-accent-strong hover:border-accent-strong"
                     >
                       <Shield className="h-3.5 w-3.5" />
                       <span>Project Audit &amp; Upgrade Center</span>
@@ -1937,7 +1958,7 @@ export function StoreSettingsModule({
                     <span className="text-xs font-semibold text-[#71717A]">
                       {systemCapacity.freeResources?.database || 'SQLite Persistent Store'}
                     </span>
-                    <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#166534]">
+                    <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-success">
                       {Math.max(1, Math.round(systemCapacity.sqliteBytes / 1024))} KB used
                     </span>
                   </div>
@@ -1951,9 +1972,9 @@ export function StoreSettingsModule({
                       { label: 'Support', value: systemCapacity.supportCount },
                       { label: 'Waitlist', value: systemCapacity.waitlistCount },
                     ].map((stat) => (
-                      <div key={stat.label} className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3">
+                      <div key={stat.label} className="rounded-xl border border-[#E5E7EB] bg-background p-3">
                         <p className="text-[11px] text-[#71717A]">{stat.label}</p>
-                        <p className="mt-0.5 font-mono text-base font-bold text-[#242024] tabular-nums">
+                        <p className="mt-0.5 font-mono text-base font-bold text-charcoal tabular-nums">
                           {stat.value}
                         </p>
                       </div>

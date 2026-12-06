@@ -1,33 +1,89 @@
-export async function fileToOptimizedDataUrl(
-  file: File,
-  maxDimension = 768,
-  quality = 0.76,
-): Promise<string> {
+let cachedWebpSupport: boolean | null = null;
+
+function getPreferredUploadMimeType(): 'image/webp' | 'image/jpeg' {
+  if (cachedWebpSupport === null) {
+    try {
+      const probe = document.createElement('canvas');
+      probe.width = 2;
+      probe.height = 2;
+      cachedWebpSupport = probe.toDataURL('image/webp', 0.8).startsWith('data:image/webp');
+    } catch {
+      cachedWebpSupport = false;
+    }
+  }
+  return cachedWebpSupport ? 'image/webp' : 'image/jpeg';
+}
+
+function encodeCanvasImage(canvas: HTMLCanvasElement, quality: number): string {
+  const mime = getPreferredUploadMimeType();
+  const out = canvas.toDataURL(mime, quality);
+  if (mime === 'image/webp' && !out.startsWith('data:image/webp')) {
+    cachedWebpSupport = false;
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+  return out;
+}
+
+function computeResizedDimensions(
+  naturalWidth: number,
+  naturalHeight: number,
+  maxWidth: number,
+  maxHeight = Math.round(maxWidth * 2),
+): { width: number; height: number } {
+  const safeW = Math.max(1, naturalWidth || 1);
+  const safeH = Math.max(1, naturalHeight || 1);
+  const scaleW = maxWidth / safeW;
+  const scaleH = maxHeight / safeH;
+  const scale = Math.min(1, scaleW, scaleH);
+  return {
+    width: Math.max(1, Math.round(safeW * scale)),
+    height: Math.max(1, Math.round(safeH * scale)),
+  };
+}
+
+function renderResizedToDataUrl(
+  img: HTMLImageElement,
+  maxWidth: number,
+  quality: number,
+  maxHeight = Math.round(maxWidth * 2),
+): { dataUrl: string; width: number; height: number } {
+  const { width, height } = computeResizedDimensions(img.width, img.height, maxWidth, maxHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas context unavailable.');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, width, height);
+  return {
+    dataUrl: encodeCanvasImage(canvas, quality),
+    width,
+    height,
+  };
+}
+
+async function decodeImageFile<T>(file: File, onLoaded: (img: HTMLImageElement) => T): Promise<T> {
+  if (file.type && !file.type.startsWith('image/')) {
+    throw new Error(`Unsupported file type "${file.type}". Please select an image.`);
+  }
+
   // Prefer object URL so large mobile camera photos don't allocate extra base64 memory before resizing
-  const objectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-    ? URL.createObjectURL(file)
-    : null;
+  const objectUrl =
+    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(file)
+      : null;
 
   try {
     if (objectUrl) {
-      return await new Promise<string>((resolve, reject) => {
+      return await new Promise<T>((resolve, reject) => {
         const img = new Image();
         img.onerror = () => reject(new Error(`Could not decode photo "${file.name}".`));
         img.onload = () => {
           try {
-            const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-            const width = Math.max(1, Math.round(img.width * scale));
-            const height = Math.max(1, Math.round(img.height * scale));
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              reject(new Error('Canvas context unavailable.'));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', quality));
+            resolve(onLoaded(img));
           } catch (err) {
             reject(err instanceof Error ? err : new Error('Image compression failed.'));
           }
@@ -41,7 +97,7 @@ export async function fileToOptimizedDataUrl(
     }
   }
 
-  return new Promise((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read the selected image file.'));
     reader.onload = () => {
@@ -53,23 +109,91 @@ export async function fileToOptimizedDataUrl(
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image file.'));
       img.onload = () => {
-        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(result);
-          return;
+        try {
+          resolve(onLoaded(img));
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Image compression failed.'));
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = result;
     };
     reader.readAsDataURL(file);
+  });
+}
+
+export interface CompressedPhotoPair {
+  full: string;
+  thumbnail: string;
+  width: number;
+  height: number;
+  thumbWidth: number;
+  thumbHeight: number;
+}
+
+/**
+ * Compresses an uploaded photo client-side as WebP (with JPEG fallback):
+ * - full image: max 1200px wide
+ * - thumbnail image: max 400px wide (for lists & product grids)
+ */
+export async function fileToCompressedPhotoPair(
+  file: File,
+  options?: {
+    maxWidth?: number;
+    quality?: number;
+    thumbWidth?: number;
+    thumbQuality?: number;
+  },
+): Promise<CompressedPhotoPair> {
+  const maxWidth = options?.maxWidth ?? 1200;
+  const quality = options?.quality ?? 0.82;
+  const thumbMaxWidth = options?.thumbWidth ?? 400;
+  const thumbQuality = options?.thumbQuality ?? 0.76;
+
+  return decodeImageFile(file, (img) => {
+    const fullRendered = renderResizedToDataUrl(img, maxWidth, quality, Math.round(maxWidth * 1.6));
+    const thumbRendered = renderResizedToDataUrl(
+      img,
+      thumbMaxWidth,
+      thumbQuality,
+      Math.round(thumbMaxWidth * 1.6),
+    );
+    return {
+      full: fullRendered.dataUrl,
+      thumbnail: thumbRendered.dataUrl,
+      width: fullRendered.width,
+      height: fullRendered.height,
+      thumbWidth: thumbRendered.width,
+      thumbHeight: thumbRendered.height,
+    };
+  });
+}
+
+export async function fileToOptimizedDataUrl(
+  file: File,
+  maxWidth = 1200,
+  quality = 0.82,
+): Promise<string> {
+  return decodeImageFile(file, (img) => {
+    return renderResizedToDataUrl(img, maxWidth, quality, Math.round(maxWidth * 1.6)).dataUrl;
+  });
+}
+
+export async function dataUrlToThumbnail(
+  dataUrl: string,
+  maxWidth = 400,
+  quality = 0.76,
+): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(dataUrl);
+    img.onload = () => {
+      try {
+        resolve(renderResizedToDataUrl(img, maxWidth, quality, Math.round(maxWidth * 1.6)).dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.src = dataUrl;
   });
 }
 
@@ -98,7 +222,7 @@ export async function downscaleDataUrlForAi(
         return;
       }
       ctx.drawImage(img, 0, 0, width, height);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      resolve(encodeCanvasImage(canvas, quality));
     };
     img.src = dataUrl;
   });
@@ -197,19 +321,17 @@ export async function fetchAiJsonWithRetry<T = Record<string, unknown>>(
 
 export function canvasFrameToDataUrl(
   video: HTMLVideoElement,
-  maxDimension = 768,
-  quality = 0.8,
+  maxWidth = 1200,
+  quality = 0.82,
 ): string {
   const vw = video.videoWidth || 720;
   const vh = video.videoHeight || 720;
-  const scale = Math.min(1, maxDimension / Math.max(vw, vh));
-  const width = Math.max(1, Math.round(vw * scale));
-  const height = Math.max(1, Math.round(vh * scale));
+  const { width, height } = computeResizedDimensions(vw, vh, maxWidth, Math.round(maxWidth * 1.6));
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable.');
   ctx.drawImage(video, 0, 0, width, height);
-  return canvas.toDataURL('image/jpeg', quality);
+  return encodeCanvasImage(canvas, quality);
 }

@@ -32,6 +32,7 @@ import {
   formatPaymentMethodLabel,
   Language,
   PAYMENT_CATALOG,
+  getProductThumbnail,
   Product,
   ProductVariant,
   ShopSale,
@@ -42,11 +43,11 @@ import {
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 import {
+  dataUrlToThumbnail,
   downscaleDataUrlForAi,
   fetchAiJsonWithRetry,
-  fileToOptimizedDataUrl,
+  fileToCompressedPhotoPair,
 } from '../../utils/imageHelper';
-import { runBrowserGarmentAnalysis } from '../../utils/browserVisionAi';
 import {
   generateStudioProductPhoto,
   StudioBackdropPreset,
@@ -170,7 +171,9 @@ export function InventoryUploadModule({
   // AI Studio & Multi-Photo Upload State
   const [showUploadStudio, setShowUploadStudio] = useState(true);
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
+  const [uploadedThumbnails, setUploadedThumbnails] = useState<string[]>([]);
   const [originalUploadedPhotos, setOriginalUploadedPhotos] = useState<string[]>([]);
+  const [originalUploadedThumbnails, setOriginalUploadedThumbnails] = useState<string[]>([]);
   const [studioBackdrop, setStudioBackdrop] = useState<StudioBackdropPreset>('ivory');
   const [studioPrepping, setStudioPrepping] = useState(false);
   const [studioAppliedMode, setStudioAppliedMode] = useState<'none' | 'cutout' | 'clean' | 'lookbook'>('none');
@@ -232,7 +235,7 @@ export function InventoryUploadModule({
   const [catNameAm, setCatNameAm] = useState('');
   const [catDepartment, setCatDepartment] = useState<BranchDepartment>(defaultBranch);
   const [catSubcategories, setCatSubcategories] = useState('');
-  const [catAccent, setCatAccent] = useState('#242024');
+  const [catAccent, setCatAccent] = useState('#24242C');
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -337,6 +340,7 @@ export function InventoryUploadModule({
       targetPhotos.map((img) => downscaleDataUrlForAi(img, 448, 0.65)),
     );
     if (aiPreferredProvider === 'browser') {
+      const { runBrowserGarmentAnalysis } = await import('../../utils/browserVisionAi');
       return runBrowserGarmentAnalysis({
         images: aiReadyImages,
         note: aiNote,
@@ -359,6 +363,7 @@ export function InventoryUploadModule({
     }
     const serverReason =
       parsed.data?.error || parsed.errorText || `Server AI unavailable (HTTP ${parsed.status})`;
+    const { runBrowserGarmentAnalysis } = await import('../../utils/browserVisionAi');
     return runBrowserGarmentAnalysis({
       images: aiReadyImages,
       note: aiNote,
@@ -410,7 +415,7 @@ export function InventoryUploadModule({
             nameAm: analysis.category,
             department: analysis.department || 'All',
             subcategories: analysis.subcategory ? [analysis.subcategory] : [],
-            accentColor: '#242024',
+            accentColor: '#24242C',
             isCustom: true,
           };
           onStaffSetCategories((prev) => [...prev, createdCat]);
@@ -478,14 +483,26 @@ export function InventoryUploadModule({
     event.target.value = '';
     if (!files.length) return;
     try {
-      const converted: string[] = [];
+      const convertedFull: string[] = [];
+      const convertedThumbs: string[] = [];
       for (const file of files) {
-        converted.push(await fileToOptimizedDataUrl(file, 768, 0.76));
+        const pair = await fileToCompressedPhotoPair(file, {
+          maxWidth: 1200,
+          quality: 0.82,
+          thumbWidth: 400,
+          thumbQuality: 0.76,
+        });
+        convertedFull.push(pair.full);
+        convertedThumbs.push(pair.thumbnail);
       }
-      const nextPhotos = [...uploadedPhotos, ...converted].slice(0, 8);
-      const nextOriginals = [...originalUploadedPhotos, ...converted].slice(0, 8);
+      const nextPhotos = [...uploadedPhotos, ...convertedFull].slice(0, 8);
+      const nextThumbs = [...uploadedThumbnails, ...convertedThumbs].slice(0, 8);
+      const nextOriginals = [...originalUploadedPhotos, ...convertedFull].slice(0, 8);
+      const nextOrigThumbs = [...originalUploadedThumbnails, ...convertedThumbs].slice(0, 8);
       setUploadedPhotos(nextPhotos);
+      setUploadedThumbnails(nextThumbs);
       setOriginalUploadedPhotos(nextOriginals);
+      setOriginalUploadedThumbnails(nextOrigThumbs);
       setStudioAppliedMode('none');
       onToast(
         'info',
@@ -552,6 +569,8 @@ export function InventoryUploadModule({
           reviewCount: 0,
           tint: analysis.colors?.[0]?.hex ? `${analysis.colors[0].hex}22` : '#F7F7F5',
           images: [photo],
+          thumbnail: uploadedThumbnails[i] || photo,
+          thumbnails: [uploadedThumbnails[i] || photo],
           imageLabels: [analysis.perImageColors?.[0] || colorList[0]],
           variants,
           status: 'published',
@@ -568,7 +587,9 @@ export function InventoryUploadModule({
       if (createdProducts.length > 0) {
         onStaffSetProducts((current) => [...createdProducts.reverse(), ...current]);
         setUploadedPhotos([]);
+        setUploadedThumbnails([]);
         setOriginalUploadedPhotos([]);
+        setOriginalUploadedThumbnails([]);
         setStudioAppliedMode('none');
         setPerImageColors([]);
         setDetectedSwatches([]);
@@ -604,6 +625,7 @@ export function InventoryUploadModule({
           : Object.keys(variantMatrix).map((name) => ({ name, hex: colorSwatchHex(name) }));
 
       const processed: string[] = [];
+      const processedThumbs: string[] = [];
       for (let i = 0; i < sourceSet.length; i += 1) {
         const out = await generateStudioProductPhoto(sourceSet[i], {
           backdrop: studioBackdrop,
@@ -617,11 +639,14 @@ export function InventoryUploadModule({
           colors: parsedSwatches,
         });
         processed.push(out);
+        processedThumbs.push(await dataUrlToThumbnail(out, 400, 0.76));
       }
       if (originalUploadedPhotos.length === 0) {
         setOriginalUploadedPhotos(sourceSet);
+        setOriginalUploadedThumbnails(uploadedThumbnails);
       }
       setUploadedPhotos(processed);
+      setUploadedThumbnails(processedThumbs);
       setStudioAppliedMode(mode);
       onToast(
         'info',
@@ -765,6 +790,12 @@ export function InventoryUploadModule({
       reviewCount: 0,
       tint: swatches[0]?.hex ? `${swatches[0].hex}22` : '#F7F7F5',
       images: uploadedPhotos.length > 0 ? uploadedPhotos : undefined,
+      thumbnail:
+        uploadedThumbnails[0] || uploadedPhotos[0] || undefined,
+      thumbnails:
+        uploadedPhotos.length > 0
+          ? uploadedPhotos.map((img, i) => uploadedThumbnails[i] || img)
+          : undefined,
       imageLabels:
         perImageColors.length === uploadedPhotos.length && perImageColors.length > 0
           ? perImageColors
@@ -781,7 +812,9 @@ export function InventoryUploadModule({
 
     onStaffSetProducts((current) => [product, ...current]);
     setUploadedPhotos([]);
+    setUploadedThumbnails([]);
     setOriginalUploadedPhotos([]);
+    setOriginalUploadedThumbnails([]);
     setStudioAppliedMode('none');
     setPerImageColors([]);
     setDetectedSwatches([]);
@@ -925,13 +958,26 @@ export function InventoryUploadModule({
     event.target.value = '';
     if (!files.length) return;
     try {
-      const converted: string[] = [];
+      const convertedFull: string[] = [];
+      const convertedThumbs: string[] = [];
       for (const file of files) {
-        converted.push(await fileToOptimizedDataUrl(file, 768, 0.76));
+        const pair = await fileToCompressedPhotoPair(file, {
+          maxWidth: 1200,
+          quality: 0.82,
+          thumbWidth: 400,
+          thumbQuality: 0.76,
+        });
+        convertedFull.push(pair.full);
+        convertedThumbs.push(pair.thumbnail);
       }
+      const baseThumbs = current.map((img, i) => editingProduct.thumbnails?.[i] || img);
+      const nextImages = [...current, ...convertedFull].slice(0, 8);
+      const nextThumbs = [...baseThumbs, ...convertedThumbs].slice(0, 8);
       setEditingProduct({
         ...editingProduct,
-        images: [...current, ...converted].slice(0, 8),
+        images: nextImages,
+        thumbnail: nextThumbs[0] || nextImages[0],
+        thumbnails: nextThumbs,
       });
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Failed to load photo.');
@@ -1062,19 +1108,19 @@ export function InventoryUploadModule({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#242024]">
+    <div className="min-h-screen bg-background pb-24 text-charcoal">
       {/* Sticky Header + Sub-Tab Strip */}
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-6xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
+                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
                   {language === 'en' ? 'Inventory, AI Studio & POS' : 'ክምችት፣ AI እና ሽያጭ'}
                 </span>
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
+              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
                 {subTab === 'pos'
                   ? language === 'en'
                     ? 'Walk-In Shop POS & Receipts'
@@ -1096,7 +1142,7 @@ export function InventoryUploadModule({
                 onClick={() =>
                   void onDownloadCsvReport(subTab === 'pos' ? 'sales' : 'inventory')
                 }
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>
@@ -1116,7 +1162,7 @@ export function InventoryUploadModule({
                       uploadCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }, 40);
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white hover:bg-[#57192C]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong"
                 >
                   <Plus className="h-4 w-4" />
                   <span className="hidden sm:inline">Upload Item</span>
@@ -1132,8 +1178,8 @@ export function InventoryUploadModule({
               onClick={() => setSubTab('catalog')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'catalog'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <Package className="h-3.5 w-3.5 shrink-0" />
@@ -1144,8 +1190,8 @@ export function InventoryUploadModule({
               onClick={() => setSubTab('pos')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'pos'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <Store className="h-3.5 w-3.5 shrink-0" />
@@ -1156,8 +1202,8 @@ export function InventoryUploadModule({
               onClick={() => setSubTab('categories')}
               className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'categories'
-                  ? 'bg-[#242024] text-white'
-                  : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                  ? 'bg-charcoal text-white'
+                  : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
               }`}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -1173,18 +1219,18 @@ export function InventoryUploadModule({
           <div className="grid gap-5 lg:grid-cols-12">
             {/* Left Column: AI Upload Studio + Stock Movement Log */}
             <div ref={uploadCardRef} className="space-y-4 lg:col-span-5">
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
                 <button
                   type="button"
                   onClick={() => setShowUploadStudio((prev) => !prev)}
                   className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
                       <Sparkles className="h-4 w-4" />
                     </div>
                     <div>
-                      <h2 className="text-sm font-bold text-[#242024]">
+                      <h2 className="text-sm font-bold text-charcoal">
                         {language === 'en' ? 'Upload New Item (AI Studio)' : 'አዲስ እቃ ይጫኑ (AI)'}
                       </h2>
                       <p className="text-[11px] text-[#71717A]">
@@ -1202,21 +1248,21 @@ export function InventoryUploadModule({
                 {showUploadStudio && (
                   <div className="space-y-4 border-t border-[#E5E7EB] p-4 sm:p-5">
                     {/* Photo Upload + AI Engine */}
-                    <div className="space-y-3 rounded-xl border border-dashed border-[#D4D4D8] bg-[#FAF7F2] p-3.5">
+                    <div className="space-y-3 rounded-xl border border-dashed border-[#D4D4D8] bg-background p-3.5">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <button
                           type="button"
                           onClick={() => photoInputRef.current?.click()}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
-                          <ImagePlus className="h-4 w-4 text-[#70243A]" />
+                          <ImagePlus className="h-4 w-4 text-accent-strong" />
                           <span>Select Photos ({uploadedPhotos.length}/8)</span>
                         </button>
                         <button
                           type="button"
                           disabled={aiAnalyzing || batchAnalyzing || uploadedPhotos.length === 0}
                           onClick={() => void handleAnalyzeWithAi()}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-45"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-45"
                         >
                           {aiAnalyzing ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1243,7 +1289,7 @@ export function InventoryUploadModule({
                           onChange={(e) =>
                             setAiPreferredProvider(e.target.value as typeof aiPreferredProvider)
                           }
-                          className="flex-1 bg-transparent text-right text-xs font-bold text-[#242024] focus:outline-none"
+                          className="flex-1 bg-transparent text-right text-xs font-bold text-charcoal focus:outline-none"
                         >
                           <option value="auto">Auto-Switch (All Free AIs)</option>
                           <option value="gemini">Gemini 4 Vision (Free)</option>
@@ -1260,12 +1306,12 @@ export function InventoryUploadModule({
                           type="button"
                           disabled={aiAnalyzing || batchAnalyzing}
                           onClick={() => void handleBatchCreateSeparateProducts()}
-                          className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#242024] bg-white px-3 text-xs font-semibold text-[#242024] hover:bg-[#F4F4F5] disabled:opacity-50"
+                          className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-charcoal bg-white px-3 text-xs font-semibold text-charcoal hover:bg-[#F4F4F5] disabled:opacity-50"
                         >
                           {batchAnalyzing ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Package className="h-3.5 w-3.5 text-[#70243A]" />
+                            <Package className="h-3.5 w-3.5 text-accent-strong" />
                           )}
                           <span>
                             Batch AI: Create {uploadedPhotos.length} Separate Products
@@ -1282,12 +1328,16 @@ export function InventoryUploadModule({
                                 className="relative aspect-square overflow-hidden rounded-xl border border-[#E5E7EB] bg-white"
                               >
                                 <img
-                                  src={src}
+                                  src={uploadedThumbnails[idx] || src}
                                   alt={`Upload ${idx + 1}`}
+                                  width={160}
+                                  height={160}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="h-full w-full object-cover"
                                 />
                                 {perImageColors[idx] && (
-                                  <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-[#242024]/80 px-1 py-0.5 text-center text-[9px] font-medium text-white">
+                                  <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-charcoal/80 px-1 py-0.5 text-center text-[9px] font-medium text-white">
                                     {perImageColors[idx]}
                                   </span>
                                 )}
@@ -1295,13 +1345,19 @@ export function InventoryUploadModule({
                                   type="button"
                                   onClick={() => {
                                     setUploadedPhotos((prev) => prev.filter((_, i) => i !== idx));
+                                    setUploadedThumbnails((prev) =>
+                                      prev.filter((_, i) => i !== idx),
+                                    );
                                     setOriginalUploadedPhotos((prev) =>
+                                      prev.filter((_, i) => i !== idx),
+                                    );
+                                    setOriginalUploadedThumbnails((prev) =>
                                       prev.filter((_, i) => i !== idx),
                                     );
                                     setPerImageColors((prev) => prev.filter((_, i) => i !== idx));
                                   }}
                                   aria-label="Remove photo"
-                                  className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#242024]/80 text-[10px] font-bold text-white hover:bg-[#DC2626]"
+                                  className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-charcoal/80 text-[10px] font-bold text-white hover:bg-[#DC2626]"
                                 >
                                   ×
                                 </button>
@@ -1312,7 +1368,7 @@ export function InventoryUploadModule({
                           {/* Studio Photo Prep */}
                           <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#242024]">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-charcoal">
                                 Studio Canvas Prep
                               </span>
                               <div className="flex items-center gap-1">
@@ -1323,8 +1379,8 @@ export function InventoryUploadModule({
                                     onClick={() => setStudioBackdrop(preset)}
                                     className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold capitalize ${
                                       studioBackdrop === preset
-                                        ? 'border-[#242024] bg-[#242024] text-white'
-                                        : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]'
+                                        ? 'border-charcoal bg-charcoal text-white'
+                                        : 'border-[#E5E7EB] bg-background text-[#52525B]'
                                     }`}
                                   >
                                     {preset}
@@ -1337,7 +1393,7 @@ export function InventoryUploadModule({
                                 type="button"
                                 disabled={studioPrepping}
                                 onClick={() => void handleApplyStudioPrep('cutout')}
-                                className="rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                                className="rounded-lg border border-[#E5E7EB] bg-background px-2.5 py-1 text-[11px] font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                               >
                                 {studioPrepping ? 'Preparing…' : 'Clean BG Cutout'}
                               </button>
@@ -1345,7 +1401,7 @@ export function InventoryUploadModule({
                                 type="button"
                                 disabled={studioPrepping}
                                 onClick={() => void handleApplyStudioPrep('clean')}
-                                className="rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                                className="rounded-lg border border-[#E5E7EB] bg-background px-2.5 py-1 text-[11px] font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                               >
                                 Frame Original
                               </button>
@@ -1353,7 +1409,7 @@ export function InventoryUploadModule({
                                 type="button"
                                 disabled={studioPrepping}
                                 onClick={() => void handleApplyStudioPrep('lookbook')}
-                                className="rounded-lg bg-[#70243A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
+                                className="rounded-lg bg-charcoal px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                               >
                                 Lookbook Card
                               </button>
@@ -1362,7 +1418,7 @@ export function InventoryUploadModule({
                                   <button
                                     type="button"
                                     onClick={handleDownloadPrimaryPhoto}
-                                    className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#242024]"
+                                    className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-charcoal"
                                   >
                                     Save Post
                                   </button>
@@ -1370,6 +1426,7 @@ export function InventoryUploadModule({
                                     type="button"
                                     onClick={() => {
                                       setUploadedPhotos(originalUploadedPhotos);
+                                      setUploadedThumbnails(originalUploadedThumbnails);
                                       setStudioAppliedMode('none');
                                     }}
                                     className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#71717A]"
@@ -1387,7 +1444,7 @@ export function InventoryUploadModule({
                         value={aiNote}
                         onChange={(e) => setAiNote(e.target.value)}
                         placeholder="Optional AI hint (e.g. kids sneakers size 30–35)"
-                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
 
                       {detectedSwatches.length > 0 && (
@@ -1398,7 +1455,7 @@ export function InventoryUploadModule({
                           {detectedSwatches.map((sw, idx) => (
                             <span
                               key={`${sw.name}-${idx}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#242024]"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-charcoal"
                             >
                               <span
                                 className="h-2.5 w-2.5 rounded-full border border-black/20"
@@ -1411,7 +1468,7 @@ export function InventoryUploadModule({
                       )}
 
                       {aiSourceUsed && (
-                        <p className="text-[11px] font-semibold text-[#166534]">
+                        <p className="text-[11px] font-semibold text-success">
                           Active AI Source: {aiSourceUsed}
                         </p>
                       )}
@@ -1426,7 +1483,7 @@ export function InventoryUploadModule({
                               href={m.uri}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="max-w-[160px] truncate rounded-lg border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-[#70243A] underline"
+                              className="max-w-[160px] truncate rounded-lg border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-accent-strong underline"
                             >
                               {m.title || 'Online match'}
                             </a>
@@ -1442,13 +1499,13 @@ export function InventoryUploadModule({
                           value={newName}
                           onChange={(e) => setNewName(e.target.value)}
                           placeholder={t.productName}
-                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         />
                         <input
                           value={newBrand}
                           onChange={(e) => setNewBrand(e.target.value)}
                           placeholder="Brand (e.g. Belika Studio)"
-                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         />
                       </div>
 
@@ -1456,7 +1513,7 @@ export function InventoryUploadModule({
                         value={newNameAm}
                         onChange={(e) => setNewNameAm(e.target.value)}
                         placeholder={t.productNameAm}
-                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
 
                       <div>
@@ -1481,10 +1538,10 @@ export function InventoryUploadModule({
                                 onClick={() => setNewDepartment(choice)}
                                 className={`min-h-[38px] rounded-xl border px-3 text-xs font-semibold transition-colors ${
                                   newDepartment === choice
-                                    ? 'border-[#242024] bg-[#242024] text-white'
+                                    ? 'border-charcoal bg-charcoal text-white'
                                     : lockedOut
-                                      ? 'cursor-not-allowed border-[#E5E7EB] bg-[#FAF7F2] text-[#A1A1AA]'
-                                      : 'border-[#E5E7EB] bg-white text-[#242024] hover:border-[#70243A]'
+                                      ? 'cursor-not-allowed border-[#E5E7EB] bg-background text-[#A1A1AA]'
+                                      : 'border-[#E5E7EB] bg-white text-charcoal hover:border-accent-strong'
                                 }`}
                               >
                                 {departmentLabel(choice)}
@@ -1502,7 +1559,7 @@ export function InventoryUploadModule({
                           <select
                             value={newCategory}
                             onChange={(e) => setNewCategory(e.target.value)}
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-medium text-[#242024] focus:border-[#70243A] focus:outline-none"
+                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-medium text-charcoal focus:border-accent-strong focus:outline-none"
                           >
                             {uploadDepartmentCategories.map((cat) => (
                               <option key={cat.id} value={cat.name}>
@@ -1518,7 +1575,7 @@ export function InventoryUploadModule({
                           <select
                             value={newBadge}
                             onChange={(e) => setNewBadge(e.target.value as any)}
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-medium text-[#242024] focus:border-[#70243A] focus:outline-none"
+                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-medium text-charcoal focus:border-accent-strong focus:outline-none"
                           >
                             <option value="New">New</option>
                             <option value="Trending">Trending</option>
@@ -1535,19 +1592,19 @@ export function InventoryUploadModule({
                           value={newFabric}
                           onChange={(e) => setNewFabric(e.target.value)}
                           placeholder="Material / Fabric"
-                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         />
                         <input
                           value={newCareInstructions}
                           onChange={(e) => setNewCareInstructions(e.target.value)}
                           placeholder="Care instructions (opt.)"
-                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                          className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       {/* Manual Pricing + Color -> Size -> Qty Matrix Builder */}
-                      <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#70243A]">
+                      <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-accent-strong">
                           Pricing & Color → Size → Qty Builder
                         </p>
                         <div className="grid grid-cols-2 gap-2">
@@ -1557,7 +1614,7 @@ export function InventoryUploadModule({
                             placeholder={t.priceETB}
                             type="number"
                             min={1}
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#242024] tabular-nums focus:border-[#70243A] focus:outline-none"
+                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal tabular-nums focus:border-accent-strong focus:outline-none"
                           />
                           <input
                             value={newComparePrice}
@@ -1565,13 +1622,13 @@ export function InventoryUploadModule({
                             placeholder="Compare price (opt.)"
                             type="number"
                             min={1}
-                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#242024] tabular-nums focus:border-[#70243A] focus:outline-none"
+                            className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal tabular-nums focus:border-accent-strong focus:outline-none"
                           />
                         </div>
 
                         {/* Color chips */}
                         <div className="space-y-1.5">
-                          <span className="block text-[11px] font-bold text-[#242024]">
+                          <span className="block text-[11px] font-bold text-charcoal">
                             1. Select or Add Color:
                           </span>
                           <div className="flex flex-wrap gap-1.5">
@@ -1582,8 +1639,8 @@ export function InventoryUploadModule({
                                   onClick={() => setActiveBuilderColor(clr)}
                                   className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-semibold ${
                                     activeBuilderColor === clr
-                                      ? 'rounded-l-lg border-[#242024] bg-[#242024] text-white'
-                                      : 'rounded-l-lg border-[#E5E7EB] bg-white text-[#242024]'
+                                      ? 'rounded-l-lg border-charcoal bg-charcoal text-white'
+                                      : 'rounded-l-lg border-[#E5E7EB] bg-white text-charcoal'
                                   } ${Object.keys(variantMatrix).length === 1 ? 'rounded-r-lg' : ''}`}
                                 >
                                   <span
@@ -1621,7 +1678,7 @@ export function InventoryUploadModule({
                                   key={quickClr}
                                   type="button"
                                   onClick={() => handleAddBuilderColor(quickClr)}
-                                  className="rounded-lg border border-dashed border-[#D4D4D8] bg-white px-2 py-0.5 text-[10px] font-medium text-[#52525B] hover:border-[#70243A] hover:text-[#57192C]"
+                                  className="rounded-lg border border-dashed border-[#D4D4D8] bg-white px-2 py-0.5 text-[10px] font-medium text-[#52525B] hover:border-accent-strong hover:text-accent-strong-hover"
                                 >
                                   + {quickClr}
                                 </button>
@@ -1632,12 +1689,12 @@ export function InventoryUploadModule({
                               value={customColorInput}
                               onChange={(e) => setCustomColorInput(e.target.value)}
                               placeholder="Custom color name…"
-                              className="min-h-[34px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                              className="min-h-[34px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => handleAddBuilderColor(customColorInput)}
-                              className="shrink-0 rounded-xl bg-[#70243A] px-3 text-[11px] font-semibold text-white hover:bg-[#57192C]"
+                              className="shrink-0 rounded-xl bg-charcoal px-3 text-[11px] font-semibold text-white hover:bg-accent-strong"
                             >
                               + Add
                             </button>
@@ -1648,7 +1705,7 @@ export function InventoryUploadModule({
                         {activeBuilderColor && (
                           <div className="space-y-2 border-t border-[#E5E7EB] pt-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-bold text-[#242024]">
+                              <span className="text-[11px] font-bold text-charcoal">
                                 2. Sizes & Qty for {activeBuilderColor}:
                               </span>
                               <select
@@ -1656,7 +1713,7 @@ export function InventoryUploadModule({
                                 onChange={(e) =>
                                   setSizePresetGroup(e.target.value as typeof sizePresetGroup)
                                 }
-                                className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[10px] font-semibold text-[#242024]"
+                                className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[10px] font-semibold text-charcoal"
                               >
                                 <option value="apparel">Apparel (XS–3XL)</option>
                                 <option value="shoes">Shoes (EU 28–43)</option>
@@ -1675,8 +1732,8 @@ export function InventoryUploadModule({
                                     onClick={() => handleToggleBuilderSize(activeBuilderColor, sz)}
                                     className={`min-w-[34px] rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
                                       selected
-                                        ? 'border-[#70243A] bg-[#70243A] text-white'
-                                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
+                                        ? 'border-charcoal bg-charcoal text-white'
+                                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal'
                                     }`}
                                   >
                                     {sz}
@@ -1690,7 +1747,7 @@ export function InventoryUploadModule({
                                 value={customSizeInput}
                                 onChange={(e) => setCustomSizeInput(e.target.value)}
                                 placeholder="Other size…"
-                                className="min-h-[32px] w-24 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#242024]"
+                                className="min-h-[32px] w-24 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-charcoal"
                               />
                               <button
                                 type="button"
@@ -1700,7 +1757,7 @@ export function InventoryUploadModule({
                                     setCustomSizeInput('');
                                   }
                                 }}
-                                className="min-h-[32px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#242024]"
+                                className="min-h-[32px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-charcoal"
                               >
                                 + Size
                               </button>
@@ -1724,7 +1781,7 @@ export function InventoryUploadModule({
                                       key={`${activeBuilderColor}-${sz}`}
                                       className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px]"
                                     >
-                                      <span className="font-bold text-[#242024]">{sz}</span>
+                                      <span className="font-bold text-charcoal">{sz}</span>
                                       <div className="flex items-center gap-1">
                                         <span className="text-[10px] text-[#71717A]">Qty:</span>
                                         <input
@@ -1738,7 +1795,7 @@ export function InventoryUploadModule({
                                               Number.parseInt(e.target.value || '0', 10) || 0,
                                             )
                                           }
-                                          className="w-12 rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-1 py-0.5 text-center font-mono font-bold tabular-nums"
+                                          className="w-12 rounded-lg border border-[#E5E7EB] bg-background px-1 py-0.5 text-center font-mono font-bold tabular-nums"
                                         />
                                       </div>
                                     </div>
@@ -1754,21 +1811,21 @@ export function InventoryUploadModule({
                         value={newStyleTags}
                         onChange={(e) => setNewStyleTags(e.target.value)}
                         placeholder="Style tags (comma separated)"
-                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => handleSaveProduct(false)}
-                          className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] hover:border-[#242024]"
+                          className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-charcoal"
                         >
                           {t.addDraft}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveProduct(true)}
-                          className="min-h-[44px] rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
+                          className="min-h-[44px] rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                         >
                           {isOwner ? t.publishNow : 'Submit Approval'}
                         </button>
@@ -1779,15 +1836,15 @@ export function InventoryUploadModule({
               </section>
 
               {/* Collapsible Inventory History Card */}
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
                 <button
                   type="button"
                   onClick={() => setShowMovementsCard((prev) => !prev)}
                   className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left sm:px-5"
                 >
                   <div className="flex items-center gap-2">
-                    <History className="h-4 w-4 text-[#70243A]" />
-                    <span className="text-xs font-bold text-[#242024]">{t.inventoryHistory}</span>
+                    <History className="h-4 w-4 text-accent-strong" />
+                    <span className="text-xs font-bold text-charcoal">{t.inventoryHistory}</span>
                   </div>
                   <span className="rounded-full bg-[#F4F4F5] px-2 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
                     {movements.length}
@@ -1810,7 +1867,7 @@ export function InventoryUploadModule({
                               className="flex items-center justify-between gap-2 py-2"
                             >
                               <div className="min-w-0 truncate">
-                                <span className="font-semibold text-[#242024]">
+                                <span className="font-semibold text-charcoal">
                                   {product?.name ?? movement.productId}
                                 </span>
                                 <span className="text-[#71717A]">
@@ -1820,7 +1877,7 @@ export function InventoryUploadModule({
                               </div>
                               <span
                                 className={`shrink-0 font-mono font-bold tabular-nums ${
-                                  movement.quantity > 0 ? 'text-[#166534]' : 'text-[#DC2626]'
+                                  movement.quantity > 0 ? 'text-success' : 'text-[#DC2626]'
                                 }`}
                               >
                                 {movement.quantity > 0 ? '+' : ''}
@@ -1838,10 +1895,10 @@ export function InventoryUploadModule({
 
             {/* Right Column: Store Catalog & Stock Accordion */}
             <div className="space-y-3 lg:col-span-7">
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-bold text-[#242024]">{t.stock}</h2>
+                    <h2 className="text-sm font-bold text-charcoal">{t.stock}</h2>
                     <p className="text-[11px] text-[#71717A]">
                       {filteredStockProducts.length} items shown
                     </p>
@@ -1851,7 +1908,7 @@ export function InventoryUploadModule({
                       value={scopedBranch ?? deptFilter}
                       disabled={isBranchScoped}
                       onChange={(e) => setDeptFilter(e.target.value as Department)}
-                      className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-semibold text-[#242024] disabled:opacity-60"
+                      className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal disabled:opacity-60"
                     >
                       {scopedBranch ? (
                         <option value={scopedBranch}>{scopedBranch}</option>
@@ -1873,10 +1930,10 @@ export function InventoryUploadModule({
                       }
                       className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
                         approvalFilter === 'pending_approval'
-                          ? 'border-[#70243A] bg-[#70243A] text-white'
+                          ? 'border-charcoal bg-charcoal text-white'
                           : pendingApprovalProducts.length > 0
                             ? 'border-[#FEF3C7] bg-[#FEF3C7] text-[#92400E]'
-                            : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]'
+                            : 'border-[#E5E7EB] bg-background text-[#52525B]'
                       }`}
                     >
                       Pending ({pendingApprovalProducts.length})
@@ -1887,7 +1944,7 @@ export function InventoryUploadModule({
                       className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
                         lowStockOnly
                           ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
-                          : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]'
+                          : 'border-[#E5E7EB] bg-background text-[#52525B]'
                       }`}
                     >
                       Low Stock ≤2
@@ -1901,7 +1958,7 @@ export function InventoryUploadModule({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter stock by product name, brand, or category…"
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-8 pl-10 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background py-2 pr-8 pl-10 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -1918,9 +1975,9 @@ export function InventoryUploadModule({
                   return (
                     <article
                       key={product.id}
-                      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
+                      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-[#FAF7F2]/60">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-background/60">
                         <div
                           onClick={() => setPreviewProduct(product)}
                           role="button"
@@ -1935,26 +1992,30 @@ export function InventoryUploadModule({
                         >
                           {product.images?.[0] ? (
                             <img
-                              src={product.images[0]}
+                              src={getProductThumbnail(product, 0)}
                               alt={product.name}
+                              width={48}
+                              height={56}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               className="h-14 w-12 shrink-0 rounded-xl border border-[#E5E7EB] object-cover"
                             />
                           ) : (
-                            <div className="flex h-14 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] text-[#A1A1AA]">
+                            <div className="flex h-14 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-background text-[#A1A1AA]">
                               <Package className="h-4 w-4" />
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="text-sm font-bold text-[#242024]">
+                              <h3 className="text-sm font-bold text-charcoal">
                                 {language === 'en' ? product.name : product.nameAm}
                               </h3>
                               <span
                                 className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                                   totalStock <= 2
                                     ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                    : 'bg-[#DCFCE7] text-[#166534]'
+                                    : 'bg-[#DCFCE7] text-success'
                                 }`}
                               >
                                 Stock: {totalStock}
@@ -1962,7 +2023,7 @@ export function InventoryUploadModule({
                               <span
                                 className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                   approval === 'approved'
-                                    ? 'bg-[#F0E4E7] text-[#70243A]'
+                                    ? 'bg-accent-soft text-accent-strong'
                                     : approval === 'rejected'
                                       ? 'bg-[#FEF2F2] text-[#DC2626]'
                                       : 'bg-[#FEF3C7] text-[#92400E]'
@@ -1978,7 +2039,7 @@ export function InventoryUploadModule({
                             <p className="mt-0.5 text-xs text-[#52525B]">
                               {product.department} · {product.category} ·{' '}
                               {product.status === 'draft' ? t.draft : t.published} ·{' '}
-                              <span className="font-mono font-bold text-[#242024] tabular-nums">
+                              <span className="font-mono font-bold text-charcoal tabular-nums">
                                 ETB {product.price.toLocaleString('en-US')}
                               </span>
                             </p>
@@ -1997,9 +2058,9 @@ export function InventoryUploadModule({
                           <button
                             type="button"
                             onClick={() => setPreviewProduct(product)}
-                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                           >
-                            <Eye className="h-3.5 w-3.5 text-[#70243A]" />
+                            <Eye className="h-3.5 w-3.5 text-accent-strong" />
                             <span>Preview</span>
                           </button>
 
@@ -2017,7 +2078,7 @@ export function InventoryUploadModule({
                                     res.message || `Approved "${product.name}".`,
                                   );
                                 }}
-                                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#166534] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 <span>Approve</span>
@@ -2050,7 +2111,7 @@ export function InventoryUploadModule({
                                   ),
                                 )
                               }
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>Publish</span>
@@ -2060,7 +2121,7 @@ export function InventoryUploadModule({
                           <button
                             type="button"
                             onClick={() => setEditingProduct({ ...product })}
-                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             <span>Edit</span>
@@ -2088,7 +2149,7 @@ export function InventoryUploadModule({
                                 [product.id]: !prev[product.id],
                               }))
                             }
-                            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-[#242024]"
+                            className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-charcoal"
                           >
                             {isExpanded ? 'Hide Stock' : 'Sizes & Stock'}
                           </button>
@@ -2103,7 +2164,7 @@ export function InventoryUploadModule({
                               setRejectNotes((prev) => ({ ...prev, [product.id]: e.target.value }))
                             }
                             placeholder="Reason for rejection…"
-                            className="min-h-[38px] min-w-[200px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-[#242024] focus:border-[#70243A] focus:outline-none"
+                            className="min-h-[38px] min-w-[200px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                           />
                           <button
                             type="button"
@@ -2138,9 +2199,9 @@ export function InventoryUploadModule({
                         const sizeNames = Object.keys(sizeGroups);
 
                         return (
-                          <div className="space-y-3 border-t border-[#E5E7EB] bg-[#FAF7F2] p-4">
+                          <div className="space-y-3 border-t border-[#E5E7EB] bg-background p-4">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-[#242024]">
+                              <span className="font-bold text-charcoal">
                                 Sizes ({sizeNames.length}) · Tap size to adjust colors
                               </span>
                               <button
@@ -2150,7 +2211,7 @@ export function InventoryUploadModule({
                                     cur === product.id ? null : product.id,
                                   )
                                 }
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                                 <span>Add Size</span>
@@ -2164,14 +2225,14 @@ export function InventoryUploadModule({
                                   placeholder="Size (e.g. XL)"
                                   value={newSizeName}
                                   onChange={(e) => setNewSizeName(e.target.value)}
-                                  className="min-h-[36px] rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs"
+                                  className="min-h-[36px] rounded-lg border border-[#E5E7EB] bg-background px-2.5 text-xs"
                                 />
                                 <input
                                   type="text"
                                   placeholder="Initial color"
                                   value={newSizeColor}
                                   onChange={(e) => setNewSizeColor(e.target.value)}
-                                  className="min-h-[36px] rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs"
+                                  className="min-h-[36px] rounded-lg border border-[#E5E7EB] bg-background px-2.5 text-xs"
                                 />
                                 <div className="flex gap-1.5">
                                   <input
@@ -2179,12 +2240,12 @@ export function InventoryUploadModule({
                                     min="0"
                                     value={newSizeStock}
                                     onChange={(e) => setNewSizeStock(e.target.value)}
-                                    className="w-16 rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2 text-center font-mono text-xs"
+                                    className="w-16 rounded-lg border border-[#E5E7EB] bg-background px-2 text-center font-mono text-xs"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => handleAddSizeToProduct(product.id)}
-                                    className="flex-1 rounded-lg bg-[#70243A] px-2.5 text-xs font-semibold text-white hover:bg-[#57192C]"
+                                    className="flex-1 rounded-lg bg-charcoal px-2.5 text-xs font-semibold text-white hover:bg-accent-strong"
                                   >
                                     Save
                                   </button>
@@ -2218,15 +2279,15 @@ export function InventoryUploadModule({
                                           [sizeKey]: !prev[sizeKey],
                                         }))
                                       }
-                                      className="flex cursor-pointer items-center justify-between gap-2 p-3 hover:bg-[#FAF7F2]"
+                                      className="flex cursor-pointer items-center justify-between gap-2 p-3 hover:bg-background"
                                     >
                                       <div className="flex items-center gap-2">
                                         {isSizeExpanded ? (
-                                          <ChevronDown className="h-4 w-4 text-[#242024]" />
+                                          <ChevronDown className="h-4 w-4 text-charcoal" />
                                         ) : (
                                           <ChevronRight className="h-4 w-4 text-[#71717A]" />
                                         )}
-                                        <span className="rounded-lg bg-[#242024] px-2 py-0.5 text-xs font-bold text-white">
+                                        <span className="rounded-lg bg-charcoal px-2 py-0.5 text-xs font-bold text-white">
                                           {sizeName}
                                         </span>
                                         <span className="text-xs text-[#71717A]">
@@ -2236,7 +2297,7 @@ export function InventoryUploadModule({
                                       <span
                                         className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                                           sizeTotalStock > 0
-                                            ? 'bg-[#DCFCE7] text-[#166534]'
+                                            ? 'bg-[#DCFCE7] text-success'
                                             : 'bg-[#FEF2F2] text-[#DC2626]'
                                         }`}
                                       >
@@ -2245,7 +2306,7 @@ export function InventoryUploadModule({
                                     </div>
 
                                     {isSizeExpanded && (
-                                      <div className="space-y-2.5 border-t border-[#E5E7EB] bg-[#FAF7F2]/60 p-3">
+                                      <div className="space-y-2.5 border-t border-[#E5E7EB] bg-background/60 p-3">
                                         <div className="divide-y divide-[#E5E7EB]">
                                           {colorVariants.map((variant) => (
                                             <div
@@ -2259,10 +2320,10 @@ export function InventoryUploadModule({
                                                     backgroundColor: colorSwatchHex(variant.color),
                                                   }}
                                                 />
-                                                <span className="font-semibold text-[#242024]">
+                                                <span className="font-semibold text-charcoal">
                                                   {variant.color}
                                                 </span>
-                                                <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#242024]">
+                                                <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-charcoal">
                                                   {variant.stock}
                                                 </span>
                                               </div>
@@ -2280,7 +2341,7 @@ export function InventoryUploadModule({
                                                       onToast('error', res.message);
                                                     }
                                                   }}
-                                                  className="min-h-[30px] rounded-lg bg-[#DCFCE7] px-2.5 text-xs font-bold text-[#166534]"
+                                                  className="min-h-[30px] rounded-lg bg-[#DCFCE7] px-2.5 text-xs font-bold text-success"
                                                 >
                                                   +1
                                                 </button>
@@ -2354,7 +2415,7 @@ export function InventoryUploadModule({
                                           <button
                                             type="button"
                                             onClick={() => handleAddColorToSize(product.id, sizeName)}
-                                            className="min-h-[34px] rounded-lg bg-[#70243A] px-3 text-xs font-semibold text-white hover:bg-[#57192C]"
+                                            className="min-h-[34px] rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                                           >
                                             + Color
                                           </button>
@@ -2381,15 +2442,15 @@ export function InventoryUploadModule({
           <div className="grid gap-5 lg:grid-cols-12">
             <form
               onSubmit={handleSubmitWalkInSale}
-              className="h-fit space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] lg:col-span-5"
+              className="h-fit space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] lg:col-span-5"
             >
               <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3.5">
                 <div className="flex items-center gap-2">
-                  <ShoppingBag className="h-4 w-4 text-[#70243A]" />
-                  <h2 className="text-sm font-bold text-[#242024]">Record Walk-In Shop Sale</h2>
+                  <ShoppingBag className="h-4 w-4 text-accent-strong" />
+                  <h2 className="text-sm font-bold text-charcoal">Record Walk-In Shop Sale</h2>
                 </div>
                 {scopedBranch && (
-                  <span className="rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold text-[#70243A]">
+                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-strong">
                     {scopedBranch}
                   </span>
                 )}
@@ -2399,7 +2460,7 @@ export function InventoryUploadModule({
               </p>
 
               {saleCandidateProducts.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAF7F2] p-5 text-center text-xs text-[#71717A]">
+                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-background p-5 text-center text-xs text-[#71717A]">
                   No in-stock products available for walk-in sale.
                 </div>
               ) : (
@@ -2414,7 +2475,7 @@ export function InventoryUploadModule({
                         setSaleProductId(e.target.value);
                         setSaleVariantId('');
                       }}
-                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     >
                       {saleCandidateProducts.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -2431,7 +2492,7 @@ export function InventoryUploadModule({
                     <select
                       value={activeSaleVariant?.id ?? ''}
                       onChange={(e) => setSaleVariantId(e.target.value)}
-                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                      className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     >
                       {inStockVariants.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -2452,7 +2513,7 @@ export function InventoryUploadModule({
                         max={activeSaleVariant?.stock ?? 99}
                         value={saleQty}
                         onChange={(e) => setSaleQty(e.target.value)}
-                        className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs font-bold text-[#242024] tabular-nums focus:border-[#70243A] focus:bg-white focus:outline-none"
+                        className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs font-bold text-charcoal tabular-nums focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -2477,7 +2538,7 @@ export function InventoryUploadModule({
                         <select
                           value={salePaymentMethod}
                           onChange={(e) => setSalePaymentMethod(e.target.value)}
-                          className="min-h-[42px] flex-1 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                          className="min-h-[42px] flex-1 rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         >
                           {PAYMENT_CATALOG.map((entry) => (
                             <option key={`pos-opt-${entry.id}`} value={entry.id}>
@@ -2493,12 +2554,12 @@ export function InventoryUploadModule({
                     value={saleNote}
                     onChange={(e) => setSaleNote(e.target.value)}
                     placeholder="Customer name or receipt note (optional)"
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
 
-                  <div className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-4 py-3 text-xs">
+                  <div className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-background px-4 py-3 text-xs">
                     <span className="font-semibold text-[#71717A]">Counter Total</span>
-                    <span className="font-mono text-base font-bold text-[#242024] tabular-nums">
+                    <span className="font-mono text-base font-bold text-charcoal tabular-nums">
                       ETB {previewTotal.toLocaleString('en-US')}
                     </span>
                   </div>
@@ -2506,7 +2567,7 @@ export function InventoryUploadModule({
                   <button
                     type="submit"
                     disabled={saleSubmitting || !activeSaleVariant}
-                    className="min-h-[44px] w-full rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
+                    className="min-h-[44px] w-full rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                   >
                     {saleSubmitting
                       ? 'Recording Sale…'
@@ -2520,19 +2581,19 @@ export function InventoryUploadModule({
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                   <p className="text-[11px] font-semibold text-[#71717A]">Walk-In Revenue</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-[#242024] tabular-nums">
+                  <p className="mt-1 font-mono text-lg font-bold text-charcoal tabular-nums">
                     ETB {totalWalkInRevenue.toLocaleString('en-US')}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                   <p className="text-[11px] font-semibold text-[#71717A]">Units Sold</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-[#166534] tabular-nums">
+                  <p className="mt-1 font-mono text-lg font-bold text-success tabular-nums">
                     {totalWalkInUnits}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                   <p className="text-[11px] font-semibold text-[#71717A]">Receipts</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-[#70243A] tabular-nums">
+                  <p className="mt-1 font-mono text-lg font-bold text-accent-strong tabular-nums">
                     {filteredSalesReport.length}
                   </p>
                 </div>
@@ -2541,7 +2602,7 @@ export function InventoryUploadModule({
               {isOwner && (
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold text-[#242024]">Department Breakdown</h3>
+                    <h3 className="text-xs font-bold text-charcoal">Department Breakdown</h3>
                     <div className="flex gap-1">
                       {(['All', 'Women', 'Men', 'Kids'] as const).map((dep) => (
                         <button
@@ -2550,8 +2611,8 @@ export function InventoryUploadModule({
                           onClick={() => setSaleDeptReportFilter(dep)}
                           className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-[10px] font-bold ${
                             saleDeptReportFilter === dep
-                              ? 'border-[#242024] bg-[#242024] text-white'
-                              : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:border-[#70243A]'
+                              ? 'border-charcoal bg-charcoal text-white'
+                              : 'border-[#E5E7EB] bg-background text-[#52525B] hover:border-accent-strong'
                           }`}
                         >
                           {dep}
@@ -2561,9 +2622,9 @@ export function InventoryUploadModule({
                   </div>
                   <div className="grid grid-cols-3 gap-2.5">
                     {deptBreakdown.map((d) => (
-                      <div key={d.dept} className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3">
-                        <p className="text-xs font-bold text-[#242024]">{d.dept}</p>
-                        <p className="mt-1 font-mono text-xs font-bold text-[#166534] tabular-nums">
+                      <div key={d.dept} className="rounded-xl border border-[#E5E7EB] bg-background p-3">
+                        <p className="text-xs font-bold text-charcoal">{d.dept}</p>
+                        <p className="mt-1 font-mono text-xs font-bold text-success tabular-nums">
                           ETB {d.revenue.toLocaleString('en-US')}
                         </p>
                         <p className="text-[10px] text-[#71717A] tabular-nums">
@@ -2576,9 +2637,9 @@ export function InventoryUploadModule({
               )}
 
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
-                <h3 className="mb-3 text-xs font-bold text-[#242024]">Recent Walk-In Sales</h3>
+                <h3 className="mb-3 text-xs font-bold text-charcoal">Recent Walk-In Sales</h3>
                 {filteredSalesReport.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAF7F2] p-8 text-center text-xs text-[#71717A]">
+                  <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-background p-8 text-center text-xs text-[#71717A]">
                     No walk-in shop sales recorded yet.
                   </div>
                 ) : (
@@ -2598,28 +2659,32 @@ export function InventoryUploadModule({
                           key={sale.id}
                           onClick={() => prod && setPreviewProduct(prod)}
                           className={`flex items-center justify-between gap-3 py-3 text-xs ${
-                            prod ? 'cursor-pointer rounded-xl px-1 hover:bg-[#FAF7F2]' : ''
+                            prod ? 'cursor-pointer rounded-xl px-1 hover:bg-background' : ''
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             {prod?.images?.[0] ? (
                               <img
-                                src={prod.images[0]}
+                                src={getProductThumbnail(prod, 0)}
                                 alt={sale.productName}
+                                width={40}
+                                height={40}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="h-10 w-10 shrink-0 rounded-lg border border-[#E5E7EB] object-cover"
                               />
                             ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] text-[10px] font-bold text-[#71717A]">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-background text-[10px] font-bold text-[#71717A]">
                                 POS
                               </div>
                             )}
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-[#242024]">
+                                <span className="font-bold text-charcoal">
                                   {sale.productName}
                                 </span>
-                                <span className="whitespace-nowrap rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[9px] font-bold text-[#70243A]">
+                                <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[9px] font-bold text-accent-strong">
                                   {sale.department}
                                 </span>
                               </div>
@@ -2638,7 +2703,7 @@ export function InventoryUploadModule({
                             </div>
                           </div>
                           <div className="shrink-0 text-right tabular-nums">
-                            <p className="font-mono font-bold text-[#242024]">
+                            <p className="font-mono font-bold text-charcoal">
                               ETB {sale.totalAmount.toLocaleString('en-US')}
                             </p>
                             <p className="text-[10px] text-[#71717A]">
@@ -2661,14 +2726,14 @@ export function InventoryUploadModule({
         {/* ================= SUB-TAB 3: CATEGORIES ================= */}
         {subTab === 'categories' && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
               <div>
-                <h2 className="text-sm font-bold text-[#242024]">Branch Category Explorer</h2>
+                <h2 className="text-sm font-bold text-charcoal">Branch Category Explorer</h2>
                 <p className="text-xs text-[#71717A]">
                   Select a store branch to manage its visible collection categories.
                 </p>
               </div>
-              <div className="flex gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-1">
+              <div className="flex gap-1 rounded-xl border border-[#E5E7EB] bg-background p-1">
                 {(scopedBranch ? [scopedBranch] : (['Women', 'Men', 'Kids'] as const)).map(
                   (dep) => (
                     <button
@@ -2680,8 +2745,8 @@ export function InventoryUploadModule({
                       }}
                       className={`min-h-[34px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
                         catViewDept === dep
-                          ? 'bg-[#242024] text-white'
-                          : 'text-[#71717A] hover:text-[#242024]'
+                          ? 'bg-charcoal text-white'
+                          : 'text-[#71717A] hover:text-charcoal'
                       }`}
                     >
                       {departmentLabel(dep)}
@@ -2694,11 +2759,11 @@ export function InventoryUploadModule({
             <div className="grid gap-5 lg:grid-cols-12">
               <form
                 onSubmit={handleAddCategory}
-                className="h-fit space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] lg:col-span-5"
+                className="h-fit space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] lg:col-span-5"
               >
                 <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-3">
-                  <FolderPlus className="h-4 w-4 text-[#70243A]" />
-                  <h3 className="text-sm font-bold text-[#242024]">
+                  <FolderPlus className="h-4 w-4 text-accent-strong" />
+                  <h3 className="text-sm font-bold text-charcoal">
                     Add Category to {departmentLabel(catDepartment)}
                   </h3>
                 </div>
@@ -2706,19 +2771,19 @@ export function InventoryUploadModule({
                   value={catName}
                   onChange={(e) => setCatName(e.target.value)}
                   placeholder="Category name (e.g. Evening Kemis)"
-                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
                 <input
                   value={catNameAm}
                   onChange={(e) => setCatNameAm(e.target.value)}
                   placeholder="Amharic name (optional)"
-                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
                 <input
                   value={catSubcategories}
                   onChange={(e) => setCatSubcategories(e.target.value)}
                   placeholder="Subcategories (comma separated)"
-                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
                 <div className="flex items-center gap-3">
                   <label className="text-xs font-semibold text-[#52525B]">Accent color</label>
@@ -2731,7 +2796,7 @@ export function InventoryUploadModule({
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[44px] w-full rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C]"
+                  className="min-h-[44px] w-full rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
                 >
                   Add Category
                 </button>
@@ -2745,7 +2810,7 @@ export function InventoryUploadModule({
                   {strictDepartmentCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
+                      className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -2754,11 +2819,11 @@ export function InventoryUploadModule({
                               className="h-3 w-3 shrink-0 rounded-full border border-black/15"
                               style={{ backgroundColor: cat.accentColor }}
                             />
-                            <h4 className="text-sm font-bold text-[#242024]">
+                            <h4 className="text-sm font-bold text-charcoal">
                               {language === 'en' ? cat.name : cat.nameAm}
                             </h4>
                           </div>
-                          <span className="rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A]">
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
                             {cat.department}
                           </span>
                         </div>
@@ -2767,7 +2832,7 @@ export function InventoryUploadModule({
                             {cat.subcategories.map((sub) => (
                               <span
                                 key={sub}
-                                className="rounded-lg border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#52525B]"
+                                className="rounded-lg border border-[#E5E7EB] bg-background px-2 py-0.5 text-[11px] font-medium text-[#52525B]"
                               >
                                 {sub}
                               </span>
@@ -2805,7 +2870,7 @@ export function InventoryUploadModule({
       {/* Edit Existing Product Modal */}
       {editingProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#242024]/60 p-3 backdrop-blur-[1px] sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/60 p-3 backdrop-blur-[1px] sm:p-4"
           onClick={() => setEditingProduct(null)}
         >
           <form
@@ -2814,26 +2879,26 @@ export function InventoryUploadModule({
             className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between border-b border-[#E5E7EB] pb-3">
-              <h3 className="text-base font-bold text-[#242024]">Edit Product Details</h3>
+              <h3 className="text-base font-bold text-charcoal">Edit Product Details</h3>
               <button
                 type="button"
                 onClick={() => setEditingProduct(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B] hover:border-[#70243A] hover:text-[#242024]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B] hover:border-accent-strong hover:text-charcoal"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3">
+              <div className="rounded-xl border border-[#E5E7EB] bg-background p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#52525B]">Product Photos</span>
                   <button
                     type="button"
                     onClick={() => editPhotoInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-charcoal hover:border-accent-strong"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-[#70243A]" />
+                    <ImagePlus className="h-3.5 w-3.5 text-accent-strong" />
                     <span>+ Add Photo</span>
                   </button>
                   <input
@@ -2852,16 +2917,32 @@ export function InventoryUploadModule({
                         key={`edit-img-${idx}`}
                         className="relative h-16 w-16 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white"
                       >
-                        <img src={src} alt="Product" className="h-full w-full object-cover" />
+                        <img
+                          src={editingProduct.thumbnails?.[idx] || src}
+                          alt="Product"
+                          width={64}
+                          height={64}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const nextImages = (editingProduct.images ?? []).filter(
+                              (_, i) => i !== idx,
+                            );
+                            const nextThumbs = (editingProduct.thumbnails ?? []).filter(
+                              (_, i) => i !== idx,
+                            );
                             setEditingProduct({
                               ...editingProduct,
-                              images: (editingProduct.images ?? []).filter((_, i) => i !== idx),
-                            })
-                          }
-                          className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#242024]/80 text-[10px] text-white"
+                              images: nextImages,
+                              thumbnail: nextThumbs[0] || nextImages[0],
+                              thumbnails: nextThumbs.length > 0 ? nextThumbs : undefined,
+                            });
+                          }}
+                          className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-charcoal/80 text-[10px] text-white"
                         >
                           ×
                         </button>
@@ -2881,7 +2962,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, name: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2893,7 +2974,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, nameAm: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -2906,7 +2987,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, brand: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2920,7 +3001,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] tabular-nums focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal tabular-nums focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2937,7 +3018,7 @@ export function InventoryUploadModule({
                         compareAtPrice: e.target.value ? Number(e.target.value) : undefined,
                       })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] tabular-nums focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal tabular-nums focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -2956,7 +3037,7 @@ export function InventoryUploadModule({
                         department: e.target.value as Exclude<Department, 'All'>,
                       })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
                     <option value="Women">Women</option>
                     <option value="Men">Men</option>
@@ -2972,7 +3053,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, category: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.name}>
@@ -2991,7 +3072,7 @@ export function InventoryUploadModule({
                         badge: (e.target.value || undefined) as Product['badge'],
                       })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
                     <option value="">None</option>
                     <option value="New">New</option>
@@ -3013,7 +3094,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, fabric: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
@@ -3025,7 +3106,7 @@ export function InventoryUploadModule({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, careInstructions: e.target.value })
                     }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -3039,7 +3120,7 @@ export function InventoryUploadModule({
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, sizeGuidance: e.target.value })
                   }
-                  className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -3047,13 +3128,13 @@ export function InventoryUploadModule({
                 <button
                   type="button"
                   onClick={() => setEditingProduct(null)}
-                  className="min-h-[44px] flex-1 rounded-xl border border-[#E5E7EB] bg-white text-xs font-semibold text-[#242024] hover:border-[#70243A]"
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#E5E7EB] bg-white text-xs font-semibold text-charcoal hover:border-accent-strong"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] flex-1 rounded-xl bg-[#70243A] text-xs font-semibold text-white hover:bg-[#57192C]"
+                  className="min-h-[44px] flex-1 rounded-xl bg-charcoal text-xs font-semibold text-white hover:bg-accent-strong"
                 >
                   Save Changes
                 </button>

@@ -56,15 +56,15 @@ type TaskSegment = 'all' | 'urgent' | 'in_progress' | 'completed';
 const PRIORITY_STYLE: Record<WorkspaceTaskPriority, string> = {
   urgent: 'bg-[#FEF2F2] text-[#DC2626]',
   high: 'bg-[#FEF3C7] text-[#92400E]',
-  medium: 'bg-[#F0E4E7] text-[#70243A]',
+  medium: 'bg-accent-soft text-accent-strong',
   low: 'bg-[#F4F4F5] text-[#52525B]',
 };
 
 const STATUS_STYLE: Record<WorkspaceTaskStatus, string> = {
   urgent: 'bg-[#FEF2F2] text-[#DC2626]',
   in_progress: 'bg-[#FEF3C7] text-[#92400E]',
-  todo: 'bg-[#F4F4F5] text-[#242024]',
-  completed: 'bg-[#DCFCE7] text-[#166534]',
+  todo: 'bg-[#F4F4F5] text-charcoal',
+  completed: 'bg-[#DCFCE7] text-success',
 };
 
 function isRecentlyOnline(lastSeenAt?: string, active = true): boolean {
@@ -340,19 +340,19 @@ export function WorkspaceHubModule({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#242024]">
+    <div className="min-h-screen bg-background pb-24 text-charcoal">
       {/* Sticky Workspace Header */}
       <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-[#70243A]" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#70243A]">
+                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
                   {language === 'en' ? 'Workspace Hub' : 'የስራ ማዕከል'}
                 </span>
               </div>
-              <h1 className="text-lg font-bold tracking-tight text-[#242024] sm:text-xl">
+              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
                 {language === 'en' ? 'Team Tasks & Audit Feed' : 'የቡድን ተግባራት እና መዝገብ'}
               </h1>
             </div>
@@ -364,8 +364,8 @@ export function WorkspaceHubModule({
                 aria-label="Toggle task search"
                 className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition-colors ${
                   searchOpen
-                    ? 'border-[#70243A] bg-[#F0E4E7] text-[#70243A]'
-                    : 'border-[#E5E7EB] bg-white text-[#242024]'
+                    ? 'border-accent-strong bg-accent-soft text-accent-strong'
+                    : 'border-[#E5E7EB] bg-white text-charcoal'
                 }`}
               >
                 <Search className="h-4 w-4" />
@@ -375,14 +375,14 @@ export function WorkspaceHubModule({
                 onClick={() => void loadWorkspace()}
                 disabled={loading}
                 aria-label="Refresh workspace"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#242024] disabled:opacity-50"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-charcoal disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
               <button
                 type="button"
                 onClick={() => setCreatorOpen(true)}
-                className="hidden min-h-[44px] items-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] sm:inline-flex"
+                className="hidden min-h-[44px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong sm:inline-flex"
               >
                 <Plus className="h-4 w-4" />
                 <span>{language === 'en' ? 'New Task' : 'አዲስ ተግባር'}</span>
@@ -398,7 +398,7 @@ export function WorkspaceHubModule({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search tasks, assignees, or departments…"
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] py-2 pr-9 pl-9 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background py-2 pr-9 pl-9 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -425,8 +425,8 @@ export function WorkspaceHubModule({
                   onClick={() => setDeptFilter(dept)}
                   className={`min-h-[36px] shrink-0 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     active
-                      ? 'border-[#70243A] bg-[#70243A] text-white'
-                      : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:text-[#242024]'
+                      ? 'border-charcoal bg-charcoal text-white'
+                      : 'border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
                   }`}
                 >
                   {dept}
@@ -439,7 +439,7 @@ export function WorkspaceHubModule({
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
         {/* Segmented Task Board Selector */}
-        <section aria-label="Task segments" className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+        <section aria-label="Task segments" className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none sm:grid sm:grid-cols-4">
             {(
               [
@@ -457,15 +457,15 @@ export function WorkspaceHubModule({
                   onClick={() => setSegment(tab.id)}
                   className={`flex min-h-[44px] shrink-0 whitespace-nowrap flex-col items-center justify-center rounded-xl px-2 py-1.5 text-center transition-colors sm:flex-row sm:gap-1.5 ${
                     active
-                      ? 'bg-[#242024] text-white'
-                      : 'text-[#52525B] hover:bg-[#FAF7F2] hover:text-[#242024]'
+                      ? 'bg-charcoal text-white'
+                      : 'text-[#52525B] hover:bg-background hover:text-charcoal'
                   }`}
                 >
                   <span className="text-[11px] font-bold whitespace-nowrap shrink-0 sm:text-xs">{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                       active
-                        ? 'bg-[#70243A] text-white'
+                        ? 'bg-charcoal text-white'
                         : tab.id === 'urgent' && tab.count > 0
                           ? 'bg-[#FEF2F2] text-[#DC2626]'
                           : 'bg-[#F4F4F5] text-[#52525B]'
@@ -485,20 +485,20 @@ export function WorkspaceHubModule({
           <section className="space-y-3 lg:col-span-7">
             {loading && tasks.length === 0 ? (
               <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white py-12 text-xs text-[#71717A]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#70243A]" />
+                <Loader2 className="h-4 w-4 animate-spin text-accent-strong" />
                 <span>Loading workspace tasks…</span>
               </div>
             ) : visibleTasks.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-10 text-center">
                 <Layers className="mx-auto h-7 w-7 text-[#A1A1AA]" />
-                <p className="mt-2 text-sm font-bold text-[#242024]">No tasks in this view</p>
+                <p className="mt-2 text-sm font-bold text-charcoal">No tasks in this view</p>
                 <p className="mt-1 text-xs text-[#71717A]">
                   Tap the + button to assign a shift task, restock run, or transfer check.
                 </p>
                 <button
                   type="button"
                   onClick={() => setCreatorOpen(true)}
-                  className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C]"
+                  className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Create First Task</span>
@@ -518,12 +518,12 @@ export function WorkspaceHubModule({
                 return (
                   <article
                     key={task.id}
-                    className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,32,36,0.04)]"
+                    className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
                         {/* Assignee Avatar + Online Dot */}
-                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#242024] text-xs font-bold text-white">
+                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-charcoal text-xs font-bold text-white">
                           {getInitials(task.assigneeName || assignee?.name || task.createdByName)}
                           {assignee && (
                             <span
@@ -537,7 +537,7 @@ export function WorkspaceHubModule({
 
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-bold text-[#70243A]">
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
                               {task.department}
                             </span>
                             {task.branch && task.branch !== 'All' && (
@@ -564,7 +564,7 @@ export function WorkspaceHubModule({
                             className={`mt-1.5 text-sm font-bold ${
                               task.status === 'completed'
                                 ? 'text-[#71717A] line-through'
-                                : 'text-[#242024]'
+                                : 'text-charcoal'
                             }`}
                           >
                             {task.title}
@@ -578,8 +578,8 @@ export function WorkspaceHubModule({
 
                     {/* Meta row: Assignee + Due Time */}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2.5 text-[11px] text-[#71717A]">
-                      <span className="inline-flex items-center gap-1 font-medium text-[#242024]">
-                        <UserCheck className="h-3.5 w-3.5 text-[#70243A]" />
+                      <span className="inline-flex items-center gap-1 font-medium text-charcoal">
+                        <UserCheck className="h-3.5 w-3.5 text-accent-strong" />
                         <span>{task.assigneeName || 'Unassigned'}</span>
                       </span>
                       <span
@@ -601,9 +601,9 @@ export function WorkspaceHubModule({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleUpdateTaskStatus(task, 'in_progress')}
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] hover:border-[#70243A] disabled:opacity-50"
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                             >
-                              <Play className="h-3.5 w-3.5 text-[#70243A]" />
+                              <Play className="h-3.5 w-3.5 text-accent-strong" />
                               <span>Start</span>
                             </button>
                           )}
@@ -622,7 +622,7 @@ export function WorkspaceHubModule({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleUpdateTaskStatus(task, 'completed')}
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-[#242024] px-3 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50"
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-success disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             <span>Complete</span>
@@ -633,7 +633,7 @@ export function WorkspaceHubModule({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleUpdateTaskStatus(task, 'in_progress')}
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] disabled:opacity-50"
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal disabled:opacity-50"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>Reopen</span>
@@ -659,16 +659,16 @@ export function WorkspaceHubModule({
 
           {/* Chronological Staff Activity & Audit Feed */}
           <section className="lg:col-span-5">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
               <button
                 type="button"
                 onClick={() => setAuditOpen((v) => !v)}
                 className="flex min-h-[54px] w-full items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 py-3 text-left"
               >
                 <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-[#70243A]" />
+                  <Activity className="h-4 w-4 text-accent-strong" />
                   <div>
-                    <h2 className="text-sm font-bold text-[#242024]">
+                    <h2 className="text-sm font-bold text-charcoal">
                       Staff Activity & Audit Feed
                     </h2>
                     <p className="text-[11px] text-[#71717A] tabular-nums">
@@ -692,19 +692,19 @@ export function WorkspaceHubModule({
                   ) : (
                     chronologicalFeed.map((item) => (
                       <div key={item.id} className="flex items-start gap-3 px-4 py-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F4F5] text-[11px] font-bold text-[#242024]">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F4F5] text-[11px] font-bold text-charcoal">
                           {getInitials(item.actorName)}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="truncate text-xs font-bold text-[#242024]">
+                            <span className="truncate text-xs font-bold text-charcoal">
                               {item.actorName}
                             </span>
-                            <span className="rounded-full bg-[#F0E4E7] px-2 py-0.5 text-[10px] font-semibold text-[#70243A]">
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-strong">
                               {item.department}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-xs font-medium text-[#242024]">{item.action}</p>
+                          <p className="mt-0.5 text-xs font-medium text-charcoal">{item.action}</p>
                           {item.detail && (
                             <p className="mt-0.5 text-[11px] text-[#71717A]">{item.detail}</p>
                           )}
@@ -727,7 +727,7 @@ export function WorkspaceHubModule({
         type="button"
         onClick={() => setCreatorOpen(true)}
         aria-label="Create workspace task"
-        className="fixed right-5 bottom-20 z-40 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#70243A] text-white shadow-xl transition-transform hover:scale-105 hover:bg-[#57192C] active:scale-95 sm:hidden"
+        className="fixed right-5 bottom-20 z-40 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-charcoal text-white shadow-xl transition-transform hover:scale-105 hover:bg-accent-strong active:scale-95 sm:hidden"
       >
         <Plus className="h-6 w-6" />
       </button>
@@ -735,7 +735,7 @@ export function WorkspaceHubModule({
       {/* Bottom-Sheet Task Creator */}
       {creatorOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#242024]/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/45 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setCreatorOpen(false)}
         >
           <form
@@ -746,7 +746,7 @@ export function WorkspaceHubModule({
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
-                <h3 className="text-base font-bold text-[#242024]">Create Shift Task</h3>
+                <h3 className="text-base font-bold text-charcoal">Create Shift Task</h3>
                 <p className="text-xs text-[#71717A]">Assign work across Belika departments</p>
               </div>
               <button
@@ -761,18 +761,18 @@ export function WorkspaceHubModule({
 
             <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#242024]">Task Title</label>
+                <label className="mb-1 block text-xs font-bold text-charcoal">Task Title</label>
                 <input
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g., Restock Kemis M/L or verify BOA slip"
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold text-[#242024]">
+                <label className="mb-1 block text-xs font-bold text-charcoal">
                   Notes / Instructions
                 </label>
                 <textarea
@@ -780,17 +780,17 @@ export function WorkspaceHubModule({
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Optional checklist or branch floor detail…"
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">Department</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">Department</label>
                   <select
                     value={formDepartment}
                     onChange={(e) => setFormDepartment(e.target.value as StaffDepartment)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     {STAFF_DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>
@@ -801,11 +801,11 @@ export function WorkspaceHubModule({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">Priority</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">Priority</label>
                   <select
                     value={formPriority}
                     onChange={(e) => setFormPriority(e.target.value as WorkspaceTaskPriority)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -815,11 +815,11 @@ export function WorkspaceHubModule({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">Assignee</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">Assignee</label>
                   <select
                     value={formAssigneeId}
                     onChange={(e) => setFormAssigneeId(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     <option value="">Unassigned</option>
                     {team
@@ -833,12 +833,12 @@ export function WorkspaceHubModule({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-[#242024]">Shop Branch</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">Shop Branch</label>
                   <select
                     value={formBranch}
                     disabled={isBranchScoped}
                     onChange={(e) => setFormBranch(e.target.value as Department)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] focus:border-[#70243A] focus:outline-none disabled:opacity-60"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none disabled:opacity-60"
                   >
                     <option value="All">All Shops</option>
                     <option value="Women">Belika Women</option>
@@ -849,15 +849,15 @@ export function WorkspaceHubModule({
               </div>
 
               <div>
-                <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#242024]">
-                  <CalendarClock className="h-3.5 w-3.5 text-[#70243A]" />
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-charcoal">
+                  <CalendarClock className="h-3.5 w-3.5 text-accent-strong" />
                   <span>Due Time (optional)</span>
                 </label>
                 <input
                   type="datetime-local"
                   value={formDueAt}
                   onChange={(e) => setFormDueAt(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] px-3 font-mono text-xs text-[#242024] focus:border-[#70243A] focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -873,7 +873,7 @@ export function WorkspaceHubModule({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#70243A] px-4 text-xs font-semibold text-white hover:bg-[#57192C] disabled:opacity-50"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Publish Task</span>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Heart, Scale, Store } from 'lucide-react';
-import { colorSwatchHex, Language, Product } from '../data/belikaCatalog';
+import { colorSwatchHex, getProductThumbnail, Language, Product } from '../data/belikaCatalog';
 
 interface ProductCardProps {
   product: Product;
@@ -38,10 +38,10 @@ export function ProductCard({
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
       : null;
 
-  const primarySrc = !imgFailed ? product.images?.[0] : undefined;
+  const primarySrc = !imgFailed ? getProductThumbnail(product, 0) : undefined;
   const altSrc =
     !imgFailed && !altImgFailed && (product.images?.length ?? 0) > 1
-      ? product.images?.[1]
+      ? getProductThumbnail(product, 1)
       : undefined;
 
   const totalStock = useMemo(
@@ -107,10 +107,10 @@ export function ProductCard({
 
   const singleBadgeClass =
     totalStock <= 0
-      ? 'bg-[#242024]/90 text-white'
+      ? 'bg-charcoal/90 text-white'
       : discountPct
-        ? 'bg-[#70243A] text-white tabular-nums'
-        : 'bg-[#FFFFFF]/92 text-[#242024] border border-[#E5E7EB]';
+        ? 'bg-accent-strong text-white tabular-nums'
+        : 'bg-paper/92 text-charcoal border border-border';
 
   const displayName = language === 'en' ? product.name : product.nameAm;
   const kickerText = product.brand
@@ -118,19 +118,21 @@ export function ProductCard({
     : product.category;
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-[#FFFFFF] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_12px_28px_-14px_rgba(36,32,36,0.18)]">
+    <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_12px_28px_-14px_rgba(36,36,44,0.18)]">
       {/* Studio 3:4 Portrait Media Container */}
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4EFE8] select-none">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle select-none">
         <button
           type="button"
           onClick={() => onOpenDetails(product)}
-          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#70243A]"
+          className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-strong"
         >
           {primarySrc ? (
             <>
               <img
                 src={primarySrc}
                 alt={displayName}
+                width={400}
+                height={533}
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
@@ -143,6 +145,8 @@ export function ProductCard({
                 <img
                   src={altSrc}
                   alt={`${displayName} alternate view`}
+                  width={400}
+                  height={533}
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
@@ -152,9 +156,9 @@ export function ProductCard({
               )}
             </>
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#FAF7F2] to-[#F0E4E7]/60 p-4 text-center">
-              <Store className="h-7 w-7 text-[#70243A]/60" strokeWidth={1.6} />
-              <span className="mt-2 line-clamp-2 font-display text-sm font-semibold text-[#242024]">
+            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-background to-accent-soft/60 p-4 text-center">
+              <Store className="h-7 w-7 text-accent-strong/60" strokeWidth={1.6} />
+              <span className="mt-2 line-clamp-2 font-display text-sm font-semibold text-charcoal">
                 {displayName}
               </span>
             </div>
@@ -182,12 +186,12 @@ export function ProductCard({
             }}
             aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
             aria-pressed={isSaved}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] shadow-[0_2px_8px_rgba(36,32,36,0.08)] backdrop-blur-xs transition-[transform,border-color,background-color] duration-150 hover:scale-105 hover:border-[#70243A] active:scale-95 focus-visible:outline-2 focus-visible:outline-[#70243A]"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-[#FFFFFF]/92 text-charcoal shadow-[0_2px_8px_rgba(36,36,44,0.08)] backdrop-blur-xs transition-[transform,border-color,background-color] duration-150 hover:scale-105 hover:border-accent-strong active:scale-95 focus-visible:outline-2 focus-visible:outline-accent-strong"
           >
             <Heart
               onAnimationEnd={() => setHeartPop(false)}
               className={`h-4 w-4 transition-transform duration-200 ${
-                isSaved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
+                isSaved ? 'fill-accent-strong text-accent-strong' : 'text-charcoal'
               } ${heartPop ? 'animate-heart-pop' : ''}`}
               strokeWidth={1.9}
             />
@@ -203,10 +207,10 @@ export function ProductCard({
               aria-label={isCompared ? 'Remove from compare' : 'Compare item'}
               aria-pressed={isCompared}
               title={language === 'en' ? 'Compare' : 'አወዳድር'}
-              className={`hidden h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xs transition-[opacity,transform,border-color,background-color] duration-150 hover:scale-105 active:scale-95 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#70243A] sm:flex ${
+              className={`hidden h-8 w-8 items-center justify-center rounded-full border backdrop-blur-xs transition-[opacity,transform,border-color,background-color] duration-150 hover:scale-105 active:scale-95 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-strong sm:flex ${
                 isCompared
-                  ? 'border-[#70243A] bg-[#70243A] text-white opacity-100'
-                  : 'border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] opacity-0 group-hover:opacity-100 hover:border-[#70243A]'
+                  ? 'border-charcoal bg-charcoal text-white opacity-100'
+                  : 'border-border bg-[#FFFFFF]/92 text-charcoal opacity-0 group-hover:opacity-100 hover:border-accent-strong'
               }`}
             >
               <Scale className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -216,7 +220,7 @@ export function ProductCard({
 
         {/* Desktop Quick-Size Hover Bar (Zero clutter on mobile) */}
         {totalStock > 0 && availableSizes.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden translate-y-2 bg-gradient-to-t from-[#242024]/75 via-[#242024]/45 to-transparent px-2.5 pt-6 pb-2.5 opacity-0 transition-[transform,opacity] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden translate-y-2 bg-gradient-to-t from-charcoal/75 via-charcoal/45 to-transparent px-2.5 pt-6 pb-2.5 opacity-0 transition-[transform,opacity] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
             <p className="mb-1.5 text-center text-[9.5px] font-semibold tracking-[0.12em] text-white/90 uppercase">
               {language === 'en' ? 'Quick Select Size' : 'መጠን ይምረጡ'}
             </p>
@@ -232,7 +236,7 @@ export function ProductCard({
                   }}
                   className={`min-w-[28px] rounded-[2px] px-1.5 py-1 text-[10px] font-semibold leading-none transition-colors ${
                     entry.inStock
-                      ? 'bg-[#FFFFFF]/95 text-[#242024] hover:bg-[#70243A] hover:text-white'
+                      ? 'bg-paper/95 text-charcoal hover:bg-accent-strong hover:text-white'
                       : 'cursor-not-allowed bg-white/30 text-white/60 line-through'
                   }`}
                 >
@@ -252,7 +256,7 @@ export function ProductCard({
             <span className="truncate font-medium tracking-[0.04em]">{kickerText}</span>
             {product.rating && product.rating > 0 && (
               <span className="shrink-0 font-medium text-[#52525B] tabular-nums">
-                <span className="text-[#C5A46D]" aria-hidden="true">★</span>{' '}
+                <span className="text-accent" aria-hidden="true">★</span>{' '}
                 {product.rating.toFixed(1)}
               </span>
             )}
@@ -262,9 +266,9 @@ export function ProductCard({
           <button
             type="button"
             onClick={() => onOpenDetails(product)}
-            className="mt-1 block w-full text-left focus-visible:outline-2 focus-visible:outline-[#70243A]"
+            className="mt-1 block w-full text-left focus-visible:outline-2 focus-visible:outline-accent-strong"
           >
-            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-[1.3] font-medium text-[#242024] transition-colors group-hover:text-[#70243A] sm:text-[14px]">
+            <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-[1.3] font-medium text-charcoal transition-colors group-hover:text-accent-strong sm:text-[14px]">
               {displayName}
             </h3>
           </button>
@@ -276,7 +280,7 @@ export function ProductCard({
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span
                 className={`text-[13.5px] font-bold whitespace-nowrap tabular-nums sm:text-[15px] ${
-                  discountPct ? 'text-[#70243A]' : 'text-[#242024]'
+                  discountPct ? 'text-accent-strong' : 'text-charcoal'
                 }`}
               >
                 ETB {product.price.toLocaleString('en-US')}
@@ -303,7 +307,7 @@ export function ProductCard({
                       e.stopPropagation();
                       onOpenDetails(product, sw.name);
                     }}
-                    className="h-3 w-3 rounded-full border border-[#242024]/20 transition-transform hover:scale-125 focus-visible:outline-1 focus-visible:outline-[#70243A]"
+                    className="h-3 w-3 rounded-full border border-charcoal/20 transition-transform hover:scale-125 focus-visible:outline-1 focus-visible:outline-accent-strong"
                     style={{ backgroundColor: sw.hex }}
                   />
                 ))}
@@ -321,7 +325,7 @@ export function ProductCard({
             <button
               type="button"
               onClick={() => onOpenDetails(product)}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] border border-[#242024] bg-[#FFFFFF] px-2.5 text-[11px] font-semibold text-[#242024] whitespace-nowrap transition-colors hover:bg-[#242024] hover:text-white active:scale-[0.99]"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] border border-charcoal bg-paper px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:bg-charcoal hover:text-white active:scale-[0.99]"
             >
               <Bell className="h-3 w-3 shrink-0" />
               <span>{language === 'en' ? 'Notify When Back' : 'ሲመጣ አሳውቁኝ'}</span>
@@ -330,7 +334,7 @@ export function ProductCard({
             <button
               type="button"
               onClick={() => onOpenDetails(product)}
-              className="inline-flex h-9 w-full items-center justify-center rounded-[2px] border border-[#E4CDD3] bg-[#FAF7F2] px-2.5 text-[11px] font-semibold text-[#242024] whitespace-nowrap transition-colors group-hover:border-[#70243A] group-hover:bg-[#70243A] group-hover:text-white hover:bg-[#57192C] active:scale-[0.99]"
+              className="inline-flex h-9 w-full items-center justify-center rounded-[2px] border border-charcoal bg-charcoal px-2.5 text-[11px] font-semibold text-white whitespace-nowrap transition-colors hover:border-accent-strong hover:bg-accent-strong active:scale-[0.99]"
             >
               {language === 'en' ? 'Select Options' : 'መጠን ይምረጡ'}
             </button>

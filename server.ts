@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import JSZip from 'jszip';
 import { getConfiguredAiSources, runAutoSwitchingAi } from './serverAiRouter.ts';
@@ -33,14 +34,19 @@ import {
   createDefaultBankAccounts,
   DEFAULT_BRANCHES,
   DEFAULT_DEPARTMENT_PERMISSIONS,
+  isPaymentMethodActive,
   isProductPubliclyApproved,
   isValidPaymentMethod,
   normalizeStoreLocations,
+  sanitizePaymentAccountNamesMap,
+  sanitizePaymentAccountsMap,
+  sanitizePaymentActiveMap,
   STAFF_DEPARTMENTS,
   VALID_PAYMENT_METHODS as DOMAIN_VALID_PAYMENT_METHODS,
   type AppNotification,
   type ApprovalStatus,
   type BranchDepartment,
+  type BranchInfo,
   type Department,
   type PaymentMethod,
   type ProductReview,
@@ -156,6 +162,7 @@ export type CreateAppOptions = {
 
 export async function createApp(options: CreateAppOptions = {}) {
   const app = express();
+  app.disable('x-powered-by');
   const rawTrustProxy = (process.env.TRUST_PROXY_HOPS ?? '1').trim().toLowerCase();
   if (rawTrustProxy === 'false' || rawTrustProxy === '0' || rawTrustProxy === 'off') {
     app.set('trust proxy', false);
@@ -291,6 +298,12 @@ export async function createApp(options: CreateAppOptions = {}) {
     return DEFAULT_DEPARTMENT_PERMISSIONS[dept]?.[permission] ?? false;
   }
 
+  function requireAnyStaffPermission(acc: StoredAccount, permissions: StaffPermissionKey[]): boolean {
+    if (acc.role === 'owner') return true;
+    if (acc.role !== 'merchant') return false;
+    return permissions.some((p) => requireStaffPermission(acc, p));
+  }
+
   function toPublicUser(acc: StoredAccount) {
     return {
       id: acc.id,
@@ -310,6 +323,7 @@ export async function createApp(options: CreateAppOptions = {}) {
             : 'Customer'),
       avatarUrl: acc.avatarUrl,
       emailVerified: Boolean(acc.emailVerified),
+      mustChangePin: Boolean(acc.mustChangePin),
       permissions: acc.permissions,
       lastLoginAt: acc.lastLoginAt,
       lastSeenAt: acc.lastSeenAt,
@@ -706,12 +720,300 @@ export async function createApp(options: CreateAppOptions = {}) {
     next();
   });
 
-  app.use((_req, res, next) => {
+  // Standard helmet-style security headers (iframe-compatible: no X-Frame-Options or frame-ancestors 'none')
+  const CSP_HEADER_VALUE = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self' https://checkout.chapa.co",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com",
+    "connect-src 'self' data: blob: https://fonts.googleapis.com https://fonts.gstatic.com https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com https://tfhub.dev https://*.kaggle.com https://api.chapa.co",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+  ].join('; ');
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('X-Download-Options', 'noopen');
+    res.setHeader('Origin-Agent-Cluster', '?1');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self), geolocation=(self), microphone=(), payment=(), usb=()',
+    );
+    const isHttps =
+      req.secure ||
+      String(req.headers['x-forwarded-proto'] ?? '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase() === 'https';
+    if (IS_PRODUCTION && isHttps) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    res.setHeader('Content-Security-Policy', CSP_HEADER_VALUE);
+    if (req.path.startsWith('/api/auth/') || req.path.startsWith('/api/admin/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
+
+  // Server-side guard: staff accounts with a temporary PIN must change it before accessing admin/staff APIs
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+    const p = req.path;
+    if (
+      p.startsWith('/auth/') ||
+      p === '/profile' ||
+      p === '/health' ||
+      p === '/maps/config' ||
+      p === '/store/branches'
+    ) {
+      next();
+      return;
+    }
+    const isStaffEndpoint =
+      p.startsWith('/admin/') ||
+      p.startsWith('/workspace/') ||
+      p === '/stock-movements' ||
+      p === '/ai/analyze-garment' ||
+      p === '/waitlist/notify-batch' ||
+      (p.startsWith('/waitlist') && p !== '/waitlist/mine' && req.method !== 'POST') ||
+      (p.startsWith('/categories') && req.method !== 'GET') ||
+      (p.startsWith('/support') && (req.method === 'PATCH' || req.method === 'GET')) ||
+      (p === '/orders' && req.method === 'GET') ||
+      (p.startsWith('/orders/') && (p.endsWith('/payment-decision') || p.endsWith('/status')));
+    if (isStaffEndpoint) {
+      const acc = getAuthAccount(req);
+      if (acc && acc.role === 'merchant' && acc.mustChangePin) {
+        res.status(403).json({
+          error: 'Please change your temporary PIN before accessing the staff studio.',
+          code: 'PIN_CHANGE_REQUIRED',
+        });
+        return;
+      }
+    }
+    next();
+  });
+
+  // Response compression (Brotli preferred, Gzip fallback) using Node built-in zlib
+  const COMPRESSIBLE_CONTENT_TYPE =
+    /^(text\/|application\/(json|javascript|x-javascript|xml|manifest\+json|wasm))|\+(json|xml)\b|image\/svg\+xml\b/i;
+  const MIN_COMPRESS_BYTES = 1024;
+  app.use((req, res, next) => {
+    if (req.method === 'HEAD') {
+      next();
+      return;
+    }
+    const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+    const encoding: 'br' | 'gzip' | null = /\bbr\b/i.test(acceptEncoding)
+      ? 'br'
+      : /\bgzip\b/i.test(acceptEncoding)
+        ? 'gzip'
+        : null;
+    if (!encoding) {
+      next();
+      return;
+    }
+
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    const origWriteHead = res.writeHead.bind(res);
+    let decided = false;
+    let compressor: zlib.BrotliCompress | zlib.Gzip | null = null;
+
+    const shouldCompress = (firstChunkSize?: number): boolean => {
+      if (res.headersSent) return false;
+      if (res.statusCode === 204 || res.statusCode === 304 || res.statusCode === 206) return false;
+      if (res.getHeader('Content-Encoding')) return false;
+      const cacheControl = String(res.getHeader('Cache-Control') ?? '');
+      if (/\bno-transform\b/i.test(cacheControl)) return false;
+      const contentType = String(res.getHeader('Content-Type') ?? '');
+      if (!contentType || /text\/event-stream/i.test(contentType)) return false;
+      if (!COMPRESSIBLE_CONTENT_TYPE.test(contentType)) return false;
+      const contentLengthHeader = res.getHeader('Content-Length');
+      if (contentLengthHeader !== undefined) {
+        const numericLen = Number(contentLengthHeader);
+        if (Number.isFinite(numericLen) && numericLen < MIN_COMPRESS_BYTES) return false;
+      } else if (typeof firstChunkSize === 'number' && firstChunkSize < MIN_COMPRESS_BYTES) {
+        return false;
+      }
+      return true;
+    };
+
+    const startCompressor = () => {
+      const existingVary = String(res.getHeader('Vary') ?? '');
+      if (!/\baccept-encoding\b/i.test(existingVary)) {
+        res.setHeader('Vary', existingVary ? `${existingVary}, Accept-Encoding` : 'Accept-Encoding');
+      }
+      res.setHeader('Content-Encoding', encoding);
+      res.removeHeader('Content-Length');
+      const stream =
+        encoding === 'br'
+          ? zlib.createBrotliCompress({
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+            })
+          : zlib.createGzip({ level: 6 });
+      compressor = stream;
+      stream.on('data', (chunk: Buffer) => {
+        if (!res.writableEnded) {
+          if (origWrite(chunk) === false) {
+            stream.pause();
+          }
+        }
+      });
+      res.on('drain', () => {
+        if (stream.isPaused()) {
+          stream.resume();
+        }
+      });
+      stream.on('drain', () => {
+        if (!res.writableEnded) {
+          res.emit('drain');
+        }
+      });
+      stream.on('end', () => {
+        if (!res.writableEnded) {
+          origEnd();
+        }
+      });
+      stream.on('error', () => {
+        if (!res.writableEnded) {
+          origEnd();
+        }
+      });
+      res.on('close', () => {
+        if (!stream.destroyed) {
+          stream.destroy();
+        }
+      });
+    };
+
+    res.writeHead = ((statusCode: number, reasonOrHeaders?: unknown, maybeHeaders?: unknown) => {
+      if (reasonOrHeaders && typeof reasonOrHeaders === 'object' && !Array.isArray(reasonOrHeaders)) {
+        for (const [k, v] of Object.entries(reasonOrHeaders as Record<string, unknown>)) {
+          if (v !== undefined) res.setHeader(k, v as string | number | readonly string[]);
+        }
+      } else if (maybeHeaders && typeof maybeHeaders === 'object' && !Array.isArray(maybeHeaders)) {
+        for (const [k, v] of Object.entries(maybeHeaders as Record<string, unknown>)) {
+          if (v !== undefined) res.setHeader(k, v as string | number | readonly string[]);
+        }
+      }
+      res.statusCode = statusCode;
+      if (!decided) {
+        decided = true;
+        if (shouldCompress()) {
+          startCompressor();
+        }
+      }
+      if (typeof reasonOrHeaders === 'string') {
+        return origWriteHead(statusCode, reasonOrHeaders);
+      }
+      return origWriteHead(statusCode);
+    }) as typeof res.writeHead;
+
+    res.write = ((chunk: unknown, encodingOrCb?: BufferEncoding | ((error: Error | null | undefined) => void), cb?: (error: Error | null | undefined) => void) => {
+      if (!decided) {
+        decided = true;
+        if (shouldCompress()) {
+          startCompressor();
+        }
+      }
+      if (compressor) {
+        const buf = Buffer.isBuffer(chunk)
+          ? chunk
+          : typeof chunk === 'string'
+            ? Buffer.from(chunk, typeof encodingOrCb === 'string' ? encodingOrCb : 'utf8')
+            : Buffer.from(chunk as Uint8Array);
+        const callback = typeof encodingOrCb === 'function' ? encodingOrCb : cb;
+        return compressor.write(buf, callback);
+      }
+      return origWrite(chunk as never, encodingOrCb as never, cb as never);
+    }) as typeof res.write;
+
+    res.end = ((chunk?: unknown, encodingOrCb?: BufferEncoding | (() => void), cb?: () => void) => {
+      const hasChunk = chunk !== undefined && chunk !== null && typeof chunk !== 'function';
+      if (!decided) {
+        decided = true;
+        const buf = hasChunk
+          ? Buffer.isBuffer(chunk)
+            ? chunk
+            : typeof chunk === 'string'
+              ? Buffer.from(chunk, typeof encodingOrCb === 'string' ? encodingOrCb : 'utf8')
+              : Buffer.from(chunk as Uint8Array)
+          : undefined;
+        if (buf && shouldCompress(buf.length)) {
+          startCompressor();
+          const callback = typeof encodingOrCb === 'function' ? encodingOrCb : cb;
+          if (callback) res.once('finish', callback);
+          compressor!.end(buf);
+          return res;
+        }
+      }
+      if (compressor) {
+        const callback =
+          typeof chunk === 'function'
+            ? (chunk as () => void)
+            : typeof encodingOrCb === 'function'
+              ? encodingOrCb
+              : cb;
+        if (callback) res.once('finish', callback);
+        if (hasChunk) {
+          const buf = Buffer.isBuffer(chunk)
+            ? chunk
+            : typeof chunk === 'string'
+              ? Buffer.from(chunk, typeof encodingOrCb === 'string' ? encodingOrCb : 'utf8')
+              : Buffer.from(chunk as Uint8Array);
+          compressor.end(buf);
+        } else {
+          compressor.end();
+        }
+        return res;
+      }
+      return origEnd(chunk as never, encodingOrCb as never, cb as never);
+    }) as typeof res.end;
+
+    next();
+  });
+
+  const parsePagination = (req: express.Request, defaultLimit = 50, maxLimit = 200) => {
+    const rawPage = Number.parseInt(String(req.query.page ?? '1'), 10);
+    const rawLimit = Number.parseInt(String(req.query.limit ?? String(defaultLimit)), 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(maxLimit, rawLimit))
+      : defaultLimit;
+    return { page, limit, offset: (page - 1) * limit };
+  };
+
+  const buildPaginationMeta = (page: number, limit: number, total: number, returnedCount: number) => ({
+    page,
+    limit,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+    hasMore: (page - 1) * limit + returnedCount < total,
+  });
+
+  const isSafeProductImageRef = (val: unknown): val is string => {
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (!trimmed || trimmed.length > 4_000_000) return false;
+    return (
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('http://') ||
+      (trimmed.startsWith('/') && !trimmed.startsWith('//')) ||
+      /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)
+    );
+  };
 
   app.use(
     express.json({
@@ -809,8 +1111,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const newPassword = String(req.body?.newPassword ?? '');
-    if (newPassword.length < 6) {
-      res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 10) {
+      res.status(400).json({ error: 'New password must be at least 10 characters.' });
       return;
     }
     const cleanIdent = normalizeIdentifier(req.body?.identifier ?? req.body?.email ?? '');
@@ -831,7 +1133,11 @@ export async function createApp(options: CreateAppOptions = {}) {
       return db.createSession(ownerAcc.id);
     });
     db.clearAuthLockout(ownerAcc.identifier);
-    if (ownerAcc.email) db.clearAuthLockout(ownerAcc.email);
+    db.clearAuthLockout(`acct:${ownerAcc.identifier}`);
+    if (ownerAcc.email) {
+      db.clearAuthLockout(ownerAcc.email);
+      db.clearAuthLockout(`acct:${ownerAcc.email}`);
+    }
     setSessionCookie(req, res, token);
     res.json({ ok: true, token, user: toPublicUser(ownerAcc) });
   });
@@ -855,8 +1161,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     const name = String(req.body?.name ?? '').trim();
     const identifier = normalizeIdentifier(req.body?.identifier);
     const password = String(req.body?.password ?? '');
-    if (!identifier || password.length < 6) {
-      res.status(400).json({ error: 'Email/phone login and password (6+ chars) are required.' });
+    if (!identifier || password.length < 10) {
+      res.status(400).json({ error: 'Email/phone login and password (10+ characters) are required.' });
       return;
     }
 
@@ -915,8 +1221,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     const name = String(req.body?.name ?? '').trim();
     const identifier = normalizeIdentifier(req.body?.identifier);
     const password = String(req.body?.password ?? '');
-    if (!name || !identifier || password.length < 6) {
-      res.status(400).json({ error: 'Full name, phone or email, and a password (6+ chars) are required.' });
+    if (!name || !identifier || password.length < 10) {
+      res.status(400).json({ error: 'Full name, phone or email, and a password (10+ characters) are required.' });
       return;
     }
     if (db.findAccountByIdentifierOrEmail(identifier)) {
@@ -979,8 +1285,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const code = crypto.randomInt(100000, 999999).toString();
     const rawPassword = String(req.body?.password ?? '');
-    if (rawPassword.length < 6) {
-      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (rawPassword.length < 10) {
+      res.status(400).json({ error: 'Password must be at least 10 characters.' });
       return;
     }
     const { salt, hash } = await hashSecret(rawPassword);
@@ -1046,8 +1352,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     let hash = String(data?.passwordHash ?? '');
     if (!salt || !hash) {
       const fallbackPass = String(req.body?.password ?? '');
-      if (fallbackPass.length < 6) {
-        res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      if (fallbackPass.length < 10) {
+        res.status(400).json({ error: 'Password must be at least 10 characters.' });
         return;
       }
       const hashed = await hashSecret(fallbackPass);
@@ -1147,8 +1453,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(429).json({ error: 'Too many reset attempts. Please wait a few minutes.' });
       return;
     }
-    if (!email || !code || newPassword.length < 6) {
-      res.status(400).json({ error: 'Email, 6-digit code, and new password (6+ chars) are required.' });
+    if (!email || !code || newPassword.length < 10) {
+      res.status(400).json({ error: 'Email, 6-digit code, and new password (10+ characters) are required.' });
       return;
     }
     const otpResult = db.verifyAndConsumeOtp(email, 'reset-password', code);
@@ -1164,38 +1470,100 @@ export async function createApp(options: CreateAppOptions = {}) {
     const { salt, hash } = await hashSecret(newPassword);
     account.salt = salt;
     account.passwordHash = hash;
+    account.mustChangePin = false;
     db.upsertAccount(account);
     db.deleteAllSessionsForAccount(account.id);
     db.clearAuthLockout(account.identifier);
-    if (account.email) db.clearAuthLockout(account.email);
+    db.clearAuthLockout(`acct:${account.identifier}`);
+    if (account.email) {
+      db.clearAuthLockout(account.email);
+      db.clearAuthLockout(`acct:${account.email}`);
+    }
     const token = db.createSession(account.id);
     setSessionCookie(req, res, token);
     res.json({ ok: true, token, user: toPublicUser(account) });
   });
 
+  const LOGIN_LOCKOUT_MAX_FAILURES = 5;
+  const LOGIN_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+
   app.post('/api/auth/login', async (req, res) => {
     const identifier = normalizeIdentifier(req.body?.identifier);
     const password = String(req.body?.password ?? '');
     const ip = getClientIp(req);
-    if (!checkRateLimit(`login:${ip}:${identifier}`, 15, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+    const ipLockKey = `ip:${ip}`;
+
+    // Rate limits (per-IP overall and per-IP+account)
+    if (
+      !checkRateLimit(`login-ip:${ip}`, 30, LOGIN_LOCKOUT_WINDOW_MS) ||
+      !checkRateLimit(`login:${ip}:${identifier || 'blank'}`, 15, LOGIN_LOCKOUT_WINDOW_MS)
+    ) {
+      res.setHeader('Retry-After', String(Math.ceil(LOGIN_LOCKOUT_WINDOW_MS / 1000)));
+      res.status(429).json({
+        error: 'Too many login requests. Please wait 15 minutes and try again.',
+      });
       return;
     }
     if (!identifier || !password) {
       res.status(400).json({ error: 'Phone/email and password or PIN are required.' });
       return;
     }
-    const lockout = db.getAuthLockout(identifier);
-    if (lockout.locked) {
-      const waitMins = Math.max(1, Math.ceil(lockout.retryAfterMs / 60000));
+
+    // Check IP lockout first, then account lockout (supports phone/email aliases on same account)
+    const ipLockout = db.getAuthLockout(ipLockKey);
+    const account = db.findAccountByIdentifierOrEmail(identifier);
+    const acctKeys = Array.from(
+      new Set(
+        [
+          `acct:${identifier}`,
+          account?.identifier ? `acct:${account.identifier}` : '',
+          account?.email ? `acct:${account.email.toLowerCase()}` : '',
+        ].filter(Boolean),
+      ),
+    );
+    let maxAcctRetryMs = 0;
+    for (const k of acctKeys) {
+      const state = db.getAuthLockout(k);
+      if (state.locked && state.retryAfterMs > maxAcctRetryMs) {
+        maxAcctRetryMs = state.retryAfterMs;
+      }
+    }
+    // Also respect any pre-existing unprefixed lockout row
+    const legacyLock = db.getAuthLockout(identifier);
+    if (legacyLock.locked && legacyLock.retryAfterMs > maxAcctRetryMs) {
+      maxAcctRetryMs = legacyLock.retryAfterMs;
+    }
+
+    if (maxAcctRetryMs > 0 || ipLockout.locked) {
+      const retryMs = Math.max(maxAcctRetryMs, ipLockout.retryAfterMs);
+      const waitMins = Math.max(1, Math.ceil(retryMs / 60000));
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryMs / 1000))));
       res.status(429).json({
-        error: `Account temporarily locked due to repeated failed sign-ins. Try again in ${waitMins} minute(s).`,
+        error:
+          maxAcctRetryMs >= ipLockout.retryAfterMs && maxAcctRetryMs > 0
+            ? `Too many failed login attempts for this account. Blocked for 15 minutes — try again in ${waitMins} minute(s).`
+            : `Too many failed login attempts from your IP address. Blocked for 15 minutes — try again in ${waitMins} minute(s).`,
       });
       return;
     }
-    const account = db.findAccountByIdentifierOrEmail(identifier);
+
+    // Existing passwords/PINs of any length continue working until changed
     if (!account || !(await verifySecret(password, account.salt, account.passwordHash))) {
-      db.recordAuthFailure(identifier, 10, 15 * 60 * 1000);
+      let triggeredLock = false;
+      for (const k of acctKeys) {
+        const resAcct = db.recordAuthFailure(k, LOGIN_LOCKOUT_MAX_FAILURES, LOGIN_LOCKOUT_WINDOW_MS);
+        if (resAcct.locked) triggeredLock = true;
+      }
+      const resIp = db.recordAuthFailure(ipLockKey, LOGIN_LOCKOUT_MAX_FAILURES, LOGIN_LOCKOUT_WINDOW_MS);
+      if (resIp.locked) triggeredLock = true;
+
+      if (triggeredLock) {
+        res.setHeader('Retry-After', String(Math.ceil(LOGIN_LOCKOUT_WINDOW_MS / 1000)));
+        res.status(429).json({
+          error: 'Too many failed login attempts (5/5). Login is blocked for 15 minutes. Please try again later.',
+        });
+        return;
+      }
       res.status(401).json({ error: 'Invalid login credentials.' });
       return;
     }
@@ -1203,14 +1571,207 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'This account is currently deactivated. Contact store admin.' });
       return;
     }
+    // Clear lockout counters on successful sign-in
+    for (const k of acctKeys) db.clearAuthLockout(k);
     db.clearAuthLockout(identifier);
     if (account.identifier !== identifier) db.clearAuthLockout(account.identifier);
+    if (account.email) db.clearAuthLockout(account.email);
+    db.clearAuthLockout(ipLockKey);
+
     const loginAt = db.recordAccountLogin(account.id);
     account.lastLoginAt = loginAt;
     account.lastSeenAt = loginAt;
     const token = db.createSession(account.id);
     setSessionCookie(req, res, token);
     res.json({ token, user: toPublicUser(account) });
+  });
+
+  // Staff first-login (or self-service) PIN change endpoint
+  app.post('/api/auth/change-pin', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`change-pin:${ip}:${acc.id}`, 10, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
+      res.status(429).json({ error: 'Too many PIN change attempts. Please wait 15 minutes.' });
+      return;
+    }
+    const currentPin = String(req.body?.currentPin ?? req.body?.currentPassword ?? '');
+    const newPin = String(req.body?.newPin ?? req.body?.newPassword ?? '');
+    const minLen = acc.role === 'merchant' ? 6 : 10;
+    if (!currentPin) {
+      res.status(400).json({ error: 'Current temporary PIN is required.' });
+      return;
+    }
+    if (newPin.length < minLen) {
+      res.status(400).json({
+        error:
+          acc.role === 'merchant'
+            ? 'New PIN must be at least 6 characters.'
+            : 'New password must be at least 10 characters.',
+      });
+      return;
+    }
+    if (newPin === currentPin) {
+      res.status(400).json({ error: 'New PIN must be different from your current temporary PIN.' });
+      return;
+    }
+    if (!(await verifySecret(currentPin, acc.salt, acc.passwordHash))) {
+      res.status(403).json({ error: 'Current PIN is incorrect.' });
+      return;
+    }
+    const { salt, hash } = await hashSecret(newPin);
+    acc.salt = salt;
+    acc.passwordHash = hash;
+    acc.mustChangePin = false;
+    db.upsertAccount(acc);
+    if (acc.role === 'owner' || acc.role === 'merchant') {
+      db.addWorkspaceAudit({
+        actorId: acc.id,
+        actorName: acc.name,
+        actorRole: acc.role,
+        department: acc.department ?? 'Operations',
+        action: `Changed account PIN (${acc.name})`,
+        targetId: acc.id,
+      });
+    }
+    res.json({ ok: true, user: toPublicUser(acc) });
+  });
+
+  // Owner email verification (non-blocking: owner login always works even if unverified)
+  app.post('/api/auth/owner-email/send-verification', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`owner-verify-send:${ip}:${acc.id}`, 5, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
+      res.status(429).json({ error: 'Too many verification email requests. Please wait 15 minutes.' });
+      return;
+    }
+    const requestedEmail =
+      typeof req.body?.email === 'string' && req.body.email.trim()
+        ? req.body.email.trim().toLowerCase()
+        : '';
+    const targetEmail =
+      requestedEmail || (acc.email || (acc.identifier.includes('@') ? acc.identifier : '')).trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes('@') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      res.status(400).json({ error: 'Please add a valid email address to your Owner profile first.' });
+      return;
+    }
+    const collision = db.findAccountByIdentifierOrEmail(targetEmail);
+    if (collision && collision.id !== acc.id) {
+      res.status(409).json({ error: 'Another account already uses that email address.' });
+      return;
+    }
+    if ((acc.email || '').toLowerCase() !== targetEmail) {
+      acc.email = targetEmail;
+      acc.emailVerified = false;
+      db.upsertAccount(acc);
+    }
+    if (acc.emailVerified === true) {
+      res.json({
+        ok: true,
+        alreadyVerified: true,
+        email: targetEmail,
+        user: toPublicUser(acc),
+        message: 'Your Owner email address is already verified.',
+      });
+      return;
+    }
+
+    const code = crypto.randomInt(100000, 999999).toString();
+    db.savePendingOtp(targetEmail, 'owner-verify-email', code, { accountId: acc.id, email: targetEmail }, 15 * 60 * 1000);
+
+    const emailRes = await sendFreeTransactionalEmail({
+      to: targetEmail,
+      subject: 'Verify Your Belika Store Owner Email',
+      html: buildOtpEmailHtml({ code, purpose: 'owner-verify-email' }),
+    });
+
+    const configured = hasFreeEmailProviderConfigured();
+    if (configured && !emailRes.sent && !allowDemoOtp()) {
+      res.status(502).json({
+        error: 'Could not send the verification email right now. Please check your mailer configuration.',
+      });
+      return;
+    }
+
+    const body: Record<string, unknown> = {
+      ok: true,
+      email: targetEmail,
+      emailSent: emailRes.sent,
+      emailConfigured: configured,
+      demoMode: allowDemoOtp(),
+      message: emailRes.sent
+        ? `Verification code sent to ${targetEmail}.`
+        : 'Email mailer is not configured on this server yet (add GMAIL_SMTP_APP_PASSWORD, BREVO_API_KEY, or RESEND_API_KEY). Login remains unrestricted.',
+    };
+    if (!IS_PRODUCTION && allowDemoOtp() && !emailRes.sent) {
+      body.devCode = code;
+      console.log(`[BELIKA OWNER EMAIL VERIFY OTP for ${targetEmail}]: ${code}`);
+    }
+    res.json(body);
+  });
+
+  app.post('/api/auth/owner-email/confirm', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
+      return;
+    }
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`owner-verify-confirm:${ip}:${acc.id}`, 10, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
+      res.status(429).json({ error: 'Too many verification attempts. Please wait 15 minutes.' });
+      return;
+    }
+    const code = String(req.body?.code ?? '').trim();
+    const targetEmail = (
+      (typeof req.body?.email === 'string' && req.body.email.trim()) ||
+      acc.email ||
+      (acc.identifier.includes('@') ? acc.identifier : '')
+    )
+      .trim()
+      .toLowerCase();
+    if (!targetEmail || !code || code.length !== 6) {
+      res.status(400).json({ error: 'Enter the 6-digit verification code sent to your email.' });
+      return;
+    }
+    const otpResult = db.verifyAndConsumeOtp(targetEmail, 'owner-verify-email', code);
+    if (!otpResult.ok) {
+      res.status(400).json({ error: otpResult.error });
+      return;
+    }
+    if (String(otpResult.payload?.accountId ?? '') !== acc.id) {
+      res.status(403).json({ error: 'Verification code does not match this Owner account.' });
+      return;
+    }
+    acc.email = targetEmail;
+    acc.emailVerified = true;
+    db.upsertAccount(acc);
+    db.addWorkspaceAudit({
+      actorId: acc.id,
+      actorName: acc.name,
+      actorRole: acc.role,
+      department: acc.department ?? 'Operations',
+      action: `Verified owner email (${targetEmail})`,
+      targetId: acc.id,
+    });
+    res.json({ ok: true, user: toPublicUser(acc) });
   });
 
   app.get('/api/auth/me', (req, res) => {
@@ -1270,13 +1831,13 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     if (newPassword) {
-      const minLen = acc.role === 'customer' ? 6 : 4;
+      const minLen = acc.role === 'merchant' ? 6 : 10;
       if (newPassword.length < minLen) {
         res.status(400).json({
           error:
-            acc.role === 'customer'
-              ? 'New password must be at least 6 characters.'
-              : 'New password or PIN must be at least 4 characters.',
+            acc.role === 'merchant'
+              ? 'New staff PIN must be at least 6 characters.'
+              : 'New password must be at least 10 characters.',
         });
         return;
       }
@@ -1285,9 +1846,14 @@ export async function createApp(options: CreateAppOptions = {}) {
         res.status(403).json({ error: 'Current password is incorrect.' });
         return;
       }
+      if (acc.mustChangePin && newPassword === currentPassword) {
+        res.status(400).json({ error: 'New PIN must be different from your temporary PIN.' });
+        return;
+      }
       const { salt, hash } = await hashSecret(newPassword);
       acc.salt = salt;
       acc.passwordHash = hash;
+      acc.mustChangePin = false;
     }
     db.upsertAccount(acc);
     if (acc.role === 'owner' || acc.role === 'merchant') {
@@ -1882,11 +2448,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    const customers = db
-      .getAllAccounts()
-      .filter((a) => a.role === 'customer')
-      .map(toPublicUser);
-    res.json({ customers });
+    if (!requireAnyStaffPermission(acc, ['manage_orders', 'reply_support', 'manage_staff'])) {
+      res.status(403).json({ error: 'Orders, support, or staff permission required to view customers.' });
+      return;
+    }
+    const { page, limit, offset } = parsePagination(req, 50, 200);
+    const { items, total } = db.getCustomersPage(limit, offset);
+    const customers = items.map(toPublicUser);
+    res.json({
+      customers,
+      pagination: buildPaginationMeta(page, limit, total, customers.length),
+    });
   });
 
   app.post('/api/admin/staff', async (req, res) => {
@@ -1905,8 +2477,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     const jobTitle = String(req.body?.jobTitle ?? '').trim().slice(0, 80) || 'Branch Merchant';
     const permissionsPatch = sanitizePermissionsPatch(req.body?.permissions);
 
-    if (!name || !identifier || pin.length < 4) {
-      res.status(400).json({ error: 'Merchant name, login phone/email, and PIN (4+ digits/chars) are required.' });
+    if (!name || !identifier || pin.length < 6) {
+      res.status(400).json({ error: 'Merchant name, login phone/email, and temporary PIN (6+ characters) are required.' });
       return;
     }
     if (acc.role !== 'owner' && req.body?.role === 'owner') {
@@ -1945,6 +2517,9 @@ export async function createApp(options: CreateAppOptions = {}) {
       existing.active = true;
       existing.salt = salt;
       existing.passwordHash = hash;
+      if (existing.role !== 'owner') {
+        existing.mustChangePin = true;
+      }
       db.upsertAccount(existing);
       db.addWorkspaceAudit({
         actorId: acc.id,
@@ -1969,6 +2544,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       department,
       jobTitle,
       permissions: permissionsPatch,
+      mustChangePin: true,
       active: true,
       salt,
       passwordHash: hash,
@@ -2046,10 +2622,25 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
       target.permissions = { ...(target.permissions ?? {}), ...permissionsPatch };
     }
-    if (typeof req.body?.pin === 'string' && req.body.pin.trim().length >= 4) {
-      const { salt, hash } = await hashSecret(req.body.pin.trim());
+    if (typeof req.body?.pin === 'string' && req.body.pin.trim().length > 0) {
+      const nextPin = req.body.pin.trim();
+      const minLen = target.role === 'owner' ? 10 : 6;
+      if (nextPin.length < minLen) {
+        res.status(400).json({
+          error:
+            target.role === 'owner'
+              ? 'Owner password must be at least 10 characters.'
+              : 'Staff PIN must be at least 6 characters.',
+        });
+        return;
+      }
+      const { salt, hash } = await hashSecret(nextPin);
       target.salt = salt;
       target.passwordHash = hash;
+      if (target.role === 'merchant' && target.id !== acc.id) {
+        target.mustChangePin = true;
+        db.deleteAllSessionsForAccount(target.id);
+      }
     }
     db.upsertAccount(target);
     db.addWorkspaceAudit({
@@ -2101,8 +2692,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/admin/role-permissions', (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
+    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
+      res.status(403).json({ error: 'Staff management permission required.' });
       return;
     }
     res.json({ departmentPermissions: db.getDepartmentPermissions() });
@@ -2318,8 +2909,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/admin/system-capacity', (req, res) => {
     const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
       return;
     }
     const productsCount = getCatalogForServer().length;
@@ -2445,7 +3036,38 @@ export async function createApp(options: CreateAppOptions = {}) {
         phone: loc.phone.slice(0, 40),
       }));
 
-      nextBranches[key] = {
+      const basePaymentAccounts = sanitizePaymentAccountsMap(base.paymentAccounts);
+      const incomingPaymentAccounts =
+        src.paymentAccounts && typeof src.paymentAccounts === 'object'
+          ? sanitizePaymentAccountsMap(src.paymentAccounts)
+          : {};
+      const nextPaymentAccounts: Partial<Record<PaymentMethod, string>> = {
+        ...basePaymentAccounts,
+        ...incomingPaymentAccounts,
+      };
+      const nextTelebirr =
+        incomingPaymentAccounts.telebirr !== undefined
+          ? incomingPaymentAccounts.telebirr
+          : String(src.telebirrAccount ?? base.telebirrAccount ?? '').trim().slice(0, 60);
+      nextPaymentAccounts.telebirr = nextTelebirr;
+      for (const bankKey of Object.keys(DEFAULT_BANK_ACCOUNTS)) {
+        const pmKey = bankKey as PaymentMethod;
+        if (incomingPaymentAccounts[pmKey] !== undefined && incomingBanks[bankKey] === undefined) {
+          nextBankAccounts[bankKey] = incomingPaymentAccounts[pmKey] ?? '';
+        } else {
+          nextPaymentAccounts[pmKey] = nextBankAccounts[bankKey] ?? '';
+        }
+      }
+      const syncedCbe = nextBankAccounts.cbe ?? '';
+
+      const nextPaymentAccountNames: Partial<Record<PaymentMethod, string>> = {
+        ...sanitizePaymentAccountNamesMap(base.paymentAccountNames),
+        ...(src.paymentAccountNames && typeof src.paymentAccountNames === 'object'
+          ? sanitizePaymentAccountNamesMap(src.paymentAccountNames)
+          : {}),
+      };
+
+      const candidateBranch: Record<string, unknown> = {
         ...base,
         title: String(src.title ?? base.title).trim().slice(0, 100),
         titleAm: String(src.titleAm ?? base.titleAm).trim().slice(0, 100),
@@ -2461,9 +3083,11 @@ export async function createApp(options: CreateAppOptions = {}) {
         mapsUrl: sanitizeHttpUrl(src.mapsUrl, String(base.mapsUrl)),
         hours: String(src.hours ?? base.hours).trim().slice(0, 100),
         hoursAm: String(src.hoursAm ?? base.hoursAm).trim().slice(0, 100),
-        telebirrAccount: String(src.telebirrAccount ?? base.telebirrAccount).trim().slice(0, 60),
-        cbeAccount: nextCbe,
+        telebirrAccount: nextTelebirr,
+        cbeAccount: syncedCbe,
         bankAccounts: nextBankAccounts,
+        paymentAccounts: nextPaymentAccounts,
+        paymentAccountNames: nextPaymentAccountNames,
         paymentLogos: nextPaymentLogos,
         heroFeaturedProductId:
           src.heroFeaturedProductId !== undefined
@@ -2477,6 +3101,19 @@ export async function createApp(options: CreateAppOptions = {}) {
             ? { lat: Number(src.coords.lat), lng: Number(src.coords.lng) }
             : base.coords,
       };
+      const mergedRawActive = {
+        ...(base.paymentActive && typeof base.paymentActive === 'object'
+          ? (base.paymentActive as Record<string, unknown>)
+          : {}),
+        ...(src.paymentActive && typeof src.paymentActive === 'object'
+          ? (src.paymentActive as Record<string, unknown>)
+          : {}),
+      };
+      candidateBranch.paymentActive = sanitizePaymentActiveMap(
+        candidateBranch as Partial<BranchInfo>,
+        mergedRawActive,
+      );
+      nextBranches[key] = candidateBranch;
     }
     db.saveBranches(nextBranches);
     res.json({ branches: nextBranches });
@@ -2557,12 +3194,21 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const allMessages = db.getSupportMessages();
-    if (acc.role === 'owner' || (acc.role === 'merchant' && acc.assignedBranch === 'All')) {
+    if (acc.role === 'owner') {
       res.json({ messages: allMessages });
       return;
     }
     if (acc.role === 'merchant') {
-      res.json({ messages: allMessages.filter((m) => merchantCanAccessSupport(acc, m)) });
+      if (!requireAnyStaffPermission(acc, ['reply_support', 'verify_payments'])) {
+        res.status(403).json({ error: 'Support reply or payment verification permission required.' });
+        return;
+      }
+      res.json({
+        messages:
+          acc.assignedBranch === 'All'
+            ? allMessages
+            : allMessages.filter((m) => merchantCanAccessSupport(acc, m)),
+      });
       return;
     }
     const accIdentifiers = new Set(
@@ -2612,6 +3258,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       req.body?.status === 'resolved';
     if (!decision && touchesSupportFields && !requireStaffPermission(acc, 'reply_support')) {
       res.status(403).json({ error: 'Support reply permission required.' });
+      return;
+    }
+    if (!decision && !touchesSupportFields && !requireAnyStaffPermission(acc, ['reply_support', 'verify_payments'])) {
+      res.status(403).json({ error: 'Support reply or payment verification permission required.' });
       return;
     }
 
@@ -2743,6 +3393,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required to view waitlist.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support', 'manage_orders'])) {
+      res.status(403).json({ error: 'Stock, support, or order permission required to view waitlist.' });
+      return;
+    }
     const allWaitlist = db.getWaitlist();
     if (acc.role === 'owner' || acc.assignedBranch === 'All') {
       res.json({ waitlist: allWaitlist });
@@ -2835,6 +3489,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
+      res.status(403).json({ error: 'Stock or support permission required to notify waitlist.' });
+      return;
+    }
     const ids = Array.isArray(req.body?.ids)
       ? req.body.ids.filter((id: unknown): id is string => typeof id === 'string')
       : [];
@@ -2890,6 +3548,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
+      res.status(403).json({ error: 'Stock or support permission required to update waitlist.' });
+      return;
+    }
     const target = db.getWaitlistById(req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Waitlist entry not found.' });
@@ -2917,6 +3579,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
+      res.status(403).json({ error: 'Stock or support permission required to remove waitlist entries.' });
+      return;
+    }
     const target = db.getWaitlistById(req.params.id);
     if (target) {
       const prod = getCatalogForServer().find((p) => p.id === target.productId);
@@ -2938,6 +3604,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to update categories.' });
       return;
     }
     const incoming = req.body?.categories;
@@ -2982,6 +3652,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to create categories.' });
+      return;
+    }
     const name = String(req.body?.name ?? '').trim().slice(0, 80);
     if (!name) {
       res.status(400).json({ error: 'Category name is required.' });
@@ -3016,6 +3690,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to delete categories.' });
+      return;
+    }
     if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
       const targetCat = db.getCategories().find((c) => c.id === req.params.id);
       if (targetCat && targetCat.department !== acc.assignedBranch) {
@@ -3043,18 +3721,31 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock', 'manage_orders'])) {
+      res.status(403).json({ error: 'Product, stock, or order permission required to view admin catalog.' });
+      return;
+    }
     const fullCatalog = getCatalogForServer();
     const scoped =
       acc.role === 'owner' || acc.assignedBranch === 'All'
         ? fullCatalog
         : fullCatalog.filter((p) => p.department === acc.assignedBranch);
-    res.json({ products: scoped });
+    const { page, limit, offset } = parsePagination(req, 50, 200);
+    const paged = scoped.slice(offset, offset + limit);
+    res.json({
+      products: paged,
+      pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
+    });
   });
 
   app.put('/api/admin/products', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to update catalog.' });
       return;
     }
     const incoming = req.body?.products;
@@ -3115,8 +3806,18 @@ export async function createApp(options: CreateAppOptions = {}) {
           }
         }
 
+        const cleanThumbnails = Array.isArray(item.thumbnails)
+          ? item.thumbnails.filter(isSafeProductImageRef).slice(0, 8)
+          : undefined;
+        const cleanThumbnail = isSafeProductImageRef(item.thumbnail)
+          ? item.thumbnail.trim()
+          : cleanThumbnails?.[0];
+
+        const { thumbnail: _rawThumb, thumbnails: _rawThumbs, ...restItem } = item;
         return {
-          ...item,
+          ...restItem,
+          ...(cleanThumbnails && cleanThumbnails.length > 0 ? { thumbnails: cleanThumbnails } : {}),
+          ...(cleanThumbnail ? { thumbnail: cleanThumbnail } : {}),
           department: effectiveDept,
           approvalStatus,
           approvalNote,
@@ -3232,6 +3933,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['manage_orders', 'verify_payments', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Orders, payment, or stock permission required to view shop sales.' });
+      return;
+    }
     const requestedDeptRaw = String(req.query.department ?? '').trim();
     const requestedDept: Department | undefined =
       requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
@@ -3269,6 +3974,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['manage_orders', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Order management or stock permission required to record walk-in sales.' });
       return;
     }
     const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
@@ -3382,6 +4091,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['manage_orders', 'verify_payments'])) {
+      res.status(403).json({ error: 'Order or payment permission required to export sales reports.' });
+      return;
+    }
     const requestedDeptRaw = String(req.query.department ?? '').trim();
     const requestedDept: BranchDepartment | undefined =
       requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
@@ -3461,6 +4174,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'approve_products'])) {
+      res.status(403).json({ error: 'Stock or product permission required to export inventory reports.' });
       return;
     }
     const requestedDeptRaw = String(req.query.department ?? '').trim();
@@ -3551,9 +4268,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    const allMovements = db.getStockMovements(200);
+    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'approve_products', 'manage_orders'])) {
+      res.status(403).json({ error: 'Stock, product, or order permission required to view stock movements.' });
+      return;
+    }
+    const { page, limit, offset } = parsePagination(req, 50, 200);
     if (acc.role === 'owner' || acc.assignedBranch === 'All') {
-      res.json({ movements: allMovements });
+      const { items, total } = db.getStockMovementsPage(limit, offset);
+      res.json({
+        movements: items,
+        pagination: buildPaginationMeta(page, limit, total, items.length),
+      });
       return;
     }
     const branchProductIds = new Set(
@@ -3561,8 +4286,11 @@ export async function createApp(options: CreateAppOptions = {}) {
         .filter((p) => p.department === acc.assignedBranch)
         .map((p) => String(p.id)),
     );
+    const scoped = db.getStockMovements(500).filter((m) => branchProductIds.has(m.productId));
+    const paged = scoped.slice(offset, offset + limit);
     res.json({
-      movements: allMovements.filter((m) => branchProductIds.has(m.productId)),
+      movements: paged,
+      pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
     });
   });
 
@@ -3817,22 +4545,48 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(401).json({ error: 'Authentication required to view orders.' });
       return;
     }
-    const allOrders = db.getOrders(500);
-    if (acc.role === 'merchant' || acc.role === 'owner') {
+    const { page, limit, offset } = parsePagination(req, 50, 200);
+    if (acc.role === 'owner') {
+      const { items, total } = db.getOrdersPage(limit, offset);
       res.json({
-        orders: acc.assignedBranch === 'All' || acc.role === 'owner'
-          ? allOrders
-          : allOrders.filter((ord) => merchantCanAccessOrder(acc, ord)),
+        orders: items,
+        pagination: buildPaginationMeta(page, limit, total, items.length),
       });
       return;
     }
+    if (acc.role === 'merchant') {
+      if (!requireAnyStaffPermission(acc, ['manage_orders', 'verify_payments', 'reply_support'])) {
+        res.status(403).json({ error: 'Order, payment, or support permission required to view store orders.' });
+        return;
+      }
+      if (acc.assignedBranch === 'All') {
+        const { items, total } = db.getOrdersPage(limit, offset);
+        res.json({
+          orders: items,
+          pagination: buildPaginationMeta(page, limit, total, items.length),
+        });
+        return;
+      }
+      const allOrders = db.getOrders(500);
+      const scoped = allOrders.filter((ord) => merchantCanAccessOrder(acc, ord));
+      const paged = scoped.slice(offset, offset + limit);
+      res.json({
+        orders: paged,
+        pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
+      });
+      return;
+    }
+    const allOrders = db.getOrders(500);
     const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
+    const mine = allOrders.filter(
+      (order) =>
+        order.userId === acc.id ||
+        (accPhone.length >= 9 && normalizePhoneDigits(order.customerPhone) === accPhone),
+    );
+    const paged = mine.slice(offset, offset + limit);
     res.json({
-      orders: allOrders.filter(
-        (order) =>
-          order.userId === acc.id ||
-          (accPhone.length >= 9 && normalizePhoneDigits(order.customerPhone) === accPhone),
-      ),
+      orders: paged,
+      pagination: buildPaginationMeta(page, limit, mine.length, paged.length),
     });
   });
 
@@ -3952,6 +4706,24 @@ export async function createApp(options: CreateAppOptions = {}) {
       typeof body?.paymentMethod === 'string' && VALID_PAYMENT_METHODS.has(body.paymentMethod)
         ? body.paymentMethod
         : 'cod';
+    const rawOrderDept = (body as Record<string, unknown> | undefined)?.department;
+    const checkoutDept: BranchDepartment =
+      rawOrderDept === 'Men' || rawOrderDept === 'Kids' || rawOrderDept === 'Women'
+        ? rawOrderDept
+        : 'Women';
+    const currentBranches = db.getBranches();
+    const targetBranch = (currentBranches[checkoutDept] ??
+      currentBranches.Women) as unknown as BranchInfo;
+    if (
+      !targetBranch ||
+      !isPaymentMethodActive(targetBranch, paymentMethod as PaymentMethod)
+    ) {
+      res.status(400).json({
+        error:
+          'Selected payment method is currently inactive or missing an account number. Please choose an active payment method.',
+      });
+      return;
+    }
     const paymentReference =
       paymentMethod !== 'cod' && body?.paymentReference
         ? String(body.paymentReference).trim().slice(0, 80)
@@ -5942,8 +6714,16 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'Merchant or Owner access required for catalog AI analysis.' });
       return;
     }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required for catalog AI analysis.' });
+      return;
+    }
     const ip = getClientIp(req);
-    if (!checkRateLimit(`ai-garment:${ip}:${acc.id}`, 30, 15 * 60 * 1000)) {
+    if (
+      !checkRateLimit(`ai-garment-ip:${ip}`, 45, 15 * 60 * 1000) ||
+      !checkRateLimit(`ai-garment:${ip}:${acc.id}`, 30, 15 * 60 * 1000)
+    ) {
+      res.setHeader('Retry-After', '900');
       res.status(429).json({ error: 'Too many AI catalog analysis requests. Please wait a few minutes.' });
       return;
     }
@@ -6019,6 +6799,7 @@ ${note ? `Merchant note: ${note}` : ''}
   app.post('/api/ai/visual-search', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`ai-search:${ip}`, 20, 15 * 60 * 1000)) {
+      res.setHeader('Retry-After', '900');
       res.status(429).json({ error: 'Too many visual search requests. Please wait a few minutes.' });
       return;
     }
@@ -6117,8 +6898,26 @@ ${JSON.stringify(catalog)}`;
   if (options.attachVite !== false) {
     if (IS_PRODUCTION) {
       const distDir = path.resolve(__dirname, 'dist');
-      app.use(express.static(distDir));
+      const hashedAssetPattern = /[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/i;
+      const workboxPattern = /[\\/]workbox-[A-Za-z0-9_-]+\.js$/i;
+      const noCachePattern = /[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/i;
+      app.use(
+        express.static(distDir, {
+          etag: true,
+          lastModified: true,
+          setHeaders: (res, filePath) => {
+            if (noCachePattern.test(filePath)) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else if (hashedAssetPattern.test(filePath) || workboxPattern.test(filePath)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+            }
+          },
+        }),
+      );
       app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distDir, 'index.html'));
       });
     } else {

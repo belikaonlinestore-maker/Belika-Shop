@@ -377,5 +377,6 @@ export async function generateStudioProductPhoto(
     }
   }
 
-  return out.toDataURL('image/jpeg', 0.9);
+  const webp = out.toDataURL('image/webp', 0.86);
+  return webp.startsWith('data:image/webp') ? webp : out.toDataURL('image/jpeg', 0.88);
 }

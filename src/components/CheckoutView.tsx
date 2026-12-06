@@ -28,6 +28,7 @@ import {
   DeliveryProvider,
   FREE_DELIVERY_THRESHOLD,
   getActivePaymentMethods,
+  getProductThumbnail,
   Language,
   OrderStatus,
   PaymentMethod,
@@ -621,17 +622,17 @@ export function CheckoutView({
 
   return (
     <main className="mx-auto max-w-[1280px] px-4 py-6 pb-[max(6rem,calc(4.5rem+env(safe-area-inset-bottom)))] sm:px-6 md:pb-12 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E1DA] pb-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
           <button
             type="button"
             onClick={onBackToShop}
-            className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#242024]"
+            className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-charcoal"
           >
             <ChevronLeft className="h-4 w-4" />
             <span>{t.backToShop}</span>
           </button>
-          <h1 className="font-display text-3xl font-semibold text-[#242024]">
+          <h1 className="font-display text-3xl font-semibold text-charcoal">
             {t.cartTitle}
           </h1>
         </div>
@@ -644,7 +645,7 @@ export function CheckoutView({
         <div
           className={`mb-6 rounded-[2px] border p-4 text-sm font-medium ${
             orderNotice.type === 'success'
-              ? 'border-[#166534]/30 bg-[#DCFCE7] text-[#166534]'
+              ? 'border-success/30 bg-[#DCFCE7] text-success'
               : 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#DC2626]'
           }`}
         >
@@ -653,13 +654,13 @@ export function CheckoutView({
       )}
 
       {cartItems.length === 0 ? (
-        <div className="rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-12 text-center">
+        <div className="rounded-[2px] border border-[#E5E7EB] bg-background p-12 text-center">
           <ShoppingBag className="mx-auto h-10 w-10 text-[#A1A1AA]" />
           <p className="mt-3 text-sm text-[#52525B]">{t.emptyCart}</p>
           <button
             type="button"
             onClick={onBackToShop}
-            className="mt-5 min-h-[44px] rounded-[2px] bg-[#70243A] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#57192C] hover:text-white"
+            className="mt-5 min-h-[44px] rounded-[2px] bg-charcoal px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-accent-strong hover:text-white"
           >
             {t.bannerButton}
           </button>
@@ -668,36 +669,40 @@ export function CheckoutView({
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Left: Collapsible Compact Bag Summary & Free Delivery Progress */}
           <div className="space-y-3 lg:col-span-6">
-            <div className="rounded-[2px] border border-[#E7E1DA] bg-white p-3.5 shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
+            <div className="rounded-[2px] border border-border bg-white p-3.5 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <ShoppingBag className="h-4 w-4 shrink-0 text-[#70243A]" />
-                  <span className="text-xs font-bold text-[#242024] truncate tabular-nums">
+                  <ShoppingBag className="h-4 w-4 shrink-0 text-accent-strong" />
+                  <span className="text-xs font-bold text-charcoal truncate tabular-nums">
                     {language === 'en' ? `Bag Summary (${cartCount} items)` : `የኪስ ቦርሳ (${cartCount} እቃዎች)`} · ETB {(cartSubtotal - promoDiscountAmount).toLocaleString('en-US')}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsBagSummaryExpanded((prev) => !prev)}
-                  className="min-h-[36px] shrink-0 px-1 text-xs font-bold text-[#70243A] underline underline-offset-2 hover:text-[#57192C]"
+                  className="min-h-[36px] shrink-0 px-1 text-xs font-bold text-accent-strong underline underline-offset-2 hover:text-accent-strong-hover"
                 >
                   {isBagSummaryExpanded ? (language === 'en' ? 'Hide ▴' : 'ደብቅ ▴') : (language === 'en' ? 'Show / Edit ▾' : 'አሳይ / ⏷')}
                 </button>
               </div>
 
               {isBagSummaryExpanded && (
-                <div className="mt-3 space-y-2.5 border-t border-[#E7E1DA] pt-3">
+                <div className="mt-3 space-y-2.5 border-t border-border pt-3">
                   {cartItems.map((item) => {
                     const product = products.find((c) => c.id === item.productId);
                     if (!product) return null;
                     return (
                       <div key={item.id} className="flex items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="h-14 w-11 shrink-0 overflow-hidden rounded-[2px] border border-[#E7E1DA] bg-[#F4EFE8]">
+                          <div className="h-14 w-11 shrink-0 overflow-hidden rounded-[2px] border border-border bg-surface-subtle">
                             {product.images?.[0] ? (
                               <img
-                                src={product.images[0]}
+                                src={getProductThumbnail(product, 0)}
                                 alt={language === 'en' ? product.name : product.nameAm}
+                                width={64}
+                                height={80}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="h-full w-full object-cover object-top"
                               />
@@ -708,14 +713,14 @@ export function CheckoutView({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-[#242024] truncate">{language === 'en' ? product.name : product.nameAm}</p>
+                            <p className="font-semibold text-charcoal truncate">{language === 'en' ? product.name : product.nameAm}</p>
                             <p className="text-[11px] text-[#52525B]">
                               {item.size} · Qty: {item.quantity}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-bold text-[#242024] tabular-nums">
+                          <span className="font-bold text-charcoal tabular-nums">
                             ETB {(product.price * item.quantity).toLocaleString('en-US')}
                           </span>
                           <button
@@ -733,10 +738,10 @@ export function CheckoutView({
               )}
             </div>
 
-            <div className="rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] p-4">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#242024]">
+            <div className="rounded-[2px] border border-border bg-background p-4">
+              <div className="flex items-center justify-between text-xs font-semibold text-charcoal">
                 <span className="inline-flex items-center gap-1.5">
-                  <Truck className="h-4 w-4 text-[#70243A]" />
+                  <Truck className="h-4 w-4 text-accent-strong" />
                   {qualifiesFreeDelivery
                     ? language === 'en'
                       ? 'Unlocked: Free Addis Ababa Delivery'
@@ -747,10 +752,10 @@ export function CheckoutView({
                 </span>
                 <span className="tabular-nums">{freeDeliveryProgressPct}%</span>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#E7E1DA]">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-border">
                 <div
                   className={`h-full transition-all duration-300 ${
-                    qualifiesFreeDelivery ? 'bg-[#166534]' : 'bg-[#70243A]'
+                    qualifiesFreeDelivery ? 'bg-success' : 'bg-charcoal'
                   }`}
                   style={{ width: `${freeDeliveryProgressPct}%` }}
                 />
@@ -761,28 +766,28 @@ export function CheckoutView({
           {/* Right: Two-Step Editorial Checkout Form */}
           <form
             onSubmit={onSubmitOrder}
-            className="h-fit rounded-[2px] border border-[#E7E1DA] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6 lg:col-span-6"
+            className="h-fit rounded-[2px] border border-border bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6 lg:col-span-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E1DA] pb-3">
-              <h2 className="font-display text-2xl font-semibold text-[#242024]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <h2 className="font-display text-2xl font-semibold text-charcoal">
                 {t.orderRequest}
               </h2>
               <button
                 type="button"
                 onClick={() => onOpenSupport(undefined)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#242024] transition-colors hover:border-[#70243A]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-border bg-background px-3 py-1.5 text-[11px] font-semibold text-charcoal transition-colors hover:border-accent-strong"
               >
-                <MessageCircle className="h-3.5 w-3.5 text-[#70243A]" />
+                <MessageCircle className="h-3.5 w-3.5 text-accent-strong" />
                 <span>{language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}</span>
               </button>
             </div>
 
             {!currentUser ? (
-              <div className="mt-4 rounded-[2px] border border-[#E4CDD3] bg-[#F0E4E7] p-3.5 text-xs">
+              <div className="mt-4 rounded-[2px] border border-accent-border bg-accent-soft p-3.5 text-xs">
                 <div className="flex items-start gap-2.5">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#70243A]" />
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-accent-strong" />
                   <div className="flex-1">
-                    <p className="font-bold text-[#242024]">
+                    <p className="font-bold text-charcoal">
                       {language === 'en'
                         ? 'Please Sign In or Sign Up to Continue Checkout'
                         : 'ትዕዛዝ ለማስገባት እባክዎ ይግቡ ወይም መለያ ይፍጠሩ'}
@@ -796,14 +801,14 @@ export function CheckoutView({
                       <button
                         type="button"
                         onClick={() => onOpenAuth('signin')}
-                        className="rounded-[2px] bg-[#70243A] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#57192C]"
+                        className="rounded-[2px] bg-charcoal px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-strong"
                       >
                         {language === 'en' ? 'Sign In' : 'ግባ'}
                       </button>
                       <button
                         type="button"
                         onClick={() => onOpenAuth('signup')}
-                        className="rounded-[2px] border border-[#242024] bg-white px-4 py-1.5 text-xs font-semibold text-[#242024] hover:bg-[#FAF7F2]"
+                        className="rounded-[2px] border border-charcoal bg-white px-4 py-1.5 text-xs font-semibold text-charcoal hover:bg-background"
                       >
                         {language === 'en' ? 'Create Account' : 'መለያ ፍጠር'}
                       </button>
@@ -812,9 +817,9 @@ export function CheckoutView({
                 </div>
               </div>
             ) : (
-              <div className="mt-3 flex items-center justify-between rounded-[2px] border border-[#166534]/25 bg-[#DCFCE7] px-3.5 py-2.5 text-xs">
+              <div className="mt-3 flex items-center justify-between rounded-[2px] border border-success/25 bg-[#DCFCE7] px-3.5 py-2.5 text-xs">
                 <div>
-                  <p className="font-semibold text-[#166534]">
+                  <p className="font-semibold text-success">
                     ✓ {language === 'en' ? 'Signed in as' : 'በመለያ ገብተዋል'} {currentUser.name} ({currentUser.identifier})
                   </p>
                   <p className="text-[11px] text-[#52525B]">
@@ -824,7 +829,7 @@ export function CheckoutView({
                 <button
                   type="button"
                   onClick={() => setIsEditingProfile((prev) => !prev)}
-                  className="text-xs font-bold text-[#166534] underline hover:text-[#242024]"
+                  className="text-xs font-bold text-success underline hover:text-charcoal"
                 >
                   {isEditingProfile ? 'Done' : (language === 'en' ? 'Edit Contact' : 'ቀይር')}
                 </button>
@@ -835,7 +840,7 @@ export function CheckoutView({
             <div
               role="tablist"
               aria-label={language === 'en' ? 'Checkout steps' : 'የክፍያ ደረጃዎች'}
-              className="mt-4 flex items-center gap-1.5 rounded-[2px] border border-[#E7E1DA] bg-[#FAF7F2] p-1.5 text-xs font-semibold"
+              className="mt-4 flex items-center gap-1.5 rounded-[2px] border border-border bg-background p-1.5 text-xs font-semibold"
             >
               <button
                 type="button"
@@ -844,15 +849,15 @@ export function CheckoutView({
                 onClick={() => setCheckoutStep(1)}
                 className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] px-2.5 py-2 text-center transition-colors ${
                   checkoutStep === 1
-                    ? 'bg-[#70243A] text-white shadow-xs'
-                    : 'bg-white/70 text-[#242024] hover:bg-white'
+                    ? 'bg-charcoal text-white shadow-xs'
+                    : 'bg-white/70 text-charcoal hover:bg-white'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${
                     checkoutStep === 1
                       ? 'bg-white/20 text-white'
-                      : 'bg-[#DCFCE7] text-[#166534]'
+                      : 'bg-[#DCFCE7] text-success'
                   }`}
                 >
                   {checkoutStep === 2 ? '✓' : '1'}
@@ -861,7 +866,7 @@ export function CheckoutView({
                   {language === 'en' ? 'Delivery & Details' : 'አድራሻ እና ማድረሻ'}
                 </span>
               </button>
-              <span aria-hidden="true" className="h-[1px] w-4 shrink-0 bg-[#C5A46D]" />
+              <span aria-hidden="true" className="h-[1px] w-4 shrink-0 bg-accent" />
               <button
                 type="button"
                 role="tab"
@@ -869,8 +874,8 @@ export function CheckoutView({
                 onClick={() => setCheckoutStep(2)}
                 className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] px-2.5 py-2 text-center transition-colors ${
                   checkoutStep === 2
-                    ? 'bg-[#70243A] text-white shadow-xs'
-                    : 'text-[#52525B] hover:bg-white/70 hover:text-[#242024]'
+                    ? 'bg-charcoal text-white shadow-xs'
+                    : 'text-[#52525B] hover:bg-white/70 hover:text-charcoal'
                 }`}
               >
                 <span
@@ -891,20 +896,20 @@ export function CheckoutView({
             {checkoutStep === 1 ? (
               <div className="mt-4 space-y-3.5">
                 {(isEditingProfile || !currentUser) && (
-                  <div className="grid gap-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-3 sm:grid-cols-2">
+                  <div className="grid gap-3 rounded-[2px] border border-[#E5E7EB] bg-background p-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                      <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {t.customerName}
                       </label>
                       <input
                         value={customerName}
                         onChange={(e) => onSetCustomerName(e.target.value)}
                         placeholder={t.customerName}
-                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024]"
+                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                      <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {t.customerPhone}
                       </label>
                       <input
@@ -912,7 +917,7 @@ export function CheckoutView({
                         onChange={(e) => onSetCustomerPhone(e.target.value)}
                         placeholder="09..."
                         type="tel"
-                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024] tabular-nums"
+                        className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal tabular-nums"
                       />
                     </div>
                   </div>
@@ -920,7 +925,7 @@ export function CheckoutView({
 
                 {/* Fulfillment Toggle: ONLY Delivery and Store Pickup */}
                 <div>
-                  <span className="mb-1.5 block text-xs font-semibold text-[#242024]">
+                  <span className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t.fulfillment}
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -931,8 +936,8 @@ export function CheckoutView({
                         onClick={() => onSetFulfillment(choice)}
                         className={`min-h-[42px] rounded-[2px] border px-3 py-2 text-xs font-semibold transition-colors ${
                           fulfillment === choice
-                            ? 'border-[#242024] bg-[#242024] text-white'
-                            : 'border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]'
+                            ? 'border-charcoal bg-charcoal text-white'
+                            : 'border-[#E5E7EB] bg-white text-charcoal hover:border-charcoal'
                         }`}
                       >
                         {choice === 'pickup' ? (language === 'en' ? 'Store Pickup' : 'በሱቅ መውሰጃ') : (language === 'en' ? 'Delivery' : 'ማድረሻ')}
@@ -942,28 +947,28 @@ export function CheckoutView({
                 </div>
 
                 {fulfillment === 'pickup' && (
-                  <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-3.5 text-xs">
-                    <p className="font-bold text-[#242024]">
+                  <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-background p-3.5 text-xs">
+                    <p className="font-bold text-charcoal">
                       {language === 'en' ? 'Selected Branch for Pickup' : 'ለመውሰድ የተመረጠው ቅርንጫፍ'}
                     </p>
-                    <div className="rounded-[2px] border border-[#242024] bg-white p-3">
+                    <div className="rounded-[2px] border border-charcoal bg-white p-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="font-bold text-[#242024]">{activeBranchInfo.title}</p>
+                          <p className="font-bold text-charcoal">{activeBranchInfo.title}</p>
                           <p className="text-[11px] text-[#52525B]">{activeBranchInfo.address || activeBranchInfo.landmark}</p>
                         </div>
-                        <span className="rounded-[2px] bg-[#166534] px-2 py-0.5 text-[10px] font-bold text-white">Active</span>
+                        <span className="rounded-[2px] bg-success px-2 py-0.5 text-[10px] font-bold text-white">Active</span>
                       </div>
                       <div className="mt-2.5 border-t border-[#E5E7EB] pt-2 flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-[#52525B]">Branch Contact / Order Phone:</span>
-                        <span className="font-mono font-bold text-[#242024]">{activeBranchInfo.salesPhone || activeBranchInfo.supportPhone || '+251 911 234 567'}</span>
+                        <span className="font-mono font-bold text-charcoal">{activeBranchInfo.salesPhone || activeBranchInfo.supportPhone || '+251 911 234 567'}</span>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {fulfillment === 'delivery' && (
-                  <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-3.5">
+                  <div className="space-y-3 rounded-[2px] border border-[#E5E7EB] bg-background p-3.5">
                     {currentUser && savedAddresses.length > 0 && (
                       <div>
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
@@ -1012,8 +1017,8 @@ export function CheckoutView({
                                 }}
                                 className={`border px-2.5 py-1.5 text-left text-[11px] transition ${
                                   isSelected
-                                    ? 'border-[#242024] bg-[#242024] text-white'
-                                    : 'border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]'
+                                    ? 'border-charcoal bg-charcoal text-white'
+                                    : 'border-[#E5E7EB] bg-white text-charcoal hover:border-charcoal'
                                 }`}
                               >
                                 <span className="font-bold">
@@ -1031,7 +1036,7 @@ export function CheckoutView({
                     )}
                     {/* Hidden-Map Location Search Bar & GPS */}
                     <div className="relative">
-                      <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                      <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {language === 'en'
                           ? 'Search Neighborhood, Condominium, or Landmark'
                           : 'አካባቢ፣ ኮንዶሚኒየም ወይም መለያ ምልክት ፈልግ'}
@@ -1055,7 +1060,7 @@ export function CheckoutView({
                                 ? 'Search neighborhood, condominium, or building...'
                                 : 'አካባቢ፣ ኮንዶሚኒየም ወይም ህንፃ ይፈልጉ...'
                             }
-                            className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pl-9 pr-3 text-xs text-[#242024] focus:border-[#242024] focus:outline-none"
+                            className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pl-9 pr-3 text-xs text-charcoal focus:border-charcoal focus:outline-none"
                           />
                           {isSearchingPlaces && (
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-[#71717A]">
@@ -1067,16 +1072,16 @@ export function CheckoutView({
                           type="button"
                           disabled={isLocatingGps || _gpsLoading}
                           onClick={handleUseGpsLocation}
-                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-[2px] border border-[#242024] bg-[#70243A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#57192C] hover:border-[#57192C] disabled:opacity-50"
+                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-[2px] border border-charcoal bg-charcoal px-3.5 text-xs font-semibold text-white transition hover:bg-accent-strong hover:border-accent-strong disabled:opacity-50"
                         >
-                          <MapPin className="h-3.5 w-3.5 text-[#70243A]" />
+                          <MapPin className="h-3.5 w-3.5 text-accent-strong" />
                           <span>{isLocatingGps ? (language === 'en' ? 'Locating…' : 'በመፈለግ ላይ…') : 'Use GPS'}</span>
                         </button>
                       </div>
 
                       {/* Clean Confirmation Line */}
                       {confirmedLocationInfo && (
-                        <div className="mt-2 flex items-center justify-between rounded-[2px] border border-[#166534]/30 bg-[#DCFCE7] px-3 py-2 text-xs text-[#166534]">
+                        <div className="mt-2 flex items-center justify-between rounded-[2px] border border-success/30 bg-[#DCFCE7] px-3 py-2 text-xs text-success">
                           <span className="flex items-center gap-1.5 truncate pr-2 font-semibold">
                             <Check className="h-3.5 w-3.5 shrink-0" />
                             <span className="truncate">{confirmedLocationInfo.area}</span>
@@ -1101,9 +1106,9 @@ export function CheckoutView({
                               onClick={() => void handleSelectSuggestion(item)}
                               className="flex w-full items-start gap-2.5 border-b border-[#F4F4F5] p-2.5 text-left text-xs transition hover:bg-[#F9FAFB] last:border-b-0"
                             >
-                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70243A]" />
+                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
                               <div className="min-w-0 flex-1">
-                                <p className="font-semibold text-[#242024]">
+                                <p className="font-semibold text-charcoal">
                                   {item.mainText || item.description}
                                 </p>
                                 {item.secondaryText && (
@@ -1119,7 +1124,7 @@ export function CheckoutView({
                     </div>
 
                     <div>
-                      <span className="mb-1.5 block text-xs font-semibold text-[#242024]">
+                      <span className="mb-1.5 block text-xs font-semibold text-charcoal">
                         {language === 'en' ? 'Quick Area & Condominium Presets' : 'ቀልጣፋ አካባቢዎች እና ኮንዶሚኒየሞች'}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -1128,7 +1133,7 @@ export function CheckoutView({
                             key={preset.label}
                             type="button"
                             onClick={() => handleSelectPresetChip(preset)}
-                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#242024] hover:border-[#242024]"
+                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-charcoal hover:border-charcoal"
                           >
                             + {preset.label}
                           </button>
@@ -1147,25 +1152,25 @@ export function CheckoutView({
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                      <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {t.deliveryAddress}
                       </label>
                       <input
                         value={deliveryAddress}
                         onChange={(e) => onSetDeliveryAddress(e.target.value)}
                         placeholder={language === 'en' ? 'Street address, building, apartment #...' : 'የጎዳና አድራሻ፣ ህንፃ፣ አፓርታማ ቁጥር...'}
-                        className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#242024] focus:border-[#242024] focus:outline-none"
+                        className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-charcoal focus:border-charcoal focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                      <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {t.deliveryLandmark}
                       </label>
                       <input
                         value={deliveryLandmark}
                         onChange={(e) => onSetDeliveryLandmark(e.target.value)}
                         placeholder={language === 'en' ? 'Landmark / Building name (e.g. Near Edna Mall)' : 'የመለያ ምልክት (ለምሳሌ ከእድና ሞል አጠገብ)'}
-                        className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#242024] focus:border-[#242024] focus:outline-none"
+                        className="min-h-[42px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3.5 text-sm text-charcoal focus:border-charcoal focus:outline-none"
                       />
                     </div>
 
@@ -1174,19 +1179,19 @@ export function CheckoutView({
                       <button
                         type="button"
                         onClick={() => setShowInternational((prev) => !prev)}
-                        className="flex items-center gap-1.5 text-xs font-semibold text-[#70243A] hover:underline"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-accent-strong hover:underline"
                       >
                         <span>{showInternational ? '▾' : '▸'}</span>
                         <span>{language === 'en' ? 'Deliver Outside Ethiopia / Other Country' : 'ከኢትዮጵያ ውጭ / ሌላ ሀገር ማድረስ'}</span>
                       </button>
 
                       {showInternational && (
-                        <div className="mt-2.5 space-y-2.5 rounded-[2px] border border-[#E4CDD3] bg-[#F0E4E7] p-3 text-xs">
+                        <div className="mt-2.5 space-y-2.5 rounded-[2px] border border-accent-border bg-accent-soft p-3 text-xs">
                           <div>
-                            <label className="mb-1 block font-semibold text-[#242024]">
+                            <label className="mb-1 block font-semibold text-charcoal">
                               {language === 'en' ? 'Destination Country' : 'ሀገር'}
                             </label>
-                            <select className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024]">
+                            <select className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal">
                               <option value="US">United States (አሜሪካ)</option>
                               <option value="CA">Canada (ካናዳ)</option>
                               <option value="GB">United Kingdom (እንግሊዝ)</option>
@@ -1195,12 +1200,12 @@ export function CheckoutView({
                             </select>
                           </div>
                           <div>
-                            <label className="mb-1 block font-semibold text-[#242024]">
+                            <label className="mb-1 block font-semibold text-charcoal">
                               {language === 'en' ? 'International Address & Postal Code' : 'የውጭ ሀገር አድራሻ እና ፖስታ ቁጥር'}
                             </label>
                             <input
                               placeholder="City, State, Zip Code, Country"
-                              className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-[#242024]"
+                              className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal"
                             />
                           </div>
                         </div>
@@ -1213,7 +1218,7 @@ export function CheckoutView({
                   type="button"
                   disabled={!currentUser}
                   onClick={() => setCheckoutStep(2)}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#70243A] px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#57192C] hover:text-white disabled:opacity-50"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-charcoal px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-accent-strong hover:text-white disabled:opacity-50"
                 >
                   <span>
                     {language === 'en' ? 'Continue to Payment' : 'ወደ ክፍያ ቀጥል'}
@@ -1224,9 +1229,9 @@ export function CheckoutView({
             ) : (
               <div className="mt-4 space-y-4">
                 {/* Summary Strip of Step 1 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-background px-3.5 py-2.5 text-xs">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold leading-snug text-[#242024]">
+                    <p className="font-semibold leading-snug text-charcoal">
                       {customerName || (language === 'en' ? 'Customer details pending' : 'ስም ያስገቡ')}{' '}
                       {customerPhone ? `· ${customerPhone}` : ''}
                     </p>
@@ -1239,7 +1244,7 @@ export function CheckoutView({
                   <button
                     type="button"
                     onClick={() => setCheckoutStep(1)}
-                    className="text-[11px] font-semibold text-[#242024] underline hover:text-[#57192C]"
+                    className="text-[11px] font-semibold text-charcoal underline hover:text-accent-strong-hover"
                   >
                     {language === 'en' ? 'Edit' : 'አስተካክል'}
                   </button>
@@ -1247,7 +1252,7 @@ export function CheckoutView({
 
                 {/* Ethiopian Payment Methods + 1-Click Account Copy */}
                 <div>
-                  <span className="mb-1.5 block text-xs font-semibold text-[#242024]">
+                  <span className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t.paymentMethodLabel}
                   </span>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -1260,16 +1265,20 @@ export function CheckoutView({
                           onClick={() => onSetPaymentMethod(method.id)}
                           className={`flex flex-col items-center justify-center gap-1.5 rounded-[2px] border p-2.5 text-center transition-all ${
                             active
-                              ? 'border-[#242024] bg-[#242024] text-white shadow-sm ring-2 ring-[#242024]'
-                              : 'border-[#E5E7EB] bg-[#FAF7F2] text-[#242024] hover:border-[#242024]'
+                              ? 'border-charcoal bg-charcoal text-white shadow-sm ring-2 ring-charcoal'
+                              : 'border-[#E5E7EB] bg-background text-charcoal hover:border-charcoal'
                           }`}
                         >
                           <PaymentLogoBadge
                             method={method.id}
                             customLogoUrl={activeBranchInfo.paymentLogos?.[method.id]}
+                            variant="chip"
                             size="md"
+                            className={`h-10 w-full max-w-none rounded-[6px] px-2 py-1 ${
+                              active ? 'border-white/90' : 'border-[#E5E7EB]'
+                            }`}
                           />
-                          <span className={`text-[11px] font-semibold tracking-tight truncate w-full ${active ? 'text-white' : 'text-[#242024]'}`}>
+                          <span className={`text-[11px] font-semibold tracking-tight truncate w-full ${active ? 'text-white' : 'text-charcoal'}`}>
                             {method.shortLabel || method.label.split(' ')[0]}
                           </span>
                         </button>
@@ -1279,29 +1288,31 @@ export function CheckoutView({
 
                   {selectedPaymentOption &&
                     selectedPaymentOption.id !== 'cod' &&
-                    (selectedPaymentOption.account || selectedPaymentOption.id === 'chapa') && (
-                      <div className="mt-2 space-y-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs">
+                    selectedPaymentOption.account && (
+                      <div className="mt-2 space-y-2 rounded-[2px] border border-[#E5E7EB] bg-background p-3 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
                             <PaymentLogoBadge
                               method={selectedPaymentOption.id}
                               customLogoUrl={activeBranchInfo.paymentLogos?.[selectedPaymentOption.id]}
+                              variant="chip"
                               size="sm"
+                              className="h-9 min-w-[68px] max-w-[96px] rounded-[6px] px-2 py-1"
                             />
                             <div className="min-w-0">
-                              <p className="font-bold text-[#242024]">
+                              <p className="font-bold text-charcoal">
                                 {selectedPaymentOption.id === 'chapa'
                                   ? (language === 'en' ? 'Chapa Live Reference Verification' : 'ቻፓ ቀጥታ የክፍያ ማረጋገጫ')
                                   : selectedPaymentOption.label}
                               </p>
                               {selectedPaymentOption.account ? (
                                 <p className="mt-0.5 font-mono text-[11px] text-[#52525B]">
-                                  Account / Merchant #: <strong className="text-[#242024]">{selectedPaymentOption.account}</strong>
+                                  Account / Merchant #: <strong className="text-charcoal">{selectedPaymentOption.account}</strong>
                                 </p>
                               ) : null}
                               {selectedPaymentOption.accountName ? (
                                 <p className="font-sans text-[11px] text-[#52525B]">
-                                  Account Name: <strong className="text-[#242024]">{selectedPaymentOption.accountName}</strong>
+                                  Account Name: <strong className="text-charcoal">{selectedPaymentOption.accountName}</strong>
                                 </p>
                               ) : null}
                             </div>
@@ -1315,10 +1326,10 @@ export function CheckoutView({
                                   selectedPaymentOption.id,
                                 )
                               }
-                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#242024] hover:border-[#242024]"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[10px] font-semibold text-charcoal hover:border-charcoal"
                             >
                               {copiedKey === selectedPaymentOption.id ? (
-                                <Check className="h-3 w-3 text-[#166534]" />
+                                <Check className="h-3 w-3 text-success" />
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
@@ -1334,7 +1345,7 @@ export function CheckoutView({
                               type="button"
                               disabled={initializingChapa}
                               onClick={() => void handleInitializeChapa()}
-                              className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[2px] bg-[#166534] px-3 py-2 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+                              className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[2px] bg-success px-3 py-2 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-50"
                             >
                               {initializingChapa
                                 ? language === 'en'
@@ -1349,7 +1360,7 @@ export function CheckoutView({
                                 href={chapaCheckoutUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex min-h-[36px] w-full items-center justify-center rounded-[2px] border border-[#166534] bg-[#DCFCE7] px-3 py-1.5 text-xs font-bold text-[#166534] hover:bg-[#BBF7D0]"
+                                className="inline-flex min-h-[36px] w-full items-center justify-center rounded-[2px] border border-success bg-[#DCFCE7] px-3 py-1.5 text-xs font-bold text-success hover:bg-[#BBF7D0]"
                               >
                                 {language === 'en'
                                   ? 'Open Chapa Payment Page ↗'
@@ -1373,7 +1384,7 @@ export function CheckoutView({
                               ? 'Transfer reference / FT number (e.g. FT24...)'
                               : 'የክፍያ ማረጋገጫ ቁጥር (ለምሳሌ FT24...)'
                           }
-                          className="w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#242024]"
+                          className="w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-charcoal"
                         />
                         <p className="text-[11px] text-[#52525B]">
                           {language === 'en'
@@ -1381,8 +1392,8 @@ export function CheckoutView({
                             : 'የበሊካ ሰራተኞች የገባውን ክፍያ ከመላክ በፊት በሱቁ ሂሳብ ላይ ያረጋግጣሉ።'}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#242024] hover:border-[#242024]">
-                            <ImagePlus className="h-3.5 w-3.5 text-[#70243A]" />
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-charcoal hover:border-charcoal">
+                            <ImagePlus className="h-3.5 w-3.5 text-accent-strong" />
                             <span>
                               {paymentProofImage
                                 ? language === 'en'
@@ -1421,7 +1432,7 @@ export function CheckoutView({
                           type="button"
                           disabled={isVerifyingPayment || !paymentReference.trim()}
                           onClick={() => void handleRunVerifyPayment()}
-                          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#70243A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#57192C] hover:text-white disabled:opacity-50"
+                          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-[2px] bg-charcoal px-4 py-2 text-xs font-bold text-white transition hover:bg-accent-strong hover:text-white disabled:opacity-50"
                         >
                           <ShieldCheck className="h-4 w-4" />
                           <span>
@@ -1446,17 +1457,17 @@ export function CheckoutView({
                         )}
 
                         {paymentVerifyResult && paymentVerifyResult.verified && (
-                          <div className="rounded-[2px] border border-[#166534]/40 bg-[#DCFCE7] p-2.5 text-xs text-[#166534]">
+                          <div className="rounded-[2px] border border-success/40 bg-[#DCFCE7] p-2.5 text-xs text-success">
                             <div className="flex items-center justify-between font-bold">
                               <span className="inline-flex items-center gap-1.5">
                                 <Check className="h-4 w-4 shrink-0" />
                                 {language === 'en' ? 'Gateway Verified' : 'በጌትዌይ ተረጋግጧል'}
                               </span>
-                              <span className="rounded-[2px] bg-[#166534] px-2 py-0.5 text-[10px] uppercase text-white">
+                              <span className="rounded-[2px] bg-success px-2 py-0.5 text-[10px] uppercase text-white">
                                 Verified
                               </span>
                             </div>
-                            <p className="mt-1.5 text-[11px] text-[#242024]">
+                            <p className="mt-1.5 text-[11px] text-charcoal">
                               Gateway Ref: <strong>{paymentVerifyResult.gatewayTransactionId}</strong> · Amount Matched:{' '}
                               <strong>ETB {paymentVerifyResult.verifiedAmount.toLocaleString('en-US')}</strong>
                             </p>
@@ -1464,13 +1475,13 @@ export function CheckoutView({
                         )}
 
                         {paymentVerifyResult && !paymentVerifyResult.verified && paymentVerifyResult.queuedForMerchantReview && (
-                          <div className="rounded-[2px] border border-[#E4CDD3] bg-[#F0E4E7] p-2.5 text-xs text-[#70243A]">
+                          <div className="rounded-[2px] border border-accent-border bg-accent-soft p-2.5 text-xs text-accent-strong">
                             <div className="flex items-center justify-between font-bold">
                               <span className="inline-flex items-center gap-1.5">
-                                <ShieldCheck className="h-4 w-4 shrink-0 text-[#70243A]" />
+                                <ShieldCheck className="h-4 w-4 shrink-0 text-accent-strong" />
                                 {language === 'en' ? 'Reference Valid · Awaits Store Confirmation' : 'ቁጥሩ ትክክል ነው · በሱቅ ይረጋገጣል'}
                               </span>
-                              <span className="rounded-[2px] bg-[#70243A] px-2 py-0.5 text-[10px] uppercase text-white">
+                              <span className="rounded-[2px] bg-charcoal px-2 py-0.5 text-[10px] uppercase text-white">
                                 Pending Review
                               </span>
                             </div>
@@ -1486,7 +1497,7 @@ export function CheckoutView({
 
                 {/* Promo Code */}
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#242024]">
+                  <label className="mb-1 block text-xs font-semibold text-charcoal">
                     {language === 'en' ? 'Promo / Voucher Code' : 'የቅናሽ ኮድ'}
                   </label>
                   <div className="flex gap-2">
@@ -1494,12 +1505,12 @@ export function CheckoutView({
                       value={promoInput}
                       onChange={(e) => onSetPromoInput(e.target.value.toUpperCase())}
                       placeholder={t.promoPlaceholder}
-                      className="min-h-[40px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 text-xs font-semibold uppercase text-[#242024]"
+                      className="min-h-[40px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-background px-3 text-xs font-semibold uppercase text-charcoal"
                     />
                     <button
                       type="button"
                       onClick={() => onApplyPromo()}
-                      className="rounded-[2px] bg-[#70243A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] hover:text-white"
+                      className="rounded-[2px] bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong hover:text-white"
                     >
                       {t.applyPromo}
                     </button>
@@ -1513,9 +1524,9 @@ export function CheckoutView({
                           key={p.code}
                           type="button"
                           onClick={() => onApplyPromo(p.code)}
-                          className="inline-flex items-center gap-1 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-semibold text-[#242024] hover:border-[#242024]"
+                          className="inline-flex items-center gap-1 rounded-[2px] border border-[#E5E7EB] bg-background px-2 py-0.5 text-[10px] font-semibold text-charcoal hover:border-charcoal"
                         >
-                          <Tag className="h-2.5 w-2.5 text-[#70243A]" />
+                          <Tag className="h-2.5 w-2.5 text-accent-strong" />
                           {p.code}
                         </button>
                       ))}
@@ -1530,12 +1541,12 @@ export function CheckoutView({
                   <div className="mt-2.5 space-y-1.5 text-xs text-[#52525B]">
                     <div className="flex justify-between">
                       <span>{t.subtotal}</span>
-                      <span className="font-semibold text-[#242024] tabular-nums">
+                      <span className="font-semibold text-charcoal tabular-nums">
                         ETB {cartSubtotal.toLocaleString('en-US')}
                       </span>
                     </div>
                     {promoDiscountAmount > 0 && activePromo && (
-                      <div className="flex justify-between text-[#166534]">
+                      <div className="flex justify-between text-success">
                         <span>Promo ({activePromo.code})</span>
                         <span className="font-semibold tabular-nums">
                           −ETB {promoDiscountAmount.toLocaleString('en-US')}
@@ -1558,7 +1569,7 @@ export function CheckoutView({
                             : (language === 'en' ? 'Est. delivery fee' : 'ግምታዊ የማድረሻ ክፍያ')}
                           {deliveryDistanceKm && !isDeliveryExact ? ` (${deliveryDistanceKm.toFixed(1)} km)` : ''}
                         </span>
-                        <span className="font-semibold text-[#242024] tabular-nums">
+                        <span className="font-semibold text-charcoal tabular-nums">
                           {effectiveDeliveryFee === 0
                             ? qualifiesFreeDelivery && (deliveryCity === 'Addis Ababa' || !deliveryCity)
                               ? (language === 'en' ? 'Free (ETB 5,000+)' : 'ነፃ (ከ5,000 ብር በላይ)')
@@ -1569,8 +1580,8 @@ export function CheckoutView({
                     )}
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-[#E5E7EB] pt-3">
-                    <span className="text-sm font-bold text-[#242024]">{t.total}</span>
-                    <span className="text-xl font-bold text-[#242024] tabular-nums">
+                    <span className="text-sm font-bold text-charcoal">{t.total}</span>
+                    <span className="text-xl font-bold text-charcoal tabular-nums">
                       ETB {orderTotalWithDelivery.toLocaleString('en-US')}
                     </span>
                   </div>
@@ -1579,14 +1590,14 @@ export function CheckoutView({
                     <button
                       type="button"
                       onClick={() => setCheckoutStep(1)}
-                      className="min-h-[48px] rounded-[2px] border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#242024] hover:border-[#242024]"
+                      className="min-h-[48px] rounded-[2px] border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-charcoal hover:border-charcoal"
                     >
                       {language === 'en' ? 'Back' : 'ተመለስ'}
                     </button>
                     <button
                       type="submit"
                       disabled={submittingOrder}
-                      className="min-h-[48px] flex-1 rounded-[2px] bg-[#70243A] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-60"
+                      className="min-h-[48px] flex-1 rounded-[2px] bg-charcoal px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-60"
                     >
                       {submittingOrder
                         ? language === 'en'

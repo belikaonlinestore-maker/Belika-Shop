@@ -87,8 +87,8 @@ function AddisZoneFallback({
   }) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs text-[#52525B]">
-      <p className="font-semibold text-[#242024]">
+    <div className="space-y-2 rounded-[2px] border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
+      <p className="font-semibold text-charcoal">
         {language === 'en'
           ? mode === 'branch'
             ? 'Interactive map unavailable — select an Addis Ababa hub to apply coordinates or enter your Google Maps link below:'
@@ -121,7 +121,7 @@ function AddisZoneFallback({
                   });
                 }
               }}
-              className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#242024] hover:border-[#70243A]"
+              className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-accent-strong"
             >
               {mode === 'branch'
                 ? language === 'en'
@@ -460,7 +460,7 @@ function InteractiveDeliveryMapInner({
                 ? 'Search Addis neighborhood, building, or street…'
                 : 'በአዲስ አበባ ሰፈር፣ ሕንፃ ወይም መንገድ ይፈልጉ…'
           }
-          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-[#242024] placeholder:text-[#71717A] focus:border-[#242024] focus:outline-none"
+          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-charcoal placeholder:text-[#71717A] focus:border-charcoal focus:outline-none"
         />
 
         {(isLoading || suggestions.length > 0) && (
@@ -475,9 +475,9 @@ function InteractiveDeliveryMapInner({
                   key={`${suggestion.placePrediction?.placeId ?? idx}`}
                   type="button"
                   onClick={() => void handleSelectSuggestion(suggestion)}
-                  className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-[#242024] last:border-b-0 hover:bg-[#FAF7F2]"
+                  className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-charcoal last:border-b-0 hover:bg-background"
                 >
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70243A]" />
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
                   <span>{suggestion.placePrediction?.text.text}</span>
                 </button>
               ))
@@ -491,7 +491,7 @@ function InteractiveDeliveryMapInner({
         <button
           type="button"
           onClick={handleUseCurrentGps}
-          className="inline-flex min-h-[30px] items-center gap-1 rounded-[2px] bg-[#70243A] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#57192C]"
+          className="inline-flex min-h-[30px] items-center gap-1 rounded-[2px] bg-charcoal px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-accent-strong"
         >
           <LocateFixed className="h-3 w-3" />
           <span>{language === 'en' ? 'Use GPS' : 'GPS ተጠቀም'}</span>
@@ -510,7 +510,7 @@ function InteractiveDeliveryMapInner({
                 language === 'en' ? hub.label : hub.labelAm,
               );
             }}
-            className="min-h-[30px] rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#242024] hover:border-[#70243A]"
+            className="min-h-[30px] rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-accent-strong"
           >
             {language === 'en' ? hub.label : hub.labelAm}
           </button>
@@ -534,7 +534,7 @@ function InteractiveDeliveryMapInner({
             position={BELIKA_SHOP_COORDS}
             title="Belika Boutique (Megenagna · Genet Center)"
           >
-            <Pin background="#242024" borderColor="#FFFFFF" glyphColor="#C5A46D" />
+            <Pin background="#24242C" borderColor="#FFFFFF" glyphColor="#F5A25A" />
           </AdvancedMarker>
 
           {/* Draggable Delivery / Branch Marker */}
@@ -550,27 +550,27 @@ function InteractiveDeliveryMapInner({
               }
             }}
           >
-            <Pin background="#70243A" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+            <Pin background="#D9741F" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
           </AdvancedMarker>
         </GoogleMap>
 
         {resolvingAddress && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#242024] shadow-sm">
+          <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-charcoal shadow-sm">
             {language === 'en' ? 'Resolving pin address…' : 'አድራሻውን በመለየት ላይ…'}
           </div>
         )}
       </div>
 
       {mapNotice && (
-        <p className="rounded-[2px] border border-[#E4CDD3] bg-[#F0E4E7] px-2.5 py-1.5 text-[11px] text-[#70243A]">
+        <p className="rounded-[2px] border border-accent-border bg-accent-soft px-2.5 py-1.5 text-[11px] text-accent-strong">
           {mapNotice}
         </p>
       )}
 
       {mode === 'branch' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-[#FAF7F2] px-3 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-2.5 text-xs">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="font-semibold text-[#242024]">
+            <p className="font-semibold text-charcoal">
               {stagedAddress || address || 'Megenagna · Genet Commercial Center, 2nd Floor'}
             </p>
             <p className="font-mono text-[11px] text-[#52525B] tabular-nums">
@@ -594,8 +594,8 @@ function InteractiveDeliveryMapInner({
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-[2px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-colors ${
                 branchActivated
-                  ? 'bg-[#166534] hover:bg-[#14532D]'
-                  : 'bg-[#70243A] hover:bg-[#57192C]'
+                  ? 'bg-success hover:bg-[#14532D]'
+                  : 'bg-charcoal hover:bg-accent-strong'
               }`}
             >
               {branchActivated
@@ -613,19 +613,19 @@ function InteractiveDeliveryMapInner({
           {/* Distance & Fee Estimate Summary */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2 text-[11px]">
             <div className="flex items-center gap-1.5 text-[#52525B]">
-              <Navigation className="h-3.5 w-3.5 text-[#70243A]" />
+              <Navigation className="h-3.5 w-3.5 text-accent-strong" />
               <span>
-                {zoneName} · <strong className="text-[#242024] tabular-nums">{distanceKm} km</strong>{' '}
+                {zoneName} · <strong className="text-charcoal tabular-nums">{distanceKm} km</strong>{' '}
                 {language === 'en' ? 'from Megenagna shop' : 'ከመገናኛ ሱቅ'}
               </span>
             </div>
-            <span className="font-bold text-[#242024] tabular-nums">
+            <span className="font-bold text-charcoal tabular-nums">
               {language === 'en' ? `Est. courier: ETB ${feeEtb}` : `የማድረሻ ግምት፡ ${feeEtb} ብር`}
             </span>
           </div>
           {address && (
             <p className="text-[11px] text-[#52525B]">
-              <strong className="text-[#242024]">{language === 'en' ? 'Pinned:' : 'የተመረጠው:'}</strong> {address}
+              <strong className="text-charcoal">{language === 'en' ? 'Pinned:' : 'የተመረጠው:'}</strong> {address}
             </p>
           )}
         </>

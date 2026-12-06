@@ -72,29 +72,58 @@ export function BelikaWordmark({
   variant = 'light',
   size = 'md',
   showSubtitle = true,
+  hideSubtitleOnMobile = false,
+  stackSubtitleOnMobile = false,
+  inlineHeaderSubtitle = false,
   className = '',
 }: {
   variant?: 'light' | 'dark';
   size?: 'sm' | 'md' | 'lg';
   showSubtitle?: boolean;
+  hideSubtitleOnMobile?: boolean;
+  stackSubtitleOnMobile?: boolean;
+  inlineHeaderSubtitle?: boolean;
   className?: string;
 }) {
   const imgHeight =
-    size === 'sm'
-      ? 'h-5 sm:h-6'
-      : size === 'lg'
-        ? 'h-9 sm:h-10'
-        : 'h-6 sm:h-7';
-  const dividerClass =
-    variant === 'dark' ? 'bg-white/25' : 'bg-[#D6CFC7]';
-  const labelSize =
-    size === 'sm'
-      ? 'text-[9px] tracking-[0.14em]'
-      : size === 'lg'
-        ? 'text-[11px] tracking-[0.16em]'
-        : 'text-[9px] sm:text-[10px] tracking-[0.15em]';
-  const labelColor =
-    variant === 'dark' ? 'text-white/85' : 'text-[#52525B]';
+    inlineHeaderSubtitle || stackSubtitleOnMobile
+      ? 'h-[22px] sm:h-7'
+      : size === 'sm'
+        ? 'h-5 sm:h-6'
+        : size === 'lg'
+          ? 'h-9 sm:h-10'
+          : 'h-6 sm:h-7';
+  const dividerClass = inlineHeaderSubtitle
+    ? 'h-[18px] bg-[#D5D0C8]'
+    : variant === 'dark'
+      ? 'h-4 bg-white/25'
+      : 'h-4 bg-border';
+  const labelSize = inlineHeaderSubtitle
+    ? 'text-[11px] font-semibold tracking-[0.1em]'
+    : stackSubtitleOnMobile
+      ? 'text-[10px] font-medium tracking-[0.08em] sm:font-semibold sm:tracking-[0.15em]'
+      : size === 'sm'
+        ? 'text-[9px] font-semibold tracking-[0.14em]'
+        : size === 'lg'
+          ? 'text-[11px] font-semibold tracking-[0.16em]'
+          : 'text-[9px] font-semibold sm:text-[10px] tracking-[0.15em]';
+  const labelColor = inlineHeaderSubtitle
+    ? 'text-[#D9741F]'
+    : variant === 'dark'
+      ? 'text-white/85'
+      : stackSubtitleOnMobile
+        ? 'text-[#6B6B73] sm:text-[#52525B]'
+        : 'text-[#52525B]';
+  const subtitleVisibility = inlineHeaderSubtitle
+    ? 'max-[339px]:hidden'
+    : hideSubtitleOnMobile
+      ? 'hidden sm:inline'
+      : '';
+  const dividerVisibility = inlineHeaderSubtitle
+    ? 'max-[339px]:hidden'
+    : stackSubtitleOnMobile
+      ? 'hidden sm:inline-block'
+      : subtitleVisibility;
 
   const logoImg = (
     <img
@@ -106,7 +135,15 @@ export function BelikaWordmark({
   );
 
   return (
-    <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap select-none sm:gap-2.5 ${className}`}>
+    <span
+      className={`inline-flex shrink-0 whitespace-nowrap select-none ${
+        inlineHeaderSubtitle
+          ? 'flex-row items-center gap-2'
+          : stackSubtitleOnMobile
+            ? 'flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2.5'
+            : 'items-center gap-2 sm:gap-2.5'
+      } ${className}`}
+    >
       {variant === 'dark' ? (
         <span className="inline-flex shrink-0 items-center rounded-[4px] bg-white px-2 py-1 shadow-xs">
           {logoImg}
@@ -116,8 +153,13 @@ export function BelikaWordmark({
       )}
       {showSubtitle && (
         <>
-          <span aria-hidden="true" className={`h-4 w-px shrink-0 ${dividerClass}`} />
-          <span className={`font-sans font-semibold uppercase leading-none ${labelSize} ${labelColor}`}>
+          <span
+            aria-hidden="true"
+            className={`w-px shrink-0 ${dividerClass} ${dividerVisibility}`}
+          />
+          <span
+            className={`font-sans whitespace-nowrap uppercase leading-none ${labelSize} ${labelColor} ${subtitleVisibility}`}
+          >
             Online Store
           </span>
         </>

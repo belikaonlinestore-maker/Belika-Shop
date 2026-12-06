@@ -96,8 +96,8 @@ export function ProjectAuditCenterModule({
 
   if (loadingReport && !report) {
     return (
-      <div className="rounded-2xl border border-[#E7E1DA] bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
-        <p className="text-sm font-semibold text-[#242024]">
+      <div className="rounded-2xl border border-border bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+        <p className="text-sm font-semibold text-charcoal">
           {language === 'en' ? 'Loading Owner Audit Report…' : 'የባለቤት ኦዲት ሪፖርት በመጫን ላይ…'}
         </p>
         <p className="mt-1 text-xs text-[#71717A]">
@@ -111,15 +111,15 @@ export function ProjectAuditCenterModule({
 
   if (!report) {
     return (
-      <div className="rounded-2xl border border-[#E4CDD3] bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,32,36,0.04)]">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#70243A]" />
-        <p className="mt-3 text-sm font-semibold text-[#242024]">
+      <div className="rounded-2xl border border-accent-border bg-white p-8 text-center shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+        <ShieldAlert className="mx-auto h-8 w-8 text-accent-strong" />
+        <p className="mt-3 text-sm font-semibold text-charcoal">
           {loadError || 'Audit report unavailable.'}
         </p>
         <button
           type="button"
           onClick={() => void loadAuditReport()}
-          className="mt-4 min-h-[40px] rounded-[2px] bg-[#70243A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#57192C]"
+          className="mt-4 min-h-[40px] rounded-[2px] bg-charcoal px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
         >
           {language === 'en' ? 'Retry' : 'እንደገና ሞክር'}
         </button>
@@ -195,12 +195,12 @@ export function ProjectAuditCenterModule({
       case 'Medium':
         return 'border-[#FDE68A] bg-[#FEFCE8] text-[#A16207]';
       default:
-        return 'border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]';
+        return 'border-[#E5E7EB] bg-background text-[#52525B]';
     }
   };
 
   const scoreToneClass = (score: number) => {
-    if (score >= 78) return 'bg-[#DCFCE7] text-[#166534]';
+    if (score >= 78) return 'bg-[#DCFCE7] text-success';
     if (score >= 60) return 'bg-[#FFFBEB] text-[#B45309]';
     return 'bg-[#FEF2F2] text-[#DC2626]';
   };
@@ -208,7 +208,7 @@ export function ProjectAuditCenterModule({
   const statusBadgeClass = (status: FeatureImplementationStatus) => {
     switch (status) {
       case 'Fully implemented and verified':
-        return 'bg-[#DCFCE7] text-[#166534]';
+        return 'bg-[#DCFCE7] text-success';
       case 'Partially implemented':
         return 'bg-[#FEF3C7] text-[#92400E]';
       case 'UI present but functionality incomplete':
@@ -240,22 +240,22 @@ export function ProjectAuditCenterModule({
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
       {/* Header Card */}
-      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.04)] sm:p-6">
+      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#242024] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                <ShieldAlert className="h-3 w-3 text-[#C5A46D]" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-charcoal px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                <ShieldAlert className="h-3 w-3 text-accent" />
                 Owner-Only Confidential
               </span>
-              <span className="rounded-full border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
+              <span className="rounded-full border border-[#E5E7EB] bg-background px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
                 {report.version} · {report.auditDate}
               </span>
-              <span className="rounded-full border border-[#E4CDD3] bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
+              <span className="rounded-full border border-accent-border bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold uppercase text-accent-strong">
                 Stage: {report.maturityStage}
               </span>
             </div>
-            <h1 className="mt-2 font-display text-xl font-extrabold tracking-tight text-[#242024] sm:text-2xl">
+            <h1 className="mt-2 font-display text-xl font-extrabold tracking-tight text-charcoal sm:text-2xl">
               {report.reportTitle}
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] sm:text-sm">
@@ -264,11 +264,11 @@ export function ProjectAuditCenterModule({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-2.5">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAF7F2] px-4 py-2.5 text-right">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-background px-4 py-2.5 text-right">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
                 Overall Readiness Score
               </p>
-              <p className="font-mono text-2xl font-extrabold text-[#242024] tabular-nums">
+              <p className="font-mono text-2xl font-extrabold text-charcoal tabular-nums">
                 {report.overallScore}
                 <span className="text-sm font-semibold text-[#71717A]">/100</span>
               </p>
@@ -279,16 +279,16 @@ export function ProjectAuditCenterModule({
                 type="button"
                 disabled={downloadingFormat !== null}
                 onClick={() => void triggerDownload('md')}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-[#242024] transition-colors hover:border-[#242024] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-charcoal transition-colors hover:border-charcoal disabled:opacity-50"
               >
-                <FileText className="h-3.5 w-3.5 text-[#70243A]" />
+                <FileText className="h-3.5 w-3.5 text-accent-strong" />
                 <span>{downloadingFormat === 'md' ? 'Preparing…' : 'Download .md'}</span>
               </button>
               <button
                 type="button"
                 disabled={downloadingFormat !== null}
                 onClick={() => void triggerDownload('pdf')}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#70243A] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#57192C] disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{downloadingFormat === 'pdf' ? 'Building PDF…' : 'Download .pdf'}</span>
@@ -308,15 +308,15 @@ export function ProjectAuditCenterModule({
                 onClick={() => setSection(tab.id)}
                 className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-[#70243A] text-white'
-                    : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B] hover:border-[#242024] hover:text-[#242024]'
+                    ? 'bg-charcoal text-white'
+                    : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:border-charcoal hover:text-charcoal'
                 }`}
               >
                 <span>{tab.label}</span>
                 {typeof tab.count === 'number' && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-[#242024]'
+                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-charcoal'
                     }`}
                   >
                     {tab.count}
@@ -334,12 +334,12 @@ export function ProjectAuditCenterModule({
           {report.scorecard.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,32,36,0.03)]"
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.03)]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-bold text-[#242024]">{item.category}</h2>
-                  <span className="mt-1 inline-block rounded-full border border-[#E5E7EB] bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
+                  <h2 className="text-sm font-bold text-charcoal">{item.category}</h2>
+                  <span className="mt-1 inline-block rounded-full border border-[#E5E7EB] bg-background px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
                     {item.status}
                   </span>
                 </div>
@@ -353,7 +353,7 @@ export function ProjectAuditCenterModule({
               </div>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
                 <div
-                  className="h-full rounded-full bg-[#70243A]"
+                  className="h-full rounded-full bg-charcoal"
                   style={{ width: `${item.score}%` }}
                 />
               </div>
@@ -372,7 +372,7 @@ export function ProjectAuditCenterModule({
       {section === 'inventory' && (
         <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
-            <h2 className="text-sm font-bold text-[#242024]">
+            <h2 className="text-sm font-bold text-charcoal">
               Complete Existing Feature Inventory
             </h2>
             <div className="flex flex-wrap gap-1.5">
@@ -392,8 +392,8 @@ export function ProjectAuditCenterModule({
                   onClick={() => setInventoryFilter(st)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                     inventoryFilter === st
-                      ? 'bg-[#242024] text-white'
-                      : 'border border-[#E5E7EB] bg-[#FAF7F2] text-[#52525B]'
+                      ? 'bg-charcoal text-white'
+                      : 'border border-[#E5E7EB] bg-background text-[#52525B]'
                   }`}
                 >
                   {st === 'all' ? 'All' : st}
@@ -406,7 +406,7 @@ export function ProjectAuditCenterModule({
             {filteredInventory.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3.5"
+                className="rounded-xl border border-[#E5E7EB] bg-background p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -417,7 +417,7 @@ export function ProjectAuditCenterModule({
                     >
                       {item.status}
                     </span>
-                    <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#242024]">
+                    <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-charcoal">
                       {item.area}
                     </span>
                   </div>
@@ -425,12 +425,12 @@ export function ProjectAuditCenterModule({
                     {item.platforms}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs font-bold text-[#242024]">{item.feature}</p>
+                <p className="mt-1.5 text-xs font-bold text-charcoal">{item.feature}</p>
                 <p className="mt-1 font-mono text-[11px] text-[#52525B]">
                   Evidence: {item.evidence}
                 </p>
                 {item.gapNote && (
-                  <p className="mt-1 text-[11px] font-medium text-[#70243A]">
+                  <p className="mt-1 text-[11px] font-medium text-accent-strong">
                     Note: {item.gapNote}
                   </p>
                 )}
@@ -446,7 +446,7 @@ export function ProjectAuditCenterModule({
           {report.missingAndGapReport.map((gap) => (
             <div
               key={gap.id}
-              className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,32,36,0.03)]"
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.03)]"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -458,25 +458,25 @@ export function ProjectAuditCenterModule({
                 </span>
                 <span className="text-xs font-semibold text-[#71717A]">{gap.domain}</span>
               </div>
-              <h2 className="mt-2 text-sm font-bold text-[#242024]">{gap.title}</h2>
+              <h2 className="mt-2 text-sm font-bold text-charcoal">{gap.title}</h2>
               <div className="mt-3 grid grid-cols-1 gap-3 text-xs md:grid-cols-3">
-                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3">
+                <div className="rounded-xl border border-[#E5E7EB] bg-background p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
                     Observed State
                   </p>
                   <p className="mt-1 leading-relaxed text-[#52525B]">{gap.currentState}</p>
                 </div>
-                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3">
+                <div className="rounded-xl border border-[#E5E7EB] bg-background p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
                     Business / Risk Impact
                   </p>
                   <p className="mt-1 leading-relaxed text-[#52525B]">{gap.impact}</p>
                 </div>
-                <div className="rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#70243A]">
+                <div className="rounded-xl border border-accent-border bg-accent-soft p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-accent-strong">
                     Recommended Fix
                   </p>
-                  <p className="mt-1 leading-relaxed text-[#242024]">{gap.recommendedFix}</p>
+                  <p className="mt-1 leading-relaxed text-charcoal">{gap.recommendedFix}</p>
                 </div>
               </div>
               <p className="mt-2.5 font-mono text-[11px] text-[#71717A]">
@@ -491,11 +491,11 @@ export function ProjectAuditCenterModule({
       {section === 'customer' && (
         <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-start gap-3 border-b border-[#E5E7EB] pb-4">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
               <UserCheck className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#242024]">
+              <h2 className="text-sm font-bold text-charcoal">
                 Customer Profile Completeness & Release Split
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
@@ -508,14 +508,14 @@ export function ProjectAuditCenterModule({
             {report.customerProfileSpec.capabilities.map((cap, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-4"
+                className="rounded-xl border border-[#E5E7EB] bg-background p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-[#242024] sm:text-sm">
+                  <h3 className="text-xs font-bold text-charcoal sm:text-sm">
                     {cap.capability}
                   </h3>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-[#242024] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                    <span className="rounded-full bg-charcoal px-2.5 py-0.5 text-[10px] font-bold text-white">
                       {cap.releaseTarget}
                     </span>
                     <span
@@ -532,10 +532,10 @@ export function ProjectAuditCenterModule({
                 </p>
                 <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[#71717A]">
                   <span>
-                    Value: <strong className="text-[#242024]">{cap.businessValue}</strong>
+                    Value: <strong className="text-charcoal">{cap.businessValue}</strong>
                   </span>
                   <span>
-                    Cost: <strong className="text-[#242024]">{cap.implementationCost}</strong>
+                    Cost: <strong className="text-charcoal">{cap.implementationCost}</strong>
                   </span>
                   <span>Dependencies: {cap.dependencies}</span>
                 </div>
@@ -550,19 +550,19 @@ export function ProjectAuditCenterModule({
         <section className="space-y-4">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0E4E7] text-[#70243A]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
                 <Smartphone className="h-4 w-4" />
               </div>
               <div className="space-y-2 text-xs leading-relaxed text-[#52525B]">
-                <h2 className="text-sm font-bold text-[#242024]">
+                <h2 className="text-sm font-bold text-charcoal">
                   Web vs Expo Comparison & Maintainable Architecture
                 </h2>
                 <p>{report.webVsExpoComparison.summary}</p>
                 <p>
-                  <strong className="text-[#242024]">Shared Logic Reality: </strong>
+                  <strong className="text-charcoal">Shared Logic Reality: </strong>
                   {report.webVsExpoComparison.sharedLogicAnalysis}
                 </p>
-                <p className="rounded-xl border border-[#E4CDD3] bg-[#F0E4E7] p-3 text-[#242024]">
+                <p className="rounded-xl border border-accent-border bg-accent-soft p-3 text-charcoal">
                   <strong>Recommended Cross-Platform Architecture: </strong>
                   {report.webVsExpoComparison.architectureRecommendation}
                 </p>
@@ -577,31 +577,31 @@ export function ProjectAuditCenterModule({
                 className="rounded-2xl border border-[#E5E7EB] bg-white p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-[#242024] sm:text-sm">{row.area}</h3>
+                  <h3 className="text-xs font-bold text-charcoal sm:text-sm">{row.area}</h3>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                       row.parityStatus === 'Matched'
-                        ? 'bg-[#DCFCE7] text-[#166534]'
+                        ? 'bg-[#DCFCE7] text-success'
                         : row.parityStatus === 'Expo Ahead'
                           ? 'bg-[#DBEAFE] text-[#1D4ED8]'
-                          : 'bg-[#F0E4E7] text-[#70243A]'
+                          : 'bg-accent-soft text-accent-strong'
                     }`}
                   >
                     {row.parityStatus}
                   </span>
                 </div>
                 <div className="mt-2.5 grid grid-cols-1 gap-2.5 text-xs md:grid-cols-3">
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-2.5">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-background p-2.5">
                     <p className="text-[10px] font-bold uppercase text-[#71717A]">Web</p>
                     <p className="mt-1 text-[#52525B]">{row.webState}</p>
                   </div>
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-2.5">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-background p-2.5">
                     <p className="text-[10px] font-bold uppercase text-[#71717A]">Expo Mobile</p>
                     <p className="mt-1 text-[#52525B]">{row.expoState}</p>
                   </div>
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-2.5">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-background p-2.5">
                     <p className="text-[10px] font-bold uppercase text-[#71717A]">Recommendation</p>
-                    <p className="mt-1 text-[#242024]">{row.recommendation}</p>
+                    <p className="mt-1 text-charcoal">{row.recommendation}</p>
                   </div>
                 </div>
               </div>
@@ -626,16 +626,16 @@ export function ProjectAuditCenterModule({
                 >
                   {tf.severity}
                 </span>
-                <span className="rounded-full border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-semibold text-[#52525B]">
+                <span className="rounded-full border border-[#E5E7EB] bg-background px-2.5 py-0.5 text-[10px] font-semibold text-[#52525B]">
                   {tf.category}
                 </span>
                 <span className="font-mono text-[11px] text-[#71717A]">{tf.location}</span>
               </div>
-              <h2 className="mt-2 text-sm font-bold text-[#242024]">{tf.title}</h2>
+              <h2 className="mt-2 text-sm font-bold text-charcoal">{tf.title}</h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
-                <strong className="text-[#242024]">Root Cause:</strong> {tf.rootCause}
+                <strong className="text-charcoal">Root Cause:</strong> {tf.rootCause}
               </p>
-              <p className="mt-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF7F2] p-3 text-xs leading-relaxed text-[#242024]">
+              <p className="mt-1.5 rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs leading-relaxed text-charcoal">
                 <strong>Remediation:</strong> {tf.remediation}
               </p>
             </div>
@@ -652,7 +652,7 @@ export function ProjectAuditCenterModule({
               className="rounded-2xl border border-[#E5E7EB] bg-white p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#F0E4E7] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#70243A]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold uppercase text-accent-strong">
                   <Sparkles className="h-3 w-3" />
                   {df.tier}
                 </span>
@@ -664,12 +664,12 @@ export function ProjectAuditCenterModule({
                   Priority: {df.priority}
                 </span>
               </div>
-              <h2 className="mt-2 text-sm font-bold text-[#242024]">{df.title}</h2>
+              <h2 className="mt-2 text-sm font-bold text-charcoal">{df.title}</h2>
               <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
-                <strong className="text-[#242024]">Problem Solved:</strong> {df.problemSolved}
+                <strong className="text-charcoal">Problem Solved:</strong> {df.problemSolved}
               </p>
               <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
-                <strong className="text-[#242024]">Why BELIKA Needs It:</strong> {df.whyBelikaNeedsIt}
+                <strong className="text-charcoal">Why BELIKA Needs It:</strong> {df.whyBelikaNeedsIt}
               </p>
               <p className="mt-2 font-mono text-[11px] text-[#71717A]">
                 Dependencies: {df.dependencies}
@@ -692,11 +692,11 @@ export function ProjectAuditCenterModule({
                 <button
                   type="button"
                   onClick={() => togglePhase(phase.phaseNumber)}
-                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#FAF7F2]"
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-background"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-[#242024] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                      <span className="rounded-lg bg-charcoal px-2 py-0.5 font-mono text-[11px] font-bold text-white">
                         Phase {phase.phaseNumber}
                       </span>
                       <span
@@ -711,7 +711,7 @@ export function ProjectAuditCenterModule({
                         {phase.layers.join(' · ')}
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-sm font-bold text-[#242024] sm:text-base">
+                    <h2 className="mt-1.5 text-sm font-bold text-charcoal sm:text-base">
                       {phase.title}
                     </h2>
                   </div>
@@ -723,12 +723,12 @@ export function ProjectAuditCenterModule({
                 </button>
 
                 {expanded && (
-                  <div className="space-y-3 border-t border-[#E5E7EB] bg-[#FAF7F2] px-5 py-4 text-xs">
+                  <div className="space-y-3 border-t border-[#E5E7EB] bg-background px-5 py-4 text-xs">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
                         Objective
                       </p>
-                      <p className="mt-1 leading-relaxed text-[#242024]">{phase.objective}</p>
+                      <p className="mt-1 leading-relaxed text-charcoal">{phase.objective}</p>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -747,10 +747,10 @@ export function ProjectAuditCenterModule({
                         <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
                           Testable Acceptance Criteria
                         </p>
-                        <ul className="mt-1.5 space-y-1 text-[#242024]">
+                        <ul className="mt-1.5 space-y-1 text-charcoal">
                           {phase.acceptanceCriteria.map((ac, idx) => (
                             <li key={idx} className="flex items-start gap-1.5">
-                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534]" />
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                               <span>{ac}</span>
                             </li>
                           ))}
@@ -760,11 +760,11 @@ export function ProjectAuditCenterModule({
 
                     <div className="flex flex-wrap gap-4 text-[11px] text-[#52525B]">
                       <span>
-                        <strong className="text-[#242024]">Dependencies:</strong>{' '}
+                        <strong className="text-charcoal">Dependencies:</strong>{' '}
                         {phase.dependencies}
                       </span>
                       <span>
-                        <strong className="text-[#242024]">Affected Modules:</strong>{' '}
+                        <strong className="text-charcoal">Affected Modules:</strong>{' '}
                         <span className="font-mono">{phase.affectedModules.join(', ')}</span>
                       </span>
                     </div>
@@ -783,7 +783,7 @@ export function ProjectAuditCenterModule({
       {section === 'testing' && (
         <section className="space-y-4">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-            <h2 className="text-sm font-bold text-[#242024]">
+            <h2 className="text-sm font-bold text-charcoal">
               Executed Commands & Verified Checks
             </h2>
             <div className="mt-3 space-y-2">
@@ -792,8 +792,8 @@ export function ProjectAuditCenterModule({
                   key={idx}
                   className="rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-3 text-xs"
                 >
-                  <p className="font-mono font-bold text-[#166534]">{vc.command}</p>
-                  <p className="mt-0.5 font-semibold text-[#242024]">{vc.result}</p>
+                  <p className="font-mono font-bold text-success">{vc.command}</p>
+                  <p className="mt-0.5 font-semibold text-charcoal">{vc.result}</p>
                   <p className="mt-0.5 text-[#52525B]">{vc.scope}</p>
                 </div>
               ))}
@@ -803,7 +803,7 @@ export function ProjectAuditCenterModule({
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-[#B45309]" />
-              <h2 className="text-sm font-bold text-[#242024]">
+              <h2 className="text-sm font-bold text-charcoal">
                 Not Verifiable From Available Environment
               </h2>
             </div>

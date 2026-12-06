@@ -8,6 +8,9 @@ import {
   DEFAULT_DEPARTMENT_PERMISSIONS,
   DEFAULT_PROMO_CODES,
   sanitizeBankAccountsMap,
+  sanitizePaymentAccountNamesMap,
+  sanitizePaymentAccountsMap,
+  sanitizePaymentActiveMap,
   sanitizePaymentLogosMap,
   type AppNotification,
   type BranchDepartment,
@@ -39,6 +42,7 @@ export type StoredAccount = {
   jobTitle?: string;
   avatarUrl?: string;
   emailVerified?: boolean;
+  mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
   lastLoginAt?: string;
   lastSeenAt?: string;
@@ -167,7 +171,7 @@ export type StoredPromo = {
 
 export type StoredNotification = AppNotification;
 
-export type OtpPurpose = 'register' | 'reset-password';
+export type OtpPurpose = 'register' | 'reset-password' | 'owner-verify-email';
 
 export type PendingOtpRecord = {
   email: string;
@@ -649,6 +653,7 @@ export class BelikaStoreDatabase {
       'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;',
       'ALTER TABLE accounts ADD COLUMN last_login_at TEXT;',
+      'ALTER TABLE accounts ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;',
     ];
     for (const stmt of accountMigrations) {
       try {
@@ -692,6 +697,27 @@ export class BelikaStoreDatabase {
       this.db.exec('CREATE INDEX IF NOT EXISTS idx_notif_role_dept ON notifications(target_role, department, created_at DESC);');
     } catch {
       // Ignore if index already exists
+    }
+
+    // Additional indexes on frequently queried/paginated columns
+    const extraIndexes = [
+      'CREATE INDEX IF NOT EXISTS idx_accounts_role_created ON accounts(role, created_at DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);',
+      'CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(customer_phone);',
+      'CREATE INDEX IF NOT EXISTS idx_orders_tracking_token ON orders(tracking_token) WHERE tracking_token IS NOT NULL;',
+      'CREATE INDEX IF NOT EXISTS idx_products_status_approval_sort ON products(status, approval_status, sort_order);',
+      'CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created ON stock_movements(product_id, created_at DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_waitlist_status_created ON waitlist(status, created_at DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_support_status_created ON support_messages(status, created_at DESC);',
+    ];
+    for (const stmt of extraIndexes) {
+      try {
+        this.db.exec(stmt);
+      } catch {
+        // Ignore if index already exists or unsupported
+      }
     }
 
     // Additive atomic recovery change_journal triggers (non-sensitive metadata only — never password hashes/salts/tokens)
@@ -851,6 +877,7 @@ export class BelikaStoreDatabase {
       jobTitle: row.job_title ? String(row.job_title) : undefined,
       avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
       emailVerified: Boolean(row.email_verified),
+      mustChangePin: Boolean(row.must_change_pin),
       permissions: parsedPermissions,
       lastLoginAt: row.last_login_at ? String(row.last_login_at) : undefined,
       lastSeenAt: liveLastSeen ?? dbLastSeen,
@@ -868,6 +895,22 @@ export class BelikaStoreDatabase {
       Record<string, unknown>
     >;
     return rows.map((r) => this.rowToAccount(r)!).filter(Boolean);
+  }
+
+  getCustomersPage(limit = 50, offset = 0): { items: StoredAccount[]; total: number } {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const countRow = this.db
+      .prepare("SELECT COUNT(1) as cnt FROM accounts WHERE role = 'customer'")
+      .get() as { cnt?: number } | undefined;
+    const total = Number(countRow?.cnt ?? 0);
+    const rows = this.db
+      .prepare("SELECT * FROM accounts WHERE role = 'customer' ORDER BY created_at DESC LIMIT ? OFFSET ?")
+      .all(safeLimit, safeOffset) as Array<Record<string, unknown>>;
+    return {
+      items: rows.map((r) => this.rowToAccount(r)!).filter(Boolean),
+      total,
+    };
   }
 
   hasActiveOwner(): boolean {
@@ -895,8 +938,8 @@ export class BelikaStoreDatabase {
   upsertAccount(acc: StoredAccount) {
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, permissions_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -908,6 +951,7 @@ export class BelikaStoreDatabase {
            job_title = excluded.job_title,
            avatar_url = excluded.avatar_url,
            email_verified = excluded.email_verified,
+           must_change_pin = excluded.must_change_pin,
            permissions_json = excluded.permissions_json,
            last_login_at = COALESCE(excluded.last_login_at, accounts.last_login_at),
            last_seen_at = COALESCE(excluded.last_seen_at, accounts.last_seen_at),
@@ -928,6 +972,7 @@ export class BelikaStoreDatabase {
         acc.jobTitle ?? null,
         acc.avatarUrl ?? null,
         acc.emailVerified ? 1 : 0,
+        acc.mustChangePin ? 1 : 0,
         acc.permissions ? JSON.stringify(acc.permissions) : null,
         acc.lastLoginAt ?? null,
         acc.lastSeenAt ?? null,
@@ -1114,17 +1159,24 @@ export class BelikaStoreDatabase {
     };
   }
 
-  recordAuthFailure(identifier: string, maxFailures = 10, lockMs = 15 * 60 * 1000): { locked: boolean; failedAttempts: number } {
+  recordAuthFailure(identifier: string, maxFailures = 5, lockMs = 15 * 60 * 1000): { locked: boolean; failedAttempts: number; retryAfterMs: number } {
     const clean = String(identifier ?? '').trim().toLowerCase().slice(0, 180);
-    if (!clean) return { locked: false, failedAttempts: 0 };
+    if (!clean) return { locked: false, failedAttempts: 0, retryAfterMs: 0 };
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     return this.runInTransaction(() => {
       const row = this.db
-        .prepare('SELECT failed_attempts, locked_until FROM auth_lockouts WHERE identifier = ?')
-        .get(clean) as { failed_attempts?: number; locked_until?: number } | undefined;
+        .prepare('SELECT failed_attempts, locked_until, updated_at FROM auth_lockouts WHERE identifier = ?')
+        .get(clean) as { failed_attempts?: number; locked_until?: number; updated_at?: string } | undefined;
       const expiredLock = row && Number(row.locked_until ?? 0) > 0 && Number(row.locked_until ?? 0) <= now;
-      const nextCount = (expiredLock ? 0 : Number(row?.failed_attempts ?? 0)) + 1;
+      const lastUpdatedTs = row?.updated_at ? Date.parse(row.updated_at) : 0;
+      const staleWindow =
+        Boolean(row) &&
+        Number(row?.locked_until ?? 0) === 0 &&
+        Number.isFinite(lastUpdatedTs) &&
+        lastUpdatedTs > 0 &&
+        now - lastUpdatedTs > lockMs;
+      const nextCount = (expiredLock || staleWindow ? 0 : Number(row?.failed_attempts ?? 0)) + 1;
       const lockedUntil = nextCount >= maxFailures ? now + lockMs : 0;
       this.db
         .prepare(
@@ -1135,7 +1187,11 @@ export class BelikaStoreDatabase {
              updated_at = excluded.updated_at`,
         )
         .run(clean, nextCount, lockedUntil, nowIso);
-      return { locked: lockedUntil > now, failedAttempts: nextCount };
+      return {
+        locked: lockedUntil > now,
+        failedAttempts: nextCount,
+        retryAfterMs: lockedUntil > now ? lockedUntil - now : 0,
+      };
     });
   }
 
@@ -1294,14 +1350,28 @@ export class BelikaStoreDatabase {
         typeof src.cbeAccount === 'string' ? src.cbeAccount : undefined,
       );
       const paymentLogos = sanitizePaymentLogosMap(src.paymentLogos);
-      sanitized[dep] = {
+      const paymentAccounts = sanitizePaymentAccountsMap(src.paymentAccounts);
+      const paymentAccountNames = sanitizePaymentAccountNamesMap(src.paymentAccountNames);
+      const telebirrAccount =
+        typeof src.telebirrAccount === 'string'
+          ? src.telebirrAccount.trim()
+          : DEFAULT_BRANCHES[dep].telebirrAccount;
+      const mergedBranch: Record<string, unknown> = {
         ...DEFAULT_BRANCHES[dep],
         ...src,
         department: dep,
+        telebirrAccount,
         bankAccounts,
         cbeAccount: bankAccounts.cbe || '',
         paymentLogos,
+        paymentAccounts,
+        paymentAccountNames,
       };
+      mergedBranch.paymentActive = sanitizePaymentActiveMap(
+        mergedBranch as Partial<(typeof DEFAULT_BRANCHES)['Women']>,
+        src.paymentActive,
+      );
+      sanitized[dep] = mergedBranch;
     }
     return sanitized;
   }
@@ -1662,6 +1732,33 @@ export class BelikaStoreDatabase {
     }));
   }
 
+  getStockMovementsPage(limit = 50, offset = 0): { items: StockMovement[]; total: number } {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const countRow = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM stock_movements')
+      .get() as { cnt?: number } | undefined;
+    const total = Number(countRow?.cnt ?? 0);
+    const rows = this.db
+      .prepare('SELECT * FROM stock_movements ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?')
+      .all(safeLimit, safeOffset) as Array<Record<string, unknown>>;
+    return {
+      items: rows.map((r) => ({
+        id: String(r.id),
+        productId: String(r.product_id),
+        variantId: String(r.variant_id),
+        kind: String(r.kind) as StockMovement['kind'],
+        quantity: Number(r.quantity),
+        previousStock: r.previous_stock !== null && r.previous_stock !== undefined ? Number(r.previous_stock) : undefined,
+        newStock: r.new_stock !== null && r.new_stock !== undefined ? Number(r.new_stock) : undefined,
+        reason: r.reason ? String(r.reason) : undefined,
+        staffLabel: r.staff_label ? String(r.staff_label) : undefined,
+        createdAt: String(r.created_at),
+      })),
+      total,
+    };
+  }
+
   addStockMovement(entry: Omit<StockMovement, 'id' | 'createdAt'> & { id?: string; createdAt?: string }): StockMovement {
     const created: StockMovement = {
       id: entry.id || `mv-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
@@ -1861,6 +1958,30 @@ export class BelikaStoreDatabase {
         }
       })
       .filter((o): o is StoredOrder => o !== null);
+  }
+
+  getOrdersPage(limit = 50, offset = 0): { items: StoredOrder[]; total: number } {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const countRow = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM orders')
+      .get() as { cnt?: number } | undefined;
+    const total = Number(countRow?.cnt ?? 0);
+    const rows = this.db
+      .prepare('SELECT data_json FROM orders ORDER BY created_at DESC LIMIT ? OFFSET ?')
+      .all(safeLimit, safeOffset) as Array<{ data_json: string }>;
+    return {
+      items: rows
+        .map((r) => {
+          try {
+            return JSON.parse(r.data_json) as StoredOrder;
+          } catch {
+            return null;
+          }
+        })
+        .filter((o): o is StoredOrder => o !== null),
+      total,
+    };
   }
 
   getOrderById(orderId: string): StoredOrder | null {

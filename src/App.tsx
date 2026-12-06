@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Baby,
+  Banknote,
   Camera,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -12,7 +15,9 @@ import {
   Heart,
   LayoutGrid,
   MapPin,
+  Mars,
   MessageCircle,
+  Percent,
   Phone,
   RefreshCw,
   Scale,
@@ -22,8 +27,10 @@ import {
   SlidersHorizontal,
   Sparkles,
   Store,
+  Tag,
   Truck,
   User,
+  Venus,
   X,
 } from 'lucide-react';
 import expoAppSource from '../expo/App.tsx?raw';
@@ -54,10 +61,10 @@ import {
   estimateAddisDeliveryFee,
   formatFooterBranchLines,
   FREE_DELIVERY_THRESHOLD,
-  getActivePaymentMethods,
   getContextualSizes,
   HERO_PROMO_SLIDES,
   HeroPromoSlide,
+  isPaymentMethodActive,
   isProductPubliclyApproved,
   Language,
   matchesCategoryFilter,
@@ -65,11 +72,15 @@ import {
   normalizeStoreLocations,
   OrderStatus,
   PaymentMethod,
+  getProductThumbnail,
   PriceBand,
   Product,
   ProductReview,
   PromoCode,
   resolveFooterStoreBranches,
+  sanitizePaymentAccountNamesMap,
+  sanitizePaymentAccountsMap,
+  sanitizePaymentActiveMap,
   sanitizeRealBranchField,
   ShopSale,
   SortOption,
@@ -79,18 +90,24 @@ import {
   StoreOrder,
   SupportMessage,
 } from './data/belikaCatalog';
-import { StaffConsole } from './components/StaffConsole';
 import { WaitlistManager, WaitlistProvider } from './components/WaitlistManager';
-import { CameraSearchModal } from './components/CameraSearchModal';
 import { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
 import { ProductCard } from './components/ProductCard';
+
+const StaffConsole = lazy(() =>
+  import('./components/StaffConsole').then((m) => ({ default: m.StaffConsole })),
+);
+const CameraSearchModal = lazy(() =>
+  import('./components/CameraSearchModal').then((m) => ({ default: m.CameraSearchModal })),
+);
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { BagDrawer } from './components/BagDrawer';
 import { CategoryDrawer } from './components/CategoryDrawer';
 import { FilterDrawer } from './components/FilterDrawer';
 import { CompareModal } from './components/CompareModal';
 import { CheckoutView } from './components/CheckoutView';
-import { PaymentLogoBadge } from './components/PaymentLogoBadge';
+import belikaLogoWhiteText from './assets/belika_logo_white_text.png';
+import { FOOTER_PAYMENT_LOGOS } from './assets/payments';
 import {
   AuthAccountModal,
   ExpoExportModal,
@@ -101,8 +118,32 @@ import {
 import { fileToOptimizedDataUrl } from './utils/imageHelper';
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { BelikaWordmark, TelegramIcon, TikTokIcon } from './components/BrandIcons';
+
+function evaluateOpenStatusFromHours(hoursText: string, nowMs: number): boolean | null {
+  const clean = hoursText.trim();
+  if (!clean) return null;
+  const match = clean.match(
+    /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*(?:–|—|-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i,
+  );
+  if (!match) return null;
+  const toMinutes = (hStr: string, mStr: string | undefined, period: string) => {
+    let h = Number(hStr) % 12;
+    if (period.toUpperCase() === 'PM') h += 12;
+    return h * 60 + Number(mStr ?? 0);
+  };
+  const openMin = toMinutes(match[1], match[2], match[3]);
+  const closeMin = toMinutes(match[4], match[5], match[6]);
+  const eat = new Date(nowMs + 3 * 60 * 60 * 1000);
+  const eatDay = eat.getUTCDay(); // 0 = Sun, 6 = Sat
+  if (/mon\s*(?:–|—|-|to)\s*sat/i.test(clean) && eatDay === 0) return false;
+  if (/mon\s*(?:–|—|-|to)\s*fri/i.test(clean) && (eatDay === 0 || eatDay === 6)) return false;
+  const nowMin = eat.getUTCHours() * 60 + eat.getUTCMinutes();
+  if (closeMin <= openMin) return nowMin >= openMin || nowMin < closeMin;
+  return nowMin >= openMin && nowMin < closeMin;
+}
 
 type CustomerView = 'shop' | 'wishlist' | 'cart';
 
@@ -178,7 +219,18 @@ function normalizeBranchMap(
           ? normalizeStoreLocations(def.storeLocations)
           : normalizeStoreLocations(undefined, { ...def, ...(inc ?? {}) });
 
-    out[dep] = {
+    const paymentAccounts = sanitizePaymentAccountsMap(
+      inc?.paymentAccounts && typeof inc.paymentAccounts === 'object'
+        ? inc.paymentAccounts
+        : def.paymentAccounts,
+    );
+    const paymentAccountNames = sanitizePaymentAccountNamesMap(
+      inc?.paymentAccountNames && typeof inc.paymentAccountNames === 'object'
+        ? inc.paymentAccountNames
+        : def.paymentAccountNames,
+    );
+
+    const mergedBranch: BranchInfo = {
       ...def,
       ...(inc ?? {}),
       department: dep,
@@ -195,18 +247,8 @@ function normalizeBranchMap(
         inc?.paymentLogos && typeof inc.paymentLogos === 'object'
           ? { ...inc.paymentLogos }
           : def.paymentLogos ?? {},
-      paymentActive:
-        inc?.paymentActive && typeof inc.paymentActive === 'object'
-          ? { ...inc.paymentActive }
-          : def.paymentActive ?? {},
-      paymentAccounts:
-        inc?.paymentAccounts && typeof inc.paymentAccounts === 'object'
-          ? { ...inc.paymentAccounts }
-          : def.paymentAccounts ?? {},
-      paymentAccountNames:
-        inc?.paymentAccountNames && typeof inc.paymentAccountNames === 'object'
-          ? { ...inc.paymentAccountNames }
-          : def.paymentAccountNames ?? {},
+      paymentAccounts,
+      paymentAccountNames,
       deliveryPricing:
         inc?.deliveryPricing && typeof inc.deliveryPricing === 'object'
           ? {
@@ -218,6 +260,13 @@ function normalizeBranchMap(
             }
           : def.deliveryPricing ? { ...def.deliveryPricing } : undefined,
     };
+    mergedBranch.paymentActive = sanitizePaymentActiveMap(
+      mergedBranch,
+      inc?.paymentActive && typeof inc.paymentActive === 'object'
+        ? inc.paymentActive
+        : def.paymentActive,
+    );
+    out[dep] = mergedBranch;
   }
   return out;
 }
@@ -288,11 +337,21 @@ export default function App() {
     try {
       const dept = new URLSearchParams(window.location.search).get('dept');
       if (dept === 'Men' || dept === 'Women' || dept === 'Kids' || dept === 'All') return dept;
+      const saved = window.localStorage.getItem('belika_selected_department');
+      if (saved === 'Men' || saved === 'Women' || saved === 'Kids' || saved === 'All') return saved;
     } catch {
-      // ignore URL error
+      // ignore URL or storage error
     }
     return 'All';
   });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('belika_selected_department', department);
+    } catch {
+      // ignore storage error
+    }
+  }, [department]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('All');
   const [query, setQuery] = useState('');
@@ -400,9 +459,36 @@ export default function App() {
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroImageErrorId, setHeroImageErrorId] = useState<string | null>(null);
   const heroTouchStartXRef = useRef<number | null>(null);
+  const heroDidSwipeRef = useRef(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [expandedFooterChannel, setExpandedFooterChannel] = useState<'telegram' | 'tiktok' | null>(null);
+  const [expandedFooterList, setExpandedFooterList] = useState<
+    'call' | 'telegram' | 'tiktok' | null
+  >(null);
+  const [openFooterSection, setOpenFooterSection] = useState<'branches' | null>(null);
+
+  useEffect(() => {
+    setExpandedFooterList(null);
+  }, [department]);
+  const [activePolicyModal, setActivePolicyModal] = useState<'returns' | 'privacy' | 'terms' | null>(null);
   const [showFooterDeptMenu, setShowFooterDeptMenu] = useState(false);
+
+  const [footerNowMs, setFooterNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFooterNowMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!activePolicyModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActivePolicyModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePolicyModal]);
   const [selectedFooterBranchId, setSelectedFooterBranchId] = useState<string>('megenagna');
   const [showFooterBranchMenu, setShowFooterBranchMenu] = useState(false);
   const [showBranchDrawer, setShowBranchDrawer] = useState(false);
@@ -480,11 +566,18 @@ export default function App() {
   // Customer Support Modal
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [supportOrderId, setSupportOrderId] = useState<string | undefined>(undefined);
-  const [supportDepartment, setSupportDepartment] = useState<Department>('Women');
+  const [supportDepartment, setSupportDepartment] = useState<Department>(() =>
+    department === 'Men' || department === 'Kids' ? department : 'Women',
+  );
   const [supportTopic, setSupportTopic] = useState('Check Payment');
   const [supportBody, setSupportBody] = useState('');
   const [supportContact, setSupportContact] = useState(() => customerProfile.phone || '');
   const [supportSending, setSupportSending] = useState(false);
+
+  useEffect(() => {
+    if (!showSupportModal) return;
+    setSupportDepartment(department === 'Men' || department === 'Kids' ? department : 'Women');
+  }, [showSupportModal, department]);
 
   // Utility Modals & Feedback
   const [trackingOrder, setTrackingOrder] = useState<StoreOrder | null>(null);
@@ -575,7 +668,7 @@ export default function App() {
     setTrendingOnly(false);
     setInStockOnly(false);
     setActiveHeroIdx(0);
-    setExpandedFooterChannel(null);
+    setExpandedFooterList(null);
     setShowFooterDeptMenu(false);
     setShowFooterBranchMenu(false);
     setShowAnnouncement(true);
@@ -630,7 +723,7 @@ export default function App() {
       .catch(() => {});
 
     if (currentUser) {
-      fetch('/api/orders', { credentials: 'include', headers: buildAuthHeaders() })
+      fetch('/api/orders?page=1&limit=50', { credentials: 'include', headers: buildAuthHeaders() })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (Array.isArray(data?.orders)) {
@@ -656,16 +749,42 @@ export default function App() {
     }
 
     if (isStaffUser) {
-      fetch('/api/admin/products', { credentials: 'include', headers: buildAuthHeaders() })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (Array.isArray(data?.products)) {
-            setProducts(mergeServerProducts(data.products as Product[]));
+      const staffHeaders = buildAuthHeaders();
+      fetch('/api/admin/products?page=1&limit=50', { credentials: 'include', headers: staffHeaders })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          const data = (await res.json()) as {
+            products?: Product[];
+            pagination?: { hasMore?: boolean; totalPages?: number };
+          };
+          if (!Array.isArray(data?.products)) return null;
+          const combined = [...data.products];
+          if (data.pagination?.hasMore) {
+            const totalPages = Math.min(12, Math.max(1, Number(data.pagination.totalPages ?? 1)));
+            for (let page = 2; page <= totalPages; page += 1) {
+              const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
+                credentials: 'include',
+                headers: staffHeaders,
+              });
+              if (!nextRes.ok) break;
+              const nextData = (await nextRes.json()) as {
+                products?: Product[];
+                pagination?: { hasMore?: boolean };
+              };
+              if (Array.isArray(nextData?.products)) combined.push(...nextData.products);
+              if (!nextData?.pagination?.hasMore) break;
+            }
+          }
+          return combined;
+        })
+        .then((list) => {
+          if (list) {
+            setProducts(mergeServerProducts(list));
           }
         })
         .catch(() => {});
 
-      fetch('/api/stock-movements', { credentials: 'include', headers: buildAuthHeaders() })
+      fetch('/api/stock-movements?page=1&limit=50', { credentials: 'include', headers: staffHeaders })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (Array.isArray(data?.movements)) {
@@ -774,6 +893,9 @@ export default function App() {
           if (restored.name) setCustomerName((prev) => prev || restored.name);
           if (restored.phone) setCustomerPhone((prev) => prev || restored.phone || '');
           if (restored.email) setCustomerEmail((prev) => prev || restored.email || '');
+          if (restored.role === 'merchant' && restored.mustChangePin) {
+            setShowAdminModal(true);
+          }
         }
       })
       .catch(() => {});
@@ -788,7 +910,7 @@ export default function App() {
     const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-    fetch('/api/orders', { credentials: 'include', headers })
+    fetch('/api/orders?page=1&limit=50', { credentials: 'include', headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.orders)) {
@@ -856,16 +978,41 @@ export default function App() {
     }
 
     if (!isStaffUser) return;
-    fetch('/api/admin/products', { credentials: 'include', headers })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.products)) {
-          setProducts(mergeServerProducts(data.products as Product[]));
+    fetch('/api/admin/products?page=1&limit=50', { credentials: 'include', headers })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json()) as {
+          products?: Product[];
+          pagination?: { hasMore?: boolean; totalPages?: number };
+        };
+        if (!Array.isArray(data?.products)) return null;
+        const combined = [...data.products];
+        if (data.pagination?.hasMore) {
+          const totalPages = Math.min(12, Math.max(1, Number(data.pagination.totalPages ?? 1)));
+          for (let page = 2; page <= totalPages; page += 1) {
+            const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
+              credentials: 'include',
+              headers,
+            });
+            if (!nextRes.ok) break;
+            const nextData = (await nextRes.json()) as {
+              products?: Product[];
+              pagination?: { hasMore?: boolean };
+            };
+            if (Array.isArray(nextData?.products)) combined.push(...nextData.products);
+            if (!nextData?.pagination?.hasMore) break;
+          }
+        }
+        return combined;
+      })
+      .then((list) => {
+        if (list) {
+          setProducts(mergeServerProducts(list));
         }
       })
       .catch(() => {});
 
-    fetch('/api/stock-movements', { credentials: 'include', headers })
+    fetch('/api/stock-movements?page=1&limit=50', { credentials: 'include', headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.movements)) {
@@ -1041,11 +1188,13 @@ export default function App() {
   useEffect(() => {
     if (!showAdminModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowAdminModal(false);
+      if (e.key === 'Escape' && !(currentUser?.role === 'merchant' && currentUser?.mustChangePin)) {
+        setShowAdminModal(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showAdminModal]);
+  }, [showAdminModal, currentUser?.role, currentUser?.mustChangePin]);
 
   useEffect(() => {
     if (!toast) return;
@@ -2290,6 +2439,14 @@ export default function App() {
       );
       return;
     }
+    if ((authMode === 'signup' || authMode === 'claim-owner') && authPassword.length < 10) {
+      setAuthError(
+        language === 'en'
+          ? 'Password must be at least 10 characters.'
+          : 'የይለፍ ቃል ቢያንስ 10 ቁምፊ መሆን አለበት።',
+      );
+      return;
+    }
     if (authMode === 'signup' && authPassword !== authConfirmPassword) {
       setAuthError(
         language === 'en'
@@ -2495,11 +2652,11 @@ export default function App() {
   const handleCompleteResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (resetCode.trim().length !== 6 || resetNewPassword.length < 6) {
+    if (resetCode.trim().length !== 6 || resetNewPassword.length < 10) {
       setAuthError(
         language === 'en'
-          ? 'Enter the 6-digit code and a new password (6+ chars).'
-          : 'የ6 አሃዝ ኮድ እና አዲስ የይለፍ ቃል (6+) ያስገቡ።',
+          ? 'Enter the 6-digit code and a new password (10+ chars).'
+          : 'የ6 አሃዝ ኮድ እና አዲስ የይለፍ ቃል (10+) ያስገቡ።',
       );
       return;
     }
@@ -2545,11 +2702,11 @@ export default function App() {
   const handleCompleteOwnerPasscodeReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (!resetOwnerPasscode.trim() || resetNewPassword.length < 6) {
+    if (!resetOwnerPasscode.trim() || resetNewPassword.length < 10) {
       setAuthError(
         language === 'en'
-          ? 'Enter your Admin Setup Passcode and a new password (6+ chars).'
-          : 'የአስተዳዳሪ ሚስጥር ቃል እና አዲስ የይለፍ ቃል (6+) ያስገቡ።',
+          ? 'Enter your Admin Setup Passcode and a new password (10+ chars).'
+          : 'የአስተዳዳሪ ሚስጥር ቃል እና አዲስ የይለፍ ቃል (10+) ያስገቡ።',
       );
       return;
     }
@@ -2811,7 +2968,7 @@ export default function App() {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await fileToOptimizedDataUrl(file, 760, 0.65);
+      const dataUrl = await fileToOptimizedDataUrl(file, 1200, 0.78);
       setPaymentProofImage(dataUrl);
       setToast(
         language === 'en' ? 'Payment screenshot attached' : 'የክፍያ ማረጋገጫ ፎቶ ተያይዟል',
@@ -2893,6 +3050,7 @@ export default function App() {
         fulfillment === 'delivery' && deliveryCity === 'Addis Ababa'
           ? deliverySubcity
           : undefined,
+      department: activeBranchInfo.department,
       paymentMethod,
       paymentReference: paymentReference.trim() || undefined,
       paymentProofImage: paymentMethod !== 'cod' ? paymentProofImage || undefined : undefined,
@@ -3148,22 +3306,22 @@ export default function App() {
                 <div className="relative flex items-center">
                   <div
                     className={`h-2 w-full transition-all duration-500 ${
-                      done ? 'bg-[#242024]' : 'bg-[#E5E7EB]'
+                      done ? 'bg-charcoal' : 'bg-[#E5E7EB]'
                     }`}
                   />
                   <div
                     className={`absolute right-1/2 translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-300 transform ${
                       done
-                        ? 'bg-[#242024] text-white scale-100 shadow-md'
+                        ? 'bg-charcoal text-white scale-100 shadow-md'
                         : 'bg-[#E5E7EB] text-[#52525B] scale-90'
-                    } ${isCurrent ? 'ring-4 ring-[#70243A]/35 bg-[#70243A] text-white scale-110' : ''}`}
+                    } ${isCurrent ? 'ring-4 ring-accent-strong/35 bg-charcoal text-white scale-110' : ''}`}
                   >
                     {idx < currentIndex ? '✓' : idx + 1}
                   </div>
                 </div>
                 <p
                   className={`text-center text-[10px] leading-tight font-semibold transition-colors duration-300 ${
-                    done ? 'text-[#242024]' : 'text-[#71717A]'
+                    done ? 'text-charcoal' : 'text-[#71717A]'
                   }`}
                 >
                   {step.label}
@@ -3187,12 +3345,12 @@ export default function App() {
       authToken={authToken}
       onNotifyToast={setToast}
     >
-      <div className="min-h-screen bg-[#FAF7F2] text-[#242024]">
+      <div className="min-h-screen overflow-x-clip bg-background text-charcoal">
       {/* Slim Dismissible Top Promo Bar */}
       {showAnnouncement && (
-        <div className="flex min-h-[32px] items-center justify-between gap-2 bg-[#242024] px-3 py-1 text-[11px] font-medium text-white sm:px-4">
+        <div className="flex min-h-[32px] items-center justify-between gap-2 bg-charcoal px-3 py-1 text-[11px] font-medium text-white sm:px-4">
           <div className="mx-auto flex min-w-0 items-center gap-2">
-            <span className="sm:hidden whitespace-nowrap">
+            <span className="truncate sm:hidden">
               {language === 'en'
                 ? 'Free Addis delivery 5,000+ · 10% off'
                 : 'ከ5,000 ብር ነጻ ማድረስ · 10% ቅናሽ'}
@@ -3204,7 +3362,7 @@ export default function App() {
                 handleApplyPromoCode('BELIKA10');
                 setShowBagDrawer(true);
               }}
-              className="shrink-0 rounded-[2px] bg-[#70243A] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase whitespace-nowrap transition-colors hover:bg-[#57192C]"
+              className="shrink-0 rounded-[2px] bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wider text-charcoal uppercase whitespace-nowrap transition-colors hover:bg-accent-strong hover:text-white"
             >
               BELIKA10
             </button>
@@ -3221,32 +3379,33 @@ export default function App() {
       )}
 
       {/* Strict Single-Row Gallery Top Header */}
-      <header className="sticky top-0 z-40 border-b border-[#E7E1DA] bg-[#FFFFFF]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-border bg-[#FFFFFF]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-1.5 px-2 min-[360px]:px-2.5 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
           {/* Zone 1: Single-Element Brand Wordmark */}
           <button
             type="button"
             onClick={handleRefreshToHome}
-            className="flex min-w-0 shrink-0 items-center rounded-[2px] py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#70243A]"
+            className="flex min-h-[44px] min-w-0 shrink-0 items-center rounded-[2px] py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong"
             aria-label="Belika Online Store Home"
           >
-            <BelikaWordmark variant="light" size="md" />
+            <BelikaWordmark variant="light" size="md" inlineHeaderSubtitle />
           </button>
 
           {/* Zone 2: Single-line Department & Primary Navigation */}
           <nav
             aria-label="Store departments"
-            className="hidden items-center gap-7 md:flex"
+            className="hidden items-center gap-6 md:flex lg:gap-7"
           >
             {(
               [
-                { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
-                { id: 'Women', label: t.women },
-                { id: 'Men', label: t.men },
-                { id: 'Kids', label: t.kids },
+                { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም', icon: LayoutGrid },
+                { id: 'Women', label: t.women, icon: Venus },
+                { id: 'Men', label: t.men, icon: Mars },
+                { id: 'Kids', label: t.kids, icon: Baby },
               ] as const
             ).map((navItem) => {
               const isActive = view === 'shop' && department === navItem.id;
+              const NavIcon = navItem.icon;
               return (
                 <button
                   key={navItem.id}
@@ -3257,15 +3416,20 @@ export default function App() {
                     setSelectedCategory('All');
                     setSelectedSubcategory('All');
                   }}
-                  className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`relative inline-flex items-center gap-1.5 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#242024]'
-                      : 'text-[#52525B] hover:text-[#242024]'
+                      ? 'text-charcoal'
+                      : 'text-[#52525B] hover:text-charcoal'
                   }`}
                 >
-                  {navItem.label}
+                  <NavIcon
+                    className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-accent-strong' : 'text-[#71717A]'}`}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                  <span>{navItem.label}</span>
                   {isActive && (
-                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
+                    <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-accent" />
                   )}
                 </button>
               );
@@ -3275,7 +3439,7 @@ export default function App() {
               type="button"
               onClick={() => setView('wishlist')}
               className={`relative inline-flex items-center gap-1 py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                view === 'wishlist' ? 'text-[#70243A]' : 'text-[#52525B] hover:text-[#242024]'
+                view === 'wishlist' ? 'text-accent-strong' : 'text-[#52525B] hover:text-charcoal'
               }`}
             >
               <span>{t.wishlist}</span>
@@ -3285,7 +3449,7 @@ export default function App() {
                 </span>
               )}
               {view === 'wishlist' && (
-                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
+                <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-accent" />
               )}
             </button>
 
@@ -3294,24 +3458,24 @@ export default function App() {
                 type="button"
                 onClick={() => setShowAdminModal(true)}
                 className={`relative py-1 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  showAdminModal ? 'text-[#70243A]' : 'text-[#52525B] hover:text-[#242024]'
+                  showAdminModal ? 'text-accent-strong' : 'text-[#52525B] hover:text-charcoal'
                 }`}
               >
                 {t.staff}
                 {showAdminModal && (
-                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-[#70243A]" />
+                  <span className="absolute right-0 -bottom-1 left-0 h-0.5 bg-accent" />
                 )}
               </button>
             )}
           </nav>
 
           {/* Zone 3: Language, Account, Primary Bag Action */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-1.5 sm:gap-2.5">
             <PWAInstallButton />
             <button
               type="button"
               onClick={() => setLanguage((prev) => (prev === 'en' ? 'am' : 'en'))}
-              className="flex h-8 items-center justify-center border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#242024] whitespace-nowrap shrink-0 transition-colors hover:border-[#242024] sm:h-9"
+              className="flex h-11 min-w-[44px] items-center justify-center border border-[#E5E7EB] bg-white px-2 text-xs font-semibold text-charcoal whitespace-nowrap shrink-0 transition-colors hover:border-charcoal sm:h-9 sm:min-w-0 sm:px-2.5"
             >
               {language === 'en' ? 'አማ' : 'EN'}
             </button>
@@ -3325,8 +3489,8 @@ export default function App() {
               aria-label="Account"
               className={`relative hidden h-9 items-center gap-1.5 border px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:inline-flex ${
                 showAuthModal
-                  ? 'border-[#242024] bg-[#242024] text-white'
-                  : 'border-[#E5E7EB] bg-white text-[#242024] hover:border-[#242024]'
+                  ? 'border-charcoal bg-charcoal text-white'
+                  : 'border-border bg-white text-charcoal hover:border-charcoal'
               }`}
             >
               <User className="h-3.5 w-3.5" />
@@ -3338,7 +3502,7 @@ export default function App() {
                     : 'መለያ'}
               </span>
               {unreadNotificationCount > 0 && (
-                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#70243A] px-1 font-sans text-[10px] font-bold text-white tabular-nums lining-nums">
+                <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent px-1 font-sans text-[10px] font-bold text-charcoal tabular-nums lining-nums">
                   {unreadNotificationCount}
                 </span>
               )}
@@ -3347,11 +3511,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="inline-flex h-8 items-center gap-1.5 bg-[#70243A] px-3 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#57192C] sm:h-9 sm:px-3.5"
+              className="inline-flex h-11 items-center gap-1.5 bg-charcoal px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-accent-strong sm:h-9 sm:px-3.5"
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span>
-                {t.bag} <span className="font-sans font-bold tabular-nums lining-nums">({cartCount})</span>
+                {t.bag} <span className="font-sans font-bold text-accent tabular-nums lining-nums">({cartCount})</span>
               </span>
             </button>
           </div>
@@ -3360,17 +3524,18 @@ export default function App() {
         {/* Mobile Top Department Bar (All / Women / Men / Kids) */}
         <nav
           aria-label="Mobile department tabs"
-          className="grid grid-cols-4 border-t border-[#F0EAE2] bg-[#FFFFFF] px-2 md:hidden"
+          className="grid grid-cols-4 gap-1.5 border-t border-border bg-[#FFFFFF] px-2 md:hidden"
         >
           {(
             [
-              { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም' },
-              { id: 'Women', label: language === 'en' ? 'Women' : 'ሴቶች' },
-              { id: 'Men', label: language === 'en' ? 'Men' : 'ወንዶች' },
-              { id: 'Kids', label: language === 'en' ? 'Kids' : 'ልጆች' },
+              { id: 'All', label: language === 'en' ? 'Shop All' : 'ሁሉም', icon: LayoutGrid },
+              { id: 'Women', label: language === 'en' ? 'Women' : 'ሴቶች', icon: Venus },
+              { id: 'Men', label: language === 'en' ? 'Men' : 'ወንዶች', icon: Mars },
+              { id: 'Kids', label: language === 'en' ? 'Kids' : 'ልጆች', icon: Baby },
             ] as const
           ).map((depTab) => {
             const isActive = view === 'shop' && department === depTab.id;
+            const TabIcon = depTab.icon;
             return (
               <button
                 key={`mobile-dept-${depTab.id}`}
@@ -3382,13 +3547,18 @@ export default function App() {
                   setSelectedCategory('All');
                   setSelectedSubcategory('All');
                 }}
-                className={`relative flex h-10 items-center justify-center text-[12px] font-semibold whitespace-nowrap transition-colors ${
-                  isActive ? 'text-[#70243A]' : 'text-[#52525B] hover:text-[#242024]'
+                className={`relative flex h-12 min-w-0 items-center justify-center gap-1.5 px-1 text-[11.5px] font-semibold whitespace-nowrap transition-colors active:bg-background ${
+                  isActive ? 'text-accent-strong' : 'text-[#52525B] hover:text-charcoal'
                 }`}
               >
-                <span>{depTab.label}</span>
+                <TabIcon
+                  className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-accent-strong' : 'text-[#71717A]'}`}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{depTab.label}</span>
                 {isActive && (
-                  <span className="absolute right-3 bottom-0 left-3 h-0.5 bg-[#70243A]" />
+                  <span className="absolute right-2.5 bottom-0 left-2.5 h-0.5 bg-accent" />
                 )}
               </button>
             );
@@ -3400,7 +3570,7 @@ export default function App() {
 
       {/* Google Maps Quota Fallback Notice */}
       {mapsQuotaExceeded && (
-        <div className="bg-[#F0E4E7] border-b border-[#E4CDD3] text-[#242024] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-accent-soft border-b border-accent-border text-charcoal px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
             <span>
@@ -3433,7 +3603,7 @@ export default function App() {
           <section className="mb-4 sm:mb-5">
             <div className="flex items-center gap-2 lg:gap-3">
               {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                 <input
                   value={query}
@@ -3450,15 +3620,15 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-11 w-full rounded-[3px] border border-[#E7E1DA] bg-[#FFFFFF] pr-20 pl-10 text-xs text-[#242024] placeholder:text-[#71717A] transition-colors focus:border-[#70243A] focus:outline-none sm:text-sm"
+                  className="h-11 w-full rounded-[3px] border border-border bg-[#FFFFFF] pr-24 pl-10 text-xs text-charcoal placeholder:text-[#71717A] transition-colors focus:border-accent-strong focus:outline-none sm:text-sm"
                 />
-                <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
+                <div className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center">
                   {query && (
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="flex h-7 w-7 items-center justify-center text-[#52525B] hover:text-[#242024]"
+                      className="flex h-11 w-10 items-center justify-center text-[#52525B] hover:text-charcoal"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -3468,9 +3638,9 @@ export default function App() {
                     onClick={() => setShowCameraSearch(true)}
                     aria-label={t.cameraSearch}
                     title={t.cameraSearch}
-                    className="flex h-7 w-8 items-center justify-center bg-[#70243A] text-white transition-colors hover:bg-[#57192C] lg:hidden"
+                    className="flex h-11 w-11 items-center justify-center rounded-r-[3px] bg-charcoal text-white transition-colors hover:bg-accent-strong lg:hidden"
                   >
-                    <Camera className="h-3.5 w-3.5" />
+                    <Camera className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -3492,7 +3662,7 @@ export default function App() {
                                 setQuery('');
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E5E7EB] bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-[#242024] hover:border-[#242024]"
+                              className="border border-[#E5E7EB] bg-background px-2.5 py-1 text-xs font-semibold text-charcoal hover:border-charcoal"
                             >
                               {cat}
                             </button>
@@ -3515,7 +3685,7 @@ export default function App() {
                                 setQuery(br);
                                 setSearchFocused(false);
                               }}
-                              className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-[#242024] hover:border-[#242024]"
+                              className="border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-charcoal hover:border-charcoal"
                             >
                               {br}
                             </button>
@@ -3529,7 +3699,7 @@ export default function App() {
                         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                           {language === 'en' ? 'Matching Items' : 'የተገኙ እቃዎች'}
                         </p>
-                        <div className="divide-y divide-[#F0EAE2]">
+                        <div className="divide-y divide-border">
                           {searchSuggestions.products.map((p) => (
                             <button
                               key={`sug-p-${p.id}`}
@@ -3538,13 +3708,17 @@ export default function App() {
                                 setSearchFocused(false);
                                 openProductDetails(p);
                               }}
-                              className="flex w-full items-center gap-3 rounded-[2px] px-1.5 py-2 text-left text-xs transition-colors hover:bg-[#FAF7F2]"
+                              className="flex w-full items-center gap-3 rounded-[2px] px-1.5 py-2 text-left text-xs transition-colors hover:bg-background"
                             >
-                              <div className="h-11 w-8 shrink-0 overflow-hidden rounded-[2px] border border-[#E7E1DA] bg-[#F4EFE8]">
+                              <div className="h-11 w-8 shrink-0 overflow-hidden rounded-[2px] border border-border bg-surface-subtle">
                                 {p.images?.[0] ? (
                                   <img
-                                    src={p.images[0]}
+                                    src={getProductThumbnail(p, 0)}
                                     alt={language === 'en' ? p.name : p.nameAm}
+                                    width={40}
+                                    height={48}
+                                    loading="lazy"
+                                    decoding="async"
                                     referrerPolicy="no-referrer"
                                     className="h-full w-full object-cover object-top"
                                   />
@@ -3555,14 +3729,14 @@ export default function App() {
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <span className="line-clamp-1 block font-semibold text-[#242024]">
+                                <span className="line-clamp-1 block font-semibold text-charcoal">
                                   {language === 'en' ? p.name : p.nameAm}
                                 </span>
                                 <span className="text-[10.5px] text-[#71717A]">
                                   {p.category}
                                 </span>
                               </div>
-                              <span className="ml-2 shrink-0 font-bold text-[#70243A] tabular-nums">
+                              <span className="ml-2 shrink-0 font-bold text-accent-strong tabular-nums">
                                 ETB {p.price.toLocaleString('en-US')}
                               </span>
                             </button>
@@ -3579,7 +3753,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 rounded-[3px] border border-[#70243A] bg-[#70243A] px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-[#57192C] hover:bg-[#57192C] lg:inline-flex"
+                  className="hidden h-11 items-center gap-2 rounded-[3px] border border-charcoal bg-charcoal px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-accent-strong hover:bg-accent-strong lg:inline-flex"
                 >
                   <Camera className="h-4 w-4" />
                   <span>{t.cameraSearch}</span>
@@ -3588,12 +3762,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-[3px] border border-[#E7E1DA] bg-white px-3.5 text-xs font-semibold text-[#242024] whitespace-nowrap shrink-0 transition-colors hover:border-[#70243A] sm:px-4"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-[3px] border border-border bg-white px-3.5 text-xs font-semibold text-charcoal whitespace-nowrap shrink-0 transition-colors hover:border-accent-strong sm:px-4"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#70243A]" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-accent-strong" />
                   <span>{t.filters}</span>
                   {activeFilterCount > 0 && (
-                    <span className="rounded-[2px] bg-[#70243A] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    <span className="rounded-[2px] bg-charcoal px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
@@ -3612,13 +3786,15 @@ export default function App() {
                 const tabs: Array<{
                   id: string;
                   label: string;
+                  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
                   active: boolean;
-                  accent?: 'burgundy';
+                  accent?: 'orange';
                   onClick: () => void;
                 }> = [
                   {
                     id: 'new',
                     label: language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ',
+                    icon: Sparkles,
                     active: isNewArrivalsTab,
                     onClick: () => {
                       setView('shop');
@@ -3627,7 +3803,8 @@ export default function App() {
                   },
                   {
                     id: 'trending',
-                    label: language === 'en' ? 'Most Wanted' : 'ተወዳጅ',
+                    label: language === 'en' ? 'Trending' : 'ተወዳጅ',
+                    icon: Flame,
                     active: isTrendingTab,
                     onClick: () => {
                       setView('shop');
@@ -3637,8 +3814,9 @@ export default function App() {
                   {
                     id: 'deals',
                     label: language === 'en' ? 'Seasonal Offers' : 'ቅናሾች',
+                    icon: Percent,
                     active: isOffersTab,
-                    accent: 'burgundy',
+                    accent: 'orange',
                     onClick: () => {
                       setView('shop');
                       setDealsOnly((prev) => !prev);
@@ -3647,6 +3825,7 @@ export default function App() {
                   {
                     id: 'under5k',
                     label: language === 'en' ? 'Under ETB 5,000' : 'ከ5,000 ብር በታች',
+                    icon: Tag,
                     active: isUnder5kTab,
                     onClick: () => {
                       setView('shop');
@@ -3656,6 +3835,7 @@ export default function App() {
                   {
                     id: 'instock',
                     label: language === 'en' ? 'In Stock' : 'በክምችት ያሉ',
+                    icon: Check,
                     active: inStockOnly,
                     onClick: () => {
                       setView('shop');
@@ -3664,32 +3844,45 @@ export default function App() {
                   },
                 ];
 
-                return tabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={tab.onClick}
-                    aria-pressed={tab.active}
-                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[3px] border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                      tab.active
-                        ? tab.accent === 'burgundy'
-                          ? 'border-[#70243A] bg-[#70243A] text-white'
-                          : 'border-[#242024] bg-[#242024] text-white'
-                        : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] hover:border-[#70243A] hover:text-[#70243A]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                  </button>
-                ));
+                return tabs.map((tab) => {
+                  const ChipIcon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={tab.onClick}
+                      aria-pressed={tab.active}
+                      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[3px] border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-[36px] ${
+                        tab.active
+                          ? tab.accent === 'orange'
+                            ? 'border-accent-strong bg-accent-strong text-white'
+                            : 'border-charcoal bg-charcoal text-white'
+                          : 'border-border bg-[#FFFFFF] text-charcoal hover:border-accent-strong hover:text-accent-strong'
+                      }`}
+                    >
+                      <ChipIcon
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          tab.active
+                            ? 'text-white'
+                            : tab.accent === 'orange'
+                              ? 'text-accent-strong'
+                              : 'text-[#52525B]'
+                        }`}
+                        strokeWidth={2}
+                      />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                });
               })()}
               <span className="w-2 shrink-0 sm:hidden" aria-hidden="true" />
             </div>
 
             {/* Individually Removable Active Filter Bar */}
             {hasAnyDiscoveryFilter && (
-              <div className="mt-2.5 flex items-center justify-between gap-2.5 rounded-[3px] border border-[#E4CDD3] bg-[#F0E4E7]/55 px-3 py-2 text-xs">
+              <div className="mt-2.5 flex items-center justify-between gap-2.5 rounded-[3px] border border-accent-border bg-accent-soft/55 px-3 py-2 text-xs">
                 <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-none">
-                  <span className="mr-1 shrink-0 font-bold whitespace-nowrap text-[#242024] tabular-nums">
+                  <span className="mr-1 shrink-0 font-bold whitespace-nowrap text-charcoal tabular-nums">
                     {results.length}{' '}
                     {language === 'en' ? (results.length === 1 ? 'piece' : 'pieces') : 'ምርቶች'}
                   </span>
@@ -3743,7 +3936,7 @@ export default function App() {
                     if (trendingOnly) {
                       activeItems.push({
                         key: 'trending',
-                        label: language === 'en' ? 'Most Wanted' : 'ተወዳጅ',
+                        label: language === 'en' ? 'Trending' : 'ተወዳጅ',
                         onClear: () => setTrendingOnly(false),
                       });
                     }
@@ -3800,7 +3993,7 @@ export default function App() {
                         type="button"
                         onClick={item.onClear}
                         aria-label={`Remove ${item.label} filter`}
-                        className="inline-flex min-h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-[#E4CDD3] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+                        className="inline-flex min-h-[26px] shrink-0 items-center gap-1 rounded-[2px] border border-accent-border bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                       >
                         <span>{item.label}</span>
                         <X className="h-3 w-3 shrink-0 text-[#71717A]" />
@@ -3811,7 +4004,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1 px-1.5 text-[11.5px] font-semibold text-[#70243A] whitespace-nowrap hover:underline"
+                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1 px-1.5 text-[11.5px] font-semibold text-accent-strong whitespace-nowrap hover:underline"
                 >
                   <RefreshCw className="h-3 w-3 shrink-0" />
                   <span>{language === 'en' ? 'Reset' : 'አጽዳ'}</span>
@@ -3822,12 +4015,12 @@ export default function App() {
 
           {/* Wishlist Banner */}
           {view === 'wishlist' && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E5E7EB] bg-[#FAF7F2] p-5">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-[#E5E7EB] bg-background p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#70243A]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-strong">
                   {t.wishlist}
                 </p>
-                <h1 className="mt-1 font-display text-2xl font-semibold text-[#242024] sm:text-3xl">
+                <h1 className="mt-1 font-display text-2xl font-semibold text-charcoal sm:text-3xl">
                   {language === 'en' ? 'Saved Pieces' : 'የተመረጡ ምርቶች'}{' '}
                   <span className="font-sans text-xl font-bold tabular-nums lining-nums">({favorites.length})</span>
                 </h1>
@@ -3835,7 +4028,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setView('shop')}
-                className="border border-[#242024] bg-white px-4 py-2 text-xs font-semibold text-[#242024] hover:bg-[#242024] hover:text-white"
+                className="border border-charcoal bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:bg-charcoal hover:text-white"
               >
                 {t.backToShop}
               </button>
@@ -3859,12 +4052,14 @@ export default function App() {
                 onMouseLeave={() => setHeroPaused(false)}
                 onTouchStart={(e) => {
                   heroTouchStartXRef.current = e.touches[0]?.clientX ?? null;
+                  heroDidSwipeRef.current = false;
                 }}
                 onTouchEnd={(e) => {
                   if (heroTouchStartXRef.current === null || department !== 'All') return;
                   const delta = (e.changedTouches[0]?.clientX ?? 0) - heroTouchStartXRef.current;
                   heroTouchStartXRef.current = null;
                   if (Math.abs(delta) > 42) {
+                    heroDidSwipeRef.current = true;
                     setActiveHeroIdx((prev) =>
                       delta < 0
                         ? (prev + 1) % dynamicHeroSlides.length
@@ -3873,11 +4068,43 @@ export default function App() {
                   }
                 }}
               >
-                {/* Mobile Full-Bleed Portrait Campaign Card (< sm) */}
-                <div className="relative overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-[#242024] sm:hidden">
-                  <div className="relative h-[370px] w-full overflow-hidden">
+                {/* Mobile Full-Bleed Compact Campaign Card (< sm, 210px tall, whole slide tappable) */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm} — ${language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}`}
+                  onClick={() => {
+                    if (heroDidSwipeRef.current) {
+                      heroDidSwipeRef.current = false;
+                      return;
+                    }
+                    if (currentHeroSlide.featuredProduct) {
+                      openProductDetails(currentHeroSlide.featuredProduct);
+                    } else {
+                      setDepartment(currentHeroSlide.department);
+                      setSelectedCategory('All');
+                      setSelectedSubcategory('All');
+                      scrollToCatalog();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (currentHeroSlide.featuredProduct) {
+                        openProductDetails(currentHeroSlide.featuredProduct);
+                      } else {
+                        setDepartment(currentHeroSlide.department);
+                        setSelectedCategory('All');
+                        setSelectedSubcategory('All');
+                        scrollToCatalog();
+                      }
+                    }
+                  }}
+                  className="relative cursor-pointer overflow-hidden rounded-[4px] border border-border bg-charcoal select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong sm:hidden"
+                >
+                  <div className="relative h-[210px] w-full overflow-hidden">
                     {heroImageErrorId === currentHeroSlide.id ? (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#70243A] to-[#242024]">
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-charcoal-soft to-charcoal">
                         <BelikaWordmark variant="dark" size="lg" />
                       </div>
                     ) : (
@@ -3885,6 +4112,10 @@ export default function App() {
                         key={`mob-${currentHeroSlide.id}-${currentHeroSlide.image}`}
                         src={currentHeroSlide.image}
                         alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                        width={640}
+                        height={420}
+                        decoding="async"
+                        fetchPriority="high"
                         referrerPolicy="no-referrer"
                         onError={() => setHeroImageErrorId(currentHeroSlide.id)}
                         className="h-full w-full object-cover object-top"
@@ -3892,58 +4123,48 @@ export default function App() {
                     )}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#242024]/92 via-[#242024]/48 to-[#242024]/10"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/95 via-charcoal/58 to-charcoal/15"
                     />
                   </div>
 
-                  <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-                    <span className="mb-2 block h-[1.5px] w-9 bg-[#C5A46D]" aria-hidden="true" />
-                    <p className="text-[10.5px] font-semibold tracking-[0.14em] text-[#F0E4E7] uppercase">
+                  <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
+                    <span className="mb-1 block h-[1.5px] w-7 bg-accent" aria-hidden="true" />
+                    <p className="truncate text-[10px] font-semibold tracking-[0.12em] text-accent-soft uppercase">
                       {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                     </p>
-                    <h1 className="mt-1.5 font-display text-[1.9rem] leading-[1.08] font-semibold tracking-tight text-white">
+                    <h1 className="mt-0.5 line-clamp-2 font-display text-[1.15rem] leading-[1.18] font-semibold tracking-tight text-white">
                       {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                     </h1>
-                    <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-white/85">
+                    <p className="mt-0.5 line-clamp-1 text-[11px] leading-snug text-white/85">
                       {language === 'en' ? currentHeroSlide.subtitleEn : currentHeroSlide.subtitleAm}
                     </p>
 
-                    <div className="mt-4 flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (currentHeroSlide.featuredProduct) {
-                            openProductDetails(currentHeroSlide.featuredProduct);
-                          } else {
-                            setDepartment(currentHeroSlide.department);
-                            setSelectedCategory('All');
-                            setSelectedSubcategory('All');
-                            scrollToCatalog();
-                          }
-                        }}
-                        className="inline-flex h-10 items-center gap-2 rounded-[2px] bg-[#70243A] px-5 text-xs font-semibold tracking-[0.08em] text-white uppercase whitespace-nowrap shadow-sm transition-colors hover:bg-[#57192C] active:scale-[0.98]"
-                      >
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-accent-strong px-3.5 text-[11px] font-semibold tracking-[0.07em] text-white uppercase whitespace-nowrap shadow-sm">
                         <span>
                           {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                      </button>
+                      </span>
 
                       {department === 'All' && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-0.5">
                           {dynamicHeroSlides.map((sl, idx) => {
                             const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
                             return (
                               <button
                                 key={`mob-dot-${sl.id}`}
                                 type="button"
-                                onClick={() => setActiveHeroIdx(idx)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveHeroIdx(idx);
+                                }}
                                 aria-label={`Slide ${idx + 1}`}
-                                className="flex h-7 items-center px-0.5"
+                                className="-my-1.5 flex h-11 min-w-[26px] items-center justify-center px-1"
                               >
                                 <span
                                   className={`block h-[2px] transition-all duration-200 ${
-                                    isActive ? 'w-5 bg-[#C5A46D]' : 'w-2.5 bg-white/40'
+                                    isActive ? 'w-5 bg-accent' : 'w-2.5 bg-white/45'
                                   }`}
                                 />
                               </button>
@@ -3956,20 +4177,20 @@ export default function App() {
                 </div>
 
                 {/* Tablet & Desktop Asymmetric Split Campaign Hero (sm+) */}
-                <div className="hidden overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-[#FFFFFF] sm:grid sm:grid-cols-12 sm:items-stretch">
+                <div className="hidden overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] sm:grid sm:grid-cols-12 sm:items-stretch">
                   {/* Editorial Copy Column */}
                   <div
-                    className={`relative col-span-6 flex flex-col bg-gradient-to-br from-[#FFFFFF] via-[#FAF7F2] to-[#F0E4E7]/45 p-7 lg:col-span-5 lg:p-11 ${
+                    className={`relative col-span-6 flex flex-col bg-gradient-to-br from-[#FFFFFF] via-background to-accent-soft/45 p-7 lg:col-span-5 lg:p-11 ${
                       department === 'All' ? 'justify-between' : 'justify-center'
                     }`}
                   >
                     <div className="my-auto py-2">
-                      <span className="mb-3 block h-[1.5px] w-11 bg-[#C5A46D]" aria-hidden="true" />
-                      <p className="text-[11px] font-semibold tracking-[0.15em] text-[#70243A] uppercase">
+                      <span className="mb-3 block h-[1.5px] w-11 bg-accent" aria-hidden="true" />
+                      <p className="text-[11px] font-semibold tracking-[0.15em] text-accent-strong uppercase">
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-3 font-display text-[2.25rem] leading-[1.05] font-semibold tracking-tight text-[#242024] lg:text-[3.15rem]">
+                      <h1 className="mt-3 font-display text-[2.25rem] leading-[1.05] font-semibold tracking-tight text-charcoal lg:text-[3.15rem]">
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -3992,7 +4213,7 @@ export default function App() {
                               scrollToCatalog();
                             }
                           }}
-                          className="inline-flex h-11 items-center gap-2 rounded-[2px] bg-[#70243A] px-6 text-xs font-semibold tracking-[0.1em] text-white uppercase whitespace-nowrap shrink-0 transition-colors hover:bg-[#57192C]"
+                          className="inline-flex h-11 items-center gap-2 rounded-[2px] bg-charcoal px-6 text-xs font-semibold tracking-[0.1em] text-white uppercase whitespace-nowrap shrink-0 transition-colors hover:bg-accent-strong"
                         >
                           <span>
                             {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
@@ -4002,7 +4223,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={scrollToCatalog}
-                          className="inline-flex h-11 items-center border-b border-[#242024]/30 px-1 text-xs font-semibold tracking-[0.06em] text-[#242024] whitespace-nowrap transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+                          className="inline-flex h-11 items-center border-b border-charcoal/30 px-1 text-xs font-semibold tracking-[0.06em] text-charcoal whitespace-nowrap transition-colors hover:border-accent-strong hover:text-accent-strong"
                         >
                           {language === 'en' ? 'Browse Collection' : 'ሁሉንም ይመልከቱ'}
                         </button>
@@ -4010,7 +4231,7 @@ export default function App() {
                     </div>
 
                     {department === 'All' && (
-                      <div className="mt-6 flex items-center justify-between gap-2 border-t border-[#E7E1DA] pt-4">
+                      <div className="mt-6 flex items-center justify-between gap-2 border-t border-border pt-4">
                         <div className="flex items-center gap-1.5">
                           {dynamicHeroSlides.map((sl, idx) => {
                             const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
@@ -4024,7 +4245,7 @@ export default function App() {
                               >
                                 <span
                                   className={`block h-[2px] transition-all duration-200 ${
-                                    isActive ? 'w-7 bg-[#70243A]' : 'w-3 bg-[#D6CFC6]'
+                                    isActive ? 'w-7 bg-accent' : 'w-3 bg-border'
                                   }`}
                                 />
                               </button>
@@ -4046,7 +4267,7 @@ export default function App() {
                               )
                             }
                             aria-label="Previous slide"
-                            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+                            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                           >
                             <ChevronLeft className="h-4 w-4" />
                           </button>
@@ -4056,7 +4277,7 @@ export default function App() {
                               setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length)
                             }
                             aria-label="Next slide"
-                            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+                            className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                           >
                             <ChevronRight className="h-4 w-4" />
                           </button>
@@ -4072,12 +4293,12 @@ export default function App() {
                         openProductDetails(currentHeroSlide.featuredProduct);
                       }
                     }}
-                    className={`group relative col-span-6 min-h-[380px] overflow-hidden border-l border-[#E7E1DA] bg-[#F4EFE8] lg:col-span-7 lg:min-h-[480px] ${
+                    className={`group relative col-span-6 min-h-[380px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-7 lg:min-h-[480px] ${
                       currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                     }`}
                   >
                     {heroImageErrorId === currentHeroSlide.id ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#F0E4E7] to-[#FAF7F2] p-6 text-center">
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-accent-soft to-background p-6 text-center">
                         <BelikaWordmark variant="light" size="lg" />
                       </div>
                     ) : (
@@ -4086,58 +4307,113 @@ export default function App() {
                           key={`${currentHeroSlide.id}-${currentHeroSlide.image}`}
                           src={currentHeroSlide.image}
                           alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                          width={960}
+                          height={640}
+                          decoding="async"
+                          fetchPriority="high"
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImageErrorId(currentHeroSlide.id)}
                           className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                         />
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#242024]/18 via-transparent to-transparent"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
                         />
                       </>
                     )}
                   </div>
                 </div>
 
-                {/* Refined Boutique Service Bar */}
-                <div className="-mx-4 mt-2.5 flex items-center gap-5 overflow-x-auto border-y border-[#E7E1DA] bg-[#FFFFFF] px-4 py-2.5 text-[11px] font-medium text-[#52525B] scrollbar-none sm:mx-0 sm:mt-0 sm:justify-between sm:border-x sm:border-t-0 sm:px-6">
-                  <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
-                    <Truck className="h-3.5 w-3.5 shrink-0 text-[#70243A]" strokeWidth={1.8} />
-                    <span>
-                      {language === 'en'
-                        ? 'Complimentary Addis Delivery ETB 5,000+'
-                        : 'ከ5,000 ብር በላይ ነጻ አዲስ አበባ ማድረስ'}
+                {/* Swipeable Mini Promo Banner Row (150x64 scroll-snap cards on mobile, 4-col row on sm+) */}
+                <div
+                  aria-label={language === 'en' ? 'Store promotions' : 'የመደብር ቅናሾች'}
+                  className="-mx-4 mt-2.5 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:mt-3 sm:grid sm:grid-cols-4 sm:gap-3 sm:overflow-visible sm:scroll-px-0 sm:px-0 sm:pb-0"
+                >
+                  {/* Card 1: Sale -> Seasonal Offers filter (Orange bg + Charcoal text) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView('shop');
+                      setDealsOnly(true);
+                      scrollToCatalog();
+                    }}
+                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                      <Percent className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2.2} />
+                      <span className="truncate">{language === 'en' ? 'Sale' : 'ቅናሽ'}</span>
                     </span>
-                  </span>
-                  <span className="hidden h-3 w-px bg-[#E7E1DA] sm:block" aria-hidden="true" />
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[#242024]">
-                    <span className="font-semibold text-[#70243A]">BELIKA10</span>
-                    <span aria-hidden="true" className="text-[#C5A46D]">·</span>
-                    <span className="text-[#52525B]">
-                      {language === 'en' ? '10% Off First Order' : '10% ቅናሽ'}
+                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/85">
+                      {language === 'en' ? 'Seasonal offers' : 'የወቅቱ ቅናሾች'}
                     </span>
-                  </span>
-                  <span className="hidden h-3 w-px bg-[#E7E1DA] sm:block" aria-hidden="true" />
-                  <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
-                    <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#70243A]" strokeWidth={1.8} />
-                    <span>{language === 'en' ? '7-Day Boutique Exchange' : 'የ7 ቀን መቀየሪያ'}</span>
-                  </span>
-                  <span className="hidden h-3 w-px bg-[#E7E1DA] sm:block" aria-hidden="true" />
-                  <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#70243A]" strokeWidth={1.8} />
-                    <span>
-                      {getActivePaymentMethods(
-                        activeBranchInfo,
-                        language,
-                        Boolean(authStatus.chapaConfigured),
+                  </button>
+
+                  {/* Card 2: Free delivery over ETB 5,000 (Light grey #ECE8E2 bg + Charcoal text) */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setToast(
+                        language === 'en'
+                          ? 'Free same-day Addis Ababa delivery on orders over ETB 5,000.'
+                          : 'ከ5,000 ብር በላይ ለሆኑ ትዕዛዞች በአዲስ አበባ ነጻ ማድረስ።',
                       )
-                        .filter((m) => m.id !== 'cod')
-                        .map((m) => m.shortLabel)
-                        .concat(['COD'])
-                        .join(' · ')}
+                    }
+                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                      <Truck className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2} />
+                      <span className="truncate">
+                        {language === 'en' ? 'Free delivery' : 'ነጻ ማድረስ'}
+                      </span>
                     </span>
-                  </span>
-                  <span className="w-2 shrink-0 sm:hidden" aria-hidden="true" />
+                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                      {language === 'en' ? 'Over ETB 5,000' : 'ከ5,000 ብር በላይ'}
+                    </span>
+                  </button>
+
+                  {/* Card 3: BELIKA10: 10% off first order (Charcoal bg + white/orange text, copies & applies) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText('BELIKA10').catch(() => {});
+                      handleApplyPromoCode('BELIKA10');
+                      setShowBagDrawer(true);
+                    }}
+                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
+                      <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
+                      <span className="truncate tracking-wide">BELIKA10</span>
+                    </span>
+                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-white/85">
+                      {language === 'en' ? '10% off first order' : 'ለመጀመሪያ 10% ቅናሽ'}
+                    </span>
+                  </button>
+
+                  {/* Card 4: Pay with Telebirr or COD (Light grey #ECE8E2 bg + Charcoal text) */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setToast(
+                        language === 'en'
+                          ? 'Pay easily with Telebirr, bank transfer, or cash on delivery.'
+                          : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
+                      )
+                    }
+                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2} />
+                      <span className="truncate">
+                        {language === 'en' ? 'Telebirr or COD' : 'ቴሌብር ወይም ሲደርስ'}
+                      </span>
+                    </span>
+                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                      {language === 'en' ? 'Pay your way' : 'በቀላሉ ይክፈሉ'}
+                    </span>
+                  </button>
+
+                  <span className="w-1.5 shrink-0 sm:hidden" aria-hidden="true" />
                 </div>
               </section>
             )}
@@ -4153,10 +4429,10 @@ export default function App() {
               <section className="mb-7 sm:mb-10">
                 <div className="mb-3 flex items-end justify-between gap-2">
                   <div>
-                    <p className="text-[10.5px] font-medium tracking-[0.14em] text-[#70243A] uppercase">
+                    <p className="text-[10.5px] font-medium tracking-[0.14em] text-accent-strong uppercase">
                       {language === 'en' ? 'Just In' : 'አዲስ ስብስብ'}
                     </p>
-                    <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#242024] sm:text-[28px]">
+                    <h2 className="mt-0.5 font-display text-2xl font-semibold text-charcoal sm:text-[28px]">
                       {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
                     </h2>
                   </div>
@@ -4169,7 +4445,7 @@ export default function App() {
                         setSortBy('newest');
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#70243A] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-accent-strong whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'View All' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -4181,7 +4457,7 @@ export default function App() {
                         onClick={() =>
                           newArrivalsRailRef.current?.scrollBy({ left: -260, behavior: 'smooth' })
                         }
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#242024] transition-colors hover:border-[#70243A]"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -4191,7 +4467,7 @@ export default function App() {
                         onClick={() =>
                           newArrivalsRailRef.current?.scrollBy({ left: 260, behavior: 'smooth' })
                         }
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#242024] transition-colors hover:border-[#70243A]"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -4201,7 +4477,7 @@ export default function App() {
 
                 <div
                   ref={newArrivalsRailRef}
-                  className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none sm:mx-0 sm:gap-4 sm:px-0"
+                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden"
                 >
                   {newArrivalShelfItems.map((item) => {
                     const pct =
@@ -4214,17 +4490,19 @@ export default function App() {
                     return (
                       <div
                         key={`new-shelf-${item.id}`}
-                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_10px_24px_-14px_rgba(36,32,36,0.18)] sm:w-[204px] sm:max-w-none"
+                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none"
                       >
                         <button
                           type="button"
                           onClick={() => openProductDetails(item)}
-                          className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4EFE8] text-left"
+                          className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle text-left"
                         >
                           {item.images?.[0] ? (
                             <img
-                              src={item.images[0]}
+                              src={getProductThumbnail(item, 0)}
                               alt={language === 'en' ? item.name : item.nameAm}
+                              width={400}
+                              height={533}
                               loading="lazy"
                               decoding="async"
                               referrerPolicy="no-referrer"
@@ -4235,7 +4513,13 @@ export default function App() {
                               <Store className="h-6 w-6 text-[#52525B]" />
                             </div>
                           )}
-                          <span className="pointer-events-none absolute top-2 left-2 rounded-[2px] border border-[#E7E1DA] bg-[#FFFFFF]/92 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wider text-[#242024] uppercase">
+                          <span
+                            className={`pointer-events-none absolute top-2 left-2 rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wider uppercase ${
+                              pct
+                                ? 'bg-accent-strong text-white tabular-nums'
+                                : 'border border-border bg-paper/92 text-charcoal'
+                            }`}
+                          >
                             {pct ? `−${pct}%` : language === 'en' ? 'New' : 'አዲስ'}
                           </span>
                         </button>
@@ -4243,11 +4527,11 @@ export default function App() {
                           type="button"
                           onClick={() => toggleFavorite(item.id)}
                           aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-                          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] transition-transform hover:scale-105 active:scale-95"
+                          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-[#FFFFFF]/92 text-charcoal transition-transform hover:scale-105 active:scale-95"
                         >
                           <Heart
                             className={`h-3.5 w-3.5 ${
-                              saved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
+                              saved ? 'fill-accent-strong text-accent-strong' : 'text-charcoal'
                             }`}
                           />
                         </button>
@@ -4258,14 +4542,14 @@ export default function App() {
                         >
                           <div>
                             <p className="truncate text-[10px] text-[#71717A]">{item.category}</p>
-                            <p className="mt-0.5 line-clamp-2 min-h-[2.4em] text-[12px] leading-snug font-medium text-[#242024] group-hover:text-[#70243A]">
+                            <p className="mt-0.5 line-clamp-2 min-h-[2.4em] text-[12px] leading-snug font-medium text-charcoal group-hover:text-accent-strong">
                               {language === 'en' ? item.name : item.nameAm}
                             </p>
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
                               className={`text-[12.5px] font-bold whitespace-nowrap tabular-nums ${
-                                pct ? 'text-[#70243A]' : 'text-[#242024]'
+                                pct ? 'text-accent-strong' : 'text-charcoal'
                               }`}
                             >
                               ETB {item.price.toLocaleString('en-US')}
@@ -4295,15 +4579,15 @@ export default function App() {
               <section className="mb-8 sm:mb-10">
                 <div className="mb-3 flex items-end justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2 text-[10.5px] font-medium tracking-[0.12em] text-[#70243A] uppercase">
+                    <div className="flex items-center gap-2 text-[10.5px] font-medium tracking-[0.12em] text-accent-strong uppercase">
                       <span>{language === 'en' ? 'Limited Time' : 'ውስን ጊዜ'}</span>
-                      <span aria-hidden="true" className="text-[#C5A46D]">·</span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tracking-normal text-[#242024] tabular-nums">
-                        <Clock className="h-3 w-3 shrink-0 text-[#C5A46D]" />
+                      <span aria-hidden="true" className="text-accent">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tracking-normal text-charcoal tabular-nums">
+                        <Clock className="h-3 w-3 shrink-0 text-accent" />
                         {pad2(flashTime.hours)}:{pad2(flashTime.minutes)}:{pad2(flashTime.seconds)}
                       </span>
                     </div>
-                    <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#242024] sm:text-[28px]">
+                    <h2 className="mt-0.5 font-display text-2xl font-semibold text-charcoal sm:text-[28px]">
                       {language === 'en' ? 'Seasonal Offers' : 'ልዩ ቅናሾች'}
                     </h2>
                   </div>
@@ -4315,7 +4599,7 @@ export default function App() {
                         setDealsOnly(true);
                         scrollToCatalog();
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#70243A] whitespace-nowrap hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-accent-strong whitespace-nowrap hover:underline"
                     >
                       <span>{language === 'en' ? 'View All' : 'ሁሉንም እይ'}</span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -4327,7 +4611,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: -260, behavior: 'smooth' })
                         }
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#242024] transition-colors hover:border-[#70243A]"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -4337,7 +4621,7 @@ export default function App() {
                         onClick={() =>
                           flashRailRef.current?.scrollBy({ left: 260, behavior: 'smooth' })
                         }
-                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E7E1DA] bg-white text-[#242024] transition-colors hover:border-[#70243A]"
+                        className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -4347,7 +4631,7 @@ export default function App() {
 
                 <div
                   ref={flashRailRef}
-                  className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none sm:mx-0 sm:gap-4 sm:px-0"
+                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden"
                 >
                   {flashDealsShelfItems.map((item) => {
                     const pct =
@@ -4360,17 +4644,19 @@ export default function App() {
                     return (
                       <div
                         key={`flash-${item.id}`}
-                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-[#E7E1DA] bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[#C5A46D] hover:shadow-[0_10px_24px_-14px_rgba(36,32,36,0.18)] sm:w-[204px] sm:max-w-none"
+                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none"
                       >
                         <button
                           type="button"
                           onClick={() => openProductDetails(item)}
-                          className="relative aspect-[3/4] w-full overflow-hidden bg-[#F4EFE8] text-left"
+                          className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle text-left"
                         >
                           {item.images?.[0] ? (
                             <img
-                              src={item.images[0]}
+                              src={getProductThumbnail(item, 0)}
                               alt={language === 'en' ? item.name : item.nameAm}
+                              width={400}
+                              height={533}
                               loading="lazy"
                               decoding="async"
                               referrerPolicy="no-referrer"
@@ -4382,7 +4668,7 @@ export default function App() {
                             </div>
                           )}
                           {pct && (
-                            <span className="pointer-events-none absolute top-2 left-2 rounded-[2px] bg-[#70243A] px-1.5 py-0.5 text-[9.5px] font-bold text-white tabular-nums">
+                            <span className="pointer-events-none absolute top-2 left-2 rounded-[2px] bg-accent-strong px-1.5 py-0.5 text-[9.5px] font-bold text-white tabular-nums">
                               −{pct}%
                             </span>
                           )}
@@ -4391,11 +4677,11 @@ export default function App() {
                           type="button"
                           onClick={() => toggleFavorite(item.id)}
                           aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-                          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E7E1DA] bg-[#FFFFFF]/92 text-[#242024] transition-transform hover:scale-105 active:scale-95"
+                          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-[#FFFFFF]/92 text-charcoal transition-transform hover:scale-105 active:scale-95"
                         >
                           <Heart
                             className={`h-3.5 w-3.5 ${
-                              saved ? 'fill-[#70243A] text-[#70243A]' : 'text-[#242024]'
+                              saved ? 'fill-accent-strong text-accent-strong' : 'text-charcoal'
                             }`}
                           />
                         </button>
@@ -4407,12 +4693,12 @@ export default function App() {
                         >
                           <div>
                             <p className="truncate text-[10px] text-[#71717A]">{item.category}</p>
-                            <p className="mt-0.5 line-clamp-2 min-h-[2.4em] text-[12px] leading-snug font-medium text-[#242024] group-hover:text-[#70243A]">
+                            <p className="mt-0.5 line-clamp-2 min-h-[2.4em] text-[12px] leading-snug font-medium text-charcoal group-hover:text-accent-strong">
                               {language === 'en' ? item.name : item.nameAm}
                             </p>
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                            <span className="text-[12.5px] font-bold whitespace-nowrap text-[#70243A] tabular-nums">
+                            <span className="text-[12.5px] font-bold whitespace-nowrap text-accent-strong tabular-nums">
                               ETB {item.price.toLocaleString('en-US')}
                             </span>
                             {item.compareAtPrice && item.compareAtPrice > item.price && (
@@ -4434,7 +4720,7 @@ export default function App() {
           {view === 'shop' && (
             <section className="mb-6">
               <div className="mb-2.5 flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-[#242024]">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-charcoal">
                   {t.categories}
                 </h2>
                 {selectedCategory !== 'All' && (
@@ -4444,7 +4730,7 @@ export default function App() {
                       setSelectedCategory('All');
                       setSelectedSubcategory('All');
                     }}
-                    className="text-xs font-semibold text-[#70243A] hover:underline"
+                    className="text-xs font-semibold text-accent-strong hover:underline"
                   >
                     {t.allCategories}
                   </button>
@@ -4463,15 +4749,15 @@ export default function App() {
                   <div
                     className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-[transform,border-color,background-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] ${
                       selectedCategory === 'All'
-                        ? 'border-[#70243A] bg-[#70243A] text-white ring-2 ring-[#70243A]/20 ring-offset-2 ring-offset-[#FAF7F2]'
-                        : 'border-[#E7E1DA] bg-[#FFFFFF] text-[#242024] group-hover:border-[#C5A46D]'
+                        ? 'border-charcoal bg-charcoal text-white ring-2 ring-accent-strong/20 ring-offset-2 ring-offset-background'
+                        : 'border-border bg-[#FFFFFF] text-charcoal group-hover:border-accent'
                     }`}
                   >
                     <LayoutGrid className="h-5 w-5" strokeWidth={1.8} />
                   </div>
                   <span
                     className={`line-clamp-2 text-center text-[11px] leading-tight font-semibold ${
-                      selectedCategory === 'All' ? 'text-[#70243A]' : 'text-[#52525B]'
+                      selectedCategory === 'All' ? 'text-accent-strong' : 'text-[#52525B]'
                     }`}
                   >
                     {language === 'en' ? 'All Styles' : 'ሁሉም'}
@@ -4494,16 +4780,18 @@ export default function App() {
                       className="group flex w-[82px] shrink-0 flex-col items-center gap-2 text-center sm:w-[94px]"
                     >
                       <div
-                        className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-[#F4EFE8] transition-[transform,border-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] ${
+                        className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-surface-subtle transition-[transform,border-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] ${
                           isSelected
-                            ? 'border-[#70243A] ring-2 ring-[#70243A]/25 ring-offset-2 ring-offset-[#FAF7F2]'
-                            : 'border-[#E7E1DA] group-hover:border-[#C5A46D]'
+                            ? 'border-accent-strong ring-2 ring-accent-strong/25 ring-offset-2 ring-offset-background'
+                            : 'border-border group-hover:border-accent'
                         }`}
                       >
                         {thumb ? (
                           <img
                             src={thumb}
                             alt={cat.name}
+                            width={74}
+                            height={74}
                             loading="lazy"
                             decoding="async"
                             referrerPolicy="no-referrer"
@@ -4517,7 +4805,7 @@ export default function App() {
                       </div>
                       <span
                         className={`line-clamp-2 text-center text-[11px] leading-tight font-semibold ${
-                          isSelected ? 'text-[#70243A]' : 'text-[#242024]'
+                          isSelected ? 'text-accent-strong' : 'text-charcoal'
                         }`}
                       >
                         {language === 'en' ? cat.name : cat.nameAm}
@@ -4536,8 +4824,8 @@ export default function App() {
                     onClick={() => setSelectedSubcategory('All')}
                     className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                       selectedSubcategory === 'All'
-                        ? 'border-[#242024] bg-[#242024] text-white'
-                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal'
                     }`}
                   >
                     {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
@@ -4551,8 +4839,8 @@ export default function App() {
                       }
                       className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                         selectedSubcategory === sub
-                          ? 'border-[#242024] bg-[#242024] text-white'
-                          : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-[#242024]'
+                          ? 'border-charcoal bg-charcoal text-white'
+                          : 'border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal'
                       }`}
                     >
                       {sub}
@@ -4566,7 +4854,7 @@ export default function App() {
           {/* Curated Boutique Feed Header & Controls */}
           <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-semibold text-[#242024] sm:text-3xl">
+              <h2 className="font-display text-2xl font-semibold text-charcoal sm:text-3xl">
                 {view === 'wishlist'
                   ? language === 'en'
                     ? 'Wishlist Collection'
@@ -4599,7 +4887,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#242024] focus:border-[#242024] focus:outline-none"
+                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal focus:border-charcoal focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>
@@ -4615,7 +4903,7 @@ export default function App() {
                   onClick={() => setGridColumns(3)}
                   aria-label="3 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 3 ? 'bg-[#242024] text-white' : 'text-[#52525B]'
+                    gridColumns === 3 ? 'bg-charcoal text-white' : 'text-[#52525B]'
                   }`}
                 >
                   3×
@@ -4625,7 +4913,7 @@ export default function App() {
                   onClick={() => setGridColumns(4)}
                   aria-label="4 column grid"
                   className={`h-9 px-2.5 text-xs font-bold tabular-nums ${
-                    gridColumns === 4 ? 'bg-[#242024] text-white' : 'text-[#52525B]'
+                    gridColumns === 4 ? 'bg-charcoal text-white' : 'text-[#52525B]'
                   }`}
                 >
                   4×
@@ -4658,7 +4946,7 @@ export default function App() {
             </div>
           ) : results.length === 0 ? (
             <div className="border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-[#70243A]" />
+              <Store className="mx-auto h-10 w-10 text-accent-strong" />
               <p className="mx-auto mt-3 max-w-md text-sm text-[#52525B]">
                 {view === 'wishlist' ? t.wishlistEmpty : t.empty}
               </p>
@@ -4668,7 +4956,7 @@ export default function App() {
                   resetAllFilters();
                   setView('shop');
                 }}
-                className="mt-5 min-h-[42px] bg-[#70243A] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#57192C]"
+                className="mt-5 min-h-[42px] bg-charcoal px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-accent-strong"
               >
                 {t.clearFilters}
               </button>
@@ -4705,13 +4993,13 @@ export default function App() {
                       setShowCategoryDrawer(true);
                     }
                   }}
-                  className="group flex flex-col justify-between overflow-hidden rounded-[4px] border border-dashed border-[#D4D4D8] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-[#242024] md:hidden"
+                  className="group flex flex-col justify-between overflow-hidden rounded-[4px] border border-dashed border-[#D4D4D8] bg-[#FFFFFF] p-3 text-left transition-colors hover:border-charcoal md:hidden"
                 >
-                  <div className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-[2px] bg-[#FAF7F2] p-4 text-center">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[#242024] transition-colors group-hover:border-[#242024] group-hover:bg-[#242024] group-hover:text-white">
+                  <div className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-[2px] bg-background p-4 text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-charcoal transition-colors group-hover:border-charcoal group-hover:bg-charcoal group-hover:text-white">
                       <LayoutGrid className="h-5 w-5" />
                     </div>
-                    <p className="mt-3 text-xs font-semibold text-[#242024]">
+                    <p className="mt-3 text-xs font-semibold text-charcoal">
                       {hasAnyDiscoveryFilter || view === 'wishlist'
                         ? language === 'en'
                           ? 'See Full Collection'
@@ -4728,7 +5016,7 @@ export default function App() {
                   </div>
 
                   <div className="mt-2 pt-2">
-                    <span className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#70243A] px-3 text-[11px] font-semibold text-white whitespace-nowrap transition-colors group-hover:bg-[#57192C]">
+                    <span className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[2px] bg-charcoal px-3 text-[11px] font-semibold text-white whitespace-nowrap transition-colors group-hover:bg-accent-strong">
                       <span>{language === 'en' ? 'Browse All' : 'ሁሉንም ይዩ'}</span>
                       <ArrowRight className="h-3 w-3 shrink-0" />
                     </span>
@@ -4750,7 +5038,7 @@ export default function App() {
           {/* Recently Viewed Strip (Shown only after viewing items) */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
             <section className="mt-8 border-t border-[#E5E7EB] pt-6">
-              <h2 className="mb-3.5 font-display text-xl font-semibold text-[#242024] sm:text-2xl">
+              <h2 className="mb-3.5 font-display text-xl font-semibold text-charcoal sm:text-2xl">
                 {t.recentlyViewed}
               </h2>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:px-0">
@@ -4759,23 +5047,27 @@ export default function App() {
                     key={`recent-${p.id}`}
                     type="button"
                     onClick={() => openProductDetails(p)}
-                    className="group flex w-[220px] shrink-0 items-center gap-3 rounded-[4px] border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-[#242024] sm:w-auto"
+                    className="group flex w-[220px] shrink-0 items-center gap-3 rounded-[4px] border border-[#E5E7EB] bg-white p-2.5 text-left transition-colors hover:border-charcoal sm:w-auto"
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-[#FAF7F2]">
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-background">
                       {p.images?.[0] && (
                         <img
-                          src={p.images[0]}
+                          src={getProductThumbnail(p, 0)}
                           alt={p.name}
+                          width={80}
+                          height={96}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-[#242024] group-hover:text-[#57192C]">
+                      <p className="line-clamp-2 text-xs leading-snug font-semibold text-charcoal group-hover:text-accent-strong-hover">
                         {language === 'en' ? p.name : p.nameAm}
                       </p>
-                      <p className="mt-1 text-xs font-bold whitespace-nowrap text-[#242024] tabular-nums lining-nums">
+                      <p className="mt-1 text-xs font-bold whitespace-nowrap text-charcoal tabular-nums lining-nums">
                         ETB {p.price.toLocaleString('en-US')}
                       </p>
                     </div>
@@ -4882,48 +5174,63 @@ export default function App() {
           aria-modal="true"
           aria-label={language === 'en' ? 'Admin Dashboard' : 'የአስተዳዳሪ ዳሽቦርድ'}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 backdrop-blur-xs sm:p-4"
-          onClick={() => setShowAdminModal(false)}
+          onClick={() => {
+            if (currentUser?.role === 'merchant' && currentUser?.mustChangePin) return;
+            setShowAdminModal(false);
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="h-full w-full max-w-[1440px] overflow-hidden border border-[#E5E7EB] bg-[#FAF7F2] shadow-2xl sm:h-[94vh] sm:rounded-2xl"
+            className="h-full w-full max-w-[1440px] overflow-hidden border border-[#E5E7EB] bg-background shadow-2xl sm:h-[94vh] sm:rounded-2xl"
           >
-            <StaffConsole
-              isModal
-              language={language}
-              currentUser={currentUser}
-              authToken={authToken}
-              onSignOut={handleSignOut}
-              products={products}
-              setProducts={handleStaffSetProducts}
-              categories={categories}
-              setCategories={setCategories}
-              onCreateCategory={handleCreateCategory}
-              onDeleteCategory={handleDeleteCategory}
-              promos={promos}
-              setPromos={handleStaffSetPromos}
-              branches={branches}
-              onSaveBranches={handleSaveBranches}
-              orders={orders}
-              supportMessages={supportMessages}
-              onReplySupport={handleReplySupport}
-              movements={movements}
-              shopSales={shopSales}
-              notifications={notifications}
-              onMarkNotificationsRead={handleMarkNotificationsRead}
-              onApproveProduct={handleApproveProduct}
-              onRecordShopSale={handleRecordShopSale}
-              onUpdateOrderStatus={handleUpdateOrderStatus}
-              onVerifyOrderPayment={handlePaymentDecision}
-              onAdjustStock={handleAdjustStock}
-              onBackToShop={() => setShowAdminModal(false)}
-              onUpdateProfile={handleUpdateProfile}
-              onOpenDownloads={() => {
-                setDownloadError(null);
-                setDownloadTab('expo');
-                setShowExpoModal(true);
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full w-full items-center justify-center bg-[#24242C] text-sm font-medium text-white">
+                  {language === 'en' ? 'Loading Admin Studio…' : 'የአስተዳዳሪ ስቱዲዮ በመጫን ላይ…'}
+                </div>
+              }
+            >
+              <StaffConsole
+                isModal
+                language={language}
+                currentUser={currentUser}
+                authToken={authToken}
+                onSignOut={handleSignOut}
+                products={products}
+                setProducts={handleStaffSetProducts}
+                categories={categories}
+                setCategories={setCategories}
+                onCreateCategory={handleCreateCategory}
+                onDeleteCategory={handleDeleteCategory}
+                promos={promos}
+                setPromos={handleStaffSetPromos}
+                branches={branches}
+                onSaveBranches={handleSaveBranches}
+                orders={orders}
+                supportMessages={supportMessages}
+                onReplySupport={handleReplySupport}
+                movements={movements}
+                shopSales={shopSales}
+                notifications={notifications}
+                onMarkNotificationsRead={handleMarkNotificationsRead}
+                onApproveProduct={handleApproveProduct}
+                onRecordShopSale={handleRecordShopSale}
+                onUpdateOrderStatus={handleUpdateOrderStatus}
+                onVerifyOrderPayment={handlePaymentDecision}
+                onAdjustStock={handleAdjustStock}
+                onBackToShop={() => {
+                  if (currentUser?.role === 'merchant' && currentUser?.mustChangePin) return;
+                  setShowAdminModal(false);
+                }}
+                onUpdateProfile={handleUpdateProfile}
+                onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
+                onOpenDownloads={() => {
+                  setDownloadError(null);
+                  setDownloadTab('expo');
+                  setShowExpoModal(true);
+                }}
+              />
+            </Suspense>
           </div>
         </div>
       )}
@@ -4931,67 +5238,134 @@ export default function App() {
       {/* Clean Dark Editorial Storefront Footer (Live-Synced with Admin Dashboard) */}
       <footer
         ref={footerRef}
-        className={`border-t border-[#27272A] bg-[#242024] text-white md:pb-5 ${
-          cartCount > 0 && cartSubtotal > 0 ? 'pb-32' : 'pb-20'
+        className={`border-t border-[#3A3A44] bg-[#24242C] text-white md:pb-5 ${
+          cartCount > 0 && cartSubtotal > 0
+            ? 'pb-[calc(9.25rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
         }`}
       >
         {(() => {
           const branchDepts: BranchDepartment[] = ['Women', 'Men', 'Kids'];
+          const selectedDept: BranchDepartment | null =
+            department === 'All' ? null : department;
 
-          const defaultHoursMatch =
-            !activeBranchInfo.hours ||
-            activeBranchInfo.hours.startsWith('Mon–Sat 9:') ||
-            activeBranchInfo.hours === 'Mon–Sun · 9 AM–9 PM';
+          const getFooterShopName = (dep: BranchDepartment) => {
+            if (language === 'en') {
+              return dep === 'Women'
+                ? 'Belika Women'
+                : dep === 'Men'
+                  ? 'Belika Men'
+                  : 'Belika Kids';
+            }
+            return dep === 'Women' ? 'ቤሊካ ሴቶች' : dep === 'Men' ? 'ቤሊካ ወንዶች' : 'ቤሊካ ልጆች';
+          };
+
+          const getShopPhone = (dep: BranchDepartment) =>
+            sanitizeRealBranchField(branches[dep]?.salesPhone);
+
+          const getShopTelegram = (dep: BranchDepartment) => {
+            const raw = sanitizeRealBranchField(branches[dep]?.telegramChannel);
+            return /^https?:\/\//i.test(raw) ? raw : '';
+          };
+
+          const getShopTikTok = (dep: BranchDepartment) => {
+            const raw = sanitizeRealBranchField(branches[dep]?.tiktokUrl);
+            return /^https?:\/\//i.test(raw) ? raw : '';
+          };
+
+          const savedHoursEn = sanitizeRealBranchField(activeBranchInfo.hours);
+          const savedHoursAm = sanitizeRealBranchField(activeBranchInfo.hoursAm);
           const footerHoursLabel =
             language === 'en'
-              ? defaultHoursMatch
-                ? 'Mon–Sun · 9 AM–9 PM'
-                : activeBranchInfo.hours
-              : defaultHoursMatch
-                ? 'ሰኞ–እሁድ · 3:00–3:00'
-                : activeBranchInfo.hoursAm;
+              ? savedHoursEn
+              : savedHoursEn
+                ? savedHoursAm && savedHoursEn === DEFAULT_BRANCHES[activeBranchInfo.department].hours
+                  ? savedHoursAm
+                  : savedHoursEn
+                : '';
+          const branchOpenStatus = savedHoursEn
+            ? evaluateOpenStatusFromHours(savedHoursEn, footerNowMs)
+            : null;
 
           const allFooterBranches = resolveFooterStoreBranches(branches, activeBranchInfo);
-          const deptFilteredBranches =
-            department === 'All'
-              ? allFooterBranches
-              : allFooterBranches.filter((loc) => branchServesDepartment(loc, department));
-          const footerBranches =
-            deptFilteredBranches.length > 0 ? deptFilteredBranches : allFooterBranches;
-          const showAllShopsDrawerMode = department === 'All' && allFooterBranches.length > 1;
 
-          const activeStoreBranch =
-            footerBranches.find((loc) => loc.id === selectedFooterBranchId) ??
-            footerBranches[0] ??
-            null;
-          const activeBranchDisplay = activeStoreBranch
-            ? formatFooterBranchLines(activeStoreBranch, language)
-            : null;
-          const footerCallPhone =
-            activeBranchDisplay?.phone || sanitizeRealBranchField(activeBranchInfo.salesPhone);
+          const getDeptBranchCard = (dep: BranchDepartment) => {
+            const branchInfo = branches[dep];
+            const rawStoreLocs = Array.isArray(branchInfo.storeLocations)
+              ? branchInfo.storeLocations
+              : null;
+            const depLocations = rawStoreLocs ?? allFooterBranches;
+            const exactDeptLoc =
+              depLocations.find(
+                (loc) => Array.isArray(loc.departments) && loc.departments.includes(dep),
+              ) ??
+              allFooterBranches.find(
+                (loc) => Array.isArray(loc.departments) && loc.departments.includes(dep),
+              ) ??
+              null;
+            const sharedLoc =
+              depLocations.find(
+                (loc) => !loc.departments || loc.departments.length === 0,
+              ) ?? null;
 
-          const rawPayments = getActivePaymentMethods(
-            activeBranchInfo,
-            language,
-            Boolean(authStatus.chapaConfigured),
-          );
-          const paymentOrder = (id: string) => {
-            if (id === 'telebirr') return 0;
-            if (id === 'chapa') return 1;
-            if (id === 'cod') return 99;
-            return 2;
+            const rawAddress = sanitizeRealBranchField(
+              language === 'en'
+                ? branchInfo.address
+                : branchInfo.addressAm || branchInfo.address,
+            );
+            const rawBranchMaps = sanitizeRealBranchField(branchInfo.mapsUrl);
+            const isCustomDeptAddress =
+              Boolean(rawAddress) &&
+              (branchInfo.address || '').trim() !== DEFAULT_BRANCHES[dep].address.trim();
+
+            const hasAdminLocations = rawStoreLocs !== null && rawStoreLocs.length > 0;
+            const matchedLoc = exactDeptLoc ?? sharedLoc;
+            const formatted = matchedLoc ? formatFooterBranchLines(matchedLoc, language) : null;
+            const locParts = [
+              formatted?.branchName,
+              formatted?.buildingLine,
+              formatted?.secondaryLine,
+            ].filter(Boolean);
+
+            let addressLine = '';
+            let candidateMaps = '';
+
+            if (exactDeptLoc) {
+              addressLine = locParts.join(' · ') || rawAddress;
+              candidateMaps = formatted?.mapsUrl || '';
+            } else if (isCustomDeptAddress) {
+              addressLine = rawAddress;
+              candidateMaps = rawBranchMaps || formatted?.mapsUrl || '';
+            } else if (matchedLoc) {
+              addressLine = locParts.join(' · ') || rawAddress;
+              candidateMaps = formatted?.mapsUrl || '';
+            } else if (!hasAdminLocations) {
+              addressLine = rawAddress;
+              candidateMaps = rawBranchMaps;
+            }
+
+            const mapsUrl = /^https?:\/\//i.test(candidateMaps) ? candidateMaps : '';
+            return {
+              addressLine,
+              mapsUrl,
+              hasBranch: Boolean(addressLine || mapsUrl),
+            };
           };
-          const footerPayments = [...rawPayments].sort(
-            (a, b) => paymentOrder(a.id) - paymentOrder(b.id),
-          );
 
-          const tiktokBranches = branchDepts.filter((d) => Boolean(branches[d].tiktokUrl?.trim()));
-          const telegramBranches = branchDepts.filter((d) =>
-            Boolean(branches[d].telegramChannel?.trim()),
-          );
+          const directPhone = selectedDept ? getShopPhone(selectedDept) : '';
+          const directTelegram = selectedDept ? getShopTelegram(selectedDept) : '';
+          const directTikTok = selectedDept ? getShopTikTok(selectedDept) : '';
+          const directActionCount =
+            (directPhone ? 1 : 0) + (directTelegram ? 1 : 0) + (directTikTok ? 1 : 0);
+
+          const visibleBranchCards = (selectedDept ? [selectedDept] : branchDepts).map((dep) => ({
+            dep,
+            ...getDeptBranchCard(dep),
+          }));
+          const showBranchesSection = selectedDept ? visibleBranchCards[0].hasBranch : true;
 
           const footerDeptNavItems = [
-            { id: 'All', labelEn: 'All Shops', labelAm: 'ሁሉም ሱቆች' },
+            { id: 'All', labelEn: 'All shops', labelAm: 'ሁሉም ሱቆች' },
             { id: 'Women', labelEn: 'Women', labelAm: 'የሴቶች' },
             { id: 'Men', labelEn: 'Men', labelAm: 'የወንዶች' },
             { id: 'Kids', labelEn: 'Kids', labelAm: 'የልጆች' },
@@ -5000,476 +5374,597 @@ export default function App() {
           const activeFooterDeptLabel =
             department === 'All'
               ? language === 'en'
-                ? 'All Shops'
+                ? 'All shops'
                 : 'ሁሉም ሱቆች'
-              : department;
+              : department === 'Women'
+                ? language === 'en'
+                  ? 'Women'
+                  : 'የሴቶች'
+                : department === 'Men'
+                  ? language === 'en'
+                    ? 'Men'
+                    : 'የወንዶች'
+                  : language === 'en'
+                    ? 'Kids'
+                    : 'የልጆች';
+
+          const branchesHeading =
+            language === 'en' ? 'Our branches' : 'የእኛ ቅርንጫፎች';
 
           const drawerBranches = allFooterBranches.filter((loc) =>
             branchServesDepartment(loc, branchDrawerFilter),
           );
 
+          const liveStatusLabel =
+            branchOpenStatus === null
+              ? ''
+              : branchOpenStatus
+                ? language === 'en'
+                  ? 'Open now'
+                  : 'አሁን ክፍት ነው'
+                : language === 'en'
+                  ? 'Closed'
+                  : 'ዝግ ነው';
+
+          const activeFooterPaymentLogos = FOOTER_PAYMENT_LOGOS.filter((pm) =>
+            isPaymentMethodActive(activeBranchInfo, pm.id),
+          );
+          const isFooterCodEnabled = isPaymentMethodActive(activeBranchInfo, 'cod');
+          const showFooterPayments = activeFooterPaymentLogos.length > 0 || isFooterCodEnabled;
+
           return (
             <>
-              <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
-                {/* 1. Top Brand & Department Switcher Row (Left) + Two-Line Hours (Right) */}
-                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3.5">
-                  <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
+              <div className="mx-auto max-w-[1440px] px-4 pt-3 pb-2 sm:px-6 md:py-5 lg:px-8">
+                {/* 1. Top Row: Logo + Divider + ONLINE STORE Left, "All shops" Outlined Pill Right */}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRefreshToHome}
+                    aria-label="Belika Online Store Home"
+                    className="inline-flex min-h-[48px] min-w-0 shrink-0 items-center gap-2 transition active:opacity-75 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <img
+                      src={belikaLogoWhiteText}
+                      alt="Belika"
+                      width={112}
+                      height={32}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-[26px] w-auto shrink-0 object-contain sm:h-8"
+                      draggable={false}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="h-[18px] w-px shrink-0 bg-white/25 max-[339px]:hidden"
+                    />
+                    <span className="font-sans text-[10.5px] leading-none font-semibold tracking-[0.1em] whitespace-nowrap text-accent uppercase max-[339px]:hidden sm:text-[11px]">
+                      Online Store
+                    </span>
+                  </button>
+
+                  <div ref={footerDeptMenuRef} className="relative shrink-0">
                     <button
                       type="button"
-                      onClick={handleRefreshToHome}
-                      aria-label="Belika Home"
-                      className="inline-flex shrink-0 items-center focus-visible:outline-2 focus-visible:outline-[#C5A46D]"
+                      aria-haspopup="menu"
+                      aria-expanded={showFooterDeptMenu}
+                      onClick={() => setShowFooterDeptMenu((prev) => !prev)}
+                      className="inline-flex min-h-[48px] items-center transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <BelikaWordmark variant="dark" size="sm" />
-                    </button>
-
-                    <div ref={footerDeptMenuRef} className="relative shrink-0">
-                      <button
-                        type="button"
-                        aria-haspopup="menu"
-                        aria-expanded={showFooterDeptMenu}
-                        onClick={() => setShowFooterDeptMenu((prev) => !prev)}
-                        className={
-                          department === 'All'
-                            ? 'inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white transition hover:border-[#C5A46D]/70 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#C5A46D] sm:px-3 sm:text-xs'
-                            : 'inline-flex items-center gap-1 rounded-lg px-1 py-0.5 font-display text-lg font-bold tracking-tight whitespace-nowrap text-[#C5A46D] transition hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#C5A46D] sm:gap-1.5 sm:px-1.5 sm:text-2xl'
-                        }
-                      >
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-transparent px-3 py-1.5 text-[12px] leading-none font-medium whitespace-nowrap text-white transition hover:border-accent hover:text-accent active:border-accent active:bg-white/10">
                         <span>{activeFooterDeptLabel}</span>
                         <ChevronDown
-                          className={`shrink-0 transition-transform ${
-                            department === 'All'
-                              ? 'h-3 w-3 text-[#70243A]'
-                              : 'h-4 w-4 text-[#70243A] sm:h-5 sm:w-5'
-                          } ${showFooterDeptMenu ? 'rotate-180' : ''}`}
+                          className={`h-3.5 w-3.5 shrink-0 text-accent transition-transform ${
+                            showFooterDeptMenu ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    {showFooterDeptMenu && (
+                      <div
+                        role="menu"
+                        aria-label={language === 'en' ? 'Switch department' : 'ክፍል ይቀይሩ'}
+                        className="absolute top-full right-0 z-30 mt-1 min-w-[164px] rounded-xl border border-[#3A3A44] bg-[#24242C] p-1.5 shadow-2xl"
+                      >
+                        {footerDeptNavItems.map((item) => {
+                          const isCurrent = department === item.id;
+                          return (
+                            <button
+                              key={`footer-menu-${item.id}`}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setView('shop');
+                                setDepartment(item.id);
+                                setSelectedCategory('All');
+                                setSelectedSubcategory('All');
+                                setExpandedFooterList(null);
+                                setShowFooterDeptMenu(false);
+                                scrollToCatalog();
+                              }}
+                              className={`flex min-h-[48px] w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition active:bg-white/15 ${
+                                isCurrent
+                                  ? 'bg-accent/15 text-accent'
+                                  : 'text-[#B8B8C0] hover:bg-white/10 hover:text-accent'
+                              }`}
+                            >
+                              <span>{language === 'en' ? item.labelEn : item.labelAm}</span>
+                              {isCurrent && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Delivery Tagline + Live Opening Hours Status */}
+                <div className="mt-1 space-y-1 text-[12px] leading-snug text-[#B8B8C0] md:flex md:items-center md:gap-4 md:space-y-0">
+                  <p>
+                    {language === 'en'
+                      ? 'Same-day Addis Ababa delivery'
+                      : 'በተመሳሳይ ቀን በአዲስ አበባ ማድረስ'}
+                  </p>
+                  {footerHoursLabel && (
+                    <p className="flex items-center gap-1.5">
+                      {branchOpenStatus !== null && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                              branchOpenStatus ? 'bg-[#22C55E]' : 'bg-[#8E8E98]'
+                            }`}
+                          />
+                          <span
+                            className={branchOpenStatus ? 'font-medium text-white' : 'text-[#B8B8C0]'}
+                          >
+                            {liveStatusLabel}
+                          </span>
+                          <span aria-hidden="true" className="text-[#5A5A66]">
+                            ·
+                          </span>
+                        </>
+                      )}
+                      <span className="truncate">{footerHoursLabel}</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* 3. Top Buttons: Direct one-tap links for single department, or 3-row inline lists for All shops */}
+                {selectedDept ? (
+                  directActionCount > 0 && (
+                    <div className="mt-3 md:max-w-md">
+                      <div
+                        className={`grid gap-2 ${
+                          directActionCount === 3
+                            ? 'grid-cols-3'
+                            : directActionCount === 2
+                              ? 'grid-cols-2'
+                              : 'grid-cols-1'
+                        }`}
+                      >
+                        {directPhone && (
+                          <a
+                            href={`tel:${directPhone.replace(/\s+/g, '')}`}
+                            aria-label={
+                              language === 'en'
+                                ? `Call ${getFooterShopName(selectedDept)}`
+                                : `ወደ ${getFooterShopName(selectedDept)} ይደውሉ`
+                            }
+                            className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border border-transparent bg-[#2E2E38] px-2 text-[12px] font-medium text-white transition hover:bg-[#383844] hover:text-accent active:scale-[0.98] active:bg-[#3A3A46]"
+                          >
+                            <Phone className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                            <span className="truncate whitespace-nowrap">
+                              {language === 'en' ? 'Call' : 'ደውል'}
+                            </span>
+                          </a>
+                        )}
+
+                        {directTelegram && (
+                          <a
+                            href={directTelegram}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={
+                              language === 'en'
+                                ? `Open ${getFooterShopName(selectedDept)} Telegram`
+                                : `የ${getFooterShopName(selectedDept)} ቴሌግራም ክፈት`
+                            }
+                            className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border border-transparent bg-[#2E2E38] px-2 text-[12px] font-medium text-white transition hover:bg-[#383844] hover:text-accent active:scale-[0.98] active:bg-[#3A3A46]"
+                          >
+                            <TelegramIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span className="truncate whitespace-nowrap">
+                              {language === 'en' ? 'Telegram' : 'ቴሌግራም'}
+                            </span>
+                          </a>
+                        )}
+
+                        {directTikTok && (
+                          <a
+                            href={directTikTok}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={
+                              language === 'en'
+                                ? `Open ${getFooterShopName(selectedDept)} TikTok`
+                                : `የ${getFooterShopName(selectedDept)} ቲክቶክ ክፈት`
+                            }
+                            className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border border-transparent bg-[#2E2E38] px-2 text-[12px] font-medium text-white transition hover:bg-[#383844] hover:text-accent active:scale-[0.98] active:bg-[#3A3A46]"
+                          >
+                            <TikTokIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span className="truncate whitespace-nowrap">TikTok</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <div className="mt-3 md:max-w-md">
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={expandedFooterList === 'call'}
+                        onClick={() => {
+                          setOpenFooterSection(null);
+                          setExpandedFooterList((prev) => (prev === 'call' ? null : 'call'));
+                        }}
+                        className={`inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium transition active:scale-[0.98] active:bg-[#3A3A46] ${
+                          expandedFooterList === 'call'
+                            ? 'border-accent bg-[#2E2E38] text-accent'
+                            : 'border-transparent bg-[#2E2E38] text-white hover:bg-[#383844] hover:text-accent'
+                        }`}
+                      >
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                        <span className="truncate whitespace-nowrap">
+                          {language === 'en' ? 'Call' : 'ደውል'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-expanded={expandedFooterList === 'telegram'}
+                        onClick={() => {
+                          setOpenFooterSection(null);
+                          setExpandedFooterList((prev) =>
+                            prev === 'telegram' ? null : 'telegram',
+                          );
+                        }}
+                        className={`inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium transition active:scale-[0.98] active:bg-[#3A3A46] ${
+                          expandedFooterList === 'telegram'
+                            ? 'border-accent bg-[#2E2E38] text-accent'
+                            : 'border-transparent bg-[#2E2E38] text-white hover:bg-[#383844] hover:text-accent'
+                        }`}
+                      >
+                        <TelegramIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                        <span className="truncate whitespace-nowrap">
+                          {language === 'en' ? 'Telegram' : 'ቴሌግራም'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-expanded={expandedFooterList === 'tiktok'}
+                        onClick={() => {
+                          setOpenFooterSection(null);
+                          setExpandedFooterList((prev) => (prev === 'tiktok' ? null : 'tiktok'));
+                        }}
+                        className={`inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-[6px] border px-2 text-[12px] font-medium transition active:scale-[0.98] active:bg-[#3A3A46] ${
+                          expandedFooterList === 'tiktok'
+                            ? 'border-accent bg-[#2E2E38] text-accent'
+                            : 'border-transparent bg-[#2E2E38] text-white hover:bg-[#383844] hover:text-accent'
+                        }`}
+                      >
+                        <TikTokIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                        <span className="truncate whitespace-nowrap">TikTok</span>
+                      </button>
+                    </div>
+
+                    {expandedFooterList === 'call' && (
+                      <div className="mt-2 space-y-1.5" role="region" aria-label="Call a shop">
+                        {branchDepts.map((dep) => {
+                          const phone = getShopPhone(dep);
+                          if (!phone) {
+                            return (
+                              <div
+                                key={`foot-call-${dep}`}
+                                className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[6px] border border-[#3A3A44] bg-[#2E2E38]/60 px-3 py-2 text-[13px] text-[#8E8E98]"
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  <Phone className="h-4 w-4 shrink-0 text-[#8E8E98]" aria-hidden="true" />
+                                  <span className="truncate font-medium">{getFooterShopName(dep)}</span>
+                                </span>
+                                <span className="shrink-0 text-[11px]">
+                                  {language === 'en' ? 'Unavailable' : 'የለም'}
+                                </span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <a
+                              key={`foot-call-${dep}`}
+                              href={`tel:${phone.replace(/\s+/g, '')}`}
+                              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[6px] border border-[#3A3A44] bg-[#2E2E38] px-3 py-2 text-left text-[13px] text-white transition hover:border-accent active:scale-[0.99] active:bg-[#3A3A46]"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                                <span className="truncate font-medium">{getFooterShopName(dep)}</span>
+                              </span>
+                              <span className="flex shrink-0 items-center gap-2">
+                                <span className="font-sans text-[12px] text-[#B8B8C0] tabular-nums lining-nums">
+                                  {phone}
+                                </span>
+                                <ChevronRight className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {(expandedFooterList === 'telegram' || expandedFooterList === 'tiktok') && (
+                      <div
+                        className="mt-2 space-y-1.5"
+                        role="region"
+                        aria-label={
+                          expandedFooterList === 'telegram'
+                            ? 'Telegram channels'
+                            : 'TikTok channels'
+                        }
+                      >
+                        {branchDepts.map((dep) => {
+                          const isTikTok = expandedFooterList === 'tiktok';
+                          const url = isTikTok ? getShopTikTok(dep) : getShopTelegram(dep);
+                          if (!url) {
+                            return (
+                              <div
+                                key={`foot-${expandedFooterList}-${dep}`}
+                                className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[6px] border border-[#3A3A44] bg-[#2E2E38]/60 px-3 py-2 text-[13px] text-[#8E8E98]"
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  {isTikTok ? (
+                                    <TikTokIcon className="h-4 w-4 shrink-0 text-[#8E8E98]" />
+                                  ) : (
+                                    <TelegramIcon className="h-4 w-4 shrink-0 text-[#8E8E98]" />
+                                  )}
+                                  <span className="truncate font-medium">
+                                    {getFooterShopName(dep)}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-[11px]">
+                                  {language === 'en' ? 'Soon' : 'በቅርቡ'}
+                                </span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <a
+                              key={`foot-${expandedFooterList}-${dep}`}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[6px] border border-[#3A3A44] bg-[#2E2E38] px-3 py-2 text-left text-[13px] text-white transition hover:border-accent active:scale-[0.99] active:bg-[#3A3A46]"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                {isTikTok ? (
+                                  <TikTokIcon className="h-4 w-4 shrink-0 text-accent" />
+                                ) : (
+                                  <TelegramIcon className="h-4 w-4 shrink-0 text-accent" />
+                                )}
+                                <span className="truncate font-medium">
+                                  {getFooterShopName(dep)}
+                                </span>
+                              </span>
+                              <ChevronRight className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Sections Below: "Our branches" accordion + direct "Customer support" row */}
+                <div className="mt-3 divide-y divide-[#3A3A44] border-y border-[#3A3A44] md:grid md:grid-cols-12 md:items-start md:gap-6 md:divide-y-0 md:py-4">
+                  {/* 4a. Our branches (single card for active department, or 3 cards for All shops) */}
+                  {showBranchesSection && (
+                    <div className="md:col-span-8 md:space-y-2">
+                      <button
+                        type="button"
+                        aria-expanded={openFooterSection === 'branches'}
+                        onClick={() => {
+                          setExpandedFooterList(null);
+                          setOpenFooterSection((prev) => (prev === 'branches' ? null : 'branches'));
+                        }}
+                        className="flex min-h-[48px] w-full items-center justify-between gap-2 py-2 text-left text-[14px] font-normal text-white transition-colors hover:text-accent active:bg-white/5 active:text-accent md:hidden"
+                      >
+                        <span className="truncate">{branchesHeading}</span>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-accent transition-transform ${
+                            openFooterSection === 'branches' ? 'rotate-180' : ''
+                          }`}
                         />
                       </button>
 
-                      {showFooterDeptMenu && (
-                        <div
-                          role="menu"
-                          aria-label="Switch department"
-                          className="absolute top-full left-0 z-30 mt-2 min-w-[172px] rounded-xl border border-white/15 bg-[#242024] p-1.5 shadow-2xl"
-                        >
-                          {footerDeptNavItems.map((item) => {
-                            const isCurrent = department === item.id;
-                            return (
-                              <button
-                                key={`footer-menu-${item.id}`}
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setView('shop');
-                                  setDepartment(item.id);
-                                  setSelectedCategory('All');
-                                  setSelectedSubcategory('All');
-                                  setExpandedFooterChannel(null);
-                                  setShowFooterDeptMenu(false);
-                                  scrollToCatalog();
-                                }}
-                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
-                                  isCurrent
-                                    ? 'bg-[#70243A]/15 text-[#70243A]'
-                                    : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
-                                }`}
-                              >
-                                <span>{language === 'en' ? item.labelEn : item.labelAm}</span>
-                                {isCurrent && (
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#70243A]" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right leading-tight">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#70243A]">
-                      {language === 'en' ? "We're Open" : 'ክፍት ሰዓት'}
-                    </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-white sm:text-xs">
-                      {footerHoursLabel}
-                    </p>
-                  </div>
-                </div>
-
-                {/* 2 & 3 & 4. Department-Aware Channels, Admin-Synced Branch Location Card, Call Store & Customer Support */}
-                <div className="grid grid-cols-1 gap-4 border-b border-white/10 py-4 lg:grid-cols-12 lg:items-start lg:gap-6">
-                  {/* 2. Department-Aware Channels Section */}
-                  <div className="space-y-2.5 lg:col-span-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-                        {department === 'All'
-                          ? language === 'en'
-                            ? 'Our Channels'
-                            : 'የእኛ ቻናሎች'
-                          : language === 'en'
-                            ? `Our ${department} Channels`
-                            : `የ${department} ቻናሎች`}
+                      <h3 className="hidden text-[14px] font-normal text-white md:block">
+                        {branchesHeading}
                       </h3>
-                      <p className="text-xs text-[#A1A1AA]">
-                        {department === 'All'
-                          ? language === 'en'
-                            ? 'Tap to unfold Women, Men & Kids'
-                            : 'የሴቶች፣ የወንዶች እና የልጆች ለመክፈት ይንኩ'
-                          : language === 'en'
-                            ? `Direct ${department} links`
-                            : `የ${department} ቀጥታ ሊንኮች`}
-                      </p>
-                    </div>
 
-                    {department === 'All' ? (
-                      <div className="space-y-2">
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            aria-expanded={expandedFooterChannel === 'tiktok'}
-                            onClick={() =>
-                              setExpandedFooterChannel((prev) =>
-                                prev === 'tiktok' ? null : 'tiktok',
-                              )
-                            }
-                            className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                              expandedFooterChannel === 'tiktok'
-                                ? 'border-[#70243A] bg-white/15 text-white'
-                                : 'border-white/15 bg-white/5 text-white hover:border-white/40 hover:bg-white/10'
-                            }`}
-                          >
-                            <TikTokIcon className="h-3.5 w-3.5 text-white" />
-                            <span>TikTok</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-expanded={expandedFooterChannel === 'telegram'}
-                            onClick={() =>
-                              setExpandedFooterChannel((prev) =>
-                                prev === 'telegram' ? null : 'telegram',
-                              )
-                            }
-                            className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                              expandedFooterChannel === 'telegram'
-                                ? 'border-[#38bdf8] bg-[#0088cc]/25 text-white'
-                                : 'border-white/15 bg-white/5 text-white hover:border-[#38bdf8] hover:bg-[#0088cc]/15'
-                            }`}
-                          >
-                            <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
-                            <span>Telegram</span>
-                          </button>
-                        </div>
-
-                        {expandedFooterChannel && (
-                          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                {expandedFooterChannel === 'tiktok' ? (
-                                  tiktokBranches.length === 0 ? (
-                                    <span className="text-xs text-[#A1A1AA]">
-                                      {language === 'en'
-                                        ? 'TikTok channels are being updated.'
-                                        : 'የቲክቶክ ቻናሎች በቅርቡ ይዘመናሉ።'}
-                                    </span>
-                                  ) : (
-                                    tiktokBranches.map((dep) => (
-                                      <a
-                                        key={`unfold-tt-${dep}`}
-                                        href={branches[dep].tiktokUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white transition hover:border-[#70243A] hover:bg-white/20"
-                                      >
-                                        <TikTokIcon className="h-3 w-3" />
-                                        <span>{dep}</span>
-                                      </a>
-                                    ))
-                                  )
-                                ) : telegramBranches.length === 0 ? (
-                                  <span className="text-xs text-[#A1A1AA]">
-                                    {language === 'en'
-                                      ? 'Telegram channels are being updated.'
-                                      : 'የቴሌግራም ቻናሎች በቅርቡ ይዘመናሉ።'}
-                                  </span>
-                                ) : (
-                                  telegramBranches.map((dep) => (
-                                    <a
-                                      key={`unfold-tg-${dep}`}
-                                      href={branches[dep].telegramChannel}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#38bdf8]/30 bg-[#0088cc]/20 px-2.5 py-1 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/35"
-                                    >
-                                      <TelegramIcon className="h-3 w-3" />
-                                      <span>{dep}</span>
-                                    </a>
-                                  ))
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => setExpandedFooterChannel(null)}
-                                aria-label={language === 'en' ? 'Close channels' : 'ዝጋ'}
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-[#D4D4D8] transition hover:border-white/40 hover:text-white"
-                              >
-                                <X className="h-3 w-3" />
-                                <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {branches[department].tiktokUrl ? (
-                          <a
-                            href={branches[department].tiktokUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:border-white/40 hover:bg-white/15"
-                          >
-                            <TikTokIcon className="h-3.5 w-3.5 text-white" />
-                            <span>TikTok</span>
-                          </a>
-                        ) : null}
-                        {branches[department].telegramChannel ? (
-                          <a
-                            href={branches[department].telegramChannel}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/30 bg-[#0088cc]/20 px-3 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#0088cc]/30"
-                          >
-                            <TelegramIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
-                            <span>Telegram</span>
-                          </a>
-                        ) : null}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3 & 4. Admin-Synced Branch Location Card + Call Store & Customer Support Row */}
-                  <div className="space-y-2.5 lg:col-span-6">
-                    {/* 3. Dynamic Branch Location Card */}
-                    {showAllShopsDrawerMode ? (
-                      /* All Shops with 2+ Branches: Single Compact Summary Card Opening Slide-Up Drawer */
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBranchDrawerFilter('All');
-                          setExpandedDrawerBranchId(activeStoreBranch?.id ?? allFooterBranches[0]?.id ?? null);
-                          setShowBranchDrawer(true);
-                        }}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left transition hover:border-[#70243A]/60 hover:bg-white/[0.07]"
+                      <div
+                        className={`${
+                          openFooterSection === 'branches' ? 'block pb-3' : 'hidden'
+                        } md:block md:pb-0`}
                       >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold tracking-wide text-white">
-                              {activeBranchDisplay?.branchName ||
-                                (language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች')}
-                            </span>
-                            <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
-                              {language === 'en'
-                                ? `${allFooterBranches.length} Branches`
-                                : `${allFooterBranches.length} ቅርንጫፎች`}
-                            </span>
-                          </div>
-                          {(activeBranchDisplay?.buildingLine || activeBranchDisplay?.secondaryLine) && (
-                            <p className="truncate text-xs text-[#A1A1AA]">
-                              {[activeBranchDisplay.buildingLine, activeBranchDisplay.secondaryLine]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </p>
-                          )}
-                        </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#70243A] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" />
-                          <span>{language === 'en' ? 'Branches' : 'ቅርንጫፎች'}</span>
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                        </span>
-                      </button>
-                    ) : (
-                      activeBranchDisplay && (
-                        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
-                          {(activeBranchDisplay.branchName || footerBranches.length > 1) && (
-                            <div className="flex items-center justify-between gap-2">
-                              {footerBranches.length > 1 ? (
-                                <div ref={footerBranchMenuRef} className="relative">
-                                  <button
-                                    type="button"
-                                    aria-haspopup="menu"
-                                    aria-expanded={showFooterBranchMenu}
-                                    onClick={() => setShowFooterBranchMenu((prev) => !prev)}
-                                    className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-bold tracking-wide text-white transition hover:bg-white/10 hover:text-[#57192C] focus-visible:outline-2 focus-visible:outline-[#70243A]"
-                                  >
-                                    <span>
-                                      {activeBranchDisplay.branchName ||
-                                        (language === 'en' ? 'Select Branch' : 'ቅርንጫፍ ይምረጡ')}
-                                    </span>
-                                    <ChevronDown
-                                      className={`h-3.5 w-3.5 shrink-0 text-[#70243A] transition-transform ${
-                                        showFooterBranchMenu ? 'rotate-180' : ''
-                                      }`}
-                                    />
-                                  </button>
-
-                                  {showFooterBranchMenu && (
-                                    <div
-                                      role="menu"
-                                      aria-label="Switch store branch"
-                                      className="absolute top-full left-0 z-30 mt-1.5 min-w-[196px] rounded-xl border border-white/15 bg-[#242024] p-1.5 shadow-2xl"
-                                    >
-                                      {footerBranches.map((branchItem) => {
-                                        const itemDisplay = formatFooterBranchLines(branchItem, language);
-                                        const isSelected = branchItem.id === activeStoreBranch?.id;
-                                        const label =
-                                          itemDisplay.branchName ||
-                                          itemDisplay.buildingLine ||
-                                          itemDisplay.secondaryLine;
-                                        if (!label) return null;
-                                        return (
-                                          <button
-                                            key={`footer-branch-${branchItem.id}`}
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              setSelectedFooterBranchId(branchItem.id);
-                                              setShowFooterBranchMenu(false);
-                                            }}
-                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
-                                              isSelected
-                                                ? 'bg-[#70243A]/15 text-[#70243A]'
-                                                : 'text-[#E4E4E7] hover:bg-white/10 hover:text-white'
-                                            }`}
-                                          >
-                                            <span className="truncate">{label}</span>
-                                            {isSelected && (
-                                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#70243A]" />
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
-                              ) : (
-                                <h3 className="text-xs font-bold tracking-wide text-white">
-                                  {activeBranchDisplay.branchName}
-                                </h3>
-                              )}
-
-                              {footerBranches.length > 1 && (
-                                <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
-                                  {language === 'en'
-                                    ? `${footerBranches.length} Branches`
-                                    : `${footerBranches.length} ቅርንጫፎች`}
-                                </span>
-                              )}
-                            </div>
-                          )}
-
-                          {(activeBranchDisplay.buildingLine ||
-                            activeBranchDisplay.secondaryLine ||
-                            activeBranchDisplay.mapsUrl) && (
+                        <div
+                          className={
+                            selectedDept
+                              ? 'space-y-2 md:max-w-md md:space-y-0'
+                              : 'space-y-2 md:grid md:grid-cols-3 md:gap-2.5 md:space-y-0'
+                          }
+                        >
+                          {visibleBranchCards.map(({ dep, addressLine, mapsUrl }) => (
                             <div
-                              className={`flex items-center justify-between gap-3 ${
-                                activeBranchDisplay.branchName || footerBranches.length > 1
-                                  ? 'mt-1.5'
-                                  : ''
+                              key={`branch-card-${dep}`}
+                              className={`flex items-center justify-between gap-3 rounded-[6px] border p-2.5 transition ${
+                                selectedDept
+                                  ? 'border-accent bg-accent/15'
+                                  : 'border-[#3A3A44] bg-[#2E2E38] md:flex-col md:items-stretch'
                               }`}
                             >
-                              {(activeBranchDisplay.buildingLine || activeBranchDisplay.secondaryLine) && (
-                                <div className="min-w-0 space-y-0.5 text-xs">
-                                  {activeBranchDisplay.buildingLine && (
-                                    <p className="truncate font-semibold text-white">
-                                      {activeBranchDisplay.buildingLine}
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <p className="truncate text-[13px] font-medium text-white">
+                                  {getFooterShopName(dep)}
+                                </p>
+                                {addressLine ? (
+                                  <p className="line-clamp-2 text-[11.5px] leading-snug text-[#B8B8C0]">
+                                    {addressLine}
+                                  </p>
+                                ) : (
+                                  !selectedDept && (
+                                    <p className="text-[11.5px] leading-snug text-[#8E8E98]">
+                                      {language === 'en' ? 'Address unavailable' : 'አድራሻ የለም'}
                                     </p>
-                                  )}
-                                  {activeBranchDisplay.secondaryLine && (
-                                    <p className="text-[#A1A1AA]">{activeBranchDisplay.secondaryLine}</p>
-                                  )}
-                                </div>
-                              )}
-
-                              {activeBranchDisplay.mapsUrl && (
+                                  )
+                                )}
+                              </div>
+                              {mapsUrl && (
                                 <a
-                                  href={activeBranchDisplay.mapsUrl}
+                                  href={mapsUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#70243A] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#57192C]"
+                                  aria-label={
+                                    language === 'en'
+                                      ? `Open ${getFooterShopName(dep)} map`
+                                      : `የ${getFooterShopName(dep)} ካርታ ክፈት`
+                                  }
+                                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] border border-[#3A3A44] bg-[#24242C] px-3 text-xs font-medium whitespace-nowrap text-accent transition hover:border-accent active:scale-[0.98] active:bg-[#3A3A46]"
                                 >
-                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-white" />
-                                  <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
+                                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  <span>{language === 'en' ? 'Map' : 'ካርታ'}</span>
                                 </a>
                               )}
                             </div>
-                          )}
+                          ))}
                         </div>
-                      )
-                    )}
-
-                    {/* 4. Call Store & Customer Support Buttons (Single-Line Side-by-Side) */}
-                    <div className={footerCallPhone ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>
-                      {footerCallPhone && (
-                        <a
-                          href={`tel:${footerCallPhone}`}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white px-2.5 py-2 text-xs font-bold whitespace-nowrap text-[#242024] transition hover:bg-[#F4F4F5] sm:gap-2 sm:px-3.5"
-                        >
-                          <Phone className="h-3.5 w-3.5 shrink-0 text-[#242024]" />
-                          <span className="whitespace-nowrap">
-                            {language === 'en' ? 'Call Store' : 'ወደ ሱቅ ይደውሉ'}
-                          </span>
-                        </a>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSupportOrderId(undefined);
-                          setShowSupportModal(true);
-                        }}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#242024] px-2.5 py-2 text-xs font-bold whitespace-nowrap text-white transition hover:border-[#70243A] hover:bg-white/10 sm:gap-2 sm:px-3.5"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#70243A]" />
-                        <span className="whitespace-nowrap">
-                          {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
-                        </span>
-                      </button>
+                      </div>
                     </div>
+                  )}
+
+                  {/* 4b. Direct full-width Customer support row */}
+                  <div className={showBranchesSection ? 'md:col-span-4 md:space-y-2' : 'md:col-span-12 md:max-w-sm md:space-y-2'}>
+                    <h3 className="hidden text-[14px] font-normal text-white md:block">
+                      {language === 'en' ? 'Support' : 'ድጋፍ'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupportOrderId(undefined);
+                        setSupportDepartment(
+                          department === 'Men' || department === 'Kids' ? department : 'Women',
+                        );
+                        setShowSupportModal(true);
+                      }}
+                      className="flex min-h-[48px] w-full items-center justify-between gap-3 py-2 text-left text-[14px] font-normal text-white transition hover:text-accent active:bg-white/5 active:text-accent md:rounded-[6px] md:border md:border-[#3A3A44] md:bg-[#2E2E38] md:px-3 md:hover:border-accent md:active:scale-[0.98] md:active:bg-[#3A3A46]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <MessageCircle className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                        <span className="truncate">
+                          {language === 'en' ? 'Customer support' : 'የደንበኛ ድጋፍ'}
+                        </span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
 
-                {/* 5. Single-Line "WE ACCEPT" Row & Bottom Line */}
-                <div className="flex flex-col items-center gap-2.5 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex max-w-full flex-nowrap items-center justify-center gap-1.5 sm:justify-start">
-                    <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                      {language === 'en' ? 'We Accept' : 'ክፍያ'}
-                    </span>
-                    <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5">
-                      {footerPayments.map((pm) => {
-                        const customLogo = activeBranchInfo.paymentLogos?.[pm.id]?.trim();
-                        return (
+                {/* 5. "We accept" + Active Official Payment Logos Grid + Cash on delivery */}
+                {showFooterPayments && (
+                  <div className="mt-3">
+                    <p className="text-[12px] text-[#B8B8C0]">
+                      {language === 'en' ? 'We accept' : 'የምንቀበላቸው ክፍያዎች'}
+                    </p>
+
+                    {activeFooterPaymentLogos.length > 0 && (
+                      <div className="mt-2 grid grid-cols-3 gap-2 md:max-w-[420px]">
+                        {activeFooterPaymentLogos.map((pm) => (
                           <div
                             key={`foot-pay-${pm.id}`}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] py-0.5 pr-2.5 pl-1 sm:py-1 sm:pr-3 sm:pl-1.5 transition-colors hover:border-white/30"
+                            title={pm.name}
+                            className="flex h-[48px] min-w-0 items-center justify-center rounded-[6px] bg-white px-[10px] py-[6px]"
                           >
-                            <PaymentLogoBadge
-                              method={pm.id}
-                              customLogoUrl={customLogo}
-                              size="xs"
-                              className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 rounded-[2px] shadow-none"
+                            <img
+                              src={pm.src}
+                              alt={pm.name}
+                              width={88}
+                              height={28}
+                              className={`h-auto w-auto max-w-full ${pm.maxHeightClass} object-contain`}
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
                             />
-                            <span className="whitespace-nowrap text-[10px] font-semibold tracking-tight text-white sm:text-[11px]">
-                              {pm.shortLabel}
-                            </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                        ))}
+                      </div>
+                    )}
 
-                  <p className="text-center text-[11px] text-[#71717A] sm:text-right">
-                    © {new Date().getFullYear()} Belika Online Store · Same-Day Addis Ababa Delivery
-                  </p>
+                    {isFooterCodEnabled && (
+                      <p className="mt-2 flex items-center gap-1.5 text-[12px] text-[#B8B8C0]">
+                        <Banknote className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                        <span>
+                          {language === 'en' ? 'Cash on delivery' : 'ሲደርስ በጥሬ ገንዘብ'}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* 6. Small Centered Row: Returns · Privacy · Terms */}
+                <div className="mt-1.5 flex items-center justify-center gap-1 text-[12px] text-[#B8B8C0]">
+                  <button
+                    type="button"
+                    onClick={() => setActivePolicyModal('returns')}
+                    className="inline-flex min-h-[48px] items-center rounded-[6px] px-2 transition-colors hover:text-accent active:bg-white/5 active:text-accent"
+                  >
+                    {language === 'en' ? 'Returns' : 'መመለሻ'}
+                  </button>
+                  <span aria-hidden="true" className="text-[#5A5A66]">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActivePolicyModal('privacy')}
+                    className="inline-flex min-h-[48px] items-center rounded-[6px] px-2 transition-colors hover:text-accent active:bg-white/5 active:text-accent"
+                  >
+                    {language === 'en' ? 'Privacy' : 'ግላዊነት'}
+                  </button>
+                  <span aria-hidden="true" className="text-[#5A5A66]">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActivePolicyModal('terms')}
+                    className="inline-flex min-h-[48px] items-center rounded-[6px] px-2 transition-colors hover:text-accent active:bg-white/5 active:text-accent"
+                  >
+                    {language === 'en' ? 'Terms' : 'ውሎች'}
+                  </button>
+                </div>
+
+                {/* 7. Centered Copyright Line + Back to top */}
+                <p className="-mt-1 text-center text-[11px] text-[#8E8E98]">
+                  {language === 'en'
+                    ? `© ${new Date().getFullYear()} Belika Online Store`
+                    : `© ${new Date().getFullYear()} ቤሊካ ኦንላይን ሱቅ`}
+                </p>
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                    className="inline-flex min-h-[48px] items-center gap-1 rounded-[6px] px-3 text-[11.5px] text-[#B8B8C0] transition-colors hover:text-accent active:bg-white/5 active:text-accent"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{language === 'en' ? 'Back to top' : 'ወደ ላይ ተመለስ'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -5484,7 +5979,7 @@ export default function App() {
                 >
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-lg rounded-t-2xl border border-white/15 bg-[#242024] p-4 pb-6 text-white shadow-2xl sm:rounded-2xl sm:p-5"
+                    className="w-full max-w-lg rounded-t-2xl border border-white/15 bg-charcoal p-4 pb-6 text-white shadow-2xl sm:rounded-2xl sm:p-5"
                   >
                     <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
 
@@ -5493,7 +5988,7 @@ export default function App() {
                         <h3 className="text-sm font-bold text-white">
                           {language === 'en' ? 'Store Branches' : 'የመደብር ቅርንጫፎች'}
                         </h3>
-                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E4CDD3]">
+                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-accent-border">
                           {allFooterBranches.length}
                         </span>
                       </div>
@@ -5526,7 +6021,7 @@ export default function App() {
                             }}
                             className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                               isActive
-                                ? 'bg-[#70243A] text-white'
+                                ? 'bg-accent text-charcoal'
                                 : 'border border-white/15 bg-white/5 text-[#D4D4D8] hover:bg-white/10 hover:text-white'
                             }`}
                           >
@@ -5551,14 +6046,15 @@ export default function App() {
                             display.branchName || display.buildingLine || display.secondaryLine;
                           if (!rowTitle) return null;
                           const isExpanded = expandedDrawerBranchId === branchItem.id;
-                          const isActiveBranch = activeStoreBranch?.id === branchItem.id;
+                          const isActiveBranch =
+                            (selectedFooterBranchId || allFooterBranches[0]?.id) === branchItem.id;
 
                           return (
                             <div
                               key={`drawer-branch-${branchItem.id}`}
                               className={`overflow-hidden rounded-xl border transition ${
                                 isExpanded
-                                  ? 'border-[#70243A]/60 bg-white/[0.06]'
+                                  ? 'border-accent/60 bg-white/[0.06]'
                                   : 'border-white/10 bg-white/[0.03]'
                               }`}
                             >
@@ -5574,7 +6070,7 @@ export default function App() {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span
                                     className={`h-2 w-2 shrink-0 rounded-full ${
-                                      isActiveBranch ? 'bg-[#70243A]' : 'bg-white/25'
+                                      isActiveBranch ? 'bg-accent' : 'bg-white/25'
                                     }`}
                                   />
                                   <span className="truncate text-xs font-bold text-white sm:text-sm">
@@ -5589,7 +6085,7 @@ export default function App() {
                                     )}
                                 </div>
                                 {isExpanded ? (
-                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#70243A]" />
+                                  <ChevronUp className="h-4 w-4 shrink-0 text-accent" />
                                 ) : (
                                   <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
                                 )}
@@ -5615,7 +6111,7 @@ export default function App() {
                                       {display.phone && (
                                         <a
                                           href={`tel:${display.phone}`}
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#242024] transition hover:bg-[#F4F4F5]"
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-charcoal transition hover:bg-[#F4F4F5]"
                                         >
                                           <Phone className="h-3.5 w-3.5 shrink-0" />
                                           <span>
@@ -5628,7 +6124,7 @@ export default function App() {
                                           href={display.mapsUrl}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#70243A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#57192C]"
+                                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-accent-strong px-3 py-1.5 text-xs font-bold text-white transition hover:bg-accent-strong-hover"
                                         >
                                           <MapPin className="h-3.5 w-3.5 shrink-0" />
                                           <span>{language === 'en' ? 'Location' : 'አቅጣጫ'}</span>
@@ -5646,6 +6142,133 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {/* Compact Returns / Privacy / Terms Policy Modal */}
+              {activePolicyModal && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={
+                    activePolicyModal === 'returns'
+                      ? language === 'en'
+                        ? 'Returns policy'
+                        : 'የመመለሻ ፖሊሲ'
+                      : activePolicyModal === 'privacy'
+                        ? language === 'en'
+                          ? 'Privacy policy'
+                          : 'የግላዊነት ፖሊሲ'
+                        : language === 'en'
+                          ? 'Terms of service'
+                          : 'የአገልግሎት ውሎች'
+                  }
+                  onClick={() => setActivePolicyModal(null)}
+                  className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[1px] sm:items-center sm:p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md rounded-t-2xl border border-[#3A3A44] bg-[#24242C] p-5 text-white shadow-2xl sm:rounded-2xl"
+                  >
+                    <div className="flex items-center justify-between gap-3 border-b border-[#3A3A44] pb-3">
+                      <h3 className="text-[16px] font-semibold text-white">
+                        {activePolicyModal === 'returns'
+                          ? language === 'en'
+                            ? 'Returns & exchanges'
+                            : 'መመለሻ እና መለወጫ'
+                          : activePolicyModal === 'privacy'
+                            ? language === 'en'
+                              ? 'Privacy'
+                              : 'ግላዊነት'
+                            : language === 'en'
+                              ? 'Terms'
+                              : 'ውሎች'}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActivePolicyModal(null)}
+                        aria-label={language === 'en' ? 'Close' : 'ዝጋ'}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#B8B8C0] transition hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="mt-3 space-y-2.5 text-[13px] leading-relaxed text-[#B8B8C0]">
+                      {activePolicyModal === 'returns' &&
+                        (language === 'en' ? (
+                          <>
+                            <p>
+                              Unworn items with original tags and receipt can be exchanged for a
+                              different size or store credit within 7 days of delivery at any
+                              Belika branch in Addis Ababa.
+                            </p>
+                            <p>
+                              Need help with a size exchange? Reach us through Customer support or
+                              call the store during opening hours ({footerHoursLabel}).
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              ያልተለበሱ እና መለያቸው ያልተነሳ እቃዎች በደረሰኝ በ7 ቀናት ውስጥ በማንኛውም የቤሊካ አዲስ አበባ
+                              ቅርንጫፍ በሌላ መጠን መለወጥ ይቻላል።
+                            </p>
+                            <p>
+                              እርዳታ ከፈለጉ በደንበኛ ድጋፍ ወይም በስራ ሰዓት ({footerHoursLabel}) ወደ ሱቅ ይደውሉ።
+                            </p>
+                          </>
+                        ))}
+                      {activePolicyModal === 'privacy' &&
+                        (language === 'en' ? (
+                          <>
+                            <p>
+                              Belika collects only the name, phone number, delivery address, and
+                              payment reference needed to fulfill your order and keep you updated.
+                            </p>
+                            <p>
+                              We never sell your contact details. To update or remove your account
+                              details, contact Customer support anytime.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              ቤሊካ ትዕዛዝዎን ለማድረስ እና መረጃ ለመላክ አስፈላጊ የሆኑትን ስም፣ ስልክ ቁጥር፣ የማድረሻ
+                              አድራሻ እና የክፍያ ማረጋገጫ ብቻ ይጠቀማል።
+                            </p>
+                            <p>
+                              የግል መረጃዎን ለሶስተኛ ወገን አንሸጥም። መረጃዎን ለማስተካከል ወይም ለመሰረዝ የደንበኛ ድጋፍን
+                              ያግኙ።
+                            </p>
+                          </>
+                        ))}
+                      {activePolicyModal === 'terms' &&
+                        (language === 'en' ? (
+                          <>
+                            <p>
+                              All prices are listed in Ethiopian Birr (ETB). Same-day delivery
+                              applies across Addis Ababa for confirmed orders placed during store
+                              hours ({footerHoursLabel}).
+                            </p>
+                            <p>
+                              Bank transfer and mobile wallet orders are confirmed once payment
+                              proof is verified. Cash on delivery is available on eligible orders.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              ሁሉም ዋጋዎች በኢትዮጵያ ብር (ETB) የተቀመጡ ናቸው። በስራ ሰዓት ({footerHoursLabel})
+                              ለተረጋገጡ ትዕዛዞች በአዲስ አበባ ውስጥ በተመሳሳይ ቀን ማድረስ ይሰጣል።
+                            </p>
+                            <p>
+                              የባንክ እና የሞባይል ክፍያ ትዕዛዞች የክፍያ ማረጋገጫ ሲታይ ይረጋገጣሉ። ሲደርስ በጥሬ ገንዘብ
+                              መክፈልም ይቻላል።
+                            </p>
+                          </>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           );
         })()}
@@ -5654,14 +6277,14 @@ export default function App() {
       {/* Floating Compare Bar */}
       {compareIds.length > 0 && (
         <div
-          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-[#242024] bg-[#242024] px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
+          className={`fixed right-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-charcoal bg-charcoal px-4 py-2.5 text-white shadow-xl md:bottom-6 ${
             cartCount > 0 && cartSubtotal > 0 && view !== 'cart' && !selectedProduct && !showBagDrawer && !showCategoryDrawer
               ? 'bottom-[136px]'
               : 'bottom-[68px]'
           }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <Scale className="h-4 w-4 text-[#C5A46D]" />
+            <Scale className="h-4 w-4 text-accent" />
             <span>
               {compareIds.length}/2 {t.compare}
             </span>
@@ -5677,7 +6300,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowCompareModal(true)}
-              className="rounded-[2px] bg-[#70243A] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#57192C]"
+              className="rounded-[2px] bg-accent-strong px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-accent-strong-hover"
             >
               {t.compareNow}
             </button>
@@ -5692,23 +6315,23 @@ export default function App() {
         !selectedProduct &&
         !showBagDrawer &&
         !showCategoryDrawer && (
-          <div className="fixed inset-x-3 bottom-[68px] z-30 md:hidden">
+          <div className="fixed inset-x-3 bottom-[calc(68px+env(safe-area-inset-bottom))] z-30 md:hidden">
             <button
               type="button"
               onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-3 rounded-[4px] border border-[#57192C] bg-[#242024] px-4 py-2.5 text-left text-white shadow-[0_8px_24px_rgba(36,32,36,0.28)] transition hover:bg-[#2E292E] active:scale-[0.99]"
+              className="flex w-full items-center justify-between gap-2.5 rounded-[4px] border border-white/15 bg-charcoal px-3 py-2.5 text-left text-white shadow-[0_8px_24px_rgba(36,36,44,0.28)] transition hover:bg-charcoal-soft active:scale-[0.99] sm:gap-3 sm:px-4"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-[#70243A] text-white">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-accent text-charcoal">
                   <ShoppingBag className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs leading-snug font-bold tabular-nums">
+                  <p className="truncate text-xs leading-snug font-bold tabular-nums">
                     {language === 'en'
                       ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
                       : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
                   </p>
-                  <p className="truncate text-[10.5px] leading-tight text-[#E4CDD3]">
+                  <p className="truncate text-[10.5px] leading-tight text-accent-border">
                     {cartSubtotal >= FREE_DELIVERY_THRESHOLD
                       ? language === 'en'
                         ? 'Complimentary Addis delivery unlocked'
@@ -5719,7 +6342,7 @@ export default function App() {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-[#70243A] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-accent-strong px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
                 <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -5727,114 +6350,42 @@ export default function App() {
           </div>
         )}
 
-      {/* Customer Mobile Bottom Navigation Bar (Android & iOS safe-area aware) */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-[58px] grid-cols-5 border-t border-[#E7E1DA] bg-[#FFFFFF]/96 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(36,32,36,0.06)] backdrop-blur-md md:hidden"
-      >
-        <button
-          type="button"
-          aria-current={view === 'shop' && !showCategoryDrawer && selectedCategory === 'All' ? 'page' : undefined}
-          onClick={() => {
-            setShowCategoryDrawer(false);
-            setView('shop');
-          }}
-          className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10.5px] transition-colors ${
-            view === 'shop' && !showCategoryDrawer && selectedCategory === 'All'
-              ? 'font-bold text-[#70243A]'
-              : 'font-medium text-[#52525B]'
-          }`}
-        >
-          {view === 'shop' && !showCategoryDrawer && selectedCategory === 'All' && (
-            <span aria-hidden="true" className="absolute top-0 right-4 left-4 h-0.5 bg-[#70243A]" />
-          )}
-          <Store className="h-[19px] w-[19px]" strokeWidth={1.85} />
-          <span>{t.shop}</span>
-        </button>
-        <button
-          type="button"
-          aria-current={showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All') ? 'page' : undefined}
-          onClick={() => setShowCategoryDrawer(true)}
-          className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10.5px] transition-colors ${
-            showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
-              ? 'font-bold text-[#70243A]'
-              : 'font-medium text-[#52525B]'
-          }`}
-        >
-          {(showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')) && (
-            <span aria-hidden="true" className="absolute top-0 right-4 left-4 h-0.5 bg-[#70243A]" />
-          )}
-          <LayoutGrid className="h-[19px] w-[19px]" strokeWidth={1.85} />
-          <span>{t.categories}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setShowCategoryDrawer(false);
-            setShowCameraSearch(true);
-          }}
-          className="relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold text-[#70243A]"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F0E4E7] text-[#70243A]">
-            <Camera className="h-4 w-4" strokeWidth={2} />
-          </span>
-          <span className="leading-none">{language === 'en' ? 'Visual' : 'ካሜራ'}</span>
-        </button>
-        <button
-          type="button"
-          aria-current={view === 'wishlist' ? 'page' : undefined}
-          onClick={() => {
-            setShowCategoryDrawer(false);
-            setView('wishlist');
-          }}
-          className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10.5px] transition-colors ${
-            view === 'wishlist' ? 'font-bold text-[#70243A]' : 'font-medium text-[#52525B]'
-          }`}
-        >
-          {view === 'wishlist' && (
-            <span aria-hidden="true" className="absolute top-0 right-4 left-4 h-0.5 bg-[#70243A]" />
-          )}
-          <span className="relative inline-flex">
-            <Heart
-              className={`h-[19px] w-[19px] ${view === 'wishlist' ? 'fill-[#70243A] text-[#70243A]' : ''}`}
-              strokeWidth={1.85}
-            />
-            {favorites.length > 0 && (
-              <span className="absolute -top-1.5 -right-2.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[#70243A] px-1 text-[9px] font-bold text-white tabular-nums">
-                {favorites.length > 99 ? '99+' : favorites.length}
-              </span>
-            )}
-          </span>
-          <span>{t.wishlist}</span>
-        </button>
-        <button
-          type="button"
-          aria-current={showAuthModal ? 'page' : undefined}
-          onClick={() => {
-            setShowCategoryDrawer(false);
-            setAuthError(null);
-            setShowAuthModal(true);
-          }}
-          className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10.5px] transition-colors ${
-            showAuthModal ? 'font-bold text-[#70243A]' : 'font-medium text-[#52525B]'
-          }`}
-        >
-          {showAuthModal && (
-            <span aria-hidden="true" className="absolute top-0 right-4 left-4 h-0.5 bg-[#70243A]" />
-          )}
-          <span className="relative inline-flex">
-            <User className="h-[19px] w-[19px]" strokeWidth={1.85} />
-            {unreadNotificationCount > 0 && (
-              <span className="absolute -top-1 -right-1.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[#DC2626] px-1 text-[9px] font-bold text-white tabular-nums">
-                {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
-              </span>
-            )}
-          </span>
-          <span className="max-w-[64px] truncate whitespace-nowrap">
-            {currentUser ? currentUser.name.split(' ')[0] : language === 'en' ? 'Account' : 'መለያ'}
-          </span>
-        </button>
-      </nav>
+      {/* Shared Customer Mobile Bottom Navigation Bar (Android & iOS safe-area aware) */}
+      <MobileBottomNav
+        language={language}
+        activeTab={
+          showAuthModal
+            ? 'account'
+            : showCategoryDrawer || (view === 'shop' && selectedCategory !== 'All')
+              ? 'categories'
+              : view === 'wishlist'
+                ? 'wishlist'
+                : view === 'shop' && selectedCategory === 'All'
+                  ? 'shop'
+                  : null
+        }
+        wishlistCount={favorites.length}
+        unreadNotificationCount={unreadNotificationCount}
+        userName={currentUser?.name}
+        onSelectShop={() => {
+          setShowCategoryDrawer(false);
+          setView('shop');
+        }}
+        onSelectCategories={() => setShowCategoryDrawer(true)}
+        onSelectVisual={() => {
+          setShowCategoryDrawer(false);
+          setShowCameraSearch(true);
+        }}
+        onSelectWishlist={() => {
+          setShowCategoryDrawer(false);
+          setView('wishlist');
+        }}
+        onSelectAccount={() => {
+          setShowCategoryDrawer(false);
+          setAuthError(null);
+          setShowAuthModal(true);
+        }}
+      />
 
       {/* Modular Drawers & Modals */}
       {selectedProduct && (
@@ -5961,6 +6512,7 @@ export default function App() {
         language={language}
         products={products}
         telegramUrl={activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel}
+        paymentLogos={activeBranchInfo.paymentLogos}
         onClose={() => setTrackingOrder(null)}
         onCancelOrder={handleCustomerCancelOrder}
         onMessageSupport={(orderId) => {
@@ -5981,6 +6533,7 @@ export default function App() {
         localOrders={orders}
         initialOrderId={trackLookupOrderId}
         telegramUrl={activeBranchInfo.telegramSupport || activeBranchInfo.telegramChannel}
+        paymentLogos={activeBranchInfo.paymentLogos}
         onClose={() => setShowTrackLookupModal(false)}
         onCancelOrder={handleCustomerCancelOrder}
         onMessageSupport={(orderId) => {
@@ -6128,7 +6681,9 @@ export default function App() {
         onUseAddressInCheckout={handleUseAddressInCheckout}
         favoriteProductIds={favorites}
         onToggleFavorite={toggleFavorite}
+        authToken={authToken}
         onUpdateProfile={handleUpdateProfile}
+        onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
         onNavigateHome={() => {
           setShowAuthModal(false);
           setView('shop');
@@ -6150,6 +6705,12 @@ export default function App() {
             input?.focus();
           }, 120);
         }}
+        onOpenVisualSearch={() => {
+          setShowAuthModal(false);
+          setShowCategoryDrawer(false);
+          setShowCameraSearch(true);
+        }}
+        paymentLogos={activeBranchInfo.paymentLogos}
         onAddSingleToBag={(prod) => {
           const available = prod.variants?.find((v) => {
             const inCart = validCartItems
@@ -6202,6 +6763,7 @@ export default function App() {
         open={showSupportModal}
         language={language}
         activeBranchInfo={activeBranchInfo}
+        branches={branches}
         supportDepartment={supportDepartment}
         supportContact={supportContact}
         supportTopic={supportTopic}
@@ -6239,32 +6801,36 @@ export default function App() {
         onToast={setToast}
       />
 
-      <CameraSearchModal
-        open={showCameraSearch}
-        language={language}
-        products={publishedProducts}
-        onClose={() => setShowCameraSearch(false)}
-        onSelectProduct={(product) => openProductDetails(product)}
-        onApplyColorFilter={(colorName) => {
-          setView('shop');
-          setColorFilter(colorName);
-          setToast(
-            language === 'en'
-              ? `Filtered catalog by detected color: ${colorName}`
-              : `በተገኘው ቀለም (${colorName}) ተጣርቷል`,
-          );
-          scrollToCatalog();
-        }}
-      />
+      {showCameraSearch && (
+        <Suspense fallback={null}>
+          <CameraSearchModal
+            open={showCameraSearch}
+            language={language}
+            products={publishedProducts}
+            onClose={() => setShowCameraSearch(false)}
+            onSelectProduct={(product) => openProductDetails(product)}
+            onApplyColorFilter={(colorName) => {
+              setView('shop');
+              setColorFilter(colorName);
+              setToast(
+                language === 'en'
+                  ? `Filtered catalog by detected color: ${colorName}`
+                  : `በተገኘው ቀለም (${colorName}) ተጣርቷል`,
+              );
+              scrollToCatalog();
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Toast Feedback - Clean top-floating pill that never covers bottom bag summary or checkout button */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-[#242024]/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
+          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-charcoal/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
         >
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#70243A]" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
           <span className="truncate">{toast}</span>
         </div>
       )}

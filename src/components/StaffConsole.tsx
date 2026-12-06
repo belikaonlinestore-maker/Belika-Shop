@@ -4,6 +4,7 @@ import {
   Bell,
   Briefcase,
   ClipboardCheck,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -31,7 +32,7 @@ import {
   SupportMessage,
 } from '../data/belikaCatalog';
 import { useWaitlist } from './WaitlistManager';
-import { BelikaWordmark } from './BrandIcons';
+import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 import { safeReadJsonResponse } from '../utils/imageHelper';
 import {
   AdminDashboardModule,
@@ -62,6 +63,7 @@ interface StaffConsoleProps {
   onUpdateProfile?: (
     updated: Partial<AuthUser> & { currentPassword?: string; newPassword?: string },
   ) => Promise<{ ok: boolean; message?: string }>;
+  onUserUpdated?: (user: AuthUser) => void;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   categories: StoreCategory[];
@@ -123,6 +125,7 @@ export function StaffConsole({
   authToken,
   onSignOut,
   onUpdateProfile,
+  onUserUpdated,
   products,
   setProducts,
   categories,
@@ -207,8 +210,14 @@ export function StaffConsole({
     try {
       const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
-      const res = await fetch('/api/admin/customers', { credentials: 'include', headers });
-      const parsed = await safeReadJsonResponse<{ customers?: AuthUser[] }>(res);
+      const res = await fetch('/api/admin/customers?page=1&limit=50', {
+        credentials: 'include',
+        headers,
+      });
+      const parsed = await safeReadJsonResponse<{
+        customers?: AuthUser[];
+        pagination?: { page: number; limit: number; total: number; totalPages: number; hasMore: boolean };
+      }>(res);
       if (parsed.ok && Array.isArray(parsed.data?.customers)) {
         setRegisteredCustomers(parsed.data.customers);
       }
@@ -382,17 +391,22 @@ export function StaffConsole({
     .toUpperCase();
 
   return (
-    <div className={isModal ? 'flex h-full flex-col bg-[#FAF7F2]' : 'min-h-[calc(100vh-4rem)] bg-[#FAF7F2]'}>
+    <div className={isModal ? 'flex h-full flex-col bg-background' : 'min-h-[calc(100vh-4rem)] bg-background'}>
       <div className={`mx-auto flex w-full max-w-[1440px] flex-col lg:flex-row ${isModal ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>
         {/* Desktop Sidebar with Clean Avatar Profile Card */}
         <aside
-          className={`hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E7E1DA] lg:bg-[#FFFFFF] ${
+          className={`hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-[#FFFFFF] ${
             isModal ? 'lg:h-full' : 'lg:sticky lg:top-0 lg:h-screen'
           }`}
         >
           {/* Editorial Brand Header */}
-          <div className="flex items-center justify-between border-b border-[#C5A46D]/60 bg-[#70243A] px-4 py-3 text-white">
-            <BelikaWordmark variant="dark" size="sm" />
+          <div className="flex items-center justify-between border-b border-accent/60 bg-charcoal px-4 py-3 text-white">
+            <img
+              src={belikaLogoWhiteText}
+              alt="Belika"
+              className="h-7 w-auto shrink-0 object-contain"
+              draggable={false}
+            />
             <span className="text-[10px] font-medium tracking-wide text-white/80">
               {isOwner
                 ? language === 'en'
@@ -408,12 +422,12 @@ export function StaffConsole({
           <button
             type="button"
             onClick={() => setStaffTab('profile')}
-            className={`group flex w-full items-center gap-3 border-b border-[#E7E1DA] px-4 py-3.5 text-left transition-colors ${
-              staffTab === 'profile' ? 'bg-[#F0E4E7]/70' : 'hover:bg-[#FAF7F2]'
+            className={`group flex w-full items-center gap-3 border-b border-border px-4 py-3.5 text-left transition-colors ${
+              staffTab === 'profile' ? 'bg-accent-soft/70' : 'hover:bg-background'
             }`}
           >
             <div className="shrink-0">
-              <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[#E4CDD3] bg-[#70243A] text-xs font-bold text-white">
+              <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-accent-border bg-charcoal text-xs font-bold text-white">
                 {currentUser.avatarUrl ? (
                   <img
                     src={currentUser.avatarUrl}
@@ -427,12 +441,12 @@ export function StaffConsole({
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-[#242024] group-hover:text-[#70243A]">
+              <p className="truncate text-sm font-semibold text-charcoal group-hover:text-accent-strong">
                 {currentUser.name}
               </p>
               <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
                 {currentUser.jobTitle || (isOwner ? 'Store Owner' : 'Branch Merchant')}
-                <span className="mx-1 text-[#C5A46D]" aria-hidden="true">·</span>
+                <span className="mx-1 text-accent" aria-hidden="true">·</span>
                 {currentUser.assignedBranch === 'All' ? 'All Shops' : currentUser.assignedBranch}
               </p>
             </div>
@@ -449,8 +463,8 @@ export function StaffConsole({
                   onClick={() => setStaffTab(tab.id)}
                   className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[#70243A] text-white'
-                      : 'text-[#52525B] hover:bg-[#FAF7F2] hover:text-[#242024]'
+                      ? 'bg-charcoal text-white'
+                      : 'text-[#52525B] hover:bg-background hover:text-charcoal'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 whitespace-nowrap">
@@ -461,7 +475,7 @@ export function StaffConsole({
                     <span
                       className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
                         active
-                          ? 'text-[#F0E4E7]'
+                          ? 'text-accent-soft'
                           : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
                             ? 'text-[#DC2626]'
                             : 'text-[#71717A]'
@@ -476,11 +490,11 @@ export function StaffConsole({
           </nav>
 
           {/* Footer Actions */}
-          <div className="space-y-1.5 border-t border-[#E7E1DA] p-3">
+          <div className="space-y-1.5 border-t border-border p-3">
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -502,19 +516,24 @@ export function StaffConsole({
             isModal ? 'h-full overflow-y-auto pb-20 lg:pb-8' : 'pb-24 lg:pb-8'
           }`}
         >
-          {/* Single Compact 54px Sticky Burgundy Mobile Admin Top Bar (<= 15% sticky height cap with bottom nav) */}
-          <header className="sticky top-0 z-30 flex h-[54px] items-center justify-between gap-2 border-b border-[#C5A46D] bg-[#70243A] px-3 text-white lg:hidden">
+          {/* Single Compact 54px Sticky Charcoal Mobile Admin Top Bar (<= 15% sticky height cap with bottom nav) */}
+          <header className="sticky top-0 z-30 flex h-[54px] items-center justify-between gap-2 border-b border-accent bg-charcoal px-3 text-white lg:hidden">
             <div className="flex min-w-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={onBackToShop}
                 aria-label={language === 'en' ? 'Return to storefront' : 'ወደ መደብር ተመለስ'}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
               >
                 {isModal ? <X className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
               </button>
-              <div className="min-w-0">
-                <BelikaWordmark variant="dark" size="sm" />
+              <div className="flex min-w-0 items-center">
+                <img
+                  src={belikaLogoWhiteText}
+                  alt="Belika"
+                  className="h-7 w-auto shrink-0 object-contain"
+                  draggable={false}
+                />
               </div>
             </div>
 
@@ -526,11 +545,11 @@ export function StaffConsole({
                   setOpenNotificationsSignal((n) => n + 1);
                 }}
                 aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none"
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
               >
                 <Bell className="h-[19px] w-[19px]" strokeWidth={1.85} />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#DC2626] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white ring-1 ring-[#70243A] tabular-nums">
+                  <span className="absolute top-1.5 right-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#DC2626] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white ring-1 ring-accent-strong tabular-nums">
                     {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
                   </span>
                 )}
@@ -540,13 +559,13 @@ export function StaffConsole({
                 type="button"
                 onClick={() => setStaffTab('profile')}
                 aria-label={language === 'en' ? 'My Executive Profile' : 'የግል መገለጫ'}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-[#C5A46D] focus-visible:outline-none ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
                   staffTab === 'profile' ? 'bg-white/15' : ''
                 }`}
               >
                 <span
-                  className={`flex h-7 w-7 items-center justify-center overflow-hidden rounded-md bg-white text-[10px] font-bold text-[#70243A] ${
-                    staffTab === 'profile' ? 'ring-2 ring-[#C5A46D]' : 'ring-1 ring-white/40'
+                  className={`flex h-7 w-7 items-center justify-center overflow-hidden rounded-md bg-white text-[10px] font-bold text-accent-strong ${
+                    staffTab === 'profile' ? 'ring-2 ring-accent' : 'ring-1 ring-white/40'
                   }`}
                 >
                   {currentUser.avatarUrl ? (
@@ -565,7 +584,7 @@ export function StaffConsole({
           </header>
 
           {isModal && (
-            <div className="hidden items-center justify-between border-b border-[#E7E1DA] bg-[#FFFFFF] px-6 py-2 lg:flex">
+            <div className="hidden items-center justify-between border-b border-border bg-[#FFFFFF] px-6 py-2 lg:flex">
               <span className="text-xs text-[#52525B]">
                 {language === 'en'
                   ? 'Live Sync · Storefront updates immediately when saved'
@@ -575,7 +594,7 @@ export function StaffConsole({
                 type="button"
                 onClick={onBackToShop}
                 aria-label="Close Admin Dashboard"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E7E1DA] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#242024] transition-colors hover:border-[#70243A] hover:text-[#70243A]"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
@@ -590,7 +609,7 @@ export function StaffConsole({
                 className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
                   feedback.type === 'error'
                     ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
-                    : 'border-[#DCFCE7] bg-[#DCFCE7]/80 text-[#166534]'
+                    : 'border-[#DCFCE7] bg-[#DCFCE7]/80 text-success'
                 }`}
               >
                 <span className="font-medium">{feedback.text}</span>
@@ -772,7 +791,9 @@ export function StaffConsole({
             <ProfileSettingsModule
               language={language}
               currentUser={currentUser}
+              authToken={authToken}
               onUpdateProfile={onUpdateProfile ?? (async () => ({ ok: true }))}
+              onUserUpdated={onUserUpdated}
               onBackToShop={onBackToShop}
               onSignOut={onSignOut}
               onToast={(type, text) => setFeedback({ type, text })}
@@ -786,7 +807,7 @@ export function StaffConsole({
         aria-label={language === 'en' ? 'Admin bottom navigation' : 'የአስተዳዳሪ አሰሳ'}
         className={`${
           isModal ? 'sticky bottom-0 z-40 shrink-0' : 'fixed right-0 bottom-0 left-0 z-40'
-        } grid min-h-[58px] grid-cols-5 border-t border-[#E7E1DA] bg-[#FFFFFF]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden`}
+        } grid min-h-[58px] grid-cols-5 border-t border-border bg-[#FFFFFF]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden`}
       >
         {(
           [
@@ -842,17 +863,17 @@ export function StaffConsole({
               onClick={() => setStaffTab(item.id)}
               className={`relative flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
                 active
-                  ? 'text-[#70243A]'
-                  : 'text-[#52525B] hover:text-[#242024]'
+                  ? 'text-accent-strong'
+                  : 'text-[#52525B] hover:text-charcoal'
               }`}
             >
               {active && (
-                <span className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-[#70243A]" />
+                <span className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-charcoal" />
               )}
               <span className="relative">
                 {item.icon}
                 {item.badge !== null && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#70243A] px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
+                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-charcoal px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
@@ -862,6 +883,200 @@ export function StaffConsole({
           );
         })}
       </nav>
+
+      {/* Mandatory First-Login Temporary PIN Change Modal for Invited Staff */}
+      {currentUser.role === 'merchant' && currentUser.mustChangePin && (
+        <StaffFirstLoginPinModal
+          language={language}
+          authToken={authToken}
+          staffName={currentUser.name}
+          onSignOut={onSignOut}
+          onPinChanged={(updated) => {
+            onUserUpdated?.(updated);
+            setFeedback({
+              type: 'info',
+              text:
+                language === 'en'
+                  ? 'PIN updated. Welcome to the Belika Staff Studio!'
+                  : 'ፒን ተቀይሯል። እንኳን ደህና መጡ!',
+            });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function StaffFirstLoginPinModal({
+  language,
+  authToken,
+  staffName,
+  onPinChanged,
+  onSignOut,
+}: {
+  language: Language;
+  authToken: string | null;
+  staffName: string;
+  onPinChanged: (updated: AuthUser) => void;
+  onSignOut: () => void;
+}) {
+  const isEn = language === 'en';
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!currentPin) {
+      setError(isEn ? 'Enter your temporary PIN.' : 'ጊዜያዊ ፒንዎን ያስገቡ።');
+      return;
+    }
+    if (newPin.length < 6) {
+      setError(isEn ? 'New PIN must be at least 6 characters.' : 'አዲሱ ፒን ቢያንስ 6 ቁምፊ መሆን አለበት።');
+      return;
+    }
+    if (newPin === currentPin) {
+      setError(
+        isEn
+          ? 'Choose a different PIN from your temporary PIN.'
+          : 'ከጊዜያዊው ፒን የተለየ አዲስ ፒን ይምረጡ።',
+      );
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setError(isEn ? 'New PIN entries do not match.' : 'አዲሶቹ ፒኖች አይመሳሰሉም።');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/auth/change-pin', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ currentPin, newPin }),
+      });
+      const parsed = await safeReadJsonResponse<{ ok?: boolean; user?: AuthUser; error?: string }>(res);
+      if (!parsed.ok || !parsed.data?.user) {
+        setError(parsed.data?.error || parsed.errorText || 'Could not update PIN.');
+        return;
+      }
+      onPinChanged(parsed.data.user);
+    } catch {
+      setError(isEn ? 'Network error updating PIN. Please try again.' : 'የኔትወርክ ችግር።');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-charcoal/75 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="first-login-pin-title"
+    >
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl space-y-4"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
+            <KeyRound className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 id="first-login-pin-title" className="text-base font-bold text-charcoal">
+              {isEn ? 'Change your temporary PIN' : 'ጊዜያዊ ፒንዎን ይቀይሩ'}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#52525B]">
+              {isEn
+                ? `Welcome, ${staffName}. Set your own PIN (minimum 6 characters) before opening the staff studio.`
+                : `እንኳን ደህና መጡ ${staffName}። ከመጀመርዎ በፊት አዲስ ፒን (ቢያንስ 6 ቁምፊ) ያዘጋጁ።`}
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#DC2626]">
+            {error}
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-charcoal">
+              {isEn ? 'Temporary PIN' : 'ጊዜያዊ ፒን'}
+            </label>
+            <input
+              type="password"
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value)}
+              autoComplete="current-password"
+              required
+              autoFocus
+              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-sm text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-charcoal">
+              {isEn ? 'New PIN (6+ characters)' : 'አዲስ ፒን (6+ ቁምፊ)'}
+            </label>
+            <input
+              type="password"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value)}
+              minLength={6}
+              autoComplete="new-password"
+              required
+              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-sm text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-charcoal">
+              {isEn ? 'Confirm New PIN' : 'አዲሱን ፒን ያረጋግጡ'}
+            </label>
+            <input
+              type="password"
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value)}
+              minLength={6}
+              autoComplete="new-password"
+              required
+              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-sm text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="min-h-[42px] rounded-xl border border-[#E5E7EB] px-3.5 text-xs font-semibold text-[#52525B] hover:text-charcoal"
+          >
+            {isEn ? 'Sign out' : 'ውጣ'}
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-[42px] flex-1 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
+          >
+            {submitting
+              ? isEn
+                ? 'Saving PIN…'
+                : 'በማስቀመጥ ላይ…'
+              : isEn
+                ? 'Save New PIN & Continue'
+                : 'አዲስ ፒን አስቀምጥ'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

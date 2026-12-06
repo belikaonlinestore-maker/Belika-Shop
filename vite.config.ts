@@ -18,8 +18,8 @@ export default defineConfig(() => {
           name: 'Belika Shop — Ethiopian Fashion Boutique',
           short_name: 'Belika Shop',
           description: 'Modern Ethiopian fashion, smartly curated for Women, Men, and Kids.',
-          theme_color: '#70243A',
-          background_color: '#FAF7F2',
+          theme_color: '#24242C',
+          background_color: '#FAF8F5',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -47,6 +47,13 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: [
+            '**/tfjs-ai*.js',
+            '**/mobilenet-ai*.js',
+            '**/browserVisionAi*.js',
+            '**/StaffConsole*.js',
+            '**/CameraSearchModal*.js',
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -70,6 +77,20 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.(?:webp|jpe?g|png|avif)(?:\?.*)?$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'product-images-cache',
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -116,6 +137,12 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/lucide-react') || id.includes('node_modules/motion')) {
               return 'vendor-ui';
+            }
+            if (id.includes('node_modules/@tensorflow-models/mobilenet')) {
+              return 'mobilenet-ai';
+            }
+            if (id.includes('node_modules/@tensorflow/')) {
+              return 'tfjs-ai';
             }
             return undefined;
           },

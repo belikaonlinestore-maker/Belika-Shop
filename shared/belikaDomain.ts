@@ -469,7 +469,41 @@ export function sanitizePaymentLogosMap(raw: unknown): Partial<Record<PaymentMet
   return clean;
 }
 
-export function getPaymentAccountNumber(branch: BranchInfo, method: PaymentMethod): string {
+export function paymentMethodRequiresAccount(method: PaymentMethod): boolean {
+  return method !== 'cod';
+}
+
+export function sanitizePaymentAccountsMap(
+  raw: unknown,
+): Partial<Record<PaymentMethod, string>> {
+  const clean: Partial<Record<PaymentMethod, string>> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  const src = raw as Record<string, unknown>;
+  for (const entry of PAYMENT_CATALOG) {
+    const v = src[entry.id];
+    if (typeof v === 'string') {
+      clean[entry.id] = v.trim().slice(0, 60);
+    }
+  }
+  return clean;
+}
+
+export function sanitizePaymentAccountNamesMap(
+  raw: unknown,
+): Partial<Record<PaymentMethod, string>> {
+  const clean: Partial<Record<PaymentMethod, string>> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  const src = raw as Record<string, unknown>;
+  for (const entry of PAYMENT_CATALOG) {
+    const v = src[entry.id];
+    if (typeof v === 'string') {
+      clean[entry.id] = v.trim().slice(0, 100);
+    }
+  }
+  return clean;
+}
+
+export function getPaymentAccountNumber(branch: Partial<BranchInfo>, method: PaymentMethod): string {
   const custom = branch.paymentAccounts?.[method];
   if (custom !== undefined) return custom.trim();
   if (method === 'telebirr') return (branch.telebirrAccount ?? '').trim();
@@ -478,11 +512,39 @@ export function getPaymentAccountNumber(branch: BranchInfo, method: PaymentMetho
   return '';
 }
 
-export function getPaymentAccountName(branch: BranchInfo, method: PaymentMethod): string {
+export function getPaymentAccountName(branch: Partial<BranchInfo>, method: PaymentMethod): string {
   return (branch.paymentAccountNames?.[method] ?? '').trim() || 'Belika Online Store PLC';
 }
 
+export function sanitizePaymentActiveMap(
+  branch: Partial<BranchInfo>,
+  rawActive?: unknown,
+): Partial<Record<PaymentMethod, boolean>> {
+  const src =
+    rawActive && typeof rawActive === 'object'
+      ? (rawActive as Record<string, unknown>)
+      : branch.paymentActive && typeof branch.paymentActive === 'object'
+        ? (branch.paymentActive as Record<string, unknown>)
+        : {};
+  const clean: Partial<Record<PaymentMethod, boolean>> = {};
+  for (const entry of PAYMENT_CATALOG) {
+    const id = entry.id;
+    const account = getPaymentAccountNumber(branch, id);
+    if (paymentMethodRequiresAccount(id) && !account) {
+      clean[id] = false;
+    } else if (typeof src[id] === 'boolean') {
+      clean[id] = src[id] as boolean;
+    } else {
+      clean[id] = id === 'cod' || Boolean(account);
+    }
+  }
+  return clean;
+}
+
 export function isPaymentMethodActive(branch: BranchInfo, method: PaymentMethod): boolean {
+  if (paymentMethodRequiresAccount(method) && !getPaymentAccountNumber(branch, method)) {
+    return false;
+  }
   const activeMap = branch.paymentActive;
   if (activeMap && activeMap[method] !== undefined) {
     return Boolean(activeMap[method]);
@@ -493,17 +555,17 @@ export function isPaymentMethodActive(branch: BranchInfo, method: PaymentMethod)
 export function getActivePaymentMethods(
   branch: BranchInfo,
   language: Language,
-  chapaConfigured = true,
+  _chapaConfigured = true,
 ): Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string; accountName: string }> {
   const methods: Array<{ id: PaymentMethod; shortLabel: string; label: string; account: string; accountName: string }> = [];
   for (const entry of PAYMENT_CATALOG) {
     const id = entry.id;
-    const active = isPaymentMethodActive(branch, id);
     const account = getPaymentAccountNumber(branch, id);
+    const active = isPaymentMethodActive(branch, id);
     const accountName = getPaymentAccountName(branch, id);
 
     if (!active) continue;
-    if (id !== 'cod' && id !== 'chapa' && !account) {
+    if (paymentMethodRequiresAccount(id) && !account) {
       continue;
     }
 
@@ -520,7 +582,7 @@ export function getActivePaymentMethods(
         id: 'chapa',
         shortLabel: entry.shortName,
         label: language === 'en' ? 'Chapa (Telebirr / CBE / Cards)' : 'ቻፓ (ቴሌብር / ባንክ)',
-        account: '',
+        account,
         accountName,
       });
     } else {
@@ -617,6 +679,66 @@ export const DEFAULT_DEPARTMENT_PERMISSIONS: Record<StaffDepartment, StaffPermis
   },
 };
 
+export type StaffRolePresetKey = 'cashier' | 'inventory' | 'support';
+
+export const STAFF_ROLE_PRESETS: Array<{
+  key: StaffRolePresetKey;
+  label: string;
+  description: string;
+  defaultDepartment: StaffDepartment;
+  defaultJobTitle: string;
+  permissions: StaffPermissionMatrix;
+}> = [
+  {
+    key: 'cashier',
+    label: 'Cashier',
+    description: 'Orders, POS sales & transfer verification',
+    defaultDepartment: 'Finance',
+    defaultJobTitle: 'Cashier',
+    permissions: {
+      approve_products: false,
+      verify_payments: true,
+      manage_orders: true,
+      adjust_stock: false,
+      manage_promos: false,
+      reply_support: false,
+      manage_staff: false,
+    },
+  },
+  {
+    key: 'inventory',
+    label: 'Inventory',
+    description: 'Catalog products, categories & stock counts',
+    defaultDepartment: 'Inventory',
+    defaultJobTitle: 'Inventory Specialist',
+    permissions: {
+      approve_products: true,
+      verify_payments: false,
+      manage_orders: false,
+      adjust_stock: true,
+      manage_promos: false,
+      reply_support: false,
+      manage_staff: false,
+    },
+  },
+  {
+    key: 'support',
+    label: 'Support',
+    description: 'Customer messages, waitlist & order help',
+    defaultDepartment: 'Support',
+    defaultJobTitle: 'Support Specialist',
+    permissions: {
+      approve_products: false,
+      verify_payments: false,
+      manage_orders: true,
+      adjust_stock: false,
+      manage_promos: false,
+      reply_support: true,
+      manage_staff: false,
+    },
+  },
+];
+
 export type WorkspaceTaskStatus = 'todo' | 'in_progress' | 'urgent' | 'completed';
 export type WorkspaceTaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 
@@ -661,6 +783,7 @@ export type AuthUser = {
   jobTitle?: string;
   avatarUrl?: string;
   emailVerified?: boolean;
+  mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
   lastLoginAt?: string;
   lastSeenAt?: string;
@@ -771,6 +894,8 @@ export type Product = {
   reviews?: ProductReview[];
   tint: string;
   images?: string[];
+  thumbnail?: string;
+  thumbnails?: string[];
   imageLabels?: string[];
   imageLabelsAm?: string[];
   variants?: ProductVariant[];
@@ -786,6 +911,17 @@ export type Product = {
   sourceChannel?: string;
   sourceDate?: string;
 };
+
+export function getProductThumbnail(
+  product: Pick<Product, 'images' | 'thumbnail' | 'thumbnails'> | null | undefined,
+  index = 0,
+): string | undefined {
+  if (!product) return undefined;
+  if (index === 0) {
+    return product.thumbnails?.[0] || product.thumbnail || product.images?.[0];
+  }
+  return product.thumbnails?.[index] || product.images?.[index];
+}
 
 export function isProductPubliclyApproved(
   product: Pick<Product, 'status' | 'approvalStatus'>,
