@@ -98,7 +98,15 @@ interface StaffConsoleProps {
     quantity: number;
     paymentMethod?: string;
     note?: string;
-  }) => Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean }>;
+  }) => Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean; sale?: ShopSale }>;
+  onVoidShopSale?: (
+    saleId: string,
+    reason?: string,
+  ) => Promise<{ ok: boolean; message?: string; sale?: ShopSale }>;
+  newOrderAlertCount?: number;
+  orderSoundEnabled?: boolean;
+  onToggleOrderSound?: (enabled: boolean) => void;
+  onDismissNewOrderAlerts?: () => void;
   onUpdateOrderStatus: (
     orderId: string,
     nextStatus: OrderStatus,
@@ -117,6 +125,9 @@ interface StaffConsoleProps {
   onBackToShop: () => void;
   onOpenDownloads?: () => void;
   isModal?: boolean;
+  offlineQueueCount?: number;
+  isOffline?: boolean;
+  onSyncOfflineQueue?: () => void;
 }
 
 export function StaffConsole({
@@ -145,12 +156,20 @@ export function StaffConsole({
   onMarkNotificationsRead,
   onApproveProduct,
   onRecordShopSale,
+  onVoidShopSale,
+  newOrderAlertCount = 0,
+  orderSoundEnabled = false,
+  onToggleOrderSound,
+  onDismissNewOrderAlerts,
   onUpdateOrderStatus,
   onVerifyOrderPayment,
   onAdjustStock,
   onBackToShop,
   onOpenDownloads,
   isModal = false,
+  offlineQueueCount = 0,
+  isOffline = false,
+  onSyncOfflineQueue,
 }: StaffConsoleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
@@ -471,18 +490,24 @@ export function StaffConsole({
                     {tab.icon}
                     <span>{tab.label}</span>
                   </span>
-                  {tab.count !== null && (
-                    <span
-                      className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
-                        active
-                          ? 'text-accent-soft'
-                          : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
-                            ? 'text-[#DC2626]'
-                            : 'text-[#71717A]'
-                      }`}
-                    >
-                      {tab.count}
+                  {tab.id === 'orders' && newOrderAlertCount > 0 ? (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-[#DC2626] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
+                      +{newOrderAlertCount > 99 ? '99' : newOrderAlertCount}
                     </span>
+                  ) : (
+                    tab.count !== null && (
+                      <span
+                        className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
+                          active
+                            ? 'text-accent-soft'
+                            : (tab.id === 'dashboard' || tab.id === 'orders') && tab.count > 0
+                              ? 'text-[#DC2626]'
+                              : 'text-[#71717A]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )
                   )}
                 </button>
               );
@@ -624,6 +649,43 @@ export function StaffConsole({
             </div>
           )}
 
+          {/* Global In-App New Order Alert Banner when viewing other Admin tabs */}
+          {newOrderAlertCount > 0 && staffTab !== 'orders' && (
+            <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+                <span className="flex min-w-0 items-center gap-2 font-semibold">
+                  <Bell className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" />
+                  <span>
+                    {language === 'en'
+                      ? `${newOrderAlertCount} new ${newOrderAlertCount === 1 ? 'order' : 'orders'} received`
+                      : `${newOrderAlertCount} አዲስ ${newOrderAlertCount === 1 ? 'ትዕዛዝ' : 'ትዕዛዞች'} ደርሰዋል`}
+                  </span>
+                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrdersSubTab('orders');
+                      setStaffTab('orders');
+                    }}
+                    className="rounded-lg bg-[#DC2626] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#B91C1C]"
+                  >
+                    {language === 'en' ? 'View Orders' : 'ትዕዛዞችን እይ'}
+                  </button>
+                  {onDismissNewOrderAlerts && (
+                    <button
+                      type="button"
+                      onClick={onDismissNewOrderAlerts}
+                      className="text-[11px] font-semibold text-[#991B1B] underline"
+                    >
+                      {language === 'en' ? 'Dismiss' : 'ዝጋ'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 1. Executive Dashboard */}
           {staffTab === 'dashboard' && (
             <AdminDashboardModule
@@ -710,6 +772,12 @@ export function StaffConsole({
               onUpdateOrderStatus={onUpdateOrderStatus}
               onReplySupport={onReplySupport}
               onAdjustStock={onAdjustStock}
+              newOrderAlertCount={newOrderAlertCount}
+              orderSoundEnabled={orderSoundEnabled}
+              onToggleOrderSound={
+                onToggleOrderSound ? () => onToggleOrderSound(!orderSoundEnabled) : undefined
+              }
+              onDismissNewOrderAlerts={onDismissNewOrderAlerts}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
@@ -741,6 +809,10 @@ export function StaffConsole({
               onApproveProduct={onApproveProduct}
               onAdjustStock={onAdjustStock}
               onRecordShopSale={onRecordShopSale}
+              onVoidShopSale={onVoidShopSale}
+              offlineQueueCount={offlineQueueCount}
+              isOffline={isOffline}
+              onSyncOfflineQueue={onSyncOfflineQueue}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
@@ -873,7 +945,11 @@ export function StaffConsole({
               <span className="relative">
                 {item.icon}
                 {item.badge !== null && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-charcoal px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums">
+                  <span
+                    className={`absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white tabular-nums ${
+                      item.id === 'orders' && newOrderAlertCount > 0 ? 'bg-[#DC2626]' : 'bg-charcoal'
+                    }`}
+                  >
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}

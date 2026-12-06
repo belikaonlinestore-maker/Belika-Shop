@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import expoAppSource from '../expo/App.tsx?raw';
 import handoffGuideSource from '../HANDOFF_SETUP.md?raw';
+import { getQueuedSales, addQueuedSale, removeQueuedSale, QueuedShopSale } from './utils/offlinePosQueue';
 import {
   AppNotification,
   AuthUser,
@@ -90,6 +91,18 @@ import {
   StoreOrder,
   SupportMessage,
 } from './data/belikaCatalog';
+import {
+  DEFAULT_HERO_PROMO_CARDS,
+  DEFAULT_STOREFRONT_ANNOUNCEMENT,
+  isWithinScheduleWindow,
+  normalizeHeroPromoCards,
+  normalizeStorefrontAnnouncement,
+} from '../shared/belikaDomain';
+import {
+  playNewOrderChime,
+  readOrderSoundEnabled,
+  writeOrderSoundEnabled,
+} from './utils/adminPrintAndSound';
 import { WaitlistManager, WaitlistProvider } from './components/WaitlistManager';
 import { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
 import { ProductCard } from './components/ProductCard';
@@ -249,6 +262,10 @@ function normalizeBranchMap(
           : def.paymentLogos ?? {},
       paymentAccounts,
       paymentAccountNames,
+      storefrontAnnouncement: normalizeStorefrontAnnouncement(
+        inc?.storefrontAnnouncement ?? def.storefrontAnnouncement,
+      ),
+      heroPromoCards: normalizeHeroPromoCards(inc?.heroPromoCards ?? def.heroPromoCards),
       deliveryPricing:
         inc?.deliveryPricing && typeof inc.deliveryPricing === 'object'
           ? {
@@ -400,6 +417,96 @@ export default function App() {
   const [shopSales, setShopSales] = useState<ShopSale[]>(() =>
     safeLoad<ShopSale[]>(CACHE_KEYS.shopSales, []),
   );
+  const [isOffline, setIsOffline] = useState<boolean>(() => !navigator.onLine);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedShopSale[]>([]);
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOffline(false);
+      void processOfflineQueue();
+    };
+    const handleOffline = () => {
+      setIsOffline(true);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    void getQueuedSales().then((q) => {
+      setOfflineQueue(q);
+      if (navigator.onLine && q.length > 0) {
+        void processOfflineQueue();
+      }
+    });
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const processOfflineQueue = async () => {
+    if (isSyncingQueue || !navigator.onLine) return;
+    const queue = await getQueuedSales();
+    if (queue.length === 0) return;
+    setIsSyncingQueue(true);
+    for (const item of queue) {
+      try {
+        const res = await fetch('/api/admin/shop-sales', {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({
+            productId: item.productId,
+            variantId: item.variantId,
+            quantity: item.quantity,
+            paymentMethod: item.paymentMethod,
+            customerNote: item.note,
+            clientSaleId: item.id,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.sale) {
+          await removeQueuedSale(item.id);
+          const recordedSale = data.sale as ShopSale;
+          setShopSales((prev) => [recordedSale, ...prev.filter((s) => s.id !== recordedSale.id)].slice(0, 200));
+          if (Array.isArray(data.products)) {
+            setProducts(mergeServerProducts(data.products as Product[]));
+          }
+          if (data.movement) {
+            setMovements((prev) => [data.movement as StockMovement, ...prev].slice(0, 200));
+          }
+        } else if (res.status === 409 || (data?.error && /stock|conflict|insufficient/i.test(data.error))) {
+          await removeQueuedSale(item.id);
+          await fetch('/api/admin/shop-sales/flag-conflict', {
+            method: 'POST',
+            credentials: 'include',
+            headers: buildAuthHeaders(true),
+            body: JSON.stringify({
+              productId: item.productId,
+              variantId: item.variantId,
+              quantity: item.quantity,
+              reason: data?.error || 'Insufficient stock on offline sync',
+            }),
+          }).catch(() => {});
+        } else {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    const remaining = await getQueuedSales();
+    setOfflineQueue(remaining);
+    setIsSyncingQueue(false);
+    fetch('/api/notifications', { credentials: 'include', headers: buildAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((nData) => {
+        if (Array.isArray(nData?.notifications)) {
+          setNotifications(nData.notifications as AppNotification[]);
+          setUnreadNotificationCount(Number(nData.unreadCount) || 0);
+        }
+      })
+      .catch(() => {});
+  };
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile>(() =>
     safeLoad<CustomerProfile>(STORAGE_KEYS.profile, { name: '', phone: '' }),
   );
@@ -594,6 +701,25 @@ export default function App() {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showCameraSearch, setShowCameraSearch] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [orderSoundEnabled, setOrderSoundEnabled] = useState<boolean>(() =>
+    readOrderSoundEnabled(),
+  );
+  const [newOrderAlertCount, setNewOrderAlertCount] = useState<number>(0);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const ordersInitializedRef = useRef<boolean>(false);
+  const orderSoundEnabledRef = useRef<boolean>(orderSoundEnabled);
+
+  useEffect(() => {
+    orderSoundEnabledRef.current = orderSoundEnabled;
+  }, [orderSoundEnabled]);
+
+  const handleToggleOrderSound = (enabled: boolean) => {
+    setOrderSoundEnabled(enabled);
+    writeOrderSoundEnabled(enabled);
+    if (enabled) {
+      playNewOrderChime();
+    }
+  };
 
   const catalogRef = useRef<HTMLDivElement>(null);
   const newArrivalsRailRef = useRef<HTMLDivElement>(null);
@@ -916,6 +1042,10 @@ export default function App() {
         if (Array.isArray(data?.orders)) {
           const serverOrders = data.orders as StoreOrder[];
           const serverIds = new Set(serverOrders.map((o) => o.id));
+          for (const o of serverOrders) {
+            seenOrderIdsRef.current.add(o.id);
+          }
+          ordersInitializedRef.current = true;
           setOrders((prev) => [
             ...serverOrders,
             ...prev.filter((o) => !serverIds.has(o.id)),
@@ -2204,28 +2334,63 @@ export default function App() {
     quantity: number;
     paymentMethod?: string;
     note?: string;
-  }): Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean }> => {
+    forceOffline?: boolean;
+  }): Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean; sale?: ShopSale; offlineQueued?: boolean }> => {
     if (!isStaffUser) {
       return { ok: false, message: 'Merchant or Owner session required.' };
     }
+    if (payload.forceOffline || !navigator.onLine) {
+      await addQueuedSale({
+        productId: payload.productId,
+        variantId: payload.variantId,
+        quantity: payload.quantity,
+        paymentMethod: payload.paymentMethod,
+        note: payload.note,
+      });
+      const updatedQueue = await getQueuedSales();
+      setOfflineQueue(updatedQueue);
+      return {
+        ok: true,
+        offlineQueued: true,
+        message: `Offline: Sale queued locally (${updatedQueue.length} waiting). Will sync automatically when online.`,
+      };
+    }
     try {
+      const clientSaleId = 'pos_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
       const res = await fetch('/api/admin/shop-sales', {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(true),
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, clientSaleId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.sale) {
-        return { ok: false, message: data?.error || 'Could not record shop sale.' };
+        if (res.status === 409 || (data?.error && /stock|conflict|insufficient/i.test(data.error))) {
+          return { ok: false, message: data?.error || 'Stock conflict detected. Sale flagged for owner.' };
+        }
+        await addQueuedSale({
+          productId: payload.productId,
+          variantId: payload.variantId,
+          quantity: payload.quantity,
+          paymentMethod: payload.paymentMethod,
+          note: payload.note,
+        });
+        const updatedQueue = await getQueuedSales();
+        setOfflineQueue(updatedQueue);
+        return {
+          ok: true,
+          offlineQueued: true,
+          message: `Network offline. Sale queued locally (${updatedQueue.length} waiting).`,
+        };
       }
+      const recordedSale = data.sale as ShopSale;
       if (Array.isArray(data.products)) {
         setProducts(mergeServerProducts(data.products as Product[]));
       }
       if (data.movement) {
         setMovements((prev) => [data.movement as StockMovement, ...prev].slice(0, 200));
       }
-      setShopSales((prev) => [data.sale as ShopSale, ...prev].slice(0, 200));
+      setShopSales((prev) => [recordedSale, ...prev].slice(0, 200));
       fetch('/api/notifications', { credentials: 'include', headers: buildAuthHeaders() })
         .then((r) => (r.ok ? r.json() : null))
         .then((nData) => {
@@ -2237,15 +2402,129 @@ export default function App() {
         .catch(() => {});
       return {
         ok: true,
+        sale: recordedSale,
         lowStockAlert: Boolean(data.lowStockAlert),
         message: data.lowStockAlert
           ? `Walk-in sale recorded (${data.previousStock} → ${data.newStock}). Low stock alert triggered!`
           : `Walk-in sale recorded (${data.previousStock} → ${data.newStock} remaining).`,
       };
     } catch {
-      return { ok: false, message: 'Network error recording walk-in sale.' };
+      await addQueuedSale({
+        productId: payload.productId,
+        variantId: payload.variantId,
+        quantity: payload.quantity,
+        paymentMethod: payload.paymentMethod,
+        note: payload.note,
+      });
+      const updatedQueue = await getQueuedSales();
+      setOfflineQueue(updatedQueue);
+      return {
+        ok: true,
+        offlineQueued: true,
+        message: `Offline: Connection dropped. Sale queued locally (${updatedQueue.length} waiting).`,
+      };
     }
   };
+
+  const handleVoidShopSale = async (
+    saleId: string,
+    reason?: string,
+  ): Promise<{ ok: boolean; message?: string; sale?: ShopSale }> => {
+    if (currentUser?.role !== 'owner') {
+      return { ok: false, message: 'Only the store owner can void a sale.' };
+    }
+    try {
+      const res = await fetch(`/api/admin/shop-sales/${encodeURIComponent(saleId)}/void`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.sale) {
+        return { ok: false, message: data?.error || 'Could not void walk-in sale.' };
+      }
+      const voidedSale = data.sale as ShopSale;
+      if (Array.isArray(data.products)) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+      if (data.movement) {
+        setMovements((prev) => [data.movement as StockMovement, ...prev].slice(0, 200));
+      }
+      setShopSales((prev) => prev.map((s) => (s.id === voidedSale.id ? voidedSale : s)));
+      fetch('/api/notifications', { credentials: 'include', headers: buildAuthHeaders() })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((nData) => {
+          if (Array.isArray(nData?.notifications)) {
+            setNotifications(nData.notifications as AppNotification[]);
+            setUnreadNotificationCount(Number(nData.unreadCount) || 0);
+          }
+        })
+        .catch(() => {});
+      return {
+        ok: true,
+        sale: voidedSale,
+        message: `Sale #${voidedSale.id} voided (${data.previousStock} → ${data.newStock} stock restored).`,
+      };
+    } catch {
+      return { ok: false, message: 'Network error voiding walk-in sale.' };
+    }
+  };
+
+  // Poll for incoming customer orders every 20s for signed-in staff/owner accounts
+  useEffect(() => {
+    if (!currentUser || (currentUser.role !== 'owner' && currentUser.role !== 'merchant')) {
+      return;
+    }
+    let cancelled = false;
+    const pollOrders = async () => {
+      try {
+        const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const res = await fetch('/api/orders?page=1&limit=50', {
+          credentials: 'include',
+          headers,
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!Array.isArray(data?.orders) || cancelled) return;
+        const serverOrders = data.orders as StoreOrder[];
+        if (!ordersInitializedRef.current) {
+          for (const o of serverOrders) {
+            seenOrderIdsRef.current.add(o.id);
+          }
+          ordersInitializedRef.current = true;
+          return;
+        }
+        const newlyArrived = serverOrders.filter((o) => !seenOrderIdsRef.current.has(o.id));
+        if (newlyArrived.length > 0) {
+          for (const o of newlyArrived) {
+            seenOrderIdsRef.current.add(o.id);
+          }
+          const serverIds = new Set(serverOrders.map((o) => o.id));
+          setOrders((prev) => [...serverOrders, ...prev.filter((o) => !serverIds.has(o.id))]);
+          setNewOrderAlertCount((prev) => prev + newlyArrived.length);
+          setToast(
+            language === 'en'
+              ? `${newlyArrived.length} new ${newlyArrived.length === 1 ? 'order' : 'orders'} received`
+              : `${newlyArrived.length} አዲስ ${newlyArrived.length === 1 ? 'ትዕዛዝ' : 'ትዕዛዞች'} ደርሰዋል`,
+          );
+          if (orderSoundEnabledRef.current) {
+            playNewOrderChime();
+          }
+        }
+      } catch {
+        // ignore transient poll failures
+      }
+    };
+    const timer = window.setInterval(() => {
+      void pollOrders();
+    }, 20000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [currentUser, authToken, language]);
 
   const handleCreateCategory = async (category: StoreCategory) => {
     setCategories((prev) => [...prev, category]);
@@ -2793,6 +3072,9 @@ export default function App() {
     setDeliveryDistanceKm(undefined);
     setNotifications([]);
     setUnreadNotificationCount(0);
+    setNewOrderAlertCount(0);
+    seenOrderIdsRef.current = new Set();
+    ordersInitializedRef.current = false;
     setShopSales([]);
     setOrders([]);
     setSupportMessages([]);
@@ -3346,37 +3628,54 @@ export default function App() {
       onNotifyToast={setToast}
     >
       <div className="min-h-screen overflow-x-clip bg-background text-charcoal">
-      {/* Slim Dismissible Top Promo Bar */}
-      {showAnnouncement && (
-        <div className="flex min-h-[32px] items-center justify-between gap-2 bg-charcoal px-3 py-1 text-[11px] font-medium text-white sm:px-4">
-          <div className="mx-auto flex min-w-0 items-center gap-2">
-            <span className="truncate sm:hidden">
-              {language === 'en'
-                ? 'Free Addis delivery 5,000+ · 10% off'
-                : 'ከ5,000 ብር ነጻ ማድረስ · 10% ቅናሽ'}
-            </span>
-            <span className="hidden truncate sm:inline">{t.announcementText}</span>
+      {/* Slim Dismissible Top Promo Bar (Editable with optional start/end dates in Store > Hero & Pairings) */}
+      {(() => {
+        const activeAnnouncement = normalizeStorefrontAnnouncement(
+          branches.Women?.storefrontAnnouncement ?? DEFAULT_STOREFRONT_ANNOUNCEMENT,
+        );
+        if (
+          !showAnnouncement ||
+          !activeAnnouncement.enabled ||
+          !isWithinScheduleWindow(activeAnnouncement.startDate, activeAnnouncement.endDate)
+        ) {
+          return null;
+        }
+        const desktopText =
+          language === 'en' ? activeAnnouncement.textEn : activeAnnouncement.textAm;
+        const mobileText =
+          language === 'en'
+            ? activeAnnouncement.mobileTextEn || activeAnnouncement.textEn
+            : activeAnnouncement.mobileTextAm || activeAnnouncement.textAm;
+        const bannerCode = (activeAnnouncement.promoCode ?? '').trim().toUpperCase();
+        return (
+          <div className="flex min-h-[32px] items-center justify-between gap-2 bg-charcoal px-3 py-1 text-[11px] font-medium text-white sm:px-4">
+            <div className="mx-auto flex min-w-0 items-center gap-2">
+              <span className="truncate sm:hidden">{mobileText}</span>
+              <span className="hidden truncate sm:inline">{desktopText}</span>
+              {bannerCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleApplyPromoCode(bannerCode);
+                    setShowBagDrawer(true);
+                  }}
+                  className="shrink-0 rounded-[2px] bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wider text-charcoal uppercase whitespace-nowrap transition-colors hover:bg-accent-strong hover:text-white"
+                >
+                  {bannerCode}
+                </button>
+              )}
+            </div>
             <button
               type="button"
-              onClick={() => {
-                handleApplyPromoCode('BELIKA10');
-                setShowBagDrawer(true);
-              }}
-              className="shrink-0 rounded-[2px] bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wider text-charcoal uppercase whitespace-nowrap transition-colors hover:bg-accent-strong hover:text-white"
+              onClick={() => setShowAnnouncement(false)}
+              aria-label="Dismiss announcement"
+              className="shrink-0 text-white/70 hover:text-white"
             >
-              BELIKA10
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAnnouncement(false)}
-            aria-label="Dismiss announcement"
-            className="shrink-0 text-white/70 hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Strict Single-Row Gallery Top Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-[#FFFFFF]/95 backdrop-blur-md">
@@ -4324,97 +4623,137 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Swipeable Mini Promo Banner Row (150x64 scroll-snap cards on mobile, 4-col row on sm+) */}
-                <div
-                  aria-label={language === 'en' ? 'Store promotions' : 'የመደብር ቅናሾች'}
-                  className="-mx-4 mt-2.5 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:mt-3 sm:grid sm:grid-cols-4 sm:gap-3 sm:overflow-visible sm:scroll-px-0 sm:px-0 sm:pb-0"
-                >
-                  {/* Card 1: Sale -> Seasonal Offers filter (Orange bg + Charcoal text) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setView('shop');
-                      setDealsOnly(true);
-                      scrollToCatalog();
-                    }}
-                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
-                      <Percent className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2.2} />
-                      <span className="truncate">{language === 'en' ? 'Sale' : 'ቅናሽ'}</span>
-                    </span>
-                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/85">
-                      {language === 'en' ? 'Seasonal offers' : 'የወቅቱ ቅናሾች'}
-                    </span>
-                  </button>
+                {/* Swipeable Mini Promo Banner Row (150x64 scroll-snap cards on mobile, responsive grid on sm+) */}
+                {(() => {
+                  const promoCards = normalizeHeroPromoCards(
+                    branches.Women?.heroPromoCards ?? DEFAULT_HERO_PROMO_CARDS,
+                  );
+                  const visibleEditable = promoCards.filter(
+                    (c) => c.enabled && isWithinScheduleWindow(c.startDate, c.endDate),
+                  );
+                  const visibleCount = visibleEditable.length + 1; // +1 for Card 4 (Telebirr or COD)
+                  const smColsClass =
+                    visibleCount === 1
+                      ? 'sm:grid-cols-1'
+                      : visibleCount === 2
+                        ? 'sm:grid-cols-2'
+                        : visibleCount === 3
+                          ? 'sm:grid-cols-3'
+                          : 'sm:grid-cols-4';
 
-                  {/* Card 2: Free delivery over ETB 5,000 (Light grey #ECE8E2 bg + Charcoal text) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setToast(
-                        language === 'en'
-                          ? 'Free same-day Addis Ababa delivery on orders over ETB 5,000.'
-                          : 'ከ5,000 ብር በላይ ለሆኑ ትዕዛዞች በአዲስ አበባ ነጻ ማድረስ።',
-                      )
-                    }
-                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
-                      <Truck className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2} />
-                      <span className="truncate">
-                        {language === 'en' ? 'Free delivery' : 'ነጻ ማድረስ'}
-                      </span>
-                    </span>
-                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
-                      {language === 'en' ? 'Over ETB 5,000' : 'ከ5,000 ብር በላይ'}
-                    </span>
-                  </button>
+                  return (
+                    <div
+                      aria-label={language === 'en' ? 'Store promotions' : 'የመደብር ቅናሾች'}
+                      className={`-mx-4 mt-2.5 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:mt-3 sm:grid ${smColsClass} sm:gap-3 sm:overflow-visible sm:scroll-px-0 sm:px-0 sm:pb-0`}
+                    >
+                      {visibleEditable.map((card) => {
+                        const title = language === 'en' ? card.titleEn : card.titleAm;
+                        const subtitle = language === 'en' ? card.subtitleEn : card.subtitleAm;
+                        if (card.id === 'sale') {
+                          return (
+                            <button
+                              key="promo-card-sale"
+                              type="button"
+                              onClick={() => {
+                                setView('shop');
+                                setDealsOnly(true);
+                                scrollToCatalog();
+                              }}
+                              className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
+                            >
+                              <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                                <Percent
+                                  className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                                  strokeWidth={2.2}
+                                />
+                                <span className="truncate">{title}</span>
+                              </span>
+                              <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/85">
+                                {subtitle}
+                              </span>
+                            </button>
+                          );
+                        }
+                        if (card.id === 'free-delivery') {
+                          return (
+                            <button
+                              key="promo-card-free-delivery"
+                              type="button"
+                              onClick={() =>
+                                setToast(
+                                  `${title} — ${subtitle}`,
+                                )
+                              }
+                              className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                            >
+                              <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                                <Truck
+                                  className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                                  strokeWidth={2}
+                                />
+                                <span className="truncate">{title}</span>
+                              </span>
+                              <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                                {subtitle}
+                              </span>
+                            </button>
+                          );
+                        }
+                        const codeToApply = (card.promoCode || card.titleEn || 'BELIKA10')
+                          .trim()
+                          .toUpperCase();
+                        return (
+                          <button
+                            key="promo-card-code"
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(codeToApply).catch(() => {});
+                              handleApplyPromoCode(codeToApply);
+                              setShowBagDrawer(true);
+                            }}
+                            className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
+                          >
+                            <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
+                              <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
+                              <span className="truncate tracking-wide">{title}</span>
+                            </span>
+                            <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-white/85">
+                              {subtitle}
+                            </span>
+                          </button>
+                        );
+                      })}
 
-                  {/* Card 3: BELIKA10: 10% off first order (Charcoal bg + white/orange text, copies & applies) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText('BELIKA10').catch(() => {});
-                      handleApplyPromoCode('BELIKA10');
-                      setShowBagDrawer(true);
-                    }}
-                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
-                      <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
-                      <span className="truncate tracking-wide">BELIKA10</span>
-                    </span>
-                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-white/85">
-                      {language === 'en' ? '10% off first order' : 'ለመጀመሪያ 10% ቅናሽ'}
-                    </span>
-                  </button>
+                      {/* Card 4: Pay with Telebirr or COD (Light grey #ECE8E2 bg + Charcoal text) */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setToast(
+                            language === 'en'
+                              ? 'Pay easily with Telebirr, bank transfer, or cash on delivery.'
+                              : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
+                          )
+                        }
+                        className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                      >
+                        <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                          <ShieldCheck
+                            className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                            strokeWidth={2}
+                          />
+                          <span className="truncate">
+                            {language === 'en' ? 'Telebirr or COD' : 'ቴሌብር ወይም ሲደርስ'}
+                          </span>
+                        </span>
+                        <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                          {language === 'en' ? 'Pay your way' : 'በቀላሉ ይክፈሉ'}
+                        </span>
+                      </button>
 
-                  {/* Card 4: Pay with Telebirr or COD (Light grey #ECE8E2 bg + Charcoal text) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setToast(
-                        language === 'en'
-                          ? 'Pay easily with Telebirr, bank transfer, or cash on delivery.'
-                          : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
-                      )
-                    }
-                    className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-charcoal" strokeWidth={2} />
-                      <span className="truncate">
-                        {language === 'en' ? 'Telebirr or COD' : 'ቴሌብር ወይም ሲደርስ'}
-                      </span>
-                    </span>
-                    <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
-                      {language === 'en' ? 'Pay your way' : 'በቀላሉ ይክፈሉ'}
-                    </span>
-                  </button>
-
-                  <span className="w-1.5 shrink-0 sm:hidden" aria-hidden="true" />
-                </div>
+                      <span className="w-1.5 shrink-0 sm:hidden" aria-hidden="true" />
+                    </div>
+                  );
+                })()}
               </section>
             )}
 
@@ -5215,6 +5554,14 @@ export default function App() {
                 onMarkNotificationsRead={handleMarkNotificationsRead}
                 onApproveProduct={handleApproveProduct}
                 onRecordShopSale={handleRecordShopSale}
+                onVoidShopSale={handleVoidShopSale}
+                newOrderAlertCount={newOrderAlertCount}
+                offlineQueueCount={offlineQueue.length}
+                isOffline={isOffline}
+                onSyncOfflineQueue={processOfflineQueue}
+                orderSoundEnabled={orderSoundEnabled}
+                onToggleOrderSound={handleToggleOrderSound}
+                onDismissNewOrderAlerts={() => setNewOrderAlertCount(0)}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onVerifyOrderPayment={handlePaymentDecision}
                 onAdjustStock={handleAdjustStock}

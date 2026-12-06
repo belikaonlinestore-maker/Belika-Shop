@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Bell,
   Briefcase,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -49,6 +50,7 @@ import {
   StoreOrder,
   SupportMessage,
 } from '../../data/belikaCatalog';
+import { DEFAULT_LOW_STOCK_LIMIT } from '../../../shared/belikaDomain';
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 
@@ -124,6 +126,7 @@ export interface AdminDashboardModuleProps {
 }
 
 type ActionQueueFilter = 'all' | 'approvals' | 'payments' | 'disputes' | 'stock';
+type HubDateRange = 'today' | '7d' | '30d';
 
 export function AdminDashboardModule({
   language,
@@ -167,6 +170,7 @@ export function AdminDashboardModule({
     lockedBranch ?? (activeBranchFilter !== 'All' ? activeBranchFilter : null);
 
   const [queueFilter, setQueueFilter] = useState<ActionQueueFilter>('all');
+  const [hubDateRange, setHubDateRange] = useState<HubDateRange>('30d');
   const [fulfillmentOpen, setFulfillmentOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(true);
   const [quickToolsOpen, setQuickToolsOpen] = useState(false);
@@ -227,18 +231,60 @@ export function AdminDashboardModule({
     [supportMessages, scopedBranch],
   );
 
-  // KPI Metrics (100% grounded in SQLite state)
+  const dateRangeStartMs = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (hubDateRange === 'today') return todayStart;
+    if (hubDateRange === '7d') return todayStart - 6 * 24 * 60 * 60 * 1000;
+    return todayStart - 29 * 24 * 60 * 60 * 1000;
+  }, [hubDateRange]);
+
+  const dateFilteredOrders = useMemo(
+    () =>
+      scopedOrders.filter((o) => {
+        const ts = Date.parse(o.createdAt);
+        return Number.isFinite(ts) ? ts >= dateRangeStartMs : true;
+      }),
+    [scopedOrders, dateRangeStartMs],
+  );
+
+  const dateFilteredShopSales = useMemo(
+    () =>
+      scopedShopSales.filter((s) => {
+        const ts = Date.parse(s.createdAt);
+        return Number.isFinite(ts) ? ts >= dateRangeStartMs : true;
+      }),
+    [scopedShopSales, dateRangeStartMs],
+  );
+
+  // Unfiltered pending transfers for the Action Queue so older transfers are never hidden by KPI date filter
+  const allPendingVerificationOrders = useMemo(
+    () =>
+      scopedOrders.filter(
+        (o) =>
+          o.status !== 'cancelled' &&
+          Boolean(o.paymentMethod) &&
+          o.paymentMethod !== 'cod' &&
+          o.paymentStatus !== 'merchant_verified' &&
+          o.paymentStatus !== 'gateway_verified',
+      ),
+    [scopedOrders],
+  );
+
+  // KPI Metrics (100% grounded in SQLite state, filtered by selected date range, excluding voided POS sales)
   const metrics = useMemo(() => {
-    const validOrders = scopedOrders.filter((o) => o.status !== 'cancelled');
+    const validOrders = dateFilteredOrders.filter((o) => o.status !== 'cancelled');
     const onlineRevenue = validOrders.reduce((sum, o) => sum + o.total, 0);
-    const walkInRevenue = scopedShopSales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const walkInRevenue = dateFilteredShopSales
+      .filter((s) => !s.voided)
+      .reduce((sum, s) => sum + s.totalAmount, 0);
     const totalRevenue = onlineRevenue + walkInRevenue;
 
-    const requestedCount = scopedOrders.filter((o) => o.status === 'requested').length;
-    const confirmedCount = scopedOrders.filter((o) => o.status === 'confirmed').length;
-    const outForDeliveryCount = scopedOrders.filter((o) => o.status === 'out-for-delivery').length;
-    const completedCount = scopedOrders.filter((o) => o.status === 'completed').length;
-    const cancelledCount = scopedOrders.filter((o) => o.status === 'cancelled').length;
+    const requestedCount = dateFilteredOrders.filter((o) => o.status === 'requested').length;
+    const confirmedCount = dateFilteredOrders.filter((o) => o.status === 'confirmed').length;
+    const outForDeliveryCount = dateFilteredOrders.filter((o) => o.status === 'out-for-delivery').length;
+    const completedCount = dateFilteredOrders.filter((o) => o.status === 'completed').length;
+    const cancelledCount = dateFilteredOrders.filter((o) => o.status === 'cancelled').length;
 
     const activeOrdersCount = requestedCount + confirmedCount + outForDeliveryCount;
 
@@ -282,7 +328,7 @@ export function AdminDashboardModule({
       conversionRate,
       uniqueBuyerCount: uniqueBuyerContacts.size,
     };
-  }, [scopedOrders, scopedShopSales, registeredCustomers.length]);
+  }, [dateFilteredOrders, dateFilteredShopSales, registeredCustomers.length]);
 
   // Action-Required Queue Items
   const pendingApprovalProducts = useMemo(
@@ -305,7 +351,7 @@ export function AdminDashboardModule({
     }> = [];
     for (const product of scopedProducts) {
       for (const variant of product.variants ?? []) {
-        if (variant.stock <= 2) {
+        if (variant.stock <= DEFAULT_LOW_STOCK_LIMIT) {
           items.push({
             product,
             variantId: variant.id,
@@ -339,12 +385,12 @@ export function AdminDashboardModule({
   const queueCounts = useMemo(
     () => ({
       approvals: pendingApprovalProducts.length,
-      payments: metrics.pendingVerificationOrders.length + stockConflictOrders.length,
+      payments: allPendingVerificationOrders.length + stockConflictOrders.length,
       disputes: openDisputes.length,
       stock: lowStockItems.length + rejectedOrFlaggedProducts.length,
       all:
         pendingApprovalProducts.length +
-        metrics.pendingVerificationOrders.length +
+        allPendingVerificationOrders.length +
         stockConflictOrders.length +
         openDisputes.length +
         lowStockItems.length +
@@ -352,7 +398,7 @@ export function AdminDashboardModule({
     }),
     [
       pendingApprovalProducts.length,
-      metrics.pendingVerificationOrders.length,
+      allPendingVerificationOrders.length,
       stockConflictOrders.length,
       openDisputes.length,
       lowStockItems.length,
@@ -562,42 +608,79 @@ export function AdminDashboardModule({
             </div>
           </div>
 
-          {/* Single-Row 4-Segment Branch Scope Switcher (Zero orphan wrap on mobile) */}
-          {isOwner && onChangeBranchFilter && (
+          {/* Branch Scope Switcher + KPI Date Range Filter (wraps cleanly at 360px) */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            {isOwner && onChangeBranchFilter && (
+              <div
+                role="group"
+                aria-label={language === 'en' ? 'Branch scope' : 'የቅርንጫፍ ምርጫ'}
+                className="grid grid-cols-4 gap-1 rounded-lg border border-border bg-[#FFFFFF] p-1 sm:inline-grid sm:w-auto sm:min-w-[340px]"
+              >
+                {(
+                  [
+                    { id: 'All' as Department, short: language === 'en' ? 'All' : 'ሁሉም', full: language === 'en' ? 'All Shops' : 'ሁሉም' },
+                    { id: 'Men' as Department, short: language === 'en' ? 'Men' : 'ወንድ', full: language === 'en' ? 'Men' : 'ወንድ' },
+                    { id: 'Women' as Department, short: language === 'en' ? 'Women' : 'ሴት', full: language === 'en' ? 'Women' : 'ሴት' },
+                    { id: 'Kids' as Department, short: language === 'en' ? 'Kids' : 'ልጆች', full: language === 'en' ? 'Kids' : 'ልጆች' },
+                  ] as const
+                ).map((branchBtn) => {
+                  const active = activeBranchFilter === branchBtn.id;
+                  return (
+                    <button
+                      key={`hub-branch-${branchBtn.id}`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChangeBranchFilter(branchBtn.id)}
+                      className={`min-h-[38px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors sm:px-3.5 ${
+                        active
+                          ? 'bg-charcoal text-white'
+                          : 'text-[#52525B] hover:bg-background hover:text-charcoal'
+                      }`}
+                    >
+                      <span className="sm:hidden">{branchBtn.short}</span>
+                      <span className="hidden sm:inline">{branchBtn.full}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div
               role="group"
-              aria-label={language === 'en' ? 'Branch scope' : 'የቅርንጫፍ ምርጫ'}
-              className="grid grid-cols-4 gap-1 rounded-lg border border-border bg-[#FFFFFF] p-1 sm:inline-grid sm:w-auto sm:min-w-[380px]"
+              aria-label={language === 'en' ? 'KPI date range' : 'የቀን ክልል'}
+              className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-[#FFFFFF] p-1 sm:inline-flex sm:w-auto sm:items-center"
             >
+              <span className="hidden items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-[#71717A] sm:inline-flex">
+                <Calendar className="h-3.5 w-3.5" />
+              </span>
               {(
                 [
-                  { id: 'All' as Department, short: language === 'en' ? 'All' : 'ሁሉም', full: language === 'en' ? 'All Shops' : 'ሁሉም' },
-                  { id: 'Men' as Department, short: language === 'en' ? 'Men' : 'ወንድ', full: language === 'en' ? 'Men' : 'ወንድ' },
-                  { id: 'Women' as Department, short: language === 'en' ? 'Women' : 'ሴት', full: language === 'en' ? 'Women' : 'ሴት' },
-                  { id: 'Kids' as Department, short: language === 'en' ? 'Kids' : 'ልጆች', full: language === 'en' ? 'Kids' : 'ልጆች' },
+                  { id: 'today' as HubDateRange, label: language === 'en' ? 'Today' : 'ዛሬ' },
+                  { id: '7d' as HubDateRange, label: language === 'en' ? '7 days' : '7 ቀናት' },
+                  { id: '30d' as HubDateRange, label: language === 'en' ? '30 days' : '30 ቀናት' },
                 ] as const
-              ).map((branchBtn) => {
-                const active = activeBranchFilter === branchBtn.id;
+              ).map((rangeBtn) => {
+                const active = hubDateRange === rangeBtn.id;
                 return (
                   <button
-                    key={`hub-branch-${branchBtn.id}`}
+                    key={`hub-range-${rangeBtn.id}`}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => onChangeBranchFilter(branchBtn.id)}
-                    className={`min-h-[38px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors sm:px-3.5 ${
+                    onClick={() => setHubDateRange(rangeBtn.id)}
+                    className={`min-h-[36px] whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
                       active
-                        ? 'bg-charcoal text-white'
+                        ? 'bg-accent text-charcoal'
                         : 'text-[#52525B] hover:bg-background hover:text-charcoal'
                     }`}
                   >
-                    <span className="sm:hidden">{branchBtn.short}</span>
-                    <span className="hidden sm:inline">{branchBtn.full}</span>
+                    {rangeBtn.label}
                   </button>
                 );
               })}
             </div>
-          )}
+          </div>
         </section>
+        </div>
 
         {/* 1. Full-Bleed Hairline-Ruled 2x2 KPI Grid (4x1 on Desktop) — Zero Clipping */}
         <section
@@ -877,8 +960,139 @@ export function AdminDashboardModule({
           )}
         </section>
 
+        {/* Left Operations Column: Low-Stock Alert Card + Action-Required Queue */}
+        <div className="space-y-4 lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          {/* 2b. Low-Stock Alert Card (items at or below Low Stock limit) */}
+          <section
+            aria-label={language === 'en' ? 'Low stock alerts' : 'ዝቅተኛ ክምችት ማንቂያ'}
+            className={`rounded-xl border p-3.5 sm:p-4 ${
+              lowStockItems.length > 0
+                ? 'border-[#FDE68A] bg-[#FFFBEB]'
+                : 'border-[#BBF7D0] bg-[#F0FDF4]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {lowStockItems.length > 0 ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706]" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" />
+                )}
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-charcoal">
+                    {lowStockItems.length > 0
+                      ? language === 'en'
+                        ? `Low Stock Alert · ${lowStockItems.length}`
+                        : `ዝቅተኛ ክምችት · ${lowStockItems.length}`
+                      : language === 'en'
+                        ? 'Stock healthy'
+                        : 'ክምችት በቂ ነው'}
+                  </h2>
+                  <p className="text-xs text-[#52525B]">
+                    {lowStockItems.length > 0
+                      ? language === 'en'
+                        ? `Variants at or below limit (${DEFAULT_LOW_STOCK_LIMIT} left)`
+                        : `ከ${DEFAULT_LOW_STOCK_LIMIT} ወይም በታች የቀሩ እቃዎች`
+                      : language === 'en'
+                        ? `No variants at or below ${DEFAULT_LOW_STOCK_LIMIT} units`
+                        : `ከ${DEFAULT_LOW_STOCK_LIMIT} በታች የሆነ እቃ የለም`}
+                  </p>
+                </div>
+              </div>
+              {lowStockItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigateTab('inventory', {
+                      inventorySubTab: 'catalog',
+                      lowStockOnly: true,
+                    })
+                  }
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#F59E0B]/40 bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+                >
+                  <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {lowStockItems.length > 0 && (
+              <div className="mt-3 space-y-2">
+                {lowStockItems.slice(0, 3).map((item) => (
+                  <div
+                    key={`low-alert-${item.product.id}-${item.variantId}`}
+                    className="flex items-center justify-between gap-2.5 rounded-lg border border-[#FDE68A]/80 bg-white px-3 py-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPreviewProduct(item.product)}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    >
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#E5E7EB] bg-background">
+                        {item.product.images?.[0] ? (
+                          <img
+                            src={getProductThumbnail(item.product, 0)}
+                            alt={item.product.name}
+                            width={36}
+                            height={36}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#A1A1AA]">
+                            <Package className="h-3.5 w-3.5" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-charcoal">
+                          {item.product.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[#52525B]">
+                          {item.color} · {item.size}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          item.stock === 0
+                            ? 'bg-[#FEF2F2] text-[#DC2626]'
+                            : 'bg-[#FEF3C7] text-[#92400E]'
+                        }`}
+                      >
+                        {item.stock === 0
+                          ? language === 'en'
+                            ? '0 left'
+                            : '0 ቀሪ'
+                          : `${item.stock} ${language === 'en' ? 'left' : 'ቀሪ'}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOneTapQuickRestock(
+                            item.product.id,
+                            item.variantId,
+                            `${item.product.name} (${item.size})`,
+                          )
+                        }
+                        className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-accent-strong"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>5</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
         {/* 3. Action-Required Queue (Approvals, Payments & Chapa Stock Conflicts, Disputes, Low Stock) */}
-        <section className="rounded-xl border border-border bg-[#FFFFFF] lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <section className="rounded-xl border border-border bg-[#FFFFFF]">
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
             <button
               type="button"
@@ -920,19 +1134,44 @@ export function AdminDashboardModule({
 
           {queueOpen && (
             <div className="border-t border-border px-4 pt-2 pb-4 sm:px-5">
-              {/* Crisp Single-Row Underline Filter Tabs (Zero mid-word edge clipping on 360px+) */}
+              {/* Full-word horizontal scroll-safe underline tabs with icons (zero abbreviation or clipping at 360px+) */}
               <div
                 role="tablist"
                 aria-label={language === 'en' ? 'Filter action queue' : 'ተግባራትን አጣራ'}
-                className="mb-3 grid grid-cols-5 border-b border-border"
+                className="scrollbar-none mb-3 flex items-center gap-1 overflow-x-auto border-b border-border"
               >
                 {(
                   [
-                    { id: 'all', short: 'All', full: 'All', count: queueCounts.all },
-                    { id: 'approvals', short: 'Appr', full: 'Approvals', count: queueCounts.approvals },
-                    { id: 'payments', short: 'Pay', full: 'Transfers', count: queueCounts.payments },
-                    { id: 'disputes', short: 'Disp', full: 'Disputes', count: queueCounts.disputes },
-                    { id: 'stock', short: 'Stock', full: 'Stock', count: queueCounts.stock },
+                    {
+                      id: 'all',
+                      label: language === 'en' ? 'All' : 'ሁሉም',
+                      count: queueCounts.all,
+                      icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+                    },
+                    {
+                      id: 'approvals',
+                      label: language === 'en' ? 'Approvals' : 'ማረጋገጫዎች',
+                      count: queueCounts.approvals,
+                      icon: <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />,
+                    },
+                    {
+                      id: 'payments',
+                      label: language === 'en' ? 'Payments' : 'ክፍያዎች',
+                      count: queueCounts.payments,
+                      icon: <CreditCard className="h-3.5 w-3.5 shrink-0" />,
+                    },
+                    {
+                      id: 'disputes',
+                      label: language === 'en' ? 'Disputes' : 'ጥያቄዎች',
+                      count: queueCounts.disputes,
+                      icon: <MessageSquare className="h-3.5 w-3.5 shrink-0" />,
+                    },
+                    {
+                      id: 'stock',
+                      label: language === 'en' ? 'Low Stock' : 'ዝቅተኛ ክምችት',
+                      count: queueCounts.stock,
+                      icon: <Package className="h-3.5 w-3.5 shrink-0" />,
+                    },
                   ] as const
                 ).map((tab) => {
                   const active = queueFilter === tab.id;
@@ -943,12 +1182,12 @@ export function AdminDashboardModule({
                       aria-selected={active}
                       type="button"
                       onClick={() => setQueueFilter(tab.id)}
-                      className={`relative flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap px-1 text-[11px] font-semibold transition-colors sm:text-xs ${
+                      className={`relative inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors ${
                         active ? 'text-accent-strong' : 'text-[#71717A] hover:text-charcoal'
                       }`}
                     >
-                      <span className="sm:hidden">{tab.short}</span>
-                      <span className="hidden sm:inline">{tab.full}</span>
+                      {tab.icon}
+                      <span>{tab.label}</span>
                       {tab.count > 0 && (
                         <span
                           className={`font-mono text-[10px] font-bold tabular-nums ${
@@ -1176,7 +1415,7 @@ export function AdminDashboardModule({
 
                   {/* B. Unverified Bank / Telebirr / Chapa Transfers & Requested Orders */}
                   {(queueFilter === 'all' || queueFilter === 'payments') &&
-                    metrics.pendingVerificationOrders.map((order) => (
+                    allPendingVerificationOrders.map((order) => (
                       <div
                         key={`queue-pay-${order.id}`}
                         className="rounded-xl border border-[#E5E7EB] bg-background p-3.5"

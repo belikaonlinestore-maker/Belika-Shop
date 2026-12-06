@@ -34,9 +34,13 @@ import {
   createDefaultBankAccounts,
   DEFAULT_BRANCHES,
   DEFAULT_DEPARTMENT_PERMISSIONS,
+  DEFAULT_LOW_STOCK_LIMIT,
+  formatPaymentMethodLabel,
   isPaymentMethodActive,
   isProductPubliclyApproved,
   isValidPaymentMethod,
+  normalizeHeroPromoCards,
+  normalizeStorefrontAnnouncement,
   normalizeStoreLocations,
   sanitizePaymentAccountNamesMap,
   sanitizePaymentAccountsMap,
@@ -3095,6 +3099,18 @@ export async function createApp(options: CreateAppOptions = {}) {
             : String(base.heroFeaturedProductId ?? '').trim().slice(0, 80),
         heroTrendingIds: sanitizeProductIdList(src.heroTrendingIds, base.heroTrendingIds, 6),
         heroPairingIds: sanitizeProductIdList(src.heroPairingIds, base.heroPairingIds, 6),
+        storefrontAnnouncement:
+          src.storefrontAnnouncement !== undefined
+            ? normalizeStorefrontAnnouncement(src.storefrontAnnouncement)
+            : base.storefrontAnnouncement !== undefined
+              ? normalizeStorefrontAnnouncement(base.storefrontAnnouncement)
+              : normalizeStorefrontAnnouncement(undefined),
+        heroPromoCards:
+          src.heroPromoCards !== undefined
+            ? normalizeHeroPromoCards(src.heroPromoCards)
+            : base.heroPromoCards !== undefined
+              ? normalizeHeroPromoCards(base.heroPromoCards)
+              : normalizeHeroPromoCards(undefined),
         storeLocations: sanitizedStoreLocations,
         coords:
           src.coords && Number.isFinite(Number(src.coords.lat)) && Number.isFinite(Number(src.coords.lng))
@@ -3947,14 +3963,15 @@ export async function createApp(options: CreateAppOptions = {}) {
         ? requestedDept
         : acc.assignedBranch;
     const sales = db.getShopSales(scopeDept, 400);
-    const totalRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const totalUnits = sales.reduce((sum, s) => sum + s.quantity, 0);
+    const activeSales = sales.filter((s) => !s.voided);
+    const totalRevenue = activeSales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalUnits = activeSales.reduce((sum, s) => sum + s.quantity, 0);
     const byDepartment: Record<BranchDepartment, { revenue: number; units: number; count: number }> = {
       Women: { revenue: 0, units: 0, count: 0 },
       Men: { revenue: 0, units: 0, count: 0 },
       Kids: { revenue: 0, units: 0, count: 0 },
     };
-    for (const s of sales) {
+    for (const s of activeSales) {
       byDepartment[s.department].revenue += s.totalAmount;
       byDepartment[s.department].units += s.quantity;
       byDepartment[s.department].count += 1;
@@ -3964,7 +3981,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       summary: {
         totalRevenue,
         totalUnits,
-        salesCount: sales.length,
+        salesCount: activeSales.length,
         byDepartment,
       },
     });
@@ -3990,6 +4007,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       : 'cod';
     const rawNote = req.body?.customerNote ?? req.body?.note ?? req.body?.notes;
     const customerNote = typeof rawNote === 'string' ? rawNote.trim().slice(0, 220) : undefined;
+    const clientSaleId = req.body?.clientSaleId ? String(req.body.clientSaleId).trim().slice(0, 100) : undefined;
 
     if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > 99) {
       res.status(400).json({ error: 'Valid productId and quantity (1–99) are required.' });
@@ -4006,6 +4024,24 @@ export async function createApp(options: CreateAppOptions = {}) {
       variantId = String((targetProduct.variants[0] as { id?: string }).id ?? '');
     }
 
+    const targetDeptRaw = String(targetProduct.department ?? 'Women');
+    const targetDept: BranchDepartment =
+      targetDeptRaw === 'Men' || targetDeptRaw === 'Kids' ? targetDeptRaw : 'Women';
+    const storedBranches = db.getBranches();
+    const rawTargetBranch = storedBranches[targetDept] ?? storedBranches.Women;
+    const targetBranch = {
+      ...DEFAULT_SERVER_BRANCHES[targetDept],
+      ...(rawTargetBranch ?? {}),
+      department: targetDept,
+    } as unknown as BranchInfo;
+    if (paymentMethod !== 'cod' && !isPaymentMethodActive(targetBranch, paymentMethod)) {
+      res.status(400).json({
+        error:
+          'Selected payment method is currently inactive or missing an account number. Choose an active method or Cash.',
+      });
+      return;
+    }
+
     const outcome = db.recordShopSale({
       productId,
       variantId,
@@ -4017,10 +4053,35 @@ export async function createApp(options: CreateAppOptions = {}) {
       staffName: acc.name,
       assignedBranch: acc.role === 'owner' ? 'All' : acc.assignedBranch,
       fallbackCatalog: catalogSnapshot,
+      clientSaleId,
     });
 
     if (!outcome.ok) {
-      res.status(outcome.status).json({ error: outcome.error });
+      if (outcome.status === 409) {
+        db.createNotification({
+          title: `POS Conflict Flagged: ${String(targetProduct.name || targetProduct.id)}`,
+          titleAm: `የሱቅ ሽያጭ ክምችት ግጭት፦ ${String(targetProduct.name || targetProduct.id)}`,
+          body: `Walk-in POS sale (${quantity}× ${String(targetProduct.name || targetProduct.id)}) failed due to insufficient stock (${outcome.error}). Flagged for Owner review.`,
+          bodyAm: `ለ${String(targetProduct.name || targetProduct.id)} የተደረገ የሱቅ ሽያጭ በቂ ክምችት ባለመኖሩ አልተፈጸመም (${outcome.error})። ለባለቤቱ ተልኳል።`,
+          kind: 'stock',
+          productId: String(targetProduct.id),
+          variantId,
+          department: targetDept,
+          targetRole: 'owner',
+          actionType: 'product',
+          itemSummary: {
+            productName: String(targetProduct.name || targetProduct.id),
+            thumbnail: Array.isArray(targetProduct.images) && targetProduct.images[0] ? String(targetProduct.images[0]) : undefined,
+            quantity,
+            price: Number(targetProduct.price) || 0,
+          },
+        });
+      }
+      res.status(outcome.status).json({
+        error: outcome.error,
+        conflictFlagged: outcome.status === 409,
+        message: outcome.status === 409 ? `${outcome.error} (Flagged for Owner review)` : outcome.error,
+      });
       return;
     }
 
@@ -4075,8 +4136,92 @@ export async function createApp(options: CreateAppOptions = {}) {
       movement: outcome.movement,
       previousStock: outcome.previousStock,
       newStock: outcome.newStock,
+      lowStockAlert: outcome.newStock <= DEFAULT_LOW_STOCK_LIMIT,
       products: scopedProducts,
     });
+  });
+
+  app.post('/api/admin/shop-sales/:id/void', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Only the store owner can void a walk-in sale.' });
+      return;
+    }
+    const saleId = String(req.params.id ?? '').trim().slice(0, 80);
+    if (!saleId) {
+      res.status(400).json({ error: 'Valid sale ID is required.' });
+      return;
+    }
+    const rawReason = req.body?.reason;
+    const reason = typeof rawReason === 'string' ? rawReason.trim().slice(0, 180) : undefined;
+    const outcome = db.voidShopSale({
+      saleId,
+      actorId: acc.id,
+      actorName: acc.name,
+      reason,
+      fallbackCatalog: getCatalogForServer(),
+    });
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    db.createNotification({
+      title: `Voided Sale ${outcome.sale.id}: ${outcome.sale.productName}`,
+      titleAm: `የተሰረዘ ሽያጭ ${outcome.sale.id}፦ ${outcome.sale.productName}`,
+      body: `${acc.name} voided ${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} (ETB ${outcome.sale.totalAmount.toLocaleString('en-US')}). Stock restored ${outcome.previousStock} → ${outcome.newStock}.${reason ? ` Reason: ${reason}` : ''}`,
+      bodyAm: `${acc.name} ሽያጩን ሰርዘዋል፤ ክምችት ከ${outcome.previousStock} ወደ ${outcome.newStock} ተመልሷል።`,
+      kind: 'stock',
+      productId: outcome.sale.productId,
+      variantId: outcome.sale.variantId,
+      department: outcome.sale.department,
+      targetRole: 'owner',
+      actionType: 'product',
+    });
+
+    res.json({
+      ok: true,
+      sale: outcome.sale,
+      movement: outcome.movement,
+      previousStock: outcome.previousStock,
+      newStock: outcome.newStock,
+      products: getCatalogForServer(),
+    });
+  });
+
+  app.post('/api/admin/shop-sales/flag-conflict', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
+    const reason = String(req.body?.reason ?? 'Offline stock conflict').trim().slice(0, 250);
+    const quantity = Math.max(1, Math.floor(Number(req.body?.quantity ?? 1)));
+    const catalog = getCatalogForServer();
+    const prod = catalog.find((p) => p.id === productId);
+    const prodName = prod ? prod.name : (productId || 'Product');
+    const dept = (prod?.department ?? 'Women') as BranchDepartment;
+
+    db.createNotification({
+      title: `POS Conflict Flagged: ${prodName}`,
+      titleAm: `የሱቅ ሽያጭ ክምችት ግጭት፦ ${prodName}`,
+      body: `Offline Walk-In POS sale (${quantity}× ${prodName}) could not be completed: ${reason}. Flagged by ${acc.name} for Owner review.`,
+      bodyAm: `ከመስመር ውጭ የተመዘገበ የሱቅ ሽያጭ (${quantity}× ${prodName}) አልተጠናቀቀም፦ ${reason}። ለባለቤቱ ተልኳል።`,
+      kind: 'stock',
+      productId: productId || undefined,
+      department: dept,
+      targetRole: 'owner',
+      actionType: 'product',
+      itemSummary: prod ? {
+        productName: String(prod.name || prod.id),
+        thumbnail: Array.isArray(prod.images) && prod.images[0] ? String(prod.images[0]) : undefined,
+        quantity,
+        price: Number(prod.price) || 0,
+      } : undefined,
+    });
+
+    res.status(200).json({ ok: true, message: 'Stock conflict flagged for owner review.' });
   });
 
   const escapeCsvCell = (value: unknown): string => {
@@ -4148,7 +4293,9 @@ export async function createApp(options: CreateAppOptions = {}) {
         .join(','),
     );
 
-    const walkInRows = shopSales.map((s) =>
+    const walkInRows = shopSales
+      .filter((s) => !s.voided)
+      .map((s) =>
       [
         'Walk-In POS',
         s.id,
@@ -4915,16 +5062,65 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const escapeEmailHtml = (value: unknown): string =>
+      String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     if (customerEmail && hasFreeEmailProviderConfigured()) {
       void sendFreeTransactionalEmail({
         to: customerEmail,
         subject: `Belika Store Order ${created.id} Received`,
         html: buildBoutiqueEmailHtml({
-          heading: `Order ${created.id} Received`,
-          bodyHtml: `<p style="margin:0 0 12px;">Thank you, <strong>${created.customerName}</strong>. We received your order and will confirm items shortly.</p><p style="margin:0;">Order Total: <strong style="color:#0B0B0A;">ETB ${created.total.toLocaleString('en-US')}</strong></p>`,
+          heading: `Order ${escapeEmailHtml(created.id)} Received`,
+          bodyHtml: `<p style="margin:0 0 12px;">Thank you, <strong>${escapeEmailHtml(created.customerName)}</strong>. We received your order and will confirm items shortly.</p><p style="margin:0;">Order Total: <strong style="color:#0B0B0A;">ETB ${created.total.toLocaleString('en-US')}</strong></p>`,
           footerNote: 'Track live order status anytime in the Belika Store portal.',
         }),
-      });
+      }).catch(() => {});
+    }
+
+    if (hasFreeEmailProviderConfigured()) {
+      const ownerRecipients = new Set<string>(db.getOwnerEmails());
+      const envOwnerEmail = process.env.BELIKA_OWNER_EMAIL?.trim().toLowerCase();
+      if (envOwnerEmail && envOwnerEmail.includes('@')) {
+        ownerRecipients.add(envOwnerEmail);
+      }
+      if (ownerRecipients.size > 0) {
+        const payLabel = formatPaymentMethodLabel(paymentMethod, 'en');
+        const addressLine =
+          created.fulfillment === 'pickup'
+            ? 'In-store pickup'
+            : [created.deliveryAddress, created.deliveryLandmark, created.deliverySubcity, created.deliveryCity]
+                .filter(Boolean)
+                .join(' · ') || 'Addis Ababa delivery';
+        const itemsHtml = sanitizedItems
+          .map(
+            (line) =>
+              `<li style="margin:4px 0;"><strong>${line.quantity}×</strong> ${escapeEmailHtml(line.productName)} (${escapeEmailHtml(line.color)} / ${escapeEmailHtml(line.size)}) — ETB ${(line.unitPrice * line.quantity).toLocaleString('en-US')}</li>`,
+          )
+          .join('');
+        const ownerHtml = buildBoutiqueEmailHtml({
+          heading: `New Order ${escapeEmailHtml(created.id)}`,
+          bodyHtml: [
+            `<p style="margin:0 0 10px;"><strong>Customer:</strong> ${escapeEmailHtml(created.customerName)} (${escapeEmailHtml(created.customerPhone)})</p>`,
+            `<p style="margin:0 0 10px;"><strong>Fulfillment:</strong> ${escapeEmailHtml(addressLine)}</p>`,
+            `<p style="margin:0 0 10px;"><strong>Payment:</strong> ${escapeEmailHtml(payLabel)}${created.paymentReference ? ` · Ref: <code>${escapeEmailHtml(created.paymentReference)}</code>` : ''}</p>`,
+            `<ul style="margin:8px 0 12px;padding-left:18px;">${itemsHtml}</ul>`,
+            `<p style="margin:0;font-size:15px;"><strong>Total: ETB ${created.total.toLocaleString('en-US')}</strong></p>`,
+          ].join(''),
+          footerNote: 'Open Belika Admin → Orders to review payment, print a delivery slip, or update status.',
+        });
+        for (const to of ownerRecipients) {
+          void sendFreeTransactionalEmail({
+            to,
+            subject: `New Order ${created.id} — ETB ${created.total.toLocaleString('en-US')}`,
+            html: ownerHtml,
+          }).catch(() => {});
+        }
+      }
     }
 
     void sendFreeTelegramAlert({

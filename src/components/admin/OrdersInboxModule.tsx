@@ -10,12 +10,15 @@ import {
   Package,
   Pencil,
   Phone,
+  Printer,
   RefreshCw,
   Search,
   Send,
   ShoppingBag,
   Truck,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -38,6 +41,7 @@ import {
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { WaitlistManager } from '../WaitlistManager';
 import { AdminProductPreviewModal } from './AdminProductPreviewModal';
+import { triggerSheetPrint } from '../../utils/adminPrintAndSound';
 
 export type OrdersInboxSubTab = 'orders' | 'messages' | 'customers' | 'waitlist';
 
@@ -54,6 +58,10 @@ export interface OrdersInboxModuleProps {
   activeBranchFilter?: Department;
   initialSubTab?: OrdersInboxSubTab;
   initialFocusedOrderId?: string | null;
+  newOrderAlertCount?: number;
+  orderSoundEnabled?: boolean;
+  onToggleOrderSound?: () => void;
+  onDismissNewOrderAlerts?: () => void;
   onRefreshCustomers?: () => Promise<void> | void;
   onInspectProduct?: (productId: string) => void;
   onVerifyOrderPayment?: (
@@ -92,6 +100,10 @@ export function OrdersInboxModule({
   activeBranchFilter = 'All',
   initialSubTab = 'orders',
   initialFocusedOrderId = null,
+  newOrderAlertCount = 0,
+  orderSoundEnabled = true,
+  onToggleOrderSound,
+  onDismissNewOrderAlerts,
   onRefreshCustomers,
   onInspectProduct,
   onVerifyOrderPayment,
@@ -118,6 +130,7 @@ export function OrdersInboxModule({
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(initialFocusedOrderId);
   const [proofModalOrder, setProofModalOrder] = useState<StoreOrder | null>(null);
+  const [slipModalOrder, setSlipModalOrder] = useState<StoreOrder | null>(null);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     product: Product;
@@ -198,6 +211,23 @@ export function OrdersInboxModule({
     () => scopedSupport.filter((m) => m.status === 'open').length,
     [scopedSupport],
   );
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<'all' | OrderStatus, number> = {
+      all: scopedOrders.length,
+      requested: 0,
+      confirmed: 0,
+      'out-for-delivery': 0,
+      completed: 0,
+      cancelled: 0,
+    };
+    for (const o of scopedOrders) {
+      if (o.status in counts) {
+        counts[o.status] += 1;
+      }
+    }
+    return counts;
+  }, [scopedOrders]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -386,17 +416,38 @@ export function OrdersInboxModule({
               </h1>
             </div>
 
-            {subTab === 'customers' && onRefreshCustomers && (
-              <button
-                type="button"
-                disabled={customersLoading}
-                onClick={() => void onRefreshCustomers()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${customersLoading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {subTab === 'orders' && onToggleOrderSound && (
+                <button
+                  type="button"
+                  onClick={onToggleOrderSound}
+                  aria-pressed={orderSoundEnabled}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                    orderSoundEnabled
+                      ? 'border-accent-border bg-accent-soft text-accent-strong'
+                      : 'border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
+                  }`}
+                >
+                  {orderSoundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5" />
+                  )}
+                  <span>{orderSoundEnabled ? 'Sound On' : 'Sound Off'}</span>
+                </button>
+              )}
+              {subTab === 'customers' && onRefreshCustomers && (
+                <button
+                  type="button"
+                  disabled={customersLoading}
+                  onClick={() => void onRefreshCustomers()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${customersLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="scrollbar-none -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0">
@@ -411,6 +462,11 @@ export function OrdersInboxModule({
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span>Orders ({scopedOrders.length})</span>
+              {newOrderAlertCount > 0 && (
+                <span className="rounded-full bg-[#DC2626] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white tabular-nums">
+                  +{newOrderAlertCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -493,6 +549,38 @@ export function OrdersInboxModule({
               )}
             </div>
 
+            {subTab === 'orders' && newOrderAlertCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5A25A] bg-[#FFF7ED] px-3.5 py-2.5 text-xs text-charcoal">
+                <div className="flex items-center gap-2 font-semibold">
+                  <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-[#DC2626]" />
+                  <span>
+                    {language === 'en'
+                      ? `${newOrderAlertCount} new ${newOrderAlertCount === 1 ? 'order' : 'orders'} received`
+                      : `${newOrderAlertCount} አዲስ ትዕዛዝ ደርሷል`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('requested');
+                      onDismissNewOrderAlerts?.();
+                    }}
+                    className="rounded-lg bg-charcoal px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent-strong"
+                  >
+                    Show Requested
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDismissNewOrderAlerts?.()}
+                    className="text-[11px] font-semibold text-[#52525B] underline hover:text-charcoal"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             {subTab === 'orders' && (
               <div className="scrollbar-none -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0">
                 {(
@@ -504,20 +592,35 @@ export function OrdersInboxModule({
                     { id: 'completed', label: 'Completed' },
                     { id: 'cancelled', label: 'Cancelled' },
                   ] as const
-                ).map((pill) => (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setStatusFilter(pill.id)}
-                    className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
-                      statusFilter === pill.id
-                        ? 'bg-charcoal text-white'
-                        : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-charcoal'
-                    }`}
-                  >
-                    <span className="whitespace-nowrap shrink-0">{pill.label}</span>
-                  </button>
-                ))}
+                ).map((pill) => {
+                  const count = statusCounts[pill.id];
+                  const active = statusFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setStatusFilter(pill.id)}
+                      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-charcoal text-white'
+                          : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-charcoal'
+                      }`}
+                    >
+                      <span className="shrink-0 whitespace-nowrap">{pill.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : pill.id === 'requested' && count > 0
+                              ? 'bg-[#FEF2F2] text-[#DC2626]'
+                              : 'bg-background text-[#52525B]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -955,11 +1058,19 @@ export function OrdersInboxModule({
                         </button>
                       )}
 
-                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSlipModalOrder(order)}
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                        >
+                          <Printer className="h-3.5 w-3.5 text-charcoal" />
+                          <span>Slip</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => setDetailOrderId(order.id)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Eye className="h-3.5 w-3.5 text-accent-strong" />
                           <span>Details</span>
@@ -967,7 +1078,7 @@ export function OrdersInboxModule({
                         <button
                           type="button"
                           onClick={() => void handleCopyOrderSummary(order)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           <span>Copy</span>
@@ -1497,6 +1608,14 @@ export function OrdersInboxModule({
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] bg-white px-4 py-3 sm:px-5">
               <button
                 type="button"
+                onClick={() => setSlipModalOrder(activeDetailOrder)}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Delivery Slip</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleCopyOrderSummary(activeDetailOrder)}
                 className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
               >
@@ -1585,6 +1704,197 @@ export function OrdersInboxModule({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Printable Delivery Slip Modal (iframe-safe via @media print) */}
+      {slipModalOrder && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-charcoal/65 p-3 backdrop-blur-xs sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delivery-slip-title"
+          onClick={() => setSlipModalOrder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="belika-print-sheet max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-white p-5 text-charcoal shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-dashed border-[#D4D4D8] pb-3.5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-accent-strong">
+                  Belika Shop · Delivery Slip
+                </p>
+                <h2 id="delivery-slip-title" className="mt-0.5 font-mono text-base font-bold text-charcoal">
+                  Order #{slipModalOrder.id}
+                </h2>
+                <p className="mt-0.5 text-[11px] text-[#52525B]">
+                  {new Date(slipModalOrder.createdAt).toLocaleString()} · Status:{' '}
+                  <span className="font-semibold uppercase">{slipModalOrder.status}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSlipModalOrder(null)}
+                aria-label="Close delivery slip"
+                className="belika-no-print inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] text-[#52525B] hover:text-charcoal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5 text-xs sm:grid-cols-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                  Customer
+                </p>
+                <p className="mt-1 font-bold text-charcoal">{slipModalOrder.customerName}</p>
+                <p className="font-mono text-[#52525B]">{slipModalOrder.customerPhone}</p>
+                {slipModalOrder.customerEmail && (
+                  <p className="truncate text-[11px] text-[#52525B]">
+                    {slipModalOrder.customerEmail}
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                  {slipModalOrder.fulfillment === 'pickup' ? 'Pickup Location' : 'Delivery Address'}
+                </p>
+                <p className="mt-1 text-charcoal">
+                  {slipModalOrder.fulfillment === 'pickup'
+                    ? 'In-store pickup (Megenagna · Genet Commercial Center)'
+                    : [
+                        slipModalOrder.deliveryAddress,
+                        slipModalOrder.deliveryLandmark,
+                        slipModalOrder.deliverySubcity,
+                        slipModalOrder.deliveryCity,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'Addis Ababa delivery'}
+                </p>
+                {slipModalOrder.deliveryRiderName && (
+                  <p className="mt-1 text-[11px] text-[#52525B]">
+                    Rider: <strong>{slipModalOrder.deliveryRiderName}</strong>
+                    {slipModalOrder.deliveryRiderPhone
+                      ? ` (${slipModalOrder.deliveryRiderPhone})`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E7EB] text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                    <th className="py-2 pr-2">Item</th>
+                    <th className="px-2 py-2 text-center">Qty</th>
+                    <th className="py-2 pl-2 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECE8E2]">
+                  {slipModalOrder.items.map((line, idx) => {
+                    const prod = products.find((p) => p.id === line.productId);
+                    const lineName = prod?.name ?? line.productId;
+                    const unitPrice = prod?.price ?? 0;
+                    return (
+                      <tr key={`slip-line-${idx}`}>
+                        <td className="py-2 pr-2">
+                          <p className="font-semibold text-charcoal">{lineName}</p>
+                          <p className="text-[11px] text-[#52525B]">
+                            {line.color} · Size {line.size}
+                            {line.customNote ? ` · Note: ${line.customNote}` : ''}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2 text-center font-mono tabular-nums">
+                          {line.quantity}
+                        </td>
+                        <td className="py-2 pl-2 text-right font-mono font-semibold tabular-nums">
+                          ETB {(unitPrice * line.quantity).toLocaleString('en-US')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 space-y-1.5 border-t border-dashed border-[#D4D4D8] pt-3 text-xs">
+              {typeof slipModalOrder.subtotal === 'number' && (
+                <div className="flex justify-between text-[#52525B]">
+                  <span>Subtotal</span>
+                  <span className="font-mono tabular-nums">
+                    ETB {slipModalOrder.subtotal.toLocaleString('en-US')}
+                  </span>
+                </div>
+              )}
+              {typeof slipModalOrder.estimatedDeliveryFee === 'number' &&
+                slipModalOrder.estimatedDeliveryFee > 0 && (
+                  <div className="flex justify-between text-[#52525B]">
+                    <span>Delivery Fee</span>
+                    <span className="font-mono tabular-nums">
+                      ETB {slipModalOrder.estimatedDeliveryFee.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                )}
+              {typeof slipModalOrder.discountAmount === 'number' &&
+                slipModalOrder.discountAmount > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>
+                      Discount{slipModalOrder.promoCode ? ` (${slipModalOrder.promoCode})` : ''}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      -ETB {slipModalOrder.discountAmount.toLocaleString('en-US')}
+                    </span>
+                  </div>
+                )}
+              <div className="flex justify-between pt-1 text-sm font-bold text-charcoal">
+                <span>Total</span>
+                <span className="font-mono tabular-nums">
+                  ETB {slipModalOrder.total.toLocaleString('en-US')}
+                </span>
+              </div>
+              <div className="flex justify-between text-[11px] text-[#52525B]">
+                <span>Payment Method</span>
+                <span className="font-semibold text-charcoal">
+                  {slipModalOrder.paymentMethod
+                    ? formatPaymentMethodLabel(slipModalOrder.paymentMethod, 'en')
+                    : 'Cash on delivery'}
+                  {slipModalOrder.paymentReference ? ` · Ref: ${slipModalOrder.paymentReference}` : ''}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-6 border-t border-[#E5E7EB] pt-4 text-[10px] text-[#71717A]">
+              <div>
+                <div className="h-6 border-b border-[#D4D4D8]" />
+                <p className="mt-1">Packed / Dispatched By</p>
+              </div>
+              <div>
+                <div className="h-6 border-b border-[#D4D4D8]" />
+                <p className="mt-1">Received By (Customer Signature)</p>
+              </div>
+            </div>
+
+            <div className="belika-no-print mt-5 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyOrderSummary(slipModalOrder)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy Text</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerSheetPrint()}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print Slip</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

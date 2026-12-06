@@ -532,7 +532,11 @@ export class BelikaStoreDatabase {
         customer_note TEXT,
         staff_id TEXT,
         staff_name TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        voided INTEGER NOT NULL DEFAULT 0,
+        voided_at TEXT,
+        voided_by TEXT,
+        void_reason TEXT
       );
 
       CREATE INDEX IF NOT EXISTS idx_shop_sales_dept_created ON shop_sales(department, created_at DESC);
@@ -687,6 +691,22 @@ export class BelikaStoreDatabase {
       'ALTER TABLE notifications ADD COLUMN item_summary_json TEXT;',
     ];
     for (const stmt of notifMigrations) {
+      try {
+        this.db.exec(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
+    const shopSalesMigrations = [
+      'ALTER TABLE shop_sales ADD COLUMN voided INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE shop_sales ADD COLUMN voided_at TEXT;',
+      'ALTER TABLE shop_sales ADD COLUMN voided_by TEXT;',
+      'ALTER TABLE shop_sales ADD COLUMN void_reason TEXT;',
+      'ALTER TABLE shop_sales ADD COLUMN client_sale_id TEXT;',
+      'ALTER TABLE shop_sales ADD COLUMN conflict_flagged INTEGER NOT NULL DEFAULT 0;',
+      'CREATE INDEX IF NOT EXISTS idx_shop_sales_client_sale_id ON shop_sales(client_sale_id) WHERE client_sale_id IS NOT NULL;',
+    ];
+    for (const stmt of shopSalesMigrations) {
       try {
         this.db.exec(stmt);
       } catch {
@@ -2287,7 +2307,32 @@ export class BelikaStoreDatabase {
       staffId: r.staff_id ? String(r.staff_id) : undefined,
       staffName: String(r.staff_name),
       createdAt: String(r.created_at),
+      voided: Boolean(Number(r.voided ?? 0)),
+      voidedAt: r.voided_at ? String(r.voided_at) : undefined,
+      voidedBy: r.voided_by ? String(r.voided_by) : undefined,
+      voidReason: r.void_reason ? String(r.void_reason) : undefined,
+      clientSaleId: r.client_sale_id ? String(r.client_sale_id) : undefined,
+      conflictFlagged: Boolean(Number(r.conflict_flagged ?? 0)),
     }));
+  }
+
+  getOwnerEmails(): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT email, identifier FROM accounts
+         WHERE role = 'owner' AND COALESCE(status, 'active') = 'active'`,
+      )
+      .all() as Array<{ email?: string | null; identifier?: string | null }>;
+    const emails = new Set<string>();
+    for (const row of rows) {
+      const candidate =
+        (row.email && row.email.includes('@') ? row.email : null) ||
+        (row.identifier && row.identifier.includes('@') ? row.identifier : null);
+      if (candidate) {
+        emails.add(candidate.trim().toLowerCase());
+      }
+    }
+    return Array.from(emails);
   }
 
   recordShopSale(params: {
@@ -2301,6 +2346,7 @@ export class BelikaStoreDatabase {
     staffName: string;
     assignedBranch?: Department;
     fallbackCatalog: Array<Record<string, unknown>>;
+    clientSaleId?: string;
   }):
     | { ok: false; status: number; error: string }
     | {
@@ -2313,8 +2359,58 @@ export class BelikaStoreDatabase {
         thumbnail?: string;
       } {
     return this.runInTransaction(() => {
-      const qty = Math.max(1, Math.floor(params.quantity));
       const currentCatalog = this.getProducts() ?? params.fallbackCatalog;
+      if (params.clientSaleId) {
+        const existingRow = this.db
+          .prepare('SELECT * FROM shop_sales WHERE client_sale_id = ? LIMIT 1')
+          .get(params.clientSaleId) as Record<string, unknown> | undefined;
+        if (existingRow) {
+          const existingSale: ShopSale = {
+            id: String(existingRow.id),
+            productId: String(existingRow.product_id),
+            productName: String(existingRow.product_name),
+            variantId: String(existingRow.variant_id),
+            size: String(existingRow.size),
+            color: String(existingRow.color),
+            department: String(existingRow.department) as BranchDepartment,
+            quantity: Number(existingRow.quantity),
+            unitPrice: Number(existingRow.unit_price),
+            totalAmount: Number(existingRow.total_amount),
+            paymentMethod: String(existingRow.payment_method) as PaymentMethod,
+            customerNote: existingRow.customer_note ? String(existingRow.customer_note) : undefined,
+            staffId: existingRow.staff_id ? String(existingRow.staff_id) : undefined,
+            staffName: String(existingRow.staff_name),
+            createdAt: String(existingRow.created_at),
+            clientSaleId: String(params.clientSaleId),
+            voided: Boolean(Number(existingRow.voided ?? 0)),
+            voidedAt: existingRow.voided_at ? String(existingRow.voided_at) : undefined,
+            voidedBy: existingRow.voided_by ? String(existingRow.voided_by) : undefined,
+            voidReason: existingRow.void_reason ? String(existingRow.void_reason) : undefined,
+          };
+          const dummyMovement: StockMovement = {
+            id: `mov-${existingSale.id}`,
+            productId: existingSale.productId,
+            variantId: existingSale.variantId,
+            kind: 'sale',
+            quantity: -existingSale.quantity,
+            previousStock: 0,
+            newStock: 0,
+            reason: `Walk-in POS sale #${existingSale.id} (already synced)`,
+            staffLabel: existingSale.staffName,
+            createdAt: existingSale.createdAt,
+          };
+          return {
+            ok: true as const,
+            sale: existingSale,
+            previousStock: 0,
+            newStock: 0,
+            movement: dummyMovement,
+            products: currentCatalog,
+          };
+        }
+      }
+
+      const qty = Math.max(1, Math.floor(params.quantity));
       const productIndex = currentCatalog.findIndex((p) => p.id === params.productId);
       if (productIndex < 0) {
         return { ok: false as const, status: 404, error: 'Product not found.' };
@@ -2388,6 +2484,7 @@ export class BelikaStoreDatabase {
         staffId: params.staffId,
         staffName: params.staffName,
         createdAt: nowIso,
+        clientSaleId: params.clientSaleId,
       };
 
       this.db
@@ -2395,8 +2492,8 @@ export class BelikaStoreDatabase {
           `INSERT INTO shop_sales (
              id, product_id, product_name, variant_id, size, color, department,
              quantity, unit_price, total_amount, payment_method, customer_note,
-             staff_id, staff_name, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             staff_id, staff_name, created_at, client_sale_id
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           sale.id,
@@ -2414,6 +2511,7 @@ export class BelikaStoreDatabase {
           sale.staffId ?? null,
           sale.staffName,
           sale.createdAt,
+          params.clientSaleId ?? null,
         );
 
       const movement = this.addStockMovement({
@@ -2441,6 +2539,132 @@ export class BelikaStoreDatabase {
         movement,
         products: updatedProducts,
         thumbnail,
+      };
+    });
+  }
+
+  voidShopSale(params: {
+    saleId: string;
+    actorId: string;
+    actorName: string;
+    reason?: string;
+    fallbackCatalog: Array<Record<string, unknown>>;
+  }):
+    | { ok: false; status: number; error: string }
+    | {
+        ok: true;
+        sale: ShopSale;
+        previousStock: number;
+        newStock: number;
+        movement: StockMovement;
+        products: Array<Record<string, unknown>>;
+      } {
+    return this.runInTransaction(() => {
+      const row = this.db
+        .prepare('SELECT * FROM shop_sales WHERE id = ?')
+        .get(params.saleId) as Record<string, unknown> | undefined;
+      if (!row) {
+        return { ok: false as const, status: 404, error: 'Walk-in sale not found.' };
+      }
+      if (Number(row.voided ?? 0) === 1) {
+        return { ok: false as const, status: 409, error: 'This sale has already been voided.' };
+      }
+
+      const productId = String(row.product_id);
+      const variantId = String(row.variant_id);
+      const qty = Math.max(1, Number(row.quantity ?? 1));
+      const dept = String(row.department || 'Women') as BranchDepartment;
+      const nowIso = new Date().toISOString();
+      const cleanReason = params.reason?.trim().slice(0, 180) || undefined;
+
+      const currentCatalog = this.getProducts() ?? params.fallbackCatalog;
+      let previousStock = 0;
+      let newStock = qty;
+      let updatedProducts = currentCatalog;
+
+      const productIndex = currentCatalog.findIndex((p) => p.id === productId);
+      if (productIndex >= 0) {
+        const targetProd = currentCatalog[productIndex];
+        const variants = Array.isArray((targetProd as { variants?: unknown[] }).variants)
+          ? ((targetProd as { variants: Array<Record<string, unknown>> }).variants)
+          : [];
+        const variantIndex = variants.findIndex((v) => v.id === variantId);
+        if (variantIndex >= 0) {
+          previousStock = Number(variants[variantIndex].stock ?? 0);
+          newStock = previousStock + qty;
+          const updatedVariants = variants.map((v, idx) =>
+            idx === variantIndex ? { ...v, stock: newStock } : v,
+          );
+          const nextSoldCount = Math.max(0, Number(targetProd.soldCount ?? 0) - qty);
+          updatedProducts = currentCatalog.map((p, idx) =>
+            idx === productIndex
+              ? { ...p, variants: updatedVariants, soldCount: nextSoldCount }
+              : p,
+          );
+          this.saveProducts(updatedProducts);
+        }
+      }
+
+      this.db
+        .prepare(
+          `UPDATE shop_sales
+           SET voided = 1, voided_at = ?, voided_by = ?, void_reason = ?
+           WHERE id = ? AND COALESCE(voided, 0) = 0`,
+        )
+        .run(nowIso, params.actorName, cleanReason ?? null, params.saleId);
+
+      const sale: ShopSale = {
+        id: String(row.id),
+        productId,
+        productName: String(row.product_name),
+        variantId,
+        size: String(row.size),
+        color: String(row.color),
+        department: dept,
+        quantity: qty,
+        unitPrice: Number(row.unit_price),
+        totalAmount: Number(row.total_amount),
+        paymentMethod: String(row.payment_method) as PaymentMethod,
+        customerNote: row.customer_note ? String(row.customer_note) : undefined,
+        staffId: row.staff_id ? String(row.staff_id) : undefined,
+        staffName: String(row.staff_name),
+        createdAt: String(row.created_at),
+        voided: true,
+        voidedAt: nowIso,
+        voidedBy: params.actorName,
+        voidReason: cleanReason,
+      };
+
+      const movement = this.addStockMovement({
+        productId: sale.productId,
+        variantId: sale.variantId,
+        kind: 'return',
+        quantity: qty,
+        previousStock,
+        newStock,
+        reason: `Voided walk-in sale ${sale.id}${cleanReason ? ` (${cleanReason})` : ''}`,
+        staffLabel: params.actorName,
+        createdAt: nowIso,
+      });
+
+      this.addWorkspaceAudit({
+        actorId: params.actorId,
+        actorName: params.actorName,
+        actorRole: 'owner',
+        department: 'Operations',
+        action: 'Voided POS Sale',
+        detail: `Voided ${sale.id} (${sale.quantity}× ${sale.productName} · ${sale.color}/${sale.size}, ETB ${sale.totalAmount.toLocaleString('en-US')}) — stock ${previousStock} → ${newStock}${cleanReason ? ` · Reason: ${cleanReason}` : ''}`,
+        targetId: sale.id,
+        createdAt: nowIso,
+      });
+
+      return {
+        ok: true as const,
+        sale,
+        previousStock,
+        newStock,
+        movement,
+        products: updatedProducts,
       };
     });
   }

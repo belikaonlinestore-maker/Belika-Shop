@@ -39,6 +39,13 @@ import {
   PromoCode,
   StoreBranchLocation,
 } from '../../data/belikaCatalog';
+import {
+  DEFAULT_HERO_PROMO_CARDS,
+  DEFAULT_STOREFRONT_ANNOUNCEMENT,
+  isWithinScheduleWindow,
+  StorefrontAnnouncementConfig,
+  StorefrontPromoCardConfig,
+} from '../../../shared/belikaDomain';
 import { DeliveryAddressMap } from '../DeliveryAddressMap';
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from '../BrandIcons';
@@ -147,6 +154,14 @@ export function StoreSettingsModule({
     setBranchDrafts((prev) => ({
       ...prev,
       [editingBranchTab]: { ...prev[editingBranchTab], ...patch },
+    }));
+  };
+
+  const patchAllBranches = (patch: Partial<BranchInfo>) => {
+    setBranchDrafts((prev) => ({
+      Women: { ...prev.Women, ...patch },
+      Men: { ...prev.Men, ...patch },
+      Kids: { ...prev.Kids, ...patch },
     }));
   };
 
@@ -1633,7 +1648,358 @@ export function StoreSettingsModule({
           const selectedTrending = Array.isArray(b.heroTrendingIds) ? b.heroTrendingIds : [];
           const selectedPairings = Array.isArray(b.heroPairingIds) ? b.heroPairingIds : [];
 
+          const announcementDraft: StorefrontAnnouncementConfig = {
+            ...DEFAULT_STOREFRONT_ANNOUNCEMENT,
+            ...(branchDrafts.Women?.storefrontAnnouncement ?? {}),
+          };
+          const rawPromoCards = Array.isArray(branchDrafts.Women?.heroPromoCards)
+            ? branchDrafts.Women.heroPromoCards
+            : [];
+          const promoCardsDraft: StorefrontPromoCardConfig[] = DEFAULT_HERO_PROMO_CARDS.map((def) => {
+            const found = rawPromoCards.find((c) => c && c.id === def.id);
+            return found ? { ...def, ...found } : { ...def };
+          });
+
+          const updateAnnouncement = (patch: Partial<StorefrontAnnouncementConfig>) => {
+            patchAllBranches({
+              storefrontAnnouncement: { ...announcementDraft, ...patch },
+            });
+          };
+
+          const updatePromoCard = (
+            cardId: StorefrontPromoCardConfig['id'],
+            patch: Partial<StorefrontPromoCardConfig>,
+          ) => {
+            patchAllBranches({
+              heroPromoCards: promoCardsDraft.map((card) =>
+                card.id === cardId ? { ...card, ...patch } : card,
+              ),
+            });
+          };
+
+          const getScheduleBadge = (enabled: boolean, startDate?: string, endDate?: string) => {
+            if (!enabled) {
+              return { label: 'Hidden', cls: 'bg-[#F4F4F5] text-[#71717A]' };
+            }
+            if (isWithinScheduleWindow(startDate, endDate)) {
+              return {
+                label: startDate || endDate ? 'Live (Scheduled)' : 'Live',
+                cls: 'bg-[#DCFCE7] text-success',
+              };
+            }
+            return { label: 'Scheduled / Ended', cls: 'bg-[#FEF3C7] text-[#92400E]' };
+          };
+
+          const annBadge = getScheduleBadge(
+            announcementDraft.enabled,
+            announcementDraft.startDate,
+            announcementDraft.endDate,
+          );
+
           return (
+            <div className="space-y-5">
+            {/* Top Announcement Bar & Mini Promo Cards Editor (Global Storefront) */}
+            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-charcoal">
+                    Top Announcement Bar &amp; Promo Cards
+                  </h2>
+                  <p className="text-xs text-[#71717A]">
+                    Edit the storefront top strip and the 3 small promo cards (Sale, Free delivery, BELIKA10) with optional start and end dates. Tap “Save Store Settings” below to publish.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchAllBranches({
+                      storefrontAnnouncement: { ...DEFAULT_STOREFRONT_ANNOUNCEMENT },
+                      heroPromoCards: DEFAULT_HERO_PROMO_CARDS.map((card) => ({ ...card })),
+                    })
+                  }
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset Defaults</span>
+                </button>
+              </div>
+
+              {/* A. Top Announcement Bar */}
+              <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold text-charcoal">Top Announcement Bar</h3>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${annBadge.cls}`}>
+                      {annBadge.label}
+                    </span>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-charcoal">
+                    <input
+                      type="checkbox"
+                      checked={announcementDraft.enabled}
+                      onChange={(e) => updateAnnouncement({ enabled: e.target.checked })}
+                      className="h-4 w-4 rounded border-[#D4D4D8] accent-charcoal"
+                    />
+                    <span>Show bar</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Desktop Text (English)
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementDraft.textEn}
+                      onChange={(e) => updateAnnouncement({ textEn: e.target.value })}
+                      placeholder={DEFAULT_STOREFRONT_ANNOUNCEMENT.textEn}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Desktop Text (Amharic)
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementDraft.textAm}
+                      onChange={(e) => updateAnnouncement({ textAm: e.target.value })}
+                      placeholder={DEFAULT_STOREFRONT_ANNOUNCEMENT.textAm}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Mobile Short Text (English)
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementDraft.mobileTextEn ?? ''}
+                      onChange={(e) => updateAnnouncement({ mobileTextEn: e.target.value })}
+                      placeholder={DEFAULT_STOREFRONT_ANNOUNCEMENT.mobileTextEn}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Mobile Short Text (Amharic)
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementDraft.mobileTextAm ?? ''}
+                      onChange={(e) => updateAnnouncement({ mobileTextAm: e.target.value })}
+                      placeholder={DEFAULT_STOREFRONT_ANNOUNCEMENT.mobileTextAm}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Promo Code Button (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementDraft.promoCode ?? ''}
+                      onChange={(e) =>
+                        updateAnnouncement({ promoCode: e.target.value.toUpperCase() })
+                      }
+                      placeholder="BELIKA10 (leave blank to hide)"
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs font-semibold uppercase text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      Start Date (optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={announcementDraft.startDate ?? ''}
+                      onChange={(e) => updateAnnouncement({ startDate: e.target.value })}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      End Date (optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={announcementDraft.endDate ?? ''}
+                      onChange={(e) => updateAnnouncement({ endDate: e.target.value })}
+                      className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* B. Three Editable Hero Mini Promo Cards */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold text-charcoal">
+                  Small Promo Cards (under Hero)
+                </h3>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {promoCardsDraft.map((card) => {
+                    const cardMeta =
+                      card.id === 'sale'
+                        ? { slot: 'Card 1 · Orange', swatch: 'bg-accent text-charcoal' }
+                        : card.id === 'free-delivery'
+                          ? { slot: 'Card 2 · Neutral', swatch: 'bg-border text-charcoal' }
+                          : { slot: 'Card 3 · Charcoal Code', swatch: 'bg-charcoal text-white' };
+                    const cardBadge = getScheduleBadge(
+                      card.enabled,
+                      card.startDate,
+                      card.endDate,
+                    );
+                    const defCard =
+                      DEFAULT_HERO_PROMO_CARDS.find((d) => d.id === card.id) ??
+                      DEFAULT_HERO_PROMO_CARDS[0];
+                    return (
+                      <div
+                        key={`promo-card-edit-${card.id}`}
+                        className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${cardMeta.swatch}`}
+                            >
+                              {cardMeta.slot}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cardBadge.cls}`}
+                            >
+                              {cardBadge.label}
+                            </span>
+                          </div>
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-charcoal">
+                            <input
+                              type="checkbox"
+                              checked={card.enabled}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { enabled: e.target.checked })
+                              }
+                              className="h-3.5 w-3.5 rounded border-[#D4D4D8] accent-charcoal"
+                            />
+                            <span>Show</span>
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Title (English)
+                            </label>
+                            <input
+                              type="text"
+                              value={card.titleEn}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { titleEn: e.target.value })
+                              }
+                              placeholder={defCard.titleEn}
+                              className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Title (Amharic)
+                            </label>
+                            <input
+                              type="text"
+                              value={card.titleAm}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { titleAm: e.target.value })
+                              }
+                              placeholder={defCard.titleAm}
+                              className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Subtitle (English)
+                            </label>
+                            <input
+                              type="text"
+                              value={card.subtitleEn}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { subtitleEn: e.target.value })
+                              }
+                              placeholder={defCard.subtitleEn}
+                              className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Subtitle (Amharic)
+                            </label>
+                            <input
+                              type="text"
+                              value={card.subtitleAm}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { subtitleAm: e.target.value })
+                              }
+                              placeholder={defCard.subtitleAm}
+                              className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {card.id === 'promo-code' && (
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Voucher Code to Apply
+                            </label>
+                            <input
+                              type="text"
+                              value={card.promoCode ?? ''}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, {
+                                  promoCode: e.target.value.toUpperCase(),
+                                })
+                              }
+                              placeholder="BELIKA10"
+                              className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs font-semibold uppercase text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              Start Date
+                            </label>
+                            <input
+                              type="date"
+                              value={card.startDate ?? ''}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { startDate: e.target.value })
+                              }
+                              className="min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-semibold text-[#52525B]">
+                              End Date
+                            </label>
+                            <input
+                              type="date"
+                              value={card.endDate ?? ''}
+                              onChange={(e) =>
+                                updatePromoCard(card.id, { endDate: e.target.value })
+                              }
+                              className="min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-charcoal focus:border-accent-strong focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
             <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
                 <div>
@@ -1794,8 +2160,9 @@ export function StoreSettingsModule({
                 </>
               )}
             </section>
-          );
-        })()}
+          </div>
+        );
+      })()}
 
         {/* TAB 4: Promos & Vouchers */}
         {subTab === 'promos' && (

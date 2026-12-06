@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   Eye,
   FolderPlus,
@@ -13,11 +14,15 @@ import {
   Package,
   Pencil,
   Plus,
+  Printer,
+  RotateCcw,
   Search,
+  Share2,
   ShoppingBag,
   Sparkles,
   Store,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -30,9 +35,11 @@ import {
   COPY,
   Department,
   formatPaymentMethodLabel,
+  getProductThumbnail,
+  isPaymentMethodActive,
   Language,
   PAYMENT_CATALOG,
-  getProductThumbnail,
+  PaymentMethod,
   Product,
   ProductVariant,
   ShopSale,
@@ -40,6 +47,7 @@ import {
   StockMovement,
   StoreCategory,
 } from '../../data/belikaCatalog';
+import { triggerSheetPrint } from '../../utils/adminPrintAndSound';
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 import {
@@ -94,8 +102,16 @@ export interface InventoryUploadModuleProps {
     quantity: number;
     paymentMethod?: string;
     note?: string;
-  }) => Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean }>;
+    forceOffline?: boolean;
+  }) => Promise<{ ok: boolean; message?: string; lowStockAlert?: boolean; sale?: ShopSale; offlineQueued?: boolean }>;
+  onVoidShopSale?: (
+    saleId: string,
+    reason?: string,
+  ) => Promise<{ ok: boolean; message?: string; sale?: ShopSale }>;
   onToast: (type: 'info' | 'error', text: string) => void;
+  offlineQueueCount?: number;
+  isOffline?: boolean;
+  onSyncOfflineQueue?: () => void;
 }
 
 export function InventoryUploadModule({
@@ -123,7 +139,11 @@ export function InventoryUploadModule({
   onApproveProduct,
   onAdjustStock,
   onRecordShopSale,
+  onVoidShopSale,
   onToast,
+  offlineQueueCount = 0,
+  isOffline = false,
+  onSyncOfflineQueue,
 }: InventoryUploadModuleProps) {
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
@@ -228,6 +248,12 @@ export function InventoryUploadModule({
   const [saleNote, setSaleNote] = useState('');
   const [saleSubmitting, setSaleSubmitting] = useState(false);
   const [saleDeptReportFilter, setSaleDeptReportFilter] = useState<Department>(scopedBranch ?? 'All');
+  const [receiptSale, setReceiptSale] = useState<ShopSale | null>(null);
+  const [voidTargetSaleId, setVoidTargetSaleId] = useState<string | null>(null);
+  const [voidReasonInput, setVoidReasonInput] = useState('');
+  const [voidSubmitting, setVoidSubmitting] = useState(false);
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const effectiveOffline = isOffline || simulatedOffline;
 
   // Categories Builder State
   const [catViewDept, setCatViewDept] = useState<BranchDepartment>(defaultBranch);
@@ -1056,15 +1082,42 @@ export function InventoryUploadModule({
   const qtyInt = Math.max(1, Number.parseInt(saleQty || '1', 10) || 1);
   const previewTotal = (activeSaleProduct?.price ?? 0) * qtyInt;
 
+  const activeSaleBranch: BranchInfo | undefined =
+    activeSaleProduct &&
+    (activeSaleProduct.department === 'Women' ||
+      activeSaleProduct.department === 'Men' ||
+      activeSaleProduct.department === 'Kids')
+      ? branches?.[activeSaleProduct.department]
+      : branches?.[defaultBranch];
+
+  const posPaymentMethods = useMemo(
+    () =>
+      PAYMENT_CATALOG.filter(
+        (entry) =>
+          entry.id === 'cod' ||
+          (activeSaleBranch
+            ? isPaymentMethodActive(activeSaleBranch, entry.id as PaymentMethod)
+            : false),
+      ),
+    [activeSaleBranch],
+  );
+
+  useEffect(() => {
+    if (!posPaymentMethods.some((entry) => entry.id === salePaymentMethod)) {
+      setSalePaymentMethod('cod');
+    }
+  }, [posPaymentMethods, salePaymentMethod]);
+
   const filteredSalesReport = scopedShopSales.filter((s) =>
     scopedBranch
       ? s.department === scopedBranch
       : saleDeptReportFilter === 'All' || s.department === saleDeptReportFilter,
   );
-  const totalWalkInRevenue = filteredSalesReport.reduce((sum, s) => sum + s.totalAmount, 0);
-  const totalWalkInUnits = filteredSalesReport.reduce((sum, s) => sum + s.quantity, 0);
+  const activeFilteredSales = filteredSalesReport.filter((s) => !s.voided);
+  const totalWalkInRevenue = activeFilteredSales.reduce((sum, s) => sum + s.totalAmount, 0);
+  const totalWalkInUnits = activeFilteredSales.reduce((sum, s) => sum + s.quantity, 0);
   const deptBreakdown = (['Women', 'Men', 'Kids'] as const).map((dept) => {
-    const rows = scopedShopSales.filter((s) => s.department === dept);
+    const rows = scopedShopSales.filter((s) => s.department === dept && !s.voided);
     return {
       dept,
       revenue: rows.reduce((sum, s) => sum + s.totalAmount, 0),
@@ -1072,6 +1125,82 @@ export function InventoryUploadModule({
       count: rows.length,
     };
   });
+
+  const buildSaleReceiptText = (sale: ShopSale) => {
+    const methodLabel =
+      sale.paymentMethod === 'cod'
+        ? 'Cash at Counter'
+        : formatPaymentMethodLabel(sale.paymentMethod as PaymentMethod, language);
+    const lines = [
+      `BELIKA SHOP · ${sale.department.toUpperCase()}`,
+      `Walk-In Sales Receipt${sale.voided ? ' (VOIDED)' : ''}`,
+      `Receipt #: ${sale.id}`,
+      `Date: ${new Date(sale.createdAt).toLocaleString()}`,
+      `--------------------------------`,
+      `${sale.productName}`,
+      `Variant: ${sale.color} · Size ${sale.size}`,
+      `Qty: ${sale.quantity} × ETB ${sale.unitPrice.toLocaleString('en-US')}`,
+      `Total: ETB ${sale.totalAmount.toLocaleString('en-US')}`,
+      `Payment: ${methodLabel}`,
+      ...(sale.staffName ? [`Cashier: ${sale.staffName}`] : []),
+      ...(sale.customerNote ? [`Note: ${sale.customerNote}`] : []),
+      ...(sale.voided
+        ? [
+            `VOIDED${sale.voidedBy ? ` by ${sale.voidedBy}` : ''}${
+              sale.voidReason ? ` — ${sale.voidReason}` : ''
+            }`,
+          ]
+        : []),
+      `--------------------------------`,
+      `Thank you for shopping at Belika Shop.`,
+    ];
+    return lines.join('\n');
+  };
+
+  const handleCopySaleReceipt = async (sale: ShopSale) => {
+    try {
+      await navigator.clipboard.writeText(buildSaleReceiptText(sale));
+      onToast('info', 'Receipt copied to clipboard.');
+    } catch {
+      onToast('error', 'Could not copy receipt.');
+    }
+  };
+
+  const handleShareSaleReceipt = async (sale: ShopSale) => {
+    const text = buildSaleReceiptText(sale);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Belika Receipt #${sale.id}`,
+          text,
+        });
+        return;
+      } catch {
+        // user dismissed or share unavailable — fall through to copy
+      }
+    }
+    await handleCopySaleReceipt(sale);
+  };
+
+  const handleConfirmVoidSale = async (sale: ShopSale) => {
+    if (!onVoidShopSale) return;
+    setVoidSubmitting(true);
+    try {
+      const res = await onVoidShopSale(sale.id, voidReasonInput.trim() || undefined);
+      if (!res.ok) {
+        onToast('error', res.message || 'Could not void sale.');
+        return;
+      }
+      setVoidTargetSaleId(null);
+      setVoidReasonInput('');
+      if (receiptSale?.id === sale.id && res.sale) {
+        setReceiptSale(res.sale);
+      }
+      onToast('info', res.message || `Voided sale #${sale.id} and restored stock.`);
+    } finally {
+      setVoidSubmitting(false);
+    }
+  };
 
   const handleSubmitWalkInSale = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1094,6 +1223,7 @@ export function InventoryUploadModule({
         quantity: qtyInt,
         paymentMethod: salePaymentMethod,
         note: saleNote.trim() || undefined,
+        forceOffline: effectiveOffline,
       });
       if (!res.ok) {
         onToast('error', res.message || 'Could not record sale.');
@@ -1101,7 +1231,28 @@ export function InventoryUploadModule({
       }
       setSaleQty('1');
       setSaleNote('');
-      onToast('info', res.message || 'Walk-in shop sale recorded and stock updated.');
+      if (res.sale) {
+        setReceiptSale(res.sale);
+      } else if (res.offlineQueued) {
+        const offlineReceipt: ShopSale = {
+          id: `POS-OFFLINE-${Date.now().toString().slice(-6)}`,
+          productId: activeSaleProduct.id,
+          productName: activeSaleProduct.name,
+          variantId: activeSaleVariant.id,
+          size: activeSaleVariant.size,
+          color: activeSaleVariant.color,
+          department: activeSaleProduct.department as BranchDepartment,
+          quantity: qtyInt,
+          unitPrice: activeSaleProduct.price,
+          totalAmount: activeSaleProduct.price * qtyInt,
+          paymentMethod: salePaymentMethod as PaymentMethod,
+          customerNote: saleNote.trim() || undefined,
+          staffName: currentUser.name,
+          createdAt: new Date().toISOString(),
+        };
+        setReceiptSale(offlineReceipt);
+      }
+      onToast('info', res.message || 'Walk-in shop sale recorded.');
     } finally {
       setSaleSubmitting(false);
     }
@@ -1977,7 +2128,8 @@ export function InventoryUploadModule({
                       key={product.id}
                       className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-background/60">
+                      <div className="flex flex-col gap-3 p-3.5 transition-colors hover:bg-background/60 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+                        {/* Row 1 (mobile) / Left (desktop): Thumbnail + full-width product title, badges & metadata */}
                         <div
                           onClick={() => setPreviewProduct(product)}
                           role="button"
@@ -1988,7 +2140,7 @@ export function InventoryUploadModule({
                               setPreviewProduct(product);
                             }
                           }}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
+                          className="flex min-w-0 flex-1 cursor-pointer items-start gap-3"
                         >
                           {product.images?.[0] ? (
                             <img
@@ -2007,10 +2159,10 @@ export function InventoryUploadModule({
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="text-sm font-bold text-charcoal">
-                                {language === 'en' ? product.name : product.nameAm}
-                              </h3>
+                            <h3 className="break-words text-sm font-bold leading-snug text-charcoal">
+                              {language === 'en' ? product.name : product.nameAm}
+                            </h3>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                                   totalStock <= 2
@@ -2035,13 +2187,13 @@ export function InventoryUploadModule({
                                     ? 'Rejected'
                                     : 'Pending'}
                               </span>
-                            </div>
-                            <p className="mt-0.5 text-xs text-[#52525B]">
-                              {product.department} · {product.category} ·{' '}
-                              {product.status === 'draft' ? t.draft : t.published} ·{' '}
-                              <span className="font-mono font-bold text-charcoal tabular-nums">
+                              <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
                                 ETB {product.price.toLocaleString('en-US')}
                               </span>
+                            </div>
+                            <p className="mt-1 text-xs text-[#52525B]">
+                              {product.department} · {product.category} ·{' '}
+                              {product.status === 'draft' ? t.draft : t.published}
                             </p>
                             {approval === 'rejected' && product.approvalNote && (
                               <p className="mt-0.5 text-[11px] font-medium text-[#DC2626]">
@@ -2051,8 +2203,9 @@ export function InventoryUploadModule({
                           </div>
                         </div>
 
+                        {/* Row 2 (mobile) / Right (desktop): Full-width action bar */}
                         <div
-                          className="flex flex-wrap items-center gap-1.5"
+                          className="flex flex-wrap items-center gap-1.5 border-t border-[#ECE8E2] pt-2.5 lg:shrink-0 lg:border-t-0 lg:pt-0"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button
@@ -2439,7 +2592,34 @@ export function InventoryUploadModule({
 
         {/* ================= SUB-TAB 2: WALK-IN POS ================= */}
         {subTab === 'pos' && (
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-4">
+            {(effectiveOffline || offlineQueueCount > 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#F5A25A]/60 bg-[#FEF3C7] p-4 text-xs font-bold text-[#92400E] shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-3 w-3 shrink-0 rounded-full bg-[#D9741F] animate-pulse" />
+                  <span>
+                    Offline: {offlineQueueCount} {offlineQueueCount === 1 ? 'sale' : 'sales'} waiting
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {offlineQueueCount > 0 && !effectiveOffline && onSyncOfflineQueue && (
+                    <button
+                      type="button"
+                      onClick={() => onSyncOfflineQueue()}
+                      className="min-h-[28px] rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white hover:bg-accent-strong"
+                    >
+                      Sync Now
+                    </button>
+                  )}
+                  <span className="text-[11px] font-medium text-[#B45309]">
+                    {effectiveOffline
+                      ? 'Queued in IndexedDB. Syncs automatically when back online.'
+                      : 'Syncing automatically to store database...'}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="grid gap-5 lg:grid-cols-12">
             <form
               onSubmit={handleSubmitWalkInSale}
               className="h-fit space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] lg:col-span-5"
@@ -2449,11 +2629,32 @@ export function InventoryUploadModule({
                   <ShoppingBag className="h-4 w-4 text-accent-strong" />
                   <h2 className="text-sm font-bold text-charcoal">Record Walk-In Shop Sale</h2>
                 </div>
-                {scopedBranch && (
-                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-strong">
-                    {scopedBranch}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !simulatedOffline;
+                      setSimulatedOffline(next);
+                      if (!next && onSyncOfflineQueue) {
+                        onSyncOfflineQueue();
+                      }
+                    }}
+                    className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition-colors ${
+                      simulatedOffline
+                        ? 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]'
+                        : 'border-[#E5E7EB] bg-background text-[#71717A] hover:border-charcoal hover:text-charcoal'
+                    }`}
+                    title="Test offline behavior by simulating network drop"
+                  >
+                    <WifiOff className="h-3 w-3" />
+                    <span>{simulatedOffline ? 'Simulating Offline' : 'Test Offline'}</span>
+                  </button>
+                  {scopedBranch && (
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-strong">
+                      {scopedBranch}
+                    </span>
+                  )}
+                </div>
               </div>
               <p className="text-xs text-[#71717A]">
                 Deducts shop inventory immediately, logs movement, and alerts Owner if stock hits ≤2.
@@ -2502,7 +2703,7 @@ export function InventoryUploadModule({
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#52525B]">
                         Quantity Sold
@@ -2520,33 +2721,33 @@ export function InventoryUploadModule({
                       <label className="mb-1 block text-xs font-semibold text-[#52525B]">
                         Payment Method
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <PaymentLogoBadge
                           method={salePaymentMethod}
                           customLogoUrl={
-                            activeSaleProduct &&
-                            (activeSaleProduct.department === 'Women' ||
-                              activeSaleProduct.department === 'Men' ||
-                              activeSaleProduct.department === 'Kids')
-                              ? branches?.[activeSaleProduct.department]?.paymentLogos?.[
-                                  salePaymentMethod as keyof NonNullable<BranchInfo['paymentLogos']>
-                                ]
-                              : undefined
+                            activeSaleBranch?.paymentLogos?.[
+                              salePaymentMethod as keyof NonNullable<BranchInfo['paymentLogos']>
+                            ]
                           }
                           size="sm"
                         />
                         <select
                           value={salePaymentMethod}
                           onChange={(e) => setSalePaymentMethod(e.target.value)}
-                          className="min-h-[42px] flex-1 rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                          className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                         >
-                          {PAYMENT_CATALOG.map((entry) => (
+                          {posPaymentMethods.map((entry) => (
                             <option key={`pos-opt-${entry.id}`} value={entry.id}>
-                              {entry.id === 'cod' ? 'Cash at Counter (COD)' : entry.name}
+                              {entry.id === 'cod' ? 'Cash at Counter' : entry.name}
                             </option>
                           ))}
                         </select>
                       </div>
+                      {posPaymentMethods.length === 1 && (
+                        <p className="mt-1 text-[10px] text-[#71717A]">
+                          Only Cash is available. Activate methods in Store &gt; Banks &amp; Payments.
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -2578,23 +2779,29 @@ export function InventoryUploadModule({
             </form>
 
             <div className="space-y-4 lg:col-span-7">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
-                  <p className="text-[11px] font-semibold text-[#71717A]">Walk-In Revenue</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-charcoal tabular-nums">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-2.5 sm:p-4">
+                  <p className="truncate text-[10px] font-semibold text-[#71717A] sm:text-[11px]">
+                    Walk-In Revenue
+                  </p>
+                  <p className="mt-1 truncate font-mono text-xs font-bold text-charcoal tabular-nums sm:text-lg">
                     ETB {totalWalkInRevenue.toLocaleString('en-US')}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
-                  <p className="text-[11px] font-semibold text-[#71717A]">Units Sold</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-success tabular-nums">
+                <div className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-2.5 sm:p-4">
+                  <p className="truncate text-[10px] font-semibold text-[#71717A] sm:text-[11px]">
+                    Units Sold
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-bold text-success tabular-nums sm:text-lg">
                     {totalWalkInUnits}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
-                  <p className="text-[11px] font-semibold text-[#71717A]">Receipts</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-accent-strong tabular-nums">
-                    {filteredSalesReport.length}
+                <div className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-2.5 sm:p-4">
+                  <p className="truncate text-[10px] font-semibold text-[#71717A] sm:text-[11px]">
+                    Receipts
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-bold text-accent-strong tabular-nums sm:text-lg">
+                    {activeFilteredSales.length}
                   </p>
                 </div>
               </div>
@@ -2620,7 +2827,7 @@ export function InventoryUploadModule({
                       ))}
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     {deptBreakdown.map((d) => (
                       <div key={d.dept} className="rounded-xl border border-[#E5E7EB] bg-background p-3">
                         <p className="text-xs font-bold text-charcoal">{d.dept}</p>
@@ -2654,65 +2861,161 @@ export function InventoryUploadModule({
                               sale.paymentMethod as keyof NonNullable<BranchInfo['paymentLogos']>
                             ]
                           : undefined;
+                      const isVoidConfirmOpen = voidTargetSaleId === sale.id;
                       return (
-                        <div
-                          key={sale.id}
-                          onClick={() => prod && setPreviewProduct(prod)}
-                          className={`flex items-center justify-between gap-3 py-3 text-xs ${
-                            prod ? 'cursor-pointer rounded-xl px-1 hover:bg-background' : ''
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            {prod?.images?.[0] ? (
-                              <img
-                                src={getProductThumbnail(prod, 0)}
-                                alt={sale.productName}
-                                width={40}
-                                height={40}
-                                loading="lazy"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                className="h-10 w-10 shrink-0 rounded-lg border border-[#E5E7EB] object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-background text-[10px] font-bold text-[#71717A]">
-                                POS
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-charcoal">
-                                  {sale.productName}
-                                </span>
-                                <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[9px] font-bold text-accent-strong">
-                                  {sale.department}
-                                </span>
-                              </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#52525B]">
-                                <PaymentLogoBadge
-                                  method={sale.paymentMethod}
-                                  customLogoUrl={saleLogoUrl}
-                                  size="xs"
+                        <div key={sale.id} className="space-y-2 py-3 text-xs">
+                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                            <div
+                              onClick={() => prod && setPreviewProduct(prod)}
+                              className={`flex min-w-0 flex-1 items-start gap-3 ${
+                                prod ? 'cursor-pointer rounded-xl px-1 hover:bg-background' : ''
+                              }`}
+                            >
+                              {prod?.images?.[0] ? (
+                                <img
+                                  src={getProductThumbnail(prod, 0)}
+                                  alt={sale.productName}
+                                  width={40}
+                                  height={40}
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  className="h-10 w-10 shrink-0 rounded-lg border border-[#E5E7EB] object-cover"
                                 />
-                                <span>
-                                  {sale.color} · Size {sale.size} · ×{sale.quantity} ·{' '}
-                                  {formatPaymentMethodLabel(sale.paymentMethod as any, language)}
-                                  {sale.staffName ? ` · by ${sale.staffName}` : ''}
-                                </span>
+                              ) : (
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-background text-[10px] font-bold text-[#71717A]">
+                                  POS
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`font-bold ${
+                                      sale.voided ? 'text-[#71717A] line-through' : 'text-charcoal'
+                                    }`}
+                                  >
+                                    {sale.productName}
+                                  </span>
+                                  <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[9px] font-bold text-accent-strong">
+                                    {sale.department}
+                                  </span>
+                                  {sale.voided && (
+                                    <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[9px] font-bold uppercase text-[#DC2626]">
+                                      VOIDED
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#52525B]">
+                                  <PaymentLogoBadge
+                                    method={sale.paymentMethod}
+                                    customLogoUrl={saleLogoUrl}
+                                    size="xs"
+                                  />
+                                  <span>
+                                    {sale.color} · Size {sale.size} · ×{sale.quantity} ·{' '}
+                                    {sale.paymentMethod === 'cod'
+                                      ? 'Cash'
+                                      : formatPaymentMethodLabel(sale.paymentMethod as PaymentMethod, language)}
+                                    {sale.staffName ? ` · by ${sale.staffName}` : ''}
+                                  </span>
+                                </div>
+                                {sale.customerNote && (
+                                  <p className="mt-0.5 text-[11px] text-[#71717A]">
+                                    Note: {sale.customerNote}
+                                  </p>
+                                )}
+                                {sale.voided && (
+                                  <p className="mt-0.5 text-[10px] font-medium text-[#DC2626]">
+                                    Voided{sale.voidedBy ? ` by ${sale.voidedBy}` : ''}
+                                    {sale.voidReason ? ` · ${sale.voidReason}` : ''}
+                                  </p>
+                                )}
                               </div>
                             </div>
+                            <div className="shrink-0 text-right tabular-nums">
+                              <p
+                                className={`font-mono font-bold ${
+                                  sale.voided ? 'text-[#71717A] line-through' : 'text-charcoal'
+                                }`}
+                              >
+                                ETB {sale.totalAmount.toLocaleString('en-US')}
+                              </p>
+                              <p className="text-[10px] text-[#71717A]">
+                                {new Date(sale.createdAt).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                            </div>
                           </div>
-                          <div className="shrink-0 text-right tabular-nums">
-                            <p className="font-mono font-bold text-charcoal">
-                              ETB {sale.totalAmount.toLocaleString('en-US')}
-                            </p>
-                            <p className="text-[10px] text-[#71717A]">
-                              {new Date(sale.createdAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
+
+                          <div className="flex flex-wrap items-center gap-1.5 pl-0 sm:pl-13">
+                            <button
+                              type="button"
+                              onClick={() => setReceiptSale(sale)}
+                              className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-background px-2.5 text-[11px] font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+                            >
+                              <Printer className="h-3 w-3" />
+                              <span>Receipt</span>
+                            </button>
+                            {isOwner && !sale.voided && onVoidShopSale && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isVoidConfirmOpen) {
+                                    setVoidTargetSaleId(null);
+                                    setVoidReasonInput('');
+                                  } else {
+                                    setVoidTargetSaleId(sale.id);
+                                    setVoidReasonInput('');
+                                  }
+                                }}
+                                className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#DC2626] transition-colors hover:bg-[#FEE2E2]"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Void sale</span>
+                              </button>
+                            )}
                           </div>
+
+                          {isOwner && isVoidConfirmOpen && !sale.voided && onVoidShopSale && (
+                            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-2.5">
+                              <p className="text-[11px] font-semibold text-[#991B1B]">
+                                Void sale #{sale.id}? This restores +{sale.quantity} unit
+                                {sale.quantity === 1 ? '' : 's'} to stock and logs the reversal.
+                              </p>
+                              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                                <input
+                                  type="text"
+                                  value={voidReasonInput}
+                                  onChange={(e) => setVoidReasonInput(e.target.value)}
+                                  placeholder="Reason (optional, e.g. Customer returned)"
+                                  className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-[#FECACA] bg-white px-2.5 text-xs text-charcoal focus:border-[#DC2626] focus:outline-none"
+                                />
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={voidSubmitting}
+                                    onClick={() => void handleConfirmVoidSale(sale)}
+                                    className="min-h-[36px] whitespace-nowrap rounded-lg bg-[#DC2626] px-3 text-[11px] font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                                  >
+                                    {voidSubmitting ? 'Voiding…' : 'Confirm Void'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={voidSubmitting}
+                                    onClick={() => {
+                                      setVoidTargetSaleId(null);
+                                      setVoidReasonInput('');
+                                    }}
+                                    className="min-h-[36px] whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-charcoal"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2721,7 +3024,8 @@ export function InventoryUploadModule({
               </div>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
         {/* ================= SUB-TAB 3: CATEGORIES ================= */}
         {subTab === 'categories' && (
@@ -3143,6 +3447,135 @@ export function InventoryUploadModule({
           </form>
         </div>
       )}
+      {/* Printable / Shareable Walk-In POS Receipt Modal */}
+      {receiptSale && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/70 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-receipt-title"
+          onClick={() => setReceiptSale(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="belika-print-sheet w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-5 text-charcoal shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-dashed border-[#D4D4D8] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-accent-strong">
+                  Belika Shop · {receiptSale.department}
+                </p>
+                <h2 id="pos-receipt-title" className="mt-0.5 text-base font-bold text-charcoal">
+                  Walk-In Receipt
+                </h2>
+                <p className="mt-0.5 font-mono text-[11px] text-[#71717A]">
+                  #{receiptSale.id} · {new Date(receiptSale.createdAt).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptSale(null)}
+                aria-label="Close receipt"
+                className="belika-no-print inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] text-[#52525B] hover:text-charcoal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {receiptSale.voided && (
+              <div className="mt-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#DC2626]">
+                VOIDED SALE
+                {receiptSale.voidedBy ? ` · by ${receiptSale.voidedBy}` : ''}
+                {receiptSale.voidReason ? ` — ${receiptSale.voidReason}` : ''}
+              </div>
+            )}
+
+            <div className="mt-3 space-y-2 border-b border-dashed border-[#D4D4D8] pb-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-charcoal">{receiptSale.productName}</p>
+                  <p className="text-[11px] text-[#52525B]">
+                    {receiptSale.color} · Size {receiptSale.size}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-[11px] text-[#52525B] tabular-nums">
+                  {receiptSale.quantity} × ETB {receiptSale.unitPrice.toLocaleString('en-US')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1 text-[11px] text-[#52525B]">
+                <span>Payment Method</span>
+                <span className="font-semibold text-charcoal">
+                  {receiptSale.paymentMethod === 'cod'
+                    ? 'Cash at Counter'
+                    : formatPaymentMethodLabel(
+                        receiptSale.paymentMethod as PaymentMethod,
+                        language,
+                      )}
+                </span>
+              </div>
+              {receiptSale.staffName && (
+                <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+                  <span>Cashier</span>
+                  <span className="font-semibold text-charcoal">{receiptSale.staffName}</span>
+                </div>
+              )}
+              {receiptSale.customerNote && (
+                <div className="flex items-start justify-between gap-3 text-[11px] text-[#52525B]">
+                  <span className="shrink-0">Note</span>
+                  <span className="text-right font-medium text-charcoal">
+                    {receiptSale.customerNote}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#52525B]">
+                Total
+              </span>
+              <span
+                className={`font-mono text-lg font-bold tabular-nums ${
+                  receiptSale.voided ? 'text-[#71717A] line-through' : 'text-charcoal'
+                }`}
+              >
+                ETB {receiptSale.totalAmount.toLocaleString('en-US')}
+              </span>
+            </div>
+
+            <p className="mt-3 text-center text-[11px] text-[#71717A]">
+              Thank you for shopping at Belika Shop.
+            </p>
+
+            <div className="belika-no-print mt-4 grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => triggerSheetPrint()}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopySaleReceipt(receiptSale)}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareSaleReceipt(receiptSale)}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>Share</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Full Product Preview Modal */}
       <AdminProductPreviewModal
         product={previewProduct}

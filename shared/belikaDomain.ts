@@ -241,9 +241,195 @@ export type BranchInfo = {
   heroFeaturedProductId?: string;
   heroTrendingIds?: string[];
   heroPairingIds?: string[];
+  storefrontAnnouncement?: StorefrontAnnouncementConfig;
+  heroPromoCards?: StorefrontPromoCardConfig[];
   storeLocations?: StoreBranchLocation[];
   deliveryPricing?: BranchDeliveryPricing;
 };
+
+export type StorefrontAnnouncementConfig = {
+  enabled: boolean;
+  textEn: string;
+  textAm: string;
+  mobileTextEn: string;
+  mobileTextAm: string;
+  promoCode: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+export type StorefrontPromoCardId = 'sale' | 'free-delivery' | 'promo-code';
+
+export type StorefrontPromoCardConfig = {
+  id: StorefrontPromoCardId;
+  enabled: boolean;
+  titleEn: string;
+  titleAm: string;
+  subtitleEn: string;
+  subtitleAm: string;
+  promoCode?: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+export const DEFAULT_LOW_STOCK_LIMIT = 2;
+
+export const DEFAULT_STOREFRONT_ANNOUNCEMENT: StorefrontAnnouncementConfig = {
+  enabled: true,
+  textEn: 'Free Addis Ababa delivery on orders ETB 5,000+ · Use code BELIKA10 for 10% off',
+  textAm: 'ከ5,000 ብር በላይ ነጻ የአዲስ አበባ ማድረስ · በBELIKA10 10% ቅናሽ ያግኙ',
+  mobileTextEn: 'Free Addis delivery 5,000+ · 10% off',
+  mobileTextAm: 'ከ5,000 ብር ነጻ ማድረስ · 10% ቅናሽ',
+  promoCode: 'BELIKA10',
+  startDate: '',
+  endDate: '',
+};
+
+export const DEFAULT_HERO_PROMO_CARDS: StorefrontPromoCardConfig[] = [
+  {
+    id: 'sale',
+    enabled: true,
+    titleEn: 'Sale',
+    titleAm: 'ቅናሽ',
+    subtitleEn: 'Seasonal offers',
+    subtitleAm: 'የወቅቱ ቅናሾች',
+    startDate: '',
+    endDate: '',
+  },
+  {
+    id: 'free-delivery',
+    enabled: true,
+    titleEn: 'Free delivery',
+    titleAm: 'ነጻ ማድረስ',
+    subtitleEn: 'Over ETB 5,000',
+    subtitleAm: 'ከ5,000 ብር በላይ',
+    startDate: '',
+    endDate: '',
+  },
+  {
+    id: 'promo-code',
+    enabled: true,
+    titleEn: 'BELIKA10',
+    titleAm: 'BELIKA10',
+    subtitleEn: '10% off first order',
+    subtitleAm: 'ለመጀመሪያ 10% ቅናሽ',
+    promoCode: 'BELIKA10',
+    startDate: '',
+    endDate: '',
+  },
+];
+
+const ISO_DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function sanitizeScheduleDate(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  if (!ISO_DATE_ONLY_RE.test(raw)) return '';
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) return '';
+  return raw;
+}
+
+export function isWithinScheduleWindow(
+  startDate?: string,
+  endDate?: string,
+  now: Date = new Date(),
+): boolean {
+  const start = sanitizeScheduleDate(startDate);
+  const end = sanitizeScheduleDate(endDate);
+  if (!start && !end) return true;
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const today = `${year}-${month}-${day}`;
+  if (start && today < start) return false;
+  if (end && today > end) return false;
+  return true;
+}
+
+export function normalizeStorefrontAnnouncement(
+  raw: unknown,
+): StorefrontAnnouncementConfig {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const textEn =
+    typeof src.textEn === 'string' && src.textEn.trim()
+      ? src.textEn.trim().slice(0, 180)
+      : DEFAULT_STOREFRONT_ANNOUNCEMENT.textEn;
+  const textAm =
+    typeof src.textAm === 'string' && src.textAm.trim()
+      ? src.textAm.trim().slice(0, 180)
+      : DEFAULT_STOREFRONT_ANNOUNCEMENT.textAm;
+  const mobileTextEn =
+    typeof src.mobileTextEn === 'string' && src.mobileTextEn.trim()
+      ? src.mobileTextEn.trim().slice(0, 100)
+      : DEFAULT_STOREFRONT_ANNOUNCEMENT.mobileTextEn;
+  const mobileTextAm =
+    typeof src.mobileTextAm === 'string' && src.mobileTextAm.trim()
+      ? src.mobileTextAm.trim().slice(0, 100)
+      : DEFAULT_STOREFRONT_ANNOUNCEMENT.mobileTextAm;
+  const promoCode =
+    typeof src.promoCode === 'string'
+      ? src.promoCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24)
+      : DEFAULT_STOREFRONT_ANNOUNCEMENT.promoCode;
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+    textEn,
+    textAm,
+    mobileTextEn,
+    mobileTextAm,
+    promoCode,
+    startDate: sanitizeScheduleDate(src.startDate),
+    endDate: sanitizeScheduleDate(src.endDate),
+  };
+}
+
+export function normalizeHeroPromoCards(raw: unknown): StorefrontPromoCardConfig[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of list) {
+    if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.id === 'string') byId.set(rec.id, rec);
+    }
+  }
+  return DEFAULT_HERO_PROMO_CARDS.map((def) => {
+    const src = byId.get(def.id);
+    if (!src) return { ...def };
+    const titleEn =
+      typeof src.titleEn === 'string' && src.titleEn.trim()
+        ? src.titleEn.trim().slice(0, 48)
+        : def.titleEn;
+    const titleAm =
+      typeof src.titleAm === 'string' && src.titleAm.trim()
+        ? src.titleAm.trim().slice(0, 48)
+        : def.titleAm;
+    const subtitleEn =
+      typeof src.subtitleEn === 'string' && src.subtitleEn.trim()
+        ? src.subtitleEn.trim().slice(0, 80)
+        : def.subtitleEn;
+    const subtitleAm =
+      typeof src.subtitleAm === 'string' && src.subtitleAm.trim()
+        ? src.subtitleAm.trim().slice(0, 80)
+        : def.subtitleAm;
+    const promoCode =
+      def.id === 'promo-code'
+        ? typeof src.promoCode === 'string' && src.promoCode.trim()
+          ? src.promoCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24)
+          : def.promoCode
+        : undefined;
+    return {
+      id: def.id,
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+      titleEn,
+      titleAm,
+      subtitleEn,
+      subtitleAm,
+      ...(promoCode ? { promoCode } : {}),
+      startDate: sanitizeScheduleDate(src.startDate),
+      endDate: sanitizeScheduleDate(src.endDate),
+    };
+  });
+}
 
 export type BranchDeliveryPricing = {
   flatRate: number;
@@ -1052,6 +1238,12 @@ export type ShopSale = {
   staffId?: string;
   staffName: string;
   createdAt: string;
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+  clientSaleId?: string;
+  conflictFlagged?: boolean;
 };
 
 export type AiSourceInfo = {
