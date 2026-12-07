@@ -3119,12 +3119,12 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     }
   });
 
-  it('serves /api/health with version 2.4.0, no-store cache headers, and zero leaked secrets', async () => {
+  it('serves /api/health with version 2.5.0, no-store cache headers, and zero leaked secrets', async () => {
     const res = await request(ctx.app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toContain('no-store');
     expect(res.body.ok).toBe(true);
-    expect(res.body.version).toBe('2.4.0');
+    expect(res.body.version).toBe('2.5.0');
     expect(res.body.database).toBe('sqlite');
     const serialized = JSON.stringify(res.body);
     expect(serialized).not.toContain('belika-test-pass-2026');

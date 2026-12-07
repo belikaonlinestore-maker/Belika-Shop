@@ -16,16 +16,27 @@ import {
   type AppNotification,
   type BranchDepartment,
   type CustomerAddress,
+  type CustomerSegmentId,
   type CustomerWishlistItem,
   type Department,
+  type LoyaltyLedgerEntry,
+  type MarketingCampaignRecord,
   type PaymentMethod,
+  type PriceAlertRecord,
   type ProductReview,
+  type PurchaseOrderItem,
+  type PurchaseOrderRecord,
+  type PurchaseOrderStatus,
   type ReturnRequest,
   type ShopSale,
   type StaffDepartment,
   type StaffPermissionMatrix,
   type StockMovement,
+  type StockTransferRecord,
+  type StockTransferStatus,
   type StoreCategory,
+  type SupplierRecord,
+  type SyncedCartItem,
   type UserPreferences,
   type WorkspaceActivityItem,
   type WorkspaceTask,
@@ -176,6 +187,9 @@ export type StoredPromo = {
   maxUses?: number;
   perCustomerLimit?: number;
   usedCount?: number;
+  branch?: Department;
+  assignedUserId?: string;
+  source?: 'manual' | 'loyalty' | 'referral' | 'recovery' | 'campaign';
   label: string;
   labelAm: string;
   active: boolean;
@@ -676,6 +690,135 @@ export class BelikaStoreDatabase {
       CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
       CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status, created_at DESC);
+
+      -- ===== v2.5.0 Advanced E-Commerce Tables =====
+      CREATE TABLE IF NOT EXISTS customer_carts (
+        user_id TEXT PRIMARY KEY,
+        items_json TEXT NOT NULL,
+        subtotal_etb REAL NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        reminder_sent_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_customer_carts_updated ON customer_carts(updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS customer_recently_viewed (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        viewed_at TEXT NOT NULL,
+        UNIQUE(user_id, product_id),
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_recently_viewed_user ON customer_recently_viewed(user_id, viewed_at DESC);
+
+      CREATE TABLE IF NOT EXISTS price_alerts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        target_price REAL,
+        baseline_price REAL NOT NULL,
+        last_notified_price REAL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        UNIQUE(user_id, product_id),
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_price_alerts_product ON price_alerts(product_id, active);
+
+      CREATE TABLE IF NOT EXISTS shared_wishlists (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS loyalty_ledger (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        points_delta INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        ref_key TEXT UNIQUE,
+        description TEXT NOT NULL,
+        description_am TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_loyalty_ledger_user ON loyalty_ledger(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS stock_transfers (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        variant_label TEXT NOT NULL,
+        from_branch TEXT NOT NULL,
+        to_branch TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        note TEXT,
+        requested_by TEXT NOT NULL,
+        completed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_stock_transfers_status ON stock_transfers(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS suppliers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        contact_name TEXT,
+        phone TEXT,
+        email TEXT,
+        city TEXT,
+        lead_time_days INTEGER NOT NULL DEFAULT 7,
+        notes TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS purchase_orders (
+        id TEXT PRIMARY KEY,
+        supplier_id TEXT NOT NULL,
+        supplier_name TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        status TEXT NOT NULL,
+        items_json TEXT NOT NULL,
+        total_cost_etb REAL NOT NULL DEFAULT 0,
+        expected_at TEXT,
+        received_at TEXT,
+        note TEXT,
+        created_by TEXT NOT NULL,
+        received_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS marketing_campaigns (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        title_am TEXT NOT NULL,
+        message TEXT NOT NULL,
+        message_am TEXT NOT NULL,
+        segment TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        promo_code TEXT,
+        recipients_count INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_marketing_campaigns_created ON marketing_campaigns(created_at DESC);
     `);
 
     const accountMigrations = [
@@ -688,6 +831,10 @@ export class BelikaStoreDatabase {
       'ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;',
       'ALTER TABLE accounts ADD COLUMN last_login_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE accounts ADD COLUMN referral_code TEXT;',
+      'ALTER TABLE accounts ADD COLUMN referred_by_user_id TEXT;',
+      'ALTER TABLE accounts ADD COLUMN loyalty_points INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE accounts ADD COLUMN lifetime_points INTEGER NOT NULL DEFAULT 0;',
       'ALTER TABLE sessions ADD COLUMN session_id TEXT;',
       'ALTER TABLE sessions ADD COLUMN device_label TEXT;',
       'ALTER TABLE sessions ADD COLUMN last_seen_at TEXT;',
@@ -3504,6 +3651,746 @@ export class BelikaStoreDatabase {
     return rows.map((r) => this.rowToReturnRequest(r)!).filter(Boolean);
   }
 
+  // ===== v2.5.0: Cross-device Cart Sync & Abandoned Carts =====
+  getCustomerCart(userId: string): {
+    items: SyncedCartItem[];
+    subtotalEtb: number;
+    updatedAt: string | null;
+    reminderSentAt: string | null;
+  } {
+    const row = this.db
+      .prepare('SELECT items_json, subtotal_etb, updated_at, reminder_sent_at FROM customer_carts WHERE user_id = ?')
+      .get(userId) as
+      | { items_json?: string; subtotal_etb?: number; updated_at?: string; reminder_sent_at?: string | null }
+      | undefined;
+    if (!row) {
+      return { items: [], subtotalEtb: 0, updatedAt: null, reminderSentAt: null };
+    }
+    let items: SyncedCartItem[] = [];
+    try {
+      const parsed = JSON.parse(String(row.items_json || '[]'));
+      if (Array.isArray(parsed)) items = parsed as SyncedCartItem[];
+    } catch {
+      items = [];
+    }
+    return {
+      items,
+      subtotalEtb: Number(row.subtotal_etb ?? 0),
+      updatedAt: row.updated_at ? String(row.updated_at) : null,
+      reminderSentAt: row.reminder_sent_at ? String(row.reminder_sent_at) : null,
+    };
+  }
+
+  saveCustomerCart(userId: string, items: SyncedCartItem[], subtotalEtb: number): string {
+    const now = new Date().toISOString();
+    const cleanSubtotal = Math.max(0, Math.round(Number(subtotalEtb) || 0));
+    this.db
+      .prepare(
+        `INSERT INTO customer_carts (user_id, items_json, subtotal_etb, updated_at, reminder_sent_at)
+         VALUES (?, ?, ?, ?, NULL)
+         ON CONFLICT(user_id) DO UPDATE SET
+           items_json = excluded.items_json,
+           subtotal_etb = excluded.subtotal_etb,
+           updated_at = excluded.updated_at,
+           reminder_sent_at = CASE WHEN excluded.subtotal_etb = 0 THEN NULL ELSE customer_carts.reminder_sent_at END`,
+      )
+      .run(userId, JSON.stringify(items.slice(0, 60)), cleanSubtotal, now);
+    return now;
+  }
+
+  markCartRecoverySent(userId: string): string {
+    const now = new Date().toISOString();
+    this.db
+      .prepare('UPDATE customer_carts SET reminder_sent_at = ? WHERE user_id = ?')
+      .run(now, userId);
+    return now;
+  }
+
+  listAllCustomerCarts(limit = 200): Array<{
+    userId: string;
+    items: SyncedCartItem[];
+    subtotalEtb: number;
+    updatedAt: string;
+    reminderSentAt?: string;
+  }> {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = this.db
+      .prepare(
+        'SELECT user_id, items_json, subtotal_etb, updated_at, reminder_sent_at FROM customer_carts WHERE subtotal_etb > 0 ORDER BY updated_at DESC LIMIT ?',
+      )
+      .all(safeLimit) as Array<Record<string, unknown>>;
+    const out: Array<{
+      userId: string;
+      items: SyncedCartItem[];
+      subtotalEtb: number;
+      updatedAt: string;
+      reminderSentAt?: string;
+    }> = [];
+    for (const r of rows) {
+      let items: SyncedCartItem[] = [];
+      try {
+        const parsed = JSON.parse(String(r.items_json || '[]'));
+        if (Array.isArray(parsed)) items = parsed as SyncedCartItem[];
+      } catch {
+        items = [];
+      }
+      if (items.length === 0) continue;
+      out.push({
+        userId: String(r.user_id),
+        items,
+        subtotalEtb: Number(r.subtotal_etb ?? 0),
+        updatedAt: String(r.updated_at),
+        reminderSentAt: r.reminder_sent_at ? String(r.reminder_sent_at) : undefined,
+      });
+    }
+    return out;
+  }
+
+  // ===== v2.5.0: Recently Viewed Sync =====
+  recordRecentlyViewed(userId: string, productId: string): string[] {
+    const now = new Date().toISOString();
+    const id = `rv-${crypto.randomBytes(6).toString('hex')}`;
+    this.db
+      .prepare(
+        `INSERT INTO customer_recently_viewed (id, user_id, product_id, viewed_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id, product_id) DO UPDATE SET viewed_at = excluded.viewed_at`,
+      )
+      .run(id, userId, productId, now);
+    this.db
+      .prepare(
+        `DELETE FROM customer_recently_viewed
+         WHERE user_id = ? AND id NOT IN (
+           SELECT id FROM customer_recently_viewed WHERE user_id = ? ORDER BY viewed_at DESC LIMIT 24
+         )`,
+      )
+      .run(userId, userId);
+    return this.getRecentlyViewedProductIds(userId);
+  }
+
+  getRecentlyViewedProductIds(userId: string, limit = 24): string[] {
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    const rows = this.db
+      .prepare(
+        'SELECT product_id FROM customer_recently_viewed WHERE user_id = ? ORDER BY viewed_at DESC LIMIT ?',
+      )
+      .all(userId, safeLimit) as Array<{ product_id: string }>;
+    return rows.map((r) => String(r.product_id));
+  }
+
+  clearRecentlyViewed(userId: string): void {
+    this.db.prepare('DELETE FROM customer_recently_viewed WHERE user_id = ?').run(userId);
+  }
+
+  // ===== v2.5.0: Price-Drop Alerts =====
+  private rowToPriceAlert(r: Record<string, unknown>): PriceAlertRecord {
+    return {
+      id: String(r.id),
+      userId: String(r.user_id),
+      productId: String(r.product_id),
+      targetPrice:
+        r.target_price !== null && r.target_price !== undefined ? Number(r.target_price) : undefined,
+      baselinePrice: Number(r.baseline_price ?? 0),
+      lastNotifiedPrice:
+        r.last_notified_price !== null && r.last_notified_price !== undefined
+          ? Number(r.last_notified_price)
+          : undefined,
+      active: Number(r.active ?? 1) === 1,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  getPriceAlertsByUser(userId: string): PriceAlertRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM price_alerts WHERE user_id = ? AND active = 1 ORDER BY created_at DESC')
+      .all(userId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToPriceAlert(r));
+  }
+
+  upsertPriceAlert(input: {
+    userId: string;
+    productId: string;
+    baselinePrice: number;
+    targetPrice?: number;
+  }): PriceAlertRecord {
+    const now = new Date().toISOString();
+    const id = `pa-${crypto.randomBytes(6).toString('hex')}`;
+    const target =
+      typeof input.targetPrice === 'number' && Number.isFinite(input.targetPrice) && input.targetPrice > 0
+        ? Math.round(input.targetPrice)
+        : null;
+    this.db
+      .prepare(
+        `INSERT INTO price_alerts (id, user_id, product_id, target_price, baseline_price, last_notified_price, active, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, 1, ?)
+         ON CONFLICT(user_id, product_id) DO UPDATE SET
+           target_price = excluded.target_price,
+           baseline_price = excluded.baseline_price,
+           last_notified_price = NULL,
+           active = 1,
+           created_at = excluded.created_at`,
+      )
+      .run(id, input.userId, input.productId, target, Math.round(input.baselinePrice), now);
+    const row = this.db
+      .prepare('SELECT * FROM price_alerts WHERE user_id = ? AND product_id = ?')
+      .get(input.userId, input.productId) as Record<string, unknown>;
+    return this.rowToPriceAlert(row);
+  }
+
+  deletePriceAlert(userId: string, productId: string): boolean {
+    const res = this.db
+      .prepare('DELETE FROM price_alerts WHERE user_id = ? AND product_id = ?')
+      .run(userId, productId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  getActivePriceAlertsForProduct(productId: string): PriceAlertRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM price_alerts WHERE product_id = ? AND active = 1')
+      .all(productId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToPriceAlert(r));
+  }
+
+  markPriceAlertNotified(id: string, notifiedPrice: number): void {
+    this.db
+      .prepare('UPDATE price_alerts SET last_notified_price = ?, baseline_price = ? WHERE id = ?')
+      .run(Math.round(notifiedPrice), Math.round(notifiedPrice), id);
+  }
+
+  // ===== v2.5.0: Tokenized Shared Wishlists =====
+  getSharedWishlistByUser(userId: string): { token: string; title: string; createdAt: string; updatedAt: string } | null {
+    const row = this.db
+      .prepare('SELECT token, title, created_at, updated_at FROM shared_wishlists WHERE user_id = ?')
+      .get(userId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      token: String(row.token),
+      title: String(row.title),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  getSharedWishlistByToken(token: string): { token: string; userId: string; title: string; updatedAt: string } | null {
+    const row = this.db
+      .prepare('SELECT token, user_id, title, updated_at FROM shared_wishlists WHERE token = ?')
+      .get(token) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      token: String(row.token),
+      userId: String(row.user_id),
+      title: String(row.title),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  upsertSharedWishlist(userId: string, title: string, rotate = false): { token: string; title: string; createdAt: string; updatedAt: string } {
+    const now = new Date().toISOString();
+    const existing = this.getSharedWishlistByUser(userId);
+    const cleanTitle = title.trim().slice(0, 80) || 'Belika Wishlist';
+    if (existing && !rotate) {
+      this.db
+        .prepare('UPDATE shared_wishlists SET title = ?, updated_at = ? WHERE user_id = ?')
+        .run(cleanTitle, now, userId);
+      return { token: existing.token, title: cleanTitle, createdAt: existing.createdAt, updatedAt: now };
+    }
+    const token = crypto.randomBytes(16).toString('hex');
+    this.db.prepare('DELETE FROM shared_wishlists WHERE user_id = ?').run(userId);
+    this.db
+      .prepare(
+        'INSERT INTO shared_wishlists (token, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(token, userId, cleanTitle, now, now);
+    return { token, title: cleanTitle, createdAt: now, updatedAt: now };
+  }
+
+  revokeSharedWishlist(userId: string): boolean {
+    const res = this.db.prepare('DELETE FROM shared_wishlists WHERE user_id = ?').run(userId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  getWishlistUserIds(): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT user_id FROM customer_wishlist')
+      .all() as Array<{ user_id: string }>;
+    return rows.map((r) => String(r.user_id));
+  }
+
+  // ===== v2.5.0: Loyalty Points & Referrals =====
+  ensureAccountReferralCode(userId: string): string {
+    const row = this.db
+      .prepare('SELECT referral_code FROM accounts WHERE id = ?')
+      .get(userId) as { referral_code?: string | null } | undefined;
+    if (row?.referral_code) return String(row.referral_code);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = `BEL-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const taken = this.db
+        .prepare('SELECT id FROM accounts WHERE UPPER(referral_code) = ?')
+        .get(candidate) as { id?: string } | undefined;
+      if (!taken) {
+        this.db.prepare('UPDATE accounts SET referral_code = ? WHERE id = ?').run(candidate, userId);
+        return candidate;
+      }
+    }
+    const fallback = `BEL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    this.db.prepare('UPDATE accounts SET referral_code = ? WHERE id = ?').run(fallback, userId);
+    return fallback;
+  }
+
+  findAccountIdByReferralCode(code: string): string | null {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) return null;
+    const row = this.db
+      .prepare('SELECT id FROM accounts WHERE UPPER(referral_code) = ?')
+      .get(normalized) as { id?: string } | undefined;
+    return row?.id ? String(row.id) : null;
+  }
+
+  getAccountLoyaltyState(userId: string): {
+    points: number;
+    lifetimePoints: number;
+    referralCode: string;
+    referredByUserId: string | null;
+    referralsCount: number;
+  } {
+    const referralCode = this.ensureAccountReferralCode(userId);
+    const row = this.db
+      .prepare(
+        'SELECT loyalty_points, lifetime_points, referred_by_user_id FROM accounts WHERE id = ?',
+      )
+      .get(userId) as
+      | { loyalty_points?: number; lifetime_points?: number; referred_by_user_id?: string | null }
+      | undefined;
+    const refRow = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM accounts WHERE referred_by_user_id = ?')
+      .get(userId) as { cnt?: number } | undefined;
+    return {
+      points: Math.max(0, Number(row?.loyalty_points ?? 0)),
+      lifetimePoints: Math.max(0, Number(row?.lifetime_points ?? 0)),
+      referralCode,
+      referredByUserId: row?.referred_by_user_id ? String(row.referred_by_user_id) : null,
+      referralsCount: Number(refRow?.cnt ?? 0),
+    };
+  }
+
+  listAllAccountLoyaltyBalances(): Map<string, { points: number; lifetimePoints: number }> {
+    const rows = this.db
+      .prepare('SELECT id, loyalty_points, lifetime_points FROM accounts')
+      .all() as Array<{ id: string; loyalty_points?: number; lifetime_points?: number }>;
+    const map = new Map<string, { points: number; lifetimePoints: number }>();
+    for (const r of rows) {
+      map.set(String(r.id), {
+        points: Math.max(0, Number(r.loyalty_points ?? 0)),
+        lifetimePoints: Math.max(0, Number(r.lifetime_points ?? 0)),
+      });
+    }
+    return map;
+  }
+
+  getLoyaltyLedger(userId: string, limit = 50): LoyaltyLedgerEntry[] {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM loyalty_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(userId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      pointsDelta: Number(r.points_delta ?? 0),
+      kind: String(r.kind) as LoyaltyLedgerEntry['kind'],
+      refKey: r.ref_key ? String(r.ref_key) : undefined,
+      description: String(r.description),
+      descriptionAm: String(r.description_am),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  awardLoyaltyPointsIdempotent(input: {
+    userId: string;
+    points: number;
+    kind: LoyaltyLedgerEntry['kind'];
+    refKey: string;
+    description: string;
+    descriptionAm: string;
+  }): { awarded: boolean; newBalance: number; newLifetime: number } {
+    const pts = Math.floor(Number(input.points) || 0);
+    if (pts <= 0) {
+      const cur = this.getAccountLoyaltyState(input.userId);
+      return { awarded: false, newBalance: cur.points, newLifetime: cur.lifetimePoints };
+    }
+    const existing = this.db
+      .prepare('SELECT id FROM loyalty_ledger WHERE ref_key = ?')
+      .get(input.refKey) as { id?: string } | undefined;
+    if (existing) {
+      const cur = this.getAccountLoyaltyState(input.userId);
+      return { awarded: false, newBalance: cur.points, newLifetime: cur.lifetimePoints };
+    }
+    const now = new Date().toISOString();
+    const id = `loy-${crypto.randomBytes(6).toString('hex')}`;
+    this.db
+      .prepare(
+        `INSERT INTO loyalty_ledger (id, user_id, points_delta, kind, ref_key, description, description_am, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, input.userId, pts, input.kind, input.refKey, input.description, input.descriptionAm, now);
+    this.db
+      .prepare(
+        'UPDATE accounts SET loyalty_points = COALESCE(loyalty_points, 0) + ?, lifetime_points = COALESCE(lifetime_points, 0) + ? WHERE id = ?',
+      )
+      .run(pts, pts, input.userId);
+    const updated = this.getAccountLoyaltyState(input.userId);
+    return { awarded: true, newBalance: updated.points, newLifetime: updated.lifetimePoints };
+  }
+
+  debitLoyaltyPointsAtomic(input: {
+    userId: string;
+    pointsCost: number;
+    refKey: string;
+    description: string;
+    descriptionAm: string;
+  }): { ok: true; newBalance: number } | { ok: false; error: string } {
+    const cost = Math.floor(Number(input.pointsCost) || 0);
+    if (cost <= 0) return { ok: false, error: 'Invalid points cost.' };
+    const upd = this.db
+      .prepare(
+        'UPDATE accounts SET loyalty_points = loyalty_points - ? WHERE id = ? AND COALESCE(loyalty_points, 0) >= ?',
+      )
+      .run(cost, input.userId, cost);
+    if (Number(upd.changes ?? 0) === 0) {
+      return { ok: false, error: 'Insufficient reward points balance.' };
+    }
+    const now = new Date().toISOString();
+    const id = `loy-${crypto.randomBytes(6).toString('hex')}`;
+    this.db
+      .prepare(
+        `INSERT INTO loyalty_ledger (id, user_id, points_delta, kind, ref_key, description, description_am, created_at)
+         VALUES (?, ?, ?, 'redeem', ?, ?, ?, ?)`,
+      )
+      .run(id, input.userId, -cost, input.refKey, input.description, input.descriptionAm, now);
+    const updated = this.getAccountLoyaltyState(input.userId);
+    return { ok: true, newBalance: updated.points };
+  }
+
+  setReferredByIfEmpty(userId: string, referrerId: string): boolean {
+    const res = this.db
+      .prepare('UPDATE accounts SET referred_by_user_id = ? WHERE id = ? AND referred_by_user_id IS NULL')
+      .run(referrerId, userId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  // ===== v2.5.0: Inter-Branch Stock Transfers =====
+  private rowToStockTransfer(r: Record<string, unknown>): StockTransferRecord {
+    return {
+      id: String(r.id),
+      productId: String(r.product_id),
+      variantId: String(r.variant_id),
+      productName: String(r.product_name),
+      variantLabel: String(r.variant_label),
+      fromBranch: String(r.from_branch) as BranchDepartment,
+      toBranch: String(r.to_branch) as BranchDepartment,
+      quantity: Number(r.quantity ?? 0),
+      status: String(r.status) as StockTransferStatus,
+      note: r.note ? String(r.note) : undefined,
+      requestedBy: String(r.requested_by),
+      completedBy: r.completed_by ? String(r.completed_by) : undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  listStockTransfers(limit = 150): StockTransferRecord[] {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM stock_transfers ORDER BY created_at DESC LIMIT ?')
+      .all(safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToStockTransfer(r));
+  }
+
+  getStockTransferById(id: string): StockTransferRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM stock_transfers WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.rowToStockTransfer(row) : null;
+  }
+
+  createStockTransfer(input: Omit<StockTransferRecord, 'id' | 'createdAt' | 'updatedAt'>): StockTransferRecord {
+    const now = new Date().toISOString();
+    const id = `TRF-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    this.db
+      .prepare(
+        `INSERT INTO stock_transfers (id, product_id, variant_id, product_name, variant_label, from_branch, to_branch, quantity, status, note, requested_by, completed_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.productId,
+        input.variantId,
+        input.productName,
+        input.variantLabel,
+        input.fromBranch,
+        input.toBranch,
+        input.quantity,
+        input.status,
+        input.note ?? null,
+        input.requestedBy,
+        input.completedBy ?? null,
+        now,
+        now,
+      );
+    return this.getStockTransferById(id)!;
+  }
+
+  updateStockTransferStatus(id: string, status: StockTransferStatus, completedBy?: string): StockTransferRecord | null {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        'UPDATE stock_transfers SET status = ?, completed_by = COALESCE(?, completed_by), updated_at = ? WHERE id = ?',
+      )
+      .run(status, completedBy ?? null, now, id);
+    return this.getStockTransferById(id);
+  }
+
+  // ===== v2.5.0: Suppliers & Purchase Orders =====
+  private rowToSupplier(r: Record<string, unknown>): SupplierRecord {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      contactName: r.contact_name ? String(r.contact_name) : undefined,
+      phone: r.phone ? String(r.phone) : undefined,
+      email: r.email ? String(r.email) : undefined,
+      city: r.city ? String(r.city) : undefined,
+      leadTimeDays: Number(r.lead_time_days ?? 7),
+      notes: r.notes ? String(r.notes) : undefined,
+      active: Number(r.active ?? 1) === 1,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  listSuppliers(): SupplierRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM suppliers ORDER BY active DESC, name ASC')
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToSupplier(r));
+  }
+
+  getSupplierById(id: string): SupplierRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM suppliers WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.rowToSupplier(row) : null;
+  }
+
+  createSupplier(input: {
+    name: string;
+    contactName?: string;
+    phone?: string;
+    email?: string;
+    city?: string;
+    leadTimeDays?: number;
+    notes?: string;
+  }): SupplierRecord {
+    const now = new Date().toISOString();
+    const id = `SUP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const lead = Math.max(1, Math.min(180, Math.floor(Number(input.leadTimeDays) || 7)));
+    this.db
+      .prepare(
+        `INSERT INTO suppliers (id, name, contact_name, phone, email, city, lead_time_days, notes, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      )
+      .run(
+        id,
+        input.name,
+        input.contactName ?? null,
+        input.phone ?? null,
+        input.email ?? null,
+        input.city ?? null,
+        lead,
+        input.notes ?? null,
+        now,
+        now,
+      );
+    return this.getSupplierById(id)!;
+  }
+
+  updateSupplier(
+    id: string,
+    patch: Partial<{
+      name: string;
+      contactName: string;
+      phone: string;
+      email: string;
+      city: string;
+      leadTimeDays: number;
+      notes: string;
+      active: boolean;
+    }>,
+  ): SupplierRecord | null {
+    const existing = this.getSupplierById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE suppliers SET name = ?, contact_name = ?, phone = ?, email = ?, city = ?, lead_time_days = ?, notes = ?, active = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        patch.name !== undefined ? patch.name : existing.name,
+        patch.contactName !== undefined ? patch.contactName || null : existing.contactName ?? null,
+        patch.phone !== undefined ? patch.phone || null : existing.phone ?? null,
+        patch.email !== undefined ? patch.email || null : existing.email ?? null,
+        patch.city !== undefined ? patch.city || null : existing.city ?? null,
+        patch.leadTimeDays !== undefined
+          ? Math.max(1, Math.min(180, Math.floor(patch.leadTimeDays)))
+          : existing.leadTimeDays,
+        patch.notes !== undefined ? patch.notes || null : existing.notes ?? null,
+        patch.active !== undefined ? (patch.active ? 1 : 0) : existing.active ? 1 : 0,
+        now,
+        id,
+      );
+    return this.getSupplierById(id);
+  }
+
+  private rowToPurchaseOrder(r: Record<string, unknown>): PurchaseOrderRecord {
+    let items: PurchaseOrderItem[] = [];
+    try {
+      const parsed = JSON.parse(String(r.items_json || '[]'));
+      if (Array.isArray(parsed)) items = parsed as PurchaseOrderItem[];
+    } catch {
+      items = [];
+    }
+    return {
+      id: String(r.id),
+      supplierId: String(r.supplier_id),
+      supplierName: String(r.supplier_name),
+      branch: String(r.branch) as BranchDepartment,
+      status: String(r.status) as PurchaseOrderStatus,
+      items,
+      totalCostEtb: Number(r.total_cost_etb ?? 0),
+      expectedAt: r.expected_at ? String(r.expected_at) : undefined,
+      receivedAt: r.received_at ? String(r.received_at) : undefined,
+      note: r.note ? String(r.note) : undefined,
+      createdBy: String(r.created_by),
+      receivedBy: r.received_by ? String(r.received_by) : undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  listPurchaseOrders(limit = 150): PurchaseOrderRecord[] {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM purchase_orders ORDER BY created_at DESC LIMIT ?')
+      .all(safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToPurchaseOrder(r));
+  }
+
+  getPurchaseOrderById(id: string): PurchaseOrderRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM purchase_orders WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.rowToPurchaseOrder(row) : null;
+  }
+
+  createPurchaseOrder(input: {
+    supplierId: string;
+    supplierName: string;
+    branch: BranchDepartment;
+    status: PurchaseOrderStatus;
+    items: PurchaseOrderItem[];
+    totalCostEtb: number;
+    expectedAt?: string;
+    note?: string;
+    createdBy: string;
+  }): PurchaseOrderRecord {
+    const now = new Date().toISOString();
+    const id = `PO-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    this.db
+      .prepare(
+        `INSERT INTO purchase_orders (id, supplier_id, supplier_name, branch, status, items_json, total_cost_etb, expected_at, received_at, note, created_by, received_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?)`,
+      )
+      .run(
+        id,
+        input.supplierId,
+        input.supplierName,
+        input.branch,
+        input.status,
+        JSON.stringify(input.items),
+        Math.max(0, Math.round(input.totalCostEtb)),
+        input.expectedAt ?? null,
+        input.note ?? null,
+        input.createdBy,
+        now,
+        now,
+      );
+    return this.getPurchaseOrderById(id)!;
+  }
+
+  updatePurchaseOrderStatus(
+    id: string,
+    status: PurchaseOrderStatus,
+    receivedBy?: string,
+  ): PurchaseOrderRecord | null {
+    const now = new Date().toISOString();
+    const recAt = status === 'received' ? now : null;
+    this.db
+      .prepare(
+        `UPDATE purchase_orders
+         SET status = ?, received_at = COALESCE(?, received_at), received_by = COALESCE(?, received_by), updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(status, recAt, receivedBy ?? null, now, id);
+    return this.getPurchaseOrderById(id);
+  }
+
+  // ===== v2.5.0: Marketing Campaigns =====
+  listMarketingCampaigns(limit = 100): MarketingCampaignRecord[] {
+    const safeLimit = Math.max(1, Math.min(300, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM marketing_campaigns ORDER BY created_at DESC LIMIT ?')
+      .all(safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      titleAm: String(r.title_am),
+      message: String(r.message),
+      messageAm: String(r.message_am),
+      segment: String(r.segment) as CustomerSegmentId,
+      branch: String(r.branch) as Department,
+      promoCode: r.promo_code ? String(r.promo_code) : undefined,
+      recipientsCount: Number(r.recipients_count ?? 0),
+      createdBy: String(r.created_by),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  createMarketingCampaign(input: Omit<MarketingCampaignRecord, 'id' | 'createdAt'>): MarketingCampaignRecord {
+    const now = new Date().toISOString();
+    const id = `CMP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    this.db
+      .prepare(
+        `INSERT INTO marketing_campaigns (id, title, title_am, message, message_am, segment, branch, promo_code, recipients_count, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.title,
+        input.titleAm,
+        input.message,
+        input.messageAm,
+        input.segment,
+        input.branch,
+        input.promoCode ?? null,
+        Math.max(0, Math.floor(input.recipientsCount)),
+        input.createdBy,
+        now,
+      );
+    return {
+      id,
+      ...input,
+      createdAt: now,
+    };
+  }
+
   getAllTableCounts() {
     const countOf = (table: string) => {
       const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
@@ -3535,6 +4422,15 @@ export class BelikaStoreDatabase {
       customerAddresses: countOf('customer_addresses'),
       customerWishlist: countOf('customer_wishlist'),
       returnRequests: countOf('return_requests'),
+      customerCarts: countOf('customer_carts'),
+      customerRecentlyViewed: countOf('customer_recently_viewed'),
+      priceAlerts: countOf('price_alerts'),
+      sharedWishlists: countOf('shared_wishlists'),
+      loyaltyLedger: countOf('loyalty_ledger'),
+      stockTransfers: countOf('stock_transfers'),
+      suppliers: countOf('suppliers'),
+      purchaseOrders: countOf('purchase_orders'),
+      marketingCampaigns: countOf('marketing_campaigns'),
     };
   }
 

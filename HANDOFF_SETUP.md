@@ -70,3 +70,17 @@ cd ~/belika/expo && npx expo start -c
 - **Google Maps Browser Key:** Because `GET /api/maps/config` provides the public Maps SDK key to the browser map picker, restrict `GOOGLE_MAPS_API_KEY` by HTTP referrer (your production domain) and API scope in Google Cloud Console.
 - **Persistent Storage:** Mount persistent volumes for the SQLite database (`DATA_DIR` / `DB_PATH`), encrypted backups (`.belika-backups`), and local `uploads/` (or configure Cloudflare R2 for product images).
 
+
+---
+
+## 4. `v2.4.0` Verification, CI & Production Checklist
+
+- **Automated Checks (also run via `.github/workflows/ci.yml` on `push` & `pull_request`):**
+  - `npm run lint` — TypeScript check across Web, Backend, and Shared domain
+  - `npm test` — Backend security, checkout, stock, returns, promo, Maps proxy, media validation, and AES-256 backup tests
+  - `npm run build` — Production Web & Chrome PWA build (`dist/`)
+  - `npm run verify:expo` — Validates `expo/app.json`, `expo/eas.json`, Android/iOS IDs & permissions, icons/splash assets, version alignment, `expo/App.tsx` bundle resolution, and Expo TypeScript code errors
+- **Optional Environment Flags (see `.env.example`):** `ALLOWED_ORIGINS`, `ALLOW_SOURCE_EXPORT`, `TRUST_PROXY_HOPS`, `ALLOW_DEMO_OTP`
+- **Google Maps Browser Key:** Because `GET /api/maps/config` provides the public Maps SDK key to the browser map picker, restrict `GOOGLE_MAPS_API_KEY` by HTTP referrer (your production domain) and API scope in Google Cloud Console.
+- **Persistent Storage:** Mount persistent volumes for the SQLite database (`DATA_DIR` / `DB_PATH`), encrypted backups (`.belika-backups`), and local `uploads/` (or configure Cloudflare R2 for product images).
+

@@ -245,6 +245,10 @@ export type BranchInfo = {
   heroPromoCards?: StorefrontPromoCardConfig[];
   storeLocations?: StoreBranchLocation[];
   deliveryPricing?: BranchDeliveryPricing;
+  monthlyTargetEtb?: number;
+  tagline?: string;
+  taglineAm?: string;
+  featuredCategory?: string;
 };
 
 export type StorefrontAnnouncementConfig = {
@@ -1114,6 +1118,8 @@ export type Product = {
   isSample?: boolean;
   isNew?: boolean;
   emoji?: string;
+  costPrice?: number;
+  branchStock?: Partial<Record<BranchDepartment, number>>;
   createdAt?: string;
   sourceUrl?: string;
   sourceChannel?: string;
@@ -1196,6 +1202,9 @@ export type PromoCode = {
   maxUses?: number;
   perCustomerLimit?: number;
   usedCount?: number;
+  branch?: Department;
+  assignedUserId?: string;
+  source?: 'manual' | 'loyalty' | 'referral' | 'recovery' | 'campaign';
   label: string;
   labelAm: string;
   active: boolean;
@@ -2283,8 +2292,8 @@ export const COPY = {
     categoryManager: 'Categories & Promos',
     compare: 'Compare',
     compareTitle: 'Side-by-Side Product Comparison',
-    compareMax: 'Select up to 2 products to compare specs, fabric & value',
-    compareEmpty: 'No products selected for comparison. Click "Compare" on any two product cards.',
+    compareMax: 'Select up to 3 products to compare specs, fabric & value',
+    compareEmpty: 'No products selected for comparison. Click "Compare" on up to three product cards.',
     compareNow: 'Compare Now',
     promoPlaceholder: 'Promo code (e.g. BELIKA10)',
     applyPromo: 'Apply',
@@ -2404,8 +2413,8 @@ export const COPY = {
     categoryManager: 'ምድቦች እና ቅናሾች',
     compare: 'አወዳድር',
     compareTitle: 'ጎን ለጎን የምርት ንጽጽር',
-    compareMax: 'ለማወዳደር እስከ 2 ምርቶችን ይምረጡ',
-    compareEmpty: 'ለንጽጽር የተመረጡ ምርቶች የሉም። በማንኛውም ሁለት ምርቶች ላይ "አወዳድር" ይጫኑ።',
+    compareMax: 'ለማወዳደር እስከ 3 ምርቶችን ይምረጡ',
+    compareEmpty: 'ለንጽጽር የተመረጡ ምርቶች የሉም። እስከ ሦስት ምርቶች ላይ "አወዳድር" ይጫኑ።',
     compareNow: 'አሁን አወዳድር',
     promoPlaceholder: 'የቅናሽ ኮድ (ለምሳሌ BELIKA10)',
     applyPromo: 'ተግብር',
@@ -2416,3 +2425,291 @@ export const COPY = {
     announcementText: 'ከ5,000 ብር በላይ ነጻ የአዲስ አበባ ማድረስ · በBELIKA10 10% ቅናሽ ያግኙ',
   },
 };
+
+// ===== v2.5.0 ADVANCED E-COMMERCE DOMAIN RULES & TYPES =====
+
+export type LoyaltyTierId = 'bronze' | 'silver' | 'gold' | 'platinum';
+
+export type LoyaltyTierDefinition = {
+  id: LoyaltyTierId;
+  name: string;
+  nameAm: string;
+  minLifetimePoints: number;
+  earnMultiplier: number;
+  accentHex: string;
+  perk: string;
+  perkAm: string;
+};
+
+export const LOYALTY_TIERS: readonly LoyaltyTierDefinition[] = [
+  {
+    id: 'bronze',
+    name: 'Bronze',
+    nameAm: 'ብሮንዝ',
+    minLifetimePoints: 0,
+    earnMultiplier: 1,
+    accentHex: '#8A5A2B',
+    perk: 'Earn 1 pt per ETB 100 on delivered orders',
+    perkAm: 'ለእያንዳንዱ 100 ብር 1 ነጥብ ያግኙ',
+  },
+  {
+    id: 'silver',
+    name: 'Silver',
+    nameAm: 'ሲልቨር',
+    minLifetimePoints: 500,
+    earnMultiplier: 1.25,
+    accentHex: '#52525B',
+    perk: '1.25× points on every order + priority restock alerts',
+    perkAm: '1.25× ነጥብ እና ቅድሚያ የክምችት ማሳወቂያ',
+  },
+  {
+    id: 'gold',
+    name: 'Gold',
+    nameAm: 'ጎልድ',
+    minLifetimePoints: 1500,
+    earnMultiplier: 1.5,
+    accentHex: '#D9741F',
+    perk: '1.5× points + exclusive member vouchers',
+    perkAm: '1.5× ነጥብ እና ልዩ የአባላት ቫውቸሮች',
+  },
+  {
+    id: 'platinum',
+    name: 'Platinum',
+    nameAm: 'ፕላቲኒየም',
+    minLifetimePoints: 3500,
+    earnMultiplier: 2,
+    accentHex: '#24242C',
+    perk: '2× points + VIP styling & early collection access',
+    perkAm: '2× ነጥብ እና ቀድሞ የአዲስ ስብስብ መዳረሻ',
+  },
+] as const;
+
+export type LoyaltyRewardOption = {
+  id: string;
+  pointsCost: number;
+  discountType: 'fixed' | 'percent';
+  discountValue: number;
+  minSubtotal: number;
+  label: string;
+  labelAm: string;
+};
+
+export const LOYALTY_REWARD_OPTIONS: readonly LoyaltyRewardOption[] = [
+  {
+    id: 'voucher-100',
+    pointsCost: 100,
+    discountType: 'fixed',
+    discountValue: 150,
+    minSubtotal: 1000,
+    label: 'ETB 150 off (orders ETB 1,000+)',
+    labelAm: '150 ብር ቅናሽ (ከ1,000 ብር በላይ)',
+  },
+  {
+    id: 'voucher-250',
+    pointsCost: 250,
+    discountType: 'fixed',
+    discountValue: 450,
+    minSubtotal: 2500,
+    label: 'ETB 450 off (orders ETB 2,500+)',
+    labelAm: '450 ብር ቅናሽ (ከ2,500 ብር በላይ)',
+  },
+  {
+    id: 'voucher-500',
+    pointsCost: 500,
+    discountType: 'percent',
+    discountValue: 15,
+    minSubtotal: 3000,
+    label: '15% VIP voucher (orders ETB 3,000+)',
+    labelAm: '15% ልዩ ቅናሽ ቫውቸር (ከ3,000 ብር በላይ)',
+  },
+] as const;
+
+export const REFERRAL_BONUS_REFERRER = 150;
+export const REFERRAL_BONUS_REFEREE = 100;
+
+export function computeLoyaltyTier(lifetimePoints: number): {
+  current: LoyaltyTierDefinition;
+  next: LoyaltyTierDefinition | null;
+  pointsToNext: number;
+  progressPercent: number;
+} {
+  const safePts = Math.max(0, Math.floor(Number(lifetimePoints) || 0));
+  let current = LOYALTY_TIERS[0];
+  let next: LoyaltyTierDefinition | null = LOYALTY_TIERS[1] ?? null;
+  for (let i = LOYALTY_TIERS.length - 1; i >= 0; i--) {
+    if (safePts >= LOYALTY_TIERS[i].minLifetimePoints) {
+      current = LOYALTY_TIERS[i];
+      next = LOYALTY_TIERS[i + 1] ?? null;
+      break;
+    }
+  }
+  if (!next) {
+    return { current, next: null, pointsToNext: 0, progressPercent: 100 };
+  }
+  const span = Math.max(1, next.minLifetimePoints - current.minLifetimePoints);
+  const gained = Math.max(0, safePts - current.minLifetimePoints);
+  return {
+    current,
+    next,
+    pointsToNext: Math.max(0, next.minLifetimePoints - safePts),
+    progressPercent: Math.min(100, Math.round((gained / span) * 100)),
+  };
+}
+
+export function estimateOrderLoyaltyPoints(orderTotalEtb: number, lifetimePoints = 0): number {
+  const safeTotal = Math.max(0, Number(orderTotalEtb) || 0);
+  if (safeTotal <= 0) return 0;
+  const { current } = computeLoyaltyTier(lifetimePoints);
+  const base = Math.max(5, Math.floor(safeTotal / 100));
+  return Math.max(5, Math.round(base * current.earnMultiplier));
+}
+
+export type LoyaltyLedgerEntry = {
+  id: string;
+  userId: string;
+  pointsDelta: number;
+  kind: 'order_earn' | 'redeem' | 'referral_bonus' | 'welcome_referral' | 'admin_adjust';
+  refKey?: string;
+  description: string;
+  descriptionAm: string;
+  createdAt: string;
+};
+
+export type LoyaltyAccountSummary = {
+  points: number;
+  lifetimePoints: number;
+  tier: LoyaltyTierDefinition;
+  nextTier: LoyaltyTierDefinition | null;
+  pointsToNext: number;
+  progressPercent: number;
+  referralCode: string;
+  referredByApplied: boolean;
+  referralsCount: number;
+  personalVouchers: PromoCode[];
+  rewardOptions: readonly LoyaltyRewardOption[];
+  history: LoyaltyLedgerEntry[];
+};
+
+export type PriceAlertRecord = {
+  id: string;
+  userId: string;
+  productId: string;
+  targetPrice?: number;
+  baselinePrice: number;
+  lastNotifiedPrice?: number;
+  active: boolean;
+  createdAt: string;
+};
+
+export type SyncedCartItem = {
+  id: string;
+  productId: string;
+  variantId?: string;
+  size: string;
+  color: string;
+  quantity: number;
+  customNote?: string;
+};
+
+export type StockTransferStatus = 'pending' | 'in_transit' | 'completed' | 'cancelled';
+
+export type StockTransferRecord = {
+  id: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  variantLabel: string;
+  fromBranch: BranchDepartment;
+  toBranch: BranchDepartment;
+  quantity: number;
+  status: StockTransferStatus;
+  note?: string;
+  requestedBy: string;
+  completedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SupplierRecord = {
+  id: string;
+  name: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  leadTimeDays: number;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PurchaseOrderItem = {
+  productId: string;
+  variantId: string;
+  productName: string;
+  variantLabel: string;
+  quantity: number;
+  unitCostEtb: number;
+};
+
+export type PurchaseOrderStatus = 'draft' | 'ordered' | 'received' | 'cancelled';
+
+export type PurchaseOrderRecord = {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  branch: BranchDepartment;
+  status: PurchaseOrderStatus;
+  items: PurchaseOrderItem[];
+  totalCostEtb: number;
+  expectedAt?: string;
+  receivedAt?: string;
+  note?: string;
+  createdBy: string;
+  receivedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomerSegmentId =
+  | 'all_customers'
+  | 'vip_gold_plus'
+  | 'repeat_buyers'
+  | 'new_customers'
+  | 'at_risk_30d'
+  | 'wishlist_active';
+
+export type MarketingCampaignRecord = {
+  id: string;
+  title: string;
+  titleAm: string;
+  message: string;
+  messageAm: string;
+  segment: CustomerSegmentId;
+  branch: Department;
+  promoCode?: string;
+  recipientsCount: number;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type OrderTimelineEvent = {
+  id: string;
+  kind:
+    | 'placed'
+    | 'payment'
+    | 'confirmed'
+    | 'dispatched'
+    | 'pin_verified'
+    | 'completed'
+    | 'cancelled'
+    | 'return'
+    | 'support';
+  title: string;
+  titleAm: string;
+  detail?: string;
+  timestamp: string;
+  status: 'done' | 'active' | 'warning' | 'pending';
+};
+

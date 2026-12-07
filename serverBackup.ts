@@ -34,6 +34,15 @@ export const ALL_BELIKA_TABLES = [
   'customer_addresses',
   'customer_wishlist',
   'return_requests',
+  'customer_carts',
+  'customer_recently_viewed',
+  'price_alerts',
+  'shared_wishlists',
+  'loyalty_ledger',
+  'stock_transfers',
+  'suppliers',
+  'purchase_orders',
+  'marketing_campaigns',
 ] as const;
 
 export type BelikaTableName = (typeof ALL_BELIKA_TABLES)[number];

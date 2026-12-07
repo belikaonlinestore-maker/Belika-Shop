@@ -67,6 +67,7 @@ import {
   type WorkspaceTaskPriority,
   type WorkspaceTaskStatus,
   isMockupProduct,
+  estimateOrderLoyaltyPoints,
 } from './shared/belikaDomain.ts';
 
 import { registerCustomerAccountRoutes } from './server/routes/customerAccountRoutes.ts';
@@ -77,6 +78,8 @@ import { registerPosAndCatalogExtrasRoutes } from './server/routes/posAndCatalog
 import { registerReturnsRoutes } from './server/routes/returnsRoutes.ts';
 import { registerAdminOpsRoutes } from './server/routes/adminOpsRoutes.ts';
 import { registerMapsAndAiRoutes } from './server/routes/mapsAndAiRoutes.ts';
+import { registerV25CommerceRoutes } from './server/routes/v25CommerceRoutes.ts';
+import { registerV25AdminIntelligenceRoutes } from './server/routes/v25AdminIntelligenceRoutes.ts';
 import type { ServerRouteContext } from './server/routes/routeContext.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1057,7 +1060,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      version: '2.4.0',
+      version: '2.5.0',
       aiConfigured: aiSources.length > 0,
       aiSources,
       mapsConfigured: Boolean(getUsableMapsApiKey()),
@@ -2664,6 +2667,24 @@ export async function createApp(options: CreateAppOptions = {}) {
             error: `Promo code "${appliedPromoRecord.code}" has expired.`,
           };
         }
+        if (appliedPromoRecord.assignedUserId && appliedPromoRecord.assignedUserId !== acc.id) {
+          return {
+            ok: false as const,
+            reason: 'promo' as const,
+            error: `Promo code "${appliedPromoRecord.code}" is a personal voucher assigned to another account.`,
+          };
+        }
+        if (
+          appliedPromoRecord.branch &&
+          appliedPromoRecord.branch !== 'All' &&
+          !involvedDepts.includes(appliedPromoRecord.branch)
+        ) {
+          return {
+            ok: false as const,
+            reason: 'promo' as const,
+            error: `Promo code "${appliedPromoRecord.code}" is valid only for ${appliedPromoRecord.branch} branch items.`,
+          };
+        }
         const callerPhoneDigits = normalizePhoneDigits(customerPhone || acc.phone || acc.identifier);
         const callerEmailLower = (customerEmail || acc.email || '').trim().toLowerCase();
         let totalPromoUses = 0;
@@ -3904,7 +3925,36 @@ export async function createApp(options: CreateAppOptions = {}) {
       order.statusUpdatedAt = new Date().toISOString();
       db.upsertOrder(order);
 
-      return { ok: true as const, order, currentProducts, unchanged: false };
+      // v2.5.0: Idempotently award loyalty points when an order is delivered/completed
+      let awardedPoints = 0;
+      if (nextStatus === 'completed' && order.userId) {
+        const loyState = db.getAccountLoyaltyState(order.userId);
+        const pts = estimateOrderLoyaltyPoints(order.total, loyState.lifetimePoints);
+        const resAward = db.awardLoyaltyPointsIdempotent({
+          userId: order.userId,
+          points: pts,
+          kind: 'order_earn',
+          refKey: `order-complete:${order.id}`,
+          description: `Earned from delivered order ${order.id} (ETB ${order.total.toLocaleString('en-US')})`,
+          descriptionAm: `ከደረሰው ትዕዛዝ ${order.id} የተገኘ ነጥብ (ETB ${order.total.toLocaleString('en-US')})`,
+        });
+        if (resAward.awarded) {
+          awardedPoints = pts;
+          db.createNotification({
+            userId: order.userId,
+            title: `+${pts} Belika Reward Points Earned!`,
+            titleAm: `+${pts} የቤሊካ ሽልማት ነጥብ አግኝተዋል!`,
+            body: `You earned ${pts} pts from order ${order.id}. Balance: ${resAward.newBalance} pts.`,
+            bodyAm: `ከትዕዛዝ ${order.id} ${pts} ነጥብ አግኝተዋል። አጠቃላይ ቀሪ፦ ${resAward.newBalance} ነጥብ።`,
+            kind: 'order',
+            orderId: order.id,
+            targetRole: 'customer',
+            actionType: 'order',
+          });
+        }
+      }
+
+      return { ok: true as const, order, currentProducts, unchanged: false, awardedPoints };
     });
 
     if (!txResult.ok) {
@@ -4229,6 +4279,8 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   registerReturnsRoutes(routeCtx);
   registerAdminOpsRoutes(routeCtx);
+  registerV25CommerceRoutes(routeCtx);
+  registerV25AdminIntelligenceRoutes(routeCtx);
 
   app.use('/catalog-images', express.static(path.resolve(__dirname, 'src/assets/images')));
   app.use(

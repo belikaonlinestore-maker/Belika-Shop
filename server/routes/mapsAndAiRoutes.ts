@@ -460,33 +460,56 @@ ${note ? `Merchant note: ${note}` : ''}
       return;
     }
 
-    const catalog = getCatalogForServer()
-      .filter((item) =>
-        isProductPubliclyApproved({
+    const deptFilter = typeof req.body?.department === 'string' ? req.body.department.trim() : 'All';
+    const maxPrice = Number(req.body?.maxPrice);
+    const hasMaxPrice = Number.isFinite(maxPrice) && maxPrice > 0;
+
+    const approvedCatalog = getCatalogForServer().filter((item) => {
+      if (
+        !isProductPubliclyApproved({
           status: item.status === 'draft' ? 'draft' : 'published',
           approvalStatus: normalizeApprovalStatus(item.approvalStatus),
-        }),
-      )
+        })
+      ) {
+        return false;
+      }
+      if ((deptFilter === 'Women' || deptFilter === 'Men' || deptFilter === 'Kids') && item.department !== deptFilter) {
+        return false;
+      }
+      if (hasMaxPrice && Number(item.price ?? 0) > maxPrice) {
+        return false;
+      }
+      return true;
+    });
+
+    const catalog = approvedCatalog
       .slice(0, 120)
-      .map((item: Record<string, unknown>) => ({
-        id: String(item.id ?? ''),
-        name: String(item.name ?? ''),
-        nameAm: String(item.nameAm ?? ''),
-        department: String(item.department ?? ''),
-        category: String(item.category ?? ''),
-        subcategory: String(item.subcategory ?? ''),
-        colors: Array.isArray(item.colorSwatches)
-          ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
-          : Array.isArray(item.colors)
-            ? item.colors
-            : [],
-        styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
-        price: Number(item.price ?? 0),
-      }));
+      .map((item: Record<string, unknown>) => {
+        const variants = Array.isArray(item.variants) ? (item.variants as Array<{ stock?: unknown }>) : [];
+        const totalStock = variants.reduce((s, v) => s + Math.max(0, Number(v.stock ?? 0)), 0);
+        return {
+          id: String(item.id ?? ''),
+          name: String(item.name ?? ''),
+          nameAm: String(item.nameAm ?? ''),
+          department: String(item.department ?? ''),
+          category: String(item.category ?? ''),
+          subcategory: String(item.subcategory ?? ''),
+          colors: Array.isArray(item.colorSwatches)
+            ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
+            : Array.isArray(item.colors)
+              ? item.colors
+              : [],
+          styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
+          price: Number(item.price ?? 0),
+          inStock: totalStock > 0,
+        };
+      });
+
+    const validIds = new Set(catalog.map((c) => c.id));
 
     const prompt = `You are Belika Shop's visual search engine.
 1. Inspect the uploaded fashion photo: identify the garment/shoe/accessory, its likely department (Men, Women, Kids, or All), category, visible colors (with CSS #RRGGBB hex codes + English & Amharic names), and style keywords.
-2. Rank the best matching products from this Belika catalog JSON based on garment type, silhouette, color palette, department, and style similarity. Return only real IDs from the catalog.
+2. Rank the best matching IN-STOCK products first from this Belika catalog JSON based on garment type, silhouette, color palette, department, fabric/occasion, and style similarity. Return only real IDs from the catalog.
 
 Catalog:
 ${JSON.stringify(catalog)}`;
@@ -504,9 +527,19 @@ ${JSON.stringify(catalog)}`;
       return;
     }
 
-    const data = { ...result.data };
+    const data = { ...result.data } as Record<string, unknown>;
     data.colors = normalizeColors(data.colors);
     data.aiSource = result.aiSource;
+    if (Array.isArray(data.matches)) {
+      data.matches = (data.matches as Array<Record<string, unknown>>).filter(
+        (m) => m && typeof m.id === 'string' && validIds.has(m.id),
+      );
+    }
+    data.filtersApplied = {
+      department: deptFilter,
+      maxPrice: hasMaxPrice ? Math.round(maxPrice) : null,
+      candidatesSearched: catalog.length,
+    };
     res.json(data);
   });
 

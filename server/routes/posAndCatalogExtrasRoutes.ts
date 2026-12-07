@@ -745,12 +745,21 @@ export function registerPosAndCatalogExtrasRoutes(ctx: ServerRouteContext): void
     });
   });
 
-  app.get('/api/promos', (_req, res) => {
+  app.get('/api/promos', (req, res) => {
+    const acc = getAuthAccount(req);
+    const isStaff = acc?.role === 'owner' || acc?.role === 'merchant';
     const usage = computePromoUsageCounts(db.getOrders(2000));
-    const promos = db.getPromos().map((p) => ({
-      ...p,
-      usedCount: usage.get(p.code.trim().toUpperCase()) ?? 0,
-    }));
+    const promos = db
+      .getPromos()
+      .filter((p) => {
+        if (!p.assignedUserId) return true;
+        if (isStaff) return true;
+        return Boolean(acc && p.assignedUserId === acc.id);
+      })
+      .map((p) => ({
+        ...p,
+        usedCount: usage.get(p.code.trim().toUpperCase()) ?? 0,
+      }));
     res.json({ promos });
   });
 
@@ -812,6 +821,22 @@ export function registerPosAndCatalogExtrasRoutes(ctx: ServerRouteContext): void
           expiresAt: safeExpiresAt,
           maxUses: safeMaxUses,
           perCustomerLimit: safePerCustomerLimit,
+          branch:
+            p.branch === 'Women' || p.branch === 'Men' || p.branch === 'Kids' || p.branch === 'All'
+              ? p.branch
+              : undefined,
+          assignedUserId:
+            typeof p.assignedUserId === 'string' && p.assignedUserId.trim()
+              ? p.assignedUserId.trim().slice(0, 120)
+              : undefined,
+          source:
+            p.source === 'loyalty' ||
+            p.source === 'referral' ||
+            p.source === 'recovery' ||
+            p.source === 'campaign' ||
+            p.source === 'manual'
+              ? p.source
+              : undefined,
           label: String(p.label ?? '').trim().slice(0, 140),
           labelAm: String(p.labelAm ?? p.label ?? '').trim().slice(0, 140),
           active: Boolean(p.active ?? true),

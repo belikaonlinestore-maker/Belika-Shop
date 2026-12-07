@@ -1,6 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Store, X } from 'lucide-react';
-import { COPY, Department, getProductThumbnail, Language, Product } from '../data/belikaCatalog';
+import {
+  COPY,
+  Department,
+  estimateOrderLoyaltyPoints,
+  getProductThumbnail,
+  Language,
+  Product,
+} from '../data/belikaCatalog';
 
 interface CompareModalProps {
   open: boolean;
@@ -32,17 +39,33 @@ export function CompareModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
+  const [diffOnly, setDiffOnly] = useState(false);
+
   if (!open) return null;
   const t = COPY[language];
   const isEn = language === 'en';
   const comparedProducts = compareIds
+    .slice(0, 3)
     .map((id) => products.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
 
+  const distinctPrices = new Set(comparedProducts.map((p) => p.price));
   const lowestPrice =
-    comparedProducts.length === 2
-      ? Math.min(comparedProducts[0].price, comparedProducts[1].price)
+    comparedProducts.length >= 2 && distinctPrices.size > 1
+      ? Math.min(...comparedProducts.map((p) => p.price))
       : null;
+
+  const ratings = comparedProducts.map((p) => Number(p.rating ?? 4.8));
+  const topRating =
+    comparedProducts.length >= 2 && new Set(ratings).size > 1 ? Math.max(...ratings) : null;
+
+  const fabricsDiffer =
+    new Set(comparedProducts.map((p) => (p.fabric || 'Cotton Blend').toLowerCase())).size > 1;
+  const careDiffer =
+    new Set(comparedProducts.map((p) => (p.careInstructions || 'Gentle wash').toLowerCase())).size > 1;
+  const sizesDiffer =
+    new Set(comparedProducts.map((p) => String(p.sizes || '').toLowerCase())).size > 1;
+  const showRow = (differs: boolean) => !diffOnly || comparedProducts.length < 2 || differs;
 
   return (
     <div
@@ -54,34 +77,61 @@ export function CompareModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-belika-sheet-up relative max-h-[90vh] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-[4px] border border-border bg-[#FFFFFF] p-4 shadow-2xl sm:p-7"
+        className="animate-belika-sheet-up relative max-h-[90vh] w-full max-w-5xl overflow-y-auto overscroll-contain rounded-[4px] border border-border bg-[#FFFFFF] p-4 shadow-2xl sm:p-7"
       >
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-charcoal">{t.compareTitle}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-bold text-charcoal sm:text-2xl">{t.compareTitle}</h2>
             <p className="mt-0.5 text-xs text-[#52525B]">{t.compareMax}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close comparison"
-            className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {comparedProducts.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => setDiffOnly((v) => !v)}
+                className={`rounded-[2px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                  diffOnly
+                    ? 'border-[#24242C] bg-[#24242C] text-white'
+                    : 'border-border bg-[#FAF8F5] text-charcoal hover:border-[#D9741F]'
+                }`}
+              >
+                {diffOnly
+                  ? isEn
+                    ? 'Showing differences'
+                    : 'ልዩነቶች ብቻ'
+                  : isEn
+                    ? 'Differences only'
+                    : 'ልዩነቶችን አሳይ'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close comparison"
+              className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {comparedProducts.length === 0 ? (
           <div className="py-14 text-center text-sm text-[#52525B]">{t.compareEmpty}</div>
         ) : (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-6">
+          <div className="mt-5 overflow-x-auto pb-1">
+            <div
+              className={`grid gap-3 sm:gap-5 ${
+                comparedProducts.length === 3
+                  ? 'min-w-[640px] grid-cols-3 md:min-w-0'
+                  : 'grid-cols-2'
+              }`}
+            >
             {comparedProducts.map((product) => {
               const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
               const swatches = product.colorSwatches ?? [];
-              const isBestValue =
-                lowestPrice !== null &&
-                comparedProducts[0].price !== comparedProducts[1].price &&
-                product.price === lowestPrice;
+              const isBestValue = lowestPrice !== null && product.price === lowestPrice;
+              const isTopRated = topRating !== null && Number(product.rating ?? 4.8) === topRating;
+              const earnPts = estimateOrderLoyaltyPoints(product.price);
 
               return (
                 <div
@@ -138,26 +188,43 @@ export function CompareModal({
                           )}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
-                        <span className="shrink-0 text-[#52525B]">{isEn ? 'Fabric' : 'ጨርቅ'}</span>
-                        <span className="truncate text-right font-medium text-charcoal">
-                          {product.fabric || (isEn ? 'Cotton Blend' : 'የጥጥ ድብልቅ')}
-                        </span>
-                      </div>
-                      <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
-                        <span className="shrink-0 text-[#52525B]">{isEn ? 'Care' : 'እንክብካቤ'}</span>
-                        <span className="truncate text-right font-medium text-charcoal">
-                          {product.careInstructions || (isEn ? 'Gentle wash' : 'ለስላሳ እጥበት')}
-                        </span>
-                      </div>
-                      <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
-                        <span className="shrink-0 text-[#52525B]">{isEn ? 'Sizes' : 'መጠኖች'}</span>
-                        <span className="text-right font-medium text-charcoal">{product.sizes}</span>
-                      </div>
+                      {showRow(fabricsDiffer) && (
+                        <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
+                          <span className="shrink-0 text-[#52525B]">{isEn ? 'Fabric' : 'ጨርቅ'}</span>
+                          <span className="truncate text-right font-medium text-charcoal">
+                            {product.fabric || (isEn ? 'Cotton Blend' : 'የጥጥ ድብልቅ')}
+                          </span>
+                        </div>
+                      )}
+                      {showRow(careDiffer) && (
+                        <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
+                          <span className="shrink-0 text-[#52525B]">{isEn ? 'Care' : 'እንክብካቤ'}</span>
+                          <span className="truncate text-right font-medium text-charcoal">
+                            {product.careInstructions || (isEn ? 'Gentle wash' : 'ለስላሳ እጥበት')}
+                          </span>
+                        </div>
+                      )}
+                      {showRow(sizesDiffer) && (
+                        <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
+                          <span className="shrink-0 text-[#52525B]">{isEn ? 'Sizes' : 'መጠኖች'}</span>
+                          <span className="text-right font-medium text-charcoal">{product.sizes}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
                         <span className="shrink-0 text-[#52525B]">{isEn ? 'Rating' : 'ደረጃ'}</span>
                         <span className="font-medium text-charcoal tabular-nums">
-                          <span className="text-accent">★</span> {(product.rating ?? 4.8).toFixed(1)}
+                          <span className="text-[#D9741F]">★</span> {(product.rating ?? 4.8).toFixed(1)}
+                          {isTopRated && (
+                            <span className="ml-1 text-[10px] font-semibold text-[#D9741F]">
+                              · {isEn ? 'Top' : 'ከፍተኛ'}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
+                        <span className="shrink-0 text-[#52525B]">{isEn ? 'Rewards' : 'ሽልማት'}</span>
+                        <span className="font-semibold text-[#1F7A4D] tabular-nums">
+                          +{earnPts} pts
                         </span>
                       </div>
                       <div className="flex justify-between gap-2 border-b border-[#EFEAE2] py-1.5">
@@ -207,6 +274,7 @@ export function CompareModal({
                 </div>
               );
             })}
+            </div>
           </div>
         )}
       </div>

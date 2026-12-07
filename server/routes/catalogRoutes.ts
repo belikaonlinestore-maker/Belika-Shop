@@ -402,6 +402,35 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         : [normalized, ...existingCatalog];
     db.saveProducts(nextCatalog);
 
+    // v2.5.0: Automatic price-drop notification dispatch
+    const prevPrice = Number(existing?.price ?? 0);
+    const nextPrice = Number(normalized.price ?? 0);
+    if (existing && prevPrice > 0 && nextPrice > 0 && nextPrice < prevPrice) {
+      const pname = String(normalized.name ?? pid);
+      const pnameAm = String(normalized.nameAm ?? pname);
+      const savings = Math.round(prevPrice - nextPrice);
+      const alerts = db.getActivePriceAlertsForProduct(pid);
+      for (const al of alerts) {
+        const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
+        if (!meetsTarget) continue;
+        if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
+        db.createNotification({
+          userId: al.userId,
+          title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
+          titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
+          body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
+          bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
+          kind: 'sale',
+          productId: pid,
+          department: (normalized.department as Department) || 'All',
+          targetRole: 'customer',
+          actionType: 'product',
+          itemSummary: buildItemSummaryFromProduct(normalized, { productName: pname, price: nextPrice }),
+        });
+        db.markPriceAlertNotified(al.id, nextPrice);
+      }
+    }
+
     for (const pendingItem of newlySubmittedForApproval) {
       const dept = (pendingItem.department as Department) || acc.assignedBranch;
       const pname = String(pendingItem.name ?? pid);
@@ -482,6 +511,37 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     }
 
     db.saveProducts(mergedCatalog);
+
+    // v2.5.0: Automatic price-drop alerts across bulk catalog updates
+    for (const item of normalizedIncoming) {
+      const pid = String(item.id ?? '');
+      const prev = existingMap.get(pid);
+      const prevPrice = Number(prev?.price ?? 0);
+      const nextPrice = Number(item.price ?? 0);
+      if (!prev || prevPrice <= 0 || nextPrice <= 0 || nextPrice >= prevPrice) continue;
+      const pname = String(item.name ?? pid);
+      const pnameAm = String(item.nameAm ?? pname);
+      const savings = Math.round(prevPrice - nextPrice);
+      for (const al of db.getActivePriceAlertsForProduct(pid)) {
+        const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
+        if (!meetsTarget) continue;
+        if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
+        db.createNotification({
+          userId: al.userId,
+          title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
+          titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
+          body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
+          bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
+          kind: 'sale',
+          productId: pid,
+          department: (item.department as Department) || 'All',
+          targetRole: 'customer',
+          actionType: 'product',
+          itemSummary: buildItemSummaryFromProduct(item, { productName: pname, price: nextPrice }),
+        });
+        db.markPriceAlertNotified(al.id, nextPrice);
+      }
+    }
 
     for (const pendingItem of newlySubmittedForApproval) {
       const dept = (pendingItem.department as Department) || acc.assignedBranch;
