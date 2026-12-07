@@ -113,7 +113,14 @@ interface StaffConsoleProps {
   onUpdateOrderStatus: (
     orderId: string,
     nextStatus: OrderStatus,
-    meta?: { riderName?: string; riderPhone?: string; reason?: string },
+    meta?: {
+      riderName?: string;
+      riderPhone?: string;
+      reason?: string;
+      requireDeliveryPin?: boolean;
+      deliveryPin?: string;
+      bypassDeliveryPin?: boolean;
+    },
   ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onVerifyOrderPayment?: (
     orderId: string,
@@ -757,7 +764,9 @@ export function StaffConsole({
             <OrdersInboxModule
               language={language}
               currentUser={currentUser}
+              authToken={authToken}
               products={products}
+              onProductsSynced={(updated) => setProducts(updated)}
               orders={orders}
               supportMessages={supportMessages}
               registeredCustomers={registeredCustomers}

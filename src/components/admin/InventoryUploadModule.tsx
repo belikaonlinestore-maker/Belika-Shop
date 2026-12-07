@@ -67,8 +67,23 @@ import { triggerSheetPrint } from '../../utils/adminPrintAndSound';
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { AdminProductPreviewModal } from './AdminProductPreviewModal';
 
-export type InventorySubTab = 'upload' | 'stocks' | 'pos';
-export type StocksViewMode = 'department' | 'category';
+import {
+  APPAREL_SIZE_CHIPS,
+  BADGE_OPTIONS,
+  FREE_SIZE_LABEL,
+  KIDS_SHOE_SIZE_CHIPS,
+  KIDS_SIZE_CHIPS,
+  SHOE_SIZE_CHIPS,
+  formatShopSaleReceiptText,
+  type InventorySubTab,
+  type StocksViewMode,
+} from "./inventory/inventoryConstants";
+import { WalkInPosTab } from "./inventory/WalkInPosTab";
+import { InventoryMovementFooter } from "./inventory/InventoryMovementFooter";
+import { EditProductModal } from "./inventory/EditProductModal";
+import { InventoryActionModals } from "./inventory/InventoryActionModals";
+
+export type { InventorySubTab, StocksViewMode };
 
 export interface InventoryUploadModuleProps {
   language: Language;
@@ -122,20 +137,6 @@ export interface InventoryUploadModuleProps {
   onSyncOfflineQueue?: () => void;
   onToast: (type: 'info' | 'error', text: string) => void;
 }
-
-const BADGE_OPTIONS: Array<NonNullable<Product['badge']>> = [
-  'New',
-  'Trending',
-  'Flash Drop',
-  'Handmade',
-  'Staple',
-];
-
-const FREE_SIZE_LABEL = 'Free size';
-const APPAREL_SIZE_CHIPS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-const SHOE_SIZE_CHIPS = ['38', '39', '40', '41', '42', '43'];
-const KIDS_SIZE_CHIPS = ['4Y', '6Y', '8Y', '10Y', '12Y'];
-const KIDS_SHOE_SIZE_CHIPS = ['28', '30', '32', '34', '35'];
 
 export function InventoryUploadModule({
   language,
@@ -1787,26 +1788,7 @@ export function InventoryUploadModule({
     }
   };
 
-  const formatReceiptText = (sale: ShopSale) => {
-    return [
-      'BELIKA SHOP · ADDIS ABABA',
-      '--------------------------------',
-      `Receipt: ${sale.id}`,
-      `Date: ${new Date(sale.createdAt).toLocaleString()}`,
-      `Department: ${sale.department}`,
-      `Item: ${sale.productName}`,
-      `Variant: ${sale.color} (${sale.size})`,
-      `Qty: ${sale.quantity} × ETB ${sale.unitPrice.toLocaleString('en-US')}`,
-      `TOTAL: ETB ${sale.totalAmount.toLocaleString('en-US')}`,
-      `Payment: ${formatPaymentMethodLabel(sale.paymentMethod, language)}`,
-      `Cashier: ${sale.staffName}`,
-      sale.customerNote ? `Note: ${sale.customerNote}` : '',
-      '--------------------------------',
-      'Thank you for shopping at Belika!',
-    ]
-      .filter(Boolean)
-      .join('\n');
-  };
+  const formatReceiptText = (sale: ShopSale) => formatShopSaleReceiptText(sale, language);
 
   const handleCopyReceipt = async (sale: ShopSale) => {
     try {
@@ -3676,1364 +3658,133 @@ export function InventoryUploadModule({
       {/* ============================================================
           SECTION 3: WALK-IN POS
          ============================================================ */}
-      {subTab === 'pos' && (
-        <div className="space-y-4">
-          {/* Offline Queue Status Banner */}
-          {(isOffline || simulateOffline || offlineQueueCount > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FEF3C7] bg-[#FFFBEB] px-4 py-3 text-xs">
-              <div className="flex items-center gap-2.5">
-                <WifiOff className="h-4 w-4 shrink-0 text-[#B45309]" />
-                <div>
-                  <p className="font-bold text-[#92400E]">
-                    {isOffline || simulateOffline
-                      ? isEn
-                        ? 'Offline POS Mode Active'
-                        : 'ኦፍላይን POS ሁነታ'
-                      : isEn
-                        ? `${offlineQueueCount} queued walk-in sale(s) ready to sync`
-                        : `${offlineQueueCount} ሽያጮች ለመላክ ተዘጋጅተዋል`}
-                  </p>
-                  <p className="text-[11px] text-[#B45309]">
-                    {isEn
-                      ? 'Sales recorded while offline stay saved on this device until reconnected.'
-                      : 'በኦፍላይን የተመዘገቡ ሽያጮች በስልኩ ላይ ይቀመጣሉ።'}
-                  </p>
-                </div>
-              </div>
-              {offlineQueueCount > 0 && onSyncOfflineQueue && (
-                <button
-                  type="button"
-                  onClick={onSyncOfflineQueue}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#B45309] px-3.5 text-xs font-bold text-white hover:bg-charcoal"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>{isEn ? 'Sync Now' : 'አሁን ላክ'}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* POS 3-Metric Hairline Strip */}
-          <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border border-border bg-white">
-            <div className="min-w-0 p-3 sm:p-3.5">
-              <p className="truncate text-[11px] font-medium text-[#71717A]">
-                {isEn ? 'POS Revenue' : 'የPOS ገቢ'}
-              </p>
-              <p className="mt-1 truncate font-mono text-sm font-bold text-charcoal tabular-nums sm:text-base">
-                ETB {posMetrics.revenue.toLocaleString('en-US')}
-              </p>
-            </div>
-            <div className="min-w-0 p-3 sm:p-3.5">
-              <p className="truncate text-[11px] font-medium text-[#71717A]">
-                {isEn ? 'Units Sold' : 'የተሸጡ'}
-              </p>
-              <p className="mt-1 font-mono text-sm font-bold text-charcoal tabular-nums sm:text-base">
-                {posMetrics.units}
-              </p>
-            </div>
-            <div className="min-w-0 p-3 sm:p-3.5">
-              <p className="truncate text-[11px] font-medium text-[#71717A]">
-                {isEn ? 'Receipts' : 'ደረሰኞች'}
-              </p>
-              <p className="mt-1 font-mono text-sm font-bold text-charcoal tabular-nums sm:text-base">
-                {posMetrics.count}
-              </p>
-            </div>
-          </div>
-
-          {/* Tap-to-Add Walk-In POS Workspace */}
-          <form
-            onSubmit={(e) => void handleRecordSaleSubmit(e)}
-            className="space-y-4 rounded-2xl border border-border bg-white p-3.5 sm:p-5"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-bold text-charcoal">
-                  {isEn ? 'Tap Product to Ring Up' : 'ለመሸጥ ምርቱን ይንኩ'}
-                </h2>
-                <p className="truncate text-[11px] text-[#71717A]">
-                  {isEn
-                    ? 'Tap again to add +1 qty · Deducts stock instantly'
-                    : 'ብዛት ለመጨመር ድጋሚ ይንኩ · ክምችት ወዲያው ይቀንሳል'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSimulateOffline((v) => !v)}
-                className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-semibold ${
-                  simulateOffline
-                    ? 'border-[#B45309] bg-[#FFFBEB] text-[#92400E]'
-                    : 'border-border bg-background text-[#52525B]'
-                }`}
-              >
-                {simulateOffline
-                  ? isEn
-                    ? 'Offline: ON'
-                    : 'ኦፍላይን: በርቷል'
-                  : isEn
-                    ? 'Tag Offline'
-                    : 'ኦፍላይን'}
-              </button>
-            </div>
-
-            {scopedProducts.length === 0 ? (
-              <p className="text-xs text-[#71717A]">
-                {isEn ? 'No products available in this department yet.' : 'ገና ምንም ምርት የለም።'}
-              </p>
-            ) : (
-              <>
-                {/* Quick Search Input */}
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
-                  <input
-                    value={posSearchQuery}
-                    onChange={(e) => setPosSearchQuery(e.target.value)}
-                    placeholder={isEn ? 'Quick find item…' : 'ምርት በፍጥነት ይፈልጉ…'}
-                    className="min-h-[40px] w-full rounded-xl border border-border bg-background py-1.5 pr-3 pl-9 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                {/* Tap-to-Add Quick Product Tiles */}
-                <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 lg:grid-cols-4">
-                  {filteredPosProducts.map((p) => {
-                    const isSelected = selectedPosProduct?.id === p.id;
-                    const pStock = (p.variants ?? []).reduce((s, v) => s + v.stock, 0);
-                    const thumb = getProductThumbnail(p, 0);
-                    return (
-                      <button
-                        key={`pos-tile-${p.id}`}
-                        type="button"
-                        onClick={() => {
-                          if (isSelected) {
-                            const maxStock = Math.max(1, selectedPosVariant?.stock ?? 1);
-                            const curQty = Math.max(1, Math.round(Number(posQuantity) || 1));
-                            if (curQty < maxStock) {
-                              setPosQuantity(String(curQty + 1));
-                            }
-                          } else {
-                            setPosProductId(p.id);
-                            const firstInStock =
-                              (p.variants ?? []).find((v) => v.stock > 0) ?? p.variants?.[0];
-                            if (firstInStock) setPosVariantId(firstInStock.id);
-                            setPosQuantity('1');
-                          }
-                        }}
-                        className={`flex min-w-0 items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${
-                          isSelected
-                            ? 'border-charcoal bg-background ring-1 ring-charcoal'
-                            : 'border-border bg-white hover:border-accent-strong'
-                        }`}
-                      >
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={p.name}
-                            width={40}
-                            height={44}
-                            loading="lazy"
-                            className="h-11 w-10 shrink-0 rounded-lg border border-border object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-[#A1A1AA]">
-                            <Package className="h-4 w-4" />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-bold text-charcoal">
-                            {isEn ? p.name : p.nameAm || p.name}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[11px] font-semibold text-charcoal tabular-nums">
-                            ETB {p.price.toLocaleString('en-US')}
-                          </p>
-                          <p
-                            className={`text-[10px] font-medium tabular-nums ${
-                              pStock <= 0 ? 'text-[#DC2626]' : 'text-[#71717A]'
-                            }`}
-                          >
-                            {pStock <= 0
-                              ? isEn
-                                ? 'Sold out'
-                                : 'አልቋል'
-                              : `${pStock} ${isEn ? 'left' : 'ቀሪ'}`}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* 1-Tap Variant Swatch Chips */}
-                {selectedPosProduct && (
-                  <div className="space-y-1.5 border-t border-border pt-3">
-                    <label className="block text-xs font-semibold text-charcoal">
-                      {isEn ? 'Select Color / Variant' : 'ቀለም / ዓይነት ይምረጡ'}
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(selectedPosProduct.variants ?? []).map((v) => {
-                        const active = posVariantId === v.id;
-                        return (
-                          <button
-                            key={`pos-var-${v.id}`}
-                            type="button"
-                            onClick={() => {
-                              setPosVariantId(v.id);
-                              setPosQuantity('1');
-                            }}
-                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                              active
-                                ? 'border-charcoal bg-charcoal text-white'
-                                : 'border-border bg-background text-charcoal hover:border-accent-strong'
-                            }`}
-                          >
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
-                              style={{ backgroundColor: colorSwatchHex(v.color) }}
-                            />
-                            <span>
-                              {v.color} · {v.size}
-                            </span>
-                            <span
-                              className={`font-mono text-[10px] tabular-nums ${
-                                active ? 'text-accent' : 'text-[#71717A]'
-                              }`}
-                            >
-                              ({v.stock})
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Quantity Stepper + Optional Cashier Note */}
-                <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-charcoal">
-                      {isEn ? 'Quantity' : 'ብዛት'}
-                    </label>
-                    <div className="inline-flex items-center rounded-xl border border-border bg-background p-0.5">
-                      <button
-                        type="button"
-                        aria-label={isEn ? 'Decrease quantity' : 'ብዛት ቀንስ'}
-                        onClick={() => {
-                          const cur = Math.max(1, Math.round(Number(posQuantity) || 1));
-                          setPosQuantity(String(Math.max(1, cur - 1)));
-                        }}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-charcoal hover:bg-white"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        max={Math.max(1, selectedPosVariant?.stock ?? 99)}
-                        value={posQuantity}
-                        onChange={(e) => setPosQuantity(e.target.value)}
-                        className="h-9 w-12 bg-transparent text-center font-mono text-sm font-bold text-charcoal focus:outline-none tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        aria-label={isEn ? 'Increase quantity' : 'ብዛት ጨምር'}
-                        onClick={() => {
-                          const max = Math.max(1, selectedPosVariant?.stock ?? 99);
-                          const cur = Math.max(1, Math.round(Number(posQuantity) || 1));
-                          setPosQuantity(String(Math.min(max, cur + 1)));
-                        }}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-charcoal hover:bg-white"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-charcoal">
-                      {isEn ? 'Customer / Cashier Note' : 'ማስታወሻ (አማራጭ)'}
-                    </label>
-                    <input
-                      value={posNote}
-                      onChange={(e) => setPosNote(e.target.value)}
-                      placeholder={isEn ? 'Walk-in buyer name or receipt note…' : 'የገዢ ስም ወይም ማስታወሻ…'}
-                      className="min-h-[42px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Payment Method Picker */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    {t.paymentMethodLabel}
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activePosPaymentMethods.map((method) => {
-                      const active = posPaymentMethod === method.id;
-                      return (
-                        <button
-                          key={`pos-pay-${method.id}`}
-                          type="button"
-                          onClick={() => setPosPaymentMethod(method.id)}
-                          className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            active
-                              ? 'border-charcoal bg-charcoal text-white'
-                              : 'border-border bg-background text-charcoal hover:border-accent-strong'
-                          }`}
-                        >
-                          <PaymentLogoBadge
-                            method={method.id}
-                            customLogoUrl={activeSaleBranch?.paymentLogos?.[method.id]}
-                            size="xs"
-                          />
-                          <span>{method.shortName}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Charcoal Bottom Checkout Bar (Safe above mobile bottom nav) */}
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-charcoal p-3.5 text-white">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] text-white/70">
-                      {selectedPosProduct
-                        ? `${Math.max(1, Math.round(Number(posQuantity) || 1))} × ${
-                            isEn ? selectedPosProduct.name : selectedPosProduct.nameAm || selectedPosProduct.name
-                          }`
-                        : t.total}
-                    </p>
-                    <p className="mt-0.5 font-mono text-lg font-bold leading-none text-white tabular-nums">
-                      ETB{' '}
-                      {(
-                        (selectedPosProduct?.price ?? 0) *
-                        Math.max(1, Math.round(Number(posQuantity) || 1))
-                      ).toLocaleString('en-US')}
-                    </p>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={posBusy || !selectedPosVariant || selectedPosVariant.stock <= 0}
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-accent px-4 text-xs font-bold text-charcoal transition-colors hover:bg-white disabled:opacity-50"
-                  >
-                    <Store className="h-4 w-4 shrink-0" />
-                    <span>
-                      {posBusy
-                        ? isEn
-                          ? 'Saving…'
-                          : 'በመመዝገብ ላይ…'
-                        : isEn
-                          ? 'Complete Sale'
-                          : 'ሽያጩን መዝግብ'}
-                    </span>
-                  </button>
-                </div>
-              </>
-            )}
-          </form>
-
-          {/* Owner Department Revenue Summary */}
-          {isOwner && !activeScope && (
-            <div className="grid grid-cols-3 gap-2">
-              {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
-                <div
-                  key={`pos-dept-${dep}`}
-                  className="min-w-0 rounded-xl border border-border bg-white p-3"
-                >
-                  <p className="truncate text-[11px] font-medium text-[#71717A]">{departmentLabel(dep)}</p>
-                  <p className="mt-0.5 truncate font-mono text-xs font-bold text-charcoal tabular-nums">
-                    ETB {posMetrics.byDept[dep].toLocaleString('en-US')}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Recent Walk-In Sales */}
-          <div className="space-y-2.5 rounded-2xl border border-border bg-white p-4">
-            <h3 className="text-sm font-bold text-charcoal">
-              {isEn
-                ? `Recent Walk-In Receipts (${visibleShopSales.length})`
-                : `የቅርብ ጊዜ የሱቅ ደረሰኞች (${visibleShopSales.length})`}
-            </h3>
-
-            {visibleShopSales.length === 0 ? (
-              <p className="py-4 text-center text-xs text-[#71717A]">
-                {isEn ? 'No walk-in sales recorded yet.' : 'ገና የሱቅ ሽያጭ አልተመዘገበም።'}
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {visibleShopSales.slice(0, 20).map((sale) => (
-                  <div key={sale.id} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`truncate text-xs font-bold ${
-                              sale.voided ? 'text-[#71717A] line-through' : 'text-charcoal'
-                            }`}
-                          >
-                            {sale.productName}
-                          </span>
-                          <span className="text-[11px] text-[#52525B]">
-                            ×{sale.quantity} · {sale.color}
-                          </span>
-                          {sale.voided && (
-                            <span className="text-[10px] font-bold uppercase text-[#DC2626]">
-                              · {isEn ? 'VOIDED' : 'ተሰርዟል'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
-                          {departmentLabel(sale.department)} ·{' '}
-                          {formatPaymentMethodLabel(sale.paymentMethod, language)} ·{' '}
-                          {new Date(sale.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
-                          ETB {sale.totalAmount.toLocaleString('en-US')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setReceiptSale(sale)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
-                        >
-                          <Printer className="h-3.5 w-3.5 text-accent-strong" />
-                          <span>{isEn ? 'Receipt' : 'ደረሰኝ'}</span>
-                        </button>
-                        {isOwner && !sale.voided && onVoidShopSale && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVoidingSaleId((cur) => (cur === sale.id ? null : sale.id))
-                            }
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-xs font-semibold text-[#DC2626]"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            <span>{isEn ? 'Void' : 'ሰርዝ'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {isOwner && voidingSaleId === sale.id && !sale.voided && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-xs">
-                        <input
-                          value={voidReasonInput}
-                          onChange={(e) => setVoidReasonInput(e.target.value)}
-                          placeholder={isEn ? 'Reason for voiding sale…' : 'የመሰረዝ ምክንያት…'}
-                          className="min-h-[36px] min-w-[160px] flex-1 rounded-lg border border-[#FECACA] bg-white px-2.5 text-xs text-charcoal"
-                        />
-                        <button
-                          type="button"
-                          disabled={voidBusy}
-                          onClick={() => void handleConfirmVoidSale(sale.id)}
-                          className="min-h-[36px] rounded-lg bg-[#DC2626] px-3 text-xs font-bold text-white disabled:opacity-50"
-                        >
-                          {voidBusy
-                            ? isEn
-                              ? 'Voiding…'
-                              : 'በመሰረዝ ላይ…'
-                            : isEn
-                              ? 'Confirm Void'
-                              : 'አረጋግጥ'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+      {subTab === "pos" && (
+        <WalkInPosTab
+          language={language}
+          isEn={isEn}
+          isOwner={isOwner}
+          activeScope={activeScope}
+          activeSaleBranch={activeSaleBranch}
+          isOffline={isOffline}
+          simulateOffline={simulateOffline}
+          setSimulateOffline={setSimulateOffline}
+          offlineQueueCount={offlineQueueCount}
+          onSyncOfflineQueue={onSyncOfflineQueue}
+          branches={branches}
+          products={products}
+          scopedProducts={scopedProducts}
+          filteredPosProducts={filteredPosProducts}
+          selectedPosProduct={selectedPosProduct}
+          selectedPosVariant={selectedPosVariant}
+          posSearchQuery={posSearchQuery}
+          setPosSearchQuery={setPosSearchQuery}
+          setPosProductId={setPosProductId}
+          posVariantId={posVariantId}
+          setPosVariantId={setPosVariantId}
+          posQuantity={posQuantity}
+          setPosQuantity={setPosQuantity}
+          posPaymentMethod={posPaymentMethod}
+          setPosPaymentMethod={setPosPaymentMethod}
+          posNote={posNote}
+          setPosNote={setPosNote}
+          posBusy={posBusy}
+          activePosPaymentMethods={activePosPaymentMethods}
+          posMetrics={posMetrics}
+          visibleShopSales={visibleShopSales}
+          voidingSaleId={voidingSaleId}
+          setVoidingSaleId={setVoidingSaleId}
+          voidReasonInput={voidReasonInput}
+          setVoidReasonInput={setVoidReasonInput}
+          voidBusy={voidBusy}
+          onVoidShopSale={onVoidShopSale}
+          handleRecordSaleSubmit={handleRecordSaleSubmit}
+          handleConfirmVoidSale={handleConfirmVoidSale}
+          setReceiptSale={setReceiptSale}
+          departmentLabel={departmentLabel}
+        />
       )}
 
-      {/* ============================================================
-          BOTTOM FOOTER: CSV Reports & Stock Movement Log (Always at the bottom)
-         ============================================================ */}
-      <div className="space-y-3 pt-2">
-        {/* Collapsible Stock Movement Log */}
-        <div className="rounded-2xl border border-[#ECE8E2] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
-          <button
-            type="button"
-            onClick={() => setShowMovementLog((v) => !v)}
-            className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-left text-xs font-bold text-charcoal"
-          >
-            <span>
-              {t.inventoryHistory} ({scopedMovements.length})
-            </span>
-            {showMovementLog ? (
-              <ChevronDown className="h-4 w-4 text-[#71717A]" />
-            ) : (
-              <ChevronRight className="h-4 w-4 text-[#71717A]" />
-            )}
-          </button>
-
-          {showMovementLog && (
-            <div className="border-t border-[#ECE8E2] p-4">
-              {scopedMovements.length === 0 ? (
-                <p className="text-xs text-[#71717A]">{t.noMovements}</p>
-              ) : (
-                <div className="max-h-56 divide-y divide-[#ECE8E2] overflow-y-auto text-xs">
-                  {scopedMovements.map((m) => (
-                    <div key={m.id} className="flex items-center justify-between gap-2 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-charcoal">
-                          {m.reason || `${m.kind} · ${m.productId}`}
-                        </p>
-                        <p className="text-[11px] text-[#71717A]">
-                          {m.staffLabel || 'System'} · {new Date(m.createdAt).toLocaleString()}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
-                          m.quantity >= 0 ? 'text-success' : 'text-[#DC2626]'
-                        }`}
-                      >
-                        {m.quantity >= 0 ? `+${m.quantity}` : m.quantity}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* CSV Export Bar at Bottom */}
-        <div className="rounded-2xl border border-[#ECE8E2] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-xs font-bold text-charcoal sm:text-sm">
-                {isEn ? 'CSV Reports & Spreadsheet Exports' : 'የCSV ሪፖርቶች እና ኤክስፖርት'}
-              </h3>
-              <p className="text-[11px] text-[#71717A]">
-                {isEn
-                  ? 'Download stock ledger or walk-in POS sales CSV for Excel & audit.'
-                  : 'የክምችት ወይም የሽያጭ CSV ፋይል ለExcel ያውርዱ።'}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={exportingCsvType === 'inventory'}
-                onClick={() => void onDownloadCsvReport('inventory')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5 text-accent-strong" />
-                <span>
-                  {exportingCsvType === 'inventory'
-                    ? isEn
-                      ? 'Exporting…'
-                      : 'በማውረድ ላይ…'
-                    : isEn
-                      ? 'Download Stock CSV'
-                      : 'የክምችት CSV'}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={exportingCsvType === 'sales'}
-                onClick={() => void onDownloadCsvReport('sales')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>
-                  {exportingCsvType === 'sales'
-                    ? isEn
-                      ? 'Exporting…'
-                      : 'በማውረድ ላይ…'
-                    : isEn
-                      ? 'Download Sales CSV'
-                      : 'የሽያጭ CSV'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================
-          MODALS: Edit Product, Product Preview, POS Receipt
-         ============================================================ */}
-      {editingProduct && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/65 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setEditingProduct(null)}
-        >
-          <form
-            onSubmit={handleSaveEditedProduct}
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E5E7EB] bg-white shadow-2xl sm:rounded-2xl"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 py-3">
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-bold text-charcoal">
-                  {isEn
-                    ? `Edit · ${editingProduct.name}`
-                    : `አርም · ${editingProduct.nameAm || editingProduct.name}`}
-                </h3>
-                <p className="text-[11px] text-[#71717A]">
-                  {editingProduct.status === 'draft'
-                    ? isEn
-                      ? 'Draft item — complete details, sizes & stock before publishing'
-                      : 'ረቂቅ እቃ — ከማተምዎ በፊት ዝርዝር፣ መጠን እና ብዛት ያስገቡ'
-                    : isEn
-                      ? 'Update catalog details, sizes, colors & stock'
-                      : 'የምርት ዝርዝር፣ መጠን፣ ቀለም እና ክምችት ያዘምኑ'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingProduct(null)}
-                aria-label="Close edit modal"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] text-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
-              {/* Photos Section */}
-              <div>
-                <label className="mb-1.5 block font-semibold text-charcoal">
-                  {isEn ? 'Photos (up to 8)' : 'ፎቶዎች (እስከ 8)'}
-                </label>
-                <input
-                  ref={editPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleEditPhotos(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => editPhotoInputRef.current?.click()}
-                    className="flex h-16 w-16 items-center justify-center rounded-xl border-2 border-dashed border-[#D6D3CD] bg-background text-accent-strong hover:border-accent-strong"
-                  >
-                    <Plus className="h-5 w-5" />
-                  </button>
-                  {(editingProduct.images ?? []).map((src, idx) => (
-                    <div
-                      key={`edit-img-${idx}`}
-                      className="relative h-16 w-14 overflow-hidden rounded-xl border border-[#E5E7EB]"
-                    >
-                      <img src={src} alt="" className="h-full w-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingProduct((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  images: (prev.images ?? []).filter((_, i) => i !== idx),
-                                  thumbnails: (prev.thumbnails ?? []).filter((_, i) => i !== idx),
-                                }
-                              : null,
-                          )
-                        }
-                        className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-charcoal/85 text-white"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Names, Department, Category, Price & Status */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.productName} *</label>
-                  <input
-                    value={editingProduct.name}
-                    onChange={(e) =>
-                      setEditingProduct((prev) => (prev ? { ...prev, name: e.target.value } : null))
-                    }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.productNameAm}</label>
-                  <input
-                    value={editingProduct.nameAm}
-                    onChange={(e) =>
-                      setEditingProduct((prev) => (prev ? { ...prev, nameAm: e.target.value } : null))
-                    }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.department}</label>
-                  <select
-                    value={editingProduct.department}
-                    disabled={Boolean(activeScope)}
-                    onChange={(e) => {
-                      const nextDept = e.target.value as BranchDepartment;
-                      const deptCats = categories.filter((c) => c.department === nextDept);
-                      setEditingProduct((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              department: nextDept,
-                              category:
-                                deptCats.some((c) => c.name === prev.category)
-                                  ? prev.category
-                                  : deptCats[0]?.name || prev.category,
-                            }
-                          : null,
-                      );
-                    }}
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal disabled:opacity-60"
-                  >
-                    <option value="Women">{t.women}</option>
-                    <option value="Men">{t.men}</option>
-                    <option value="Kids">{t.kids}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.categoryLabel}</label>
-                  <select
-                    value={editingProduct.category}
-                    onChange={(e) =>
-                      setEditingProduct((prev) =>
-                        prev ? { ...prev, category: e.target.value } : null,
-                      )
-                    }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal"
-                  >
-                    {categories
-                      .filter((c) => c.department === editingProduct.department)
-                      .map((c) => (
-                        <option key={c.id} value={c.name}>
-                          {isEn ? c.name : c.nameAm}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.priceETB} *</label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    inputMode="numeric"
-                    value={editingProduct.price || ''}
-                    placeholder="e.g. 2500"
-                    onChange={(e) =>
-                      setEditingProduct((prev) =>
-                        prev ? { ...prev, price: Number(e.target.value) || 0 } : null,
-                      )
-                    }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs font-bold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Compare Price (ETB)' : 'የቀድሞ ዋጋ (ብር)'}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    inputMode="numeric"
-                    value={editCompareAtPrice}
-                    onChange={(e) => setEditCompareAtPrice(e.target.value)}
-                    placeholder={isEn ? 'Original price if discounted' : 'ቅናሽ ካለው'}
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Status' : 'ሁኔታ'}
-                  </label>
-                  <select
-                    value={editingProduct.status ?? 'published'}
-                    onChange={(e) =>
-                      setEditingProduct((prev) =>
-                        prev ? { ...prev, status: e.target.value as 'draft' | 'published' } : null,
-                      )
-                    }
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal"
-                  >
-                    <option value="published">{t.published}</option>
-                    <option value="draft">{t.draft}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Badge' : 'መለያ ባጅ'}
-                  </label>
-                  <select
-                    value={editBadge}
-                    onChange={(e) => setEditBadge(e.target.value)}
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal"
-                  >
-                    <option value="">{isEn ? 'None' : 'ምንም'}</option>
-                    {BADGE_OPTIONS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Colors Section */}
-              <div className="space-y-1.5 rounded-xl border border-[#ECE8E2] bg-[#FAF8F5] p-3">
-                <label className="block font-semibold text-charcoal">{t.colorsInput}</label>
-                <input
-                  value={editColorsText}
-                  onChange={(e) => setEditColorsText(e.target.value)}
-                  placeholder={isEn ? 'e.g. Black, Ivory Cream, Red' : 'ለምሳሌ ጥቁር፣ ነጭ፣ ቀይ'}
-                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
-                />
-                {parsedEditColors.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {parsedEditColors.map((col) => (
-                      <span
-                        key={`edit-swatch-${col}`}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#ECE8E2] bg-white px-2 py-0.5 text-[11px] font-medium text-charcoal"
-                      >
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-black/20"
-                          style={{ backgroundColor: colorSwatchHex(col) }}
-                        />
-                        <span>{col}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Sizes Quick Select + Quantity by Size & Color Matrix */}
-              <div className="space-y-2.5 rounded-xl border border-[#ECE8E2] bg-[#FAF8F5] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="font-semibold text-charcoal">
-                      {isEn ? 'Sizes & Stock Matrix' : 'መጠኖች እና የክምችት ሰንጠረዥ'}
-                    </span>
-                    <p className="text-[10px] text-[#71717A]">
-                      {isEn
-                        ? 'Unselected sizes default to Free size. Tap chips or add custom sizes.'
-                        : 'መጠን ካልተመረጠ ነጻ መጠን ይሆናል። መጠን ይምረጡ ወይም ይጨምሩ።'}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-charcoal tabular-nums">
-                    {isEn ? `Total: ${totalEditQuantity}` : `ድምር: ${totalEditQuantity}`}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {editQuickSizeOptions.map((sz) => {
-                    const isFreeChip = sz === FREE_SIZE_LABEL;
-                    const active = isFreeChip
-                      ? editSelectedSizes.length === 0
-                      : editSelectedSizes.includes(sz);
-                    return (
-                      <button
-                        key={`edit-sz-${sz}`}
-                        type="button"
-                        onClick={() => handleToggleEditSize(sz)}
-                        className={`min-h-[34px] whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                          active
-                            ? 'border-charcoal bg-charcoal text-white'
-                            : 'border-[#E5E7EB] bg-white text-charcoal hover:border-accent-strong'
-                        }`}
-                      >
-                        {sz}
-                      </button>
-                    );
-                  })}
-                  {editSelectedSizes
-                    .filter((sz) => !editQuickSizeOptions.includes(sz))
-                    .map((sz) => (
-                      <button
-                        key={`edit-custom-sz-${sz}`}
-                        type="button"
-                        onClick={() => handleToggleEditSize(sz)}
-                        className="min-h-[34px] whitespace-nowrap rounded-lg border border-charcoal bg-charcoal px-2.5 text-xs font-semibold text-white"
-                      >
-                        {sz} ×
-                      </button>
-                    ))}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    value={editCustomSizeInput}
-                    onChange={(e) => setEditCustomSizeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddCustomEditSize();
-                      }
-                    }}
-                    placeholder={isEn ? 'Add custom size (e.g. 40, 3XL)…' : 'ሌላ መጠን (ለምሳሌ 40)…'}
-                    className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddCustomEditSize}
-                    className="min-h-[36px] shrink-0 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
-                  >
-                    + {isEn ? 'Size' : 'መጠን'}
-                  </button>
-                </div>
-
-                <div className="overflow-hidden rounded-xl border border-[#ECE8E2] bg-white">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE8E2] bg-[#FAF8F5] px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowEditMatrixFold((v) => !v)}
-                      className="flex items-center gap-1.5 font-semibold text-charcoal"
-                    >
-                      <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                      <span>
-                        {isEn
-                          ? `Quantity (${effectiveEditSizes.length} × ${parsedEditColors.length})`
-                          : `ብዛት (${effectiveEditSizes.length} × ${parsedEditColors.length})`}
-                      </span>
-                      {showEditMatrixFold ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[#71717A]" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[#71717A]" />
-                      )}
-                    </button>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[10px] text-[#71717A]">{isEn ? 'Fill all:' : 'ሁሉን ሙላ:'}</span>
-                      {[0, 3, 5].map((qVal) => (
-                        <button
-                          key={`fill-${qVal}`}
-                          type="button"
-                          onClick={() => handleEditFillAllQuantities(qVal)}
-                          className="min-h-[26px] rounded border border-[#E5E7EB] bg-white px-2 font-mono text-[10px] font-bold text-charcoal hover:border-accent-strong"
-                        >
-                          {qVal}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {(showEditMatrixFold || effectiveEditSizes.length * parsedEditColors.length <= 4) && (
-                    <div className="divide-y divide-[#ECE8E2]">
-                      {effectiveEditSizes.flatMap((sz) =>
-                        parsedEditColors.map((col) => {
-                          const rowKey = `${sz}:::${col}`;
-                          const value = editVariantQuantities[rowKey] ?? '';
-                          return (
-                            <div
-                              key={`edit-mat-${rowKey}`}
-                              className="flex items-center justify-between gap-2 px-3 py-2"
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="shrink-0 rounded-md bg-[#FAF8F5] px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
-                                  {sz}
-                                </span>
-                                <span
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
-                                  style={{ backgroundColor: colorSwatchHex(col) }}
-                                />
-                                <span className="truncate text-xs font-medium text-charcoal">{col}</span>
-                              </div>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                inputMode="numeric"
-                                value={value}
-                                onChange={(e) =>
-                                  setEditVariantQuantities((prev) => ({
-                                    ...prev,
-                                    [rowKey]: e.target.value,
-                                  }))
-                                }
-                                placeholder="0"
-                                className="h-8 w-20 shrink-0 rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-2 text-center font-mono text-xs font-bold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none tabular-nums"
-                              />
-                            </div>
-                          );
-                        }),
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Additional Details matching Upload Studio */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">{t.subcategoryLabel}</label>
-                  {(() => {
-                    const editCatObj = categories.find(
-                      (c) =>
-                        c.department === editingProduct.department &&
-                        matchesCategoryFilter(c.name, editingProduct.category),
-                    );
-                    const subOpts = editCatObj?.subcategories ?? [];
-                    return subOpts.length > 0 ? (
-                      <select
-                        value={editSubcategory}
-                        onChange={(e) => setEditSubcategory(e.target.value)}
-                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal"
-                      >
-                        <option value="">
-                          {isEn ? '— Select subcategory —' : '— ንዑስ ምድብ ይምረጡ —'}
-                        </option>
-                        {subOpts.map((sub) => (
-                          <option key={`edit-sub-${sub}`} value={sub}>
-                            {sub}
-                          </option>
-                        ))}
-                        {editSubcategory.trim() &&
-                          !subOpts.some(
-                            (s) => s.toLowerCase() === editSubcategory.trim().toLowerCase(),
-                          ) && <option value={editSubcategory.trim()}>{editSubcategory.trim()}</option>}
-                      </select>
-                    ) : (
-                      <input
-                        value={editSubcategory}
-                        onChange={(e) => setEditSubcategory(e.target.value)}
-                        placeholder={isEn ? 'e.g. Evening, Casual' : 'ለምሳሌ ዘመናዊ'}
-                        className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal"
-                      />
-                    );
-                  })()}
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Brand' : 'ብራንድ'}
-                  </label>
-                  <input
-                    value={editingProduct.brand ?? ''}
-                    onChange={(e) =>
-                      setEditingProduct((prev) => (prev ? { ...prev, brand: e.target.value } : null))
-                    }
-                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Fabric' : 'ጨርቅ'}
-                  </label>
-                  <input
-                    value={editingProduct.fabric ?? ''}
-                    onChange={(e) =>
-                      setEditingProduct((prev) => (prev ? { ...prev, fabric: e.target.value } : null))
-                    }
-                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Pattern' : 'ንድፍ'}
-                  </label>
-                  <input
-                    value={editPattern}
-                    onChange={(e) => setEditPattern(e.target.value)}
-                    placeholder={isEn ? 'e.g. Woven Border, Solid' : 'ለምሳሌ ጥበብ'}
-                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Style Tags (comma separated)' : 'መለያ ቃላት (በኮማ)'}
-                  </label>
-                  <input
-                    value={editStyleTagsText}
-                    onChange={(e) => setEditStyleTagsText(e.target.value)}
-                    placeholder="kemis, traditional, cotton"
-                    className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Size / Fit Guidance (EN)' : 'የልክ መመሪያ (እንግሊዝኛ)'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editSizeGuidance}
-                    onChange={(e) => setEditSizeGuidance(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-background p-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Size / Fit Guidance (AM)' : 'የልክ መመሪያ (አማርኛ)'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editSizeGuidanceAm}
-                    onChange={(e) => setEditSizeGuidanceAm(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-background p-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Description & Care Notes' : 'የምርት መግለጫ'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editingProduct.careInstructions ?? ''}
-                    onChange={(e) =>
-                      setEditingProduct((prev) =>
-                        prev ? { ...prev, careInstructions: e.target.value } : null,
-                      )
-                    }
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-background p-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <label className="flex items-center gap-2 font-semibold text-charcoal sm:col-span-2">
-                  <input
-                    type="checkbox"
-                    checked={editCustomizable}
-                    onChange={(e) => setEditCustomizable(e.target.checked)}
-                    className="h-4 w-4 rounded border-[#E5E7EB] accent-charcoal"
-                  />
-                  <span>{isEn ? 'Allow custom tailoring note' : 'ልዩ ስፌት ማስታወሻ ይፍቀዱ'}</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] px-4 py-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleLoadIntoStudio(editingProduct)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#ECE8E2] bg-[#FAF8F5] px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
-                >
-                  <Upload className="h-3.5 w-3.5 text-accent-strong" />
-                  <span>{isEn ? 'Load into Studio' : 'ወደ ማዘጋጃ ቅጽ'}</span>
-                </button>
-
-                {!isMockupProduct(editingProduct.id) && (
-                  <>
-                    {!confirmDeleteInEdit ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteInEdit(true)}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>{isEn ? 'Delete' : 'ሰርዝ'}</span>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const idToDel = editingProduct.id;
-                            setEditingProduct(null);
-                            await handleDeleteProductInternal(idToDel);
-                          }}
-                          className="min-h-[40px] rounded-xl bg-[#DC2626] px-3 text-xs font-bold text-white hover:bg-[#B91C1C]"
-                        >
-                          {isEn ? 'Confirm Delete' : 'አዎ ሰርዝ'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteInEdit(false)}
-                          className="min-h-[40px] rounded-xl border border-[#E5E7EB] px-2.5 text-xs font-semibold text-[#52525B]"
-                        >
-                          {isEn ? 'Cancel' : 'ተው'}
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-
-              <div className="ml-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingProduct(null)}
-                  className="min-h-[40px] rounded-xl border border-[#E5E7EB] px-3.5 text-xs font-semibold text-[#52525B]"
-                >
-                  {isEn ? 'Cancel' : 'ሰርዝ'}
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[40px] rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong"
-                >
-                  {isEn ? 'Save Changes' : 'ለውጦችን አስቀምጥ'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Confirm Clear All Uploaded Products Modal (Preserves Mockups) */}
-      {confirmClearUploadedModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/65 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setConfirmClearUploadedModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl"
-          >
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#DC2626]">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-charcoal">
-                  {isEn ? 'Clear All Uploaded Items?' : 'የተጫኑ ምርቶች በሙሉ ይሰረዙ?'}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-                  {isEn
-                    ? `This will permanently remove ${products.filter((p) => !isMockupProduct(p.id)).length} custom uploaded / draft item(s) so you can start fresh. The built-in demo mock-up items will stay untouched.`
-                    : `ይህ ${products.filter((p) => !isMockupProduct(p.id)).length} የተጫኑ/ረቂቅ እቃዎችን ያጸዳል። ዋናዎቹ የሙከራ ናሙና ምርቶች አይነኩም።`}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={clearingUploaded}
-                onClick={() => setConfirmClearUploadedModal(false)}
-                className="min-h-[40px] rounded-xl border border-[#E5E7EB] px-4 text-xs font-semibold text-[#52525B]"
-              >
-                {isEn ? 'Cancel' : 'ተው'}
-              </button>
-              <button
-                type="button"
-                disabled={clearingUploaded}
-                onClick={() => void handleClearUploadedInternal()}
-                className="min-h-[40px] rounded-xl bg-[#DC2626] px-4 text-xs font-bold text-white hover:bg-[#B91C1C] disabled:opacity-50"
-              >
-                {clearingUploaded
-                  ? isEn
-                    ? 'Clearing…'
-                    : 'በማጽዳት ላይ…'
-                  : isEn
-                    ? 'Clear Uploaded Items'
-                    : 'የተጫኑትን አጽዳ'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Product Preview Modal */}
-      <AdminProductPreviewModal
-        product={previewProduct}
+      <InventoryMovementFooter
         language={language}
-        isOwner={isOwner}
-        onClose={() => setPreviewProduct(null)}
-        onEdit={(prod) => handleStartEditingProduct(prod)}
-        onDeleteProduct={handleDeleteProductInternal}
-        onLoadIntoStudio={handleLoadIntoStudio}
-        onApproveProduct={onApproveProduct}
-        onToast={onToast}
+        isEn={isEn}
+        showMovementLog={showMovementLog}
+        setShowMovementLog={setShowMovementLog}
+        scopedMovements={scopedMovements}
+        exportingCsvType={exportingCsvType}
+        onDownloadCsvReport={onDownloadCsvReport}
       />
 
+      <EditProductModal
+        language={language}
+        isEn={isEn}
+        isOwner={isOwner}
+        activeScope={activeScope}
+        categories={categories}
+        editingProduct={editingProduct}
+        setEditingProduct={setEditingProduct}
+        editSubcategory={editSubcategory}
+        setEditSubcategory={setEditSubcategory}
+        editBadge={editBadge}
+        setEditBadge={setEditBadge}
+        editCompareAtPrice={editCompareAtPrice}
+        setEditCompareAtPrice={setEditCompareAtPrice}
+        editColorsText={editColorsText}
+        setEditColorsText={setEditColorsText}
+        editSelectedSizes={editSelectedSizes}
+        editCustomSizeInput={editCustomSizeInput}
+        setEditCustomSizeInput={setEditCustomSizeInput}
+        editVariantQuantities={editVariantQuantities}
+        setEditVariantQuantities={setEditVariantQuantities}
+        editQuickSizeOptions={editQuickSizeOptions}
+        effectiveEditSizes={effectiveEditSizes}
+        parsedEditColors={parsedEditColors}
+        totalEditQuantity={totalEditQuantity}
+        showEditMatrixFold={showEditMatrixFold}
+        setShowEditMatrixFold={setShowEditMatrixFold}
+        editPattern={editPattern}
+        setEditPattern={setEditPattern}
+        editStyleTagsText={editStyleTagsText}
+        setEditStyleTagsText={setEditStyleTagsText}
+        editSizeGuidance={editSizeGuidance}
+        setEditSizeGuidance={setEditSizeGuidance}
+        editSizeGuidanceAm={editSizeGuidanceAm}
+        setEditSizeGuidanceAm={setEditSizeGuidanceAm}
+        editCustomizable={editCustomizable}
+        setEditCustomizable={setEditCustomizable}
+        confirmDeleteInEdit={confirmDeleteInEdit}
+        setConfirmDeleteInEdit={setConfirmDeleteInEdit}
+        editPhotoInputRef={editPhotoInputRef}
+        handleSaveEditedProduct={handleSaveEditedProduct}
+        handleEditPhotos={handleEditPhotos}
+        handleToggleEditSize={handleToggleEditSize}
+        handleAddCustomEditSize={handleAddCustomEditSize}
+        handleEditFillAllQuantities={handleEditFillAllQuantities}
+        handleDeleteProductInternal={handleDeleteProductInternal}
+        handleLoadIntoStudio={handleLoadIntoStudio}
+      />
 
-      {/* Walk-In POS Receipt Modal */}
-      {receiptSale && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/65 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setReceiptSale(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-[#ECE8E2] pb-2.5">
-              <div>
-                <h3 className="text-sm font-bold text-charcoal">
-                  {isEn ? 'Belika Walk-In Receipt' : 'የቤሊካ ሱቅ ደረሰኝ'}
-                </h3>
-                <p className="font-mono text-[11px] text-[#71717A]">{receiptSale.id}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceiptSale(null)}
-                aria-label="Close receipt"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] text-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5 rounded-xl border border-[#ECE8E2] bg-background p-3.5 text-xs">
-              <div className="flex justify-between gap-2">
-                <span className="text-[#71717A]">{isEn ? 'Item' : 'ምርት'}</span>
-                <span className="font-bold text-charcoal text-right">{receiptSale.productName}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#71717A]">{isEn ? 'Variant' : 'ዓይነት'}</span>
-                <span className="font-semibold text-charcoal">
-                  {receiptSale.color} · {receiptSale.size}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#71717A]">{isEn ? 'Qty × Price' : 'ብዛት × ዋጋ'}</span>
-                <span className="font-mono font-semibold text-charcoal tabular-nums">
-                  {receiptSale.quantity} × ETB {receiptSale.unitPrice.toLocaleString('en-US')}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2 border-t border-[#ECE8E2] pt-2">
-                <span className="font-bold text-charcoal">{t.total}</span>
-                <span className="font-mono text-sm font-bold text-charcoal tabular-nums">
-                  ETB {receiptSale.totalAmount.toLocaleString('en-US')}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2 pt-1 text-[11px] text-[#52525B]">
-                <span>{isEn ? 'Payment' : 'ክፍያ'}</span>
-                <span>{formatPaymentMethodLabel(receiptSale.paymentMethod, language)}</span>
-              </div>
-              <div className="flex justify-between gap-2 text-[11px] text-[#52525B]">
-                <span>{isEn ? 'Cashier' : 'ሻጭ'}</span>
-                <span>{receiptSale.staffName}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => triggerSheetPrint()}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-charcoal px-2 text-xs font-bold text-white hover:bg-accent-strong"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>{isEn ? 'Print' : 'አትም'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyReceipt(receiptSale)}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-background px-2 text-xs font-bold text-charcoal"
-              >
-                {receiptCopied ? (
-                  <Check className="h-3.5 w-3.5 text-success" />
-                ) : (
-                  <Clipboard className="h-3.5 w-3.5" />
-                )}
-                <span>{receiptCopied ? (isEn ? 'Copied' : 'ተቀድቷል') : isEn ? 'Copy' : 'ቅዳ'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareReceipt(receiptSale)}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-background px-2 text-xs font-bold text-charcoal"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                <span>{isEn ? 'Share' : 'አጋራ'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <InventoryActionModals
+        language={language}
+        isEn={isEn}
+        isOwner={isOwner}
+        products={products}
+        confirmClearUploadedModal={confirmClearUploadedModal}
+        setConfirmClearUploadedModal={setConfirmClearUploadedModal}
+        clearingUploaded={clearingUploaded}
+        handleClearUploadedInternal={handleClearUploadedInternal}
+        previewProduct={previewProduct}
+        setPreviewProduct={setPreviewProduct}
+        handleStartEditingProduct={handleStartEditingProduct}
+        handleDeleteProductInternal={handleDeleteProductInternal}
+        handleLoadIntoStudio={handleLoadIntoStudio}
+        onApproveProduct={onApproveProduct}
+        onToast={onToast}
+        receiptSale={receiptSale}
+        setReceiptSale={setReceiptSale}
+        receiptCopied={receiptCopied}
+        handleCopyReceipt={handleCopyReceipt}
+        handleShareReceipt={handleShareReceipt}
+      />
     </div>
   );
 }

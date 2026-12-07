@@ -48,10 +48,6 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: [
-            '**/tfjs-ai*.js',
-            '**/mobilenet-ai*.js',
-            '**/browserVisionAi*.js',
-            '**/StaffConsole*.js',
             '**/CameraSearchModal*.js',
           ],
           runtimeCaching: [
@@ -137,12 +133,6 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/lucide-react') || id.includes('node_modules/motion')) {
               return 'vendor-ui';
-            }
-            if (id.includes('node_modules/@tensorflow-models/mobilenet')) {
-              return 'mobilenet-ai';
-            }
-            if (id.includes('node_modules/@tensorflow/')) {
-              return 'tfjs-ai';
             }
             return undefined;
           },

@@ -33,6 +33,7 @@ import {
   isMockupProduct,
   isPaymentMethodActive,
   isProductPubliclyApproved,
+  isPromoExpired,
   Language,
   normalizeStoreLocations,
   PAYMENT_CATALOG,
@@ -84,6 +85,22 @@ type SystemCapacityPayload = {
   freeResources?: { database?: string; emailConfigured?: boolean; pushNotifications?: string };
 };
 
+type BackupEntrySummary = {
+  fileName: string;
+  backupId: string;
+  createdAt: string;
+  sizeBytes: number;
+  keyFingerprint: string | null;
+  reason: string;
+  counts: { accounts: number; orders: number; products: number } | null;
+};
+
+type BackupListPayload = {
+  keyConfigured: boolean;
+  keyFingerprint: string | null;
+  backups: BackupEntrySummary[];
+};
+
 export function StoreSettingsModule({
   language,
   currentUser,
@@ -116,11 +133,152 @@ export function StoreSettingsModule({
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoType, setPromoType] = useState<'percent' | 'fixed'>('percent');
   const [promoValue, setPromoValue] = useState('10');
-  const [promoMinSubtotal] = useState('1500');
+  const [promoMinSubtotal, setPromoMinSubtotal] = useState('1500');
+  const [promoExpiresAt, setPromoExpiresAt] = useState('');
+  const [promoMaxUses, setPromoMaxUses] = useState('');
+  const [promoPerCustomerLimit, setPromoPerCustomerLimit] = useState('');
   const [promoLabel, setPromoLabel] = useState('');
 
-  // System capacity
+  // System capacity & encrypted backups
   const [systemCapacity, setSystemCapacity] = useState<SystemCapacityPayload | null>(null);
+  const [backupState, setBackupState] = useState<BackupListPayload | null>(null);
+  const [backupBusy, setBackupBusy] = useState<'create' | 'refresh' | string | null>(null);
+  const [verifiedBackupFile, setVerifiedBackupFile] = useState<string | null>(null);
+
+  const loadBackupList = async () => {
+    try {
+      const res = await fetch('/api/admin/backups', {
+        credentials: 'include',
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      const parsed = await safeReadJsonResponse<BackupListPayload>(res);
+      if (parsed.ok && parsed.data) {
+        setBackupState(parsed.data);
+      }
+    } catch {
+      // ignore network errors
+    }
+  };
+
+  const handleCreateEncryptedBackup = async () => {
+    setBackupBusy('create');
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/backups/create', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      const parsed = await safeReadJsonResponse<{
+        ok?: boolean;
+        backup?: { fileName: string; sizeBytes: number; verified: boolean };
+        error?: string;
+      }>(res);
+      if (!parsed.ok || !parsed.data?.backup) {
+        onToast(
+          'error',
+          parsed.data?.error ||
+            parsed.errorText ||
+            (isEn ? 'Could not create encrypted backup.' : 'የተመሰጠረ ምትኬ መፍጠር አልተቻለም።'),
+        );
+        return;
+      }
+      setVerifiedBackupFile(parsed.data.backup.fileName);
+      onToast(
+        'info',
+        isEn
+          ? `Encrypted backup created & verified (${Math.max(1, Math.round(parsed.data.backup.sizeBytes / 1024))} KB).`
+          : `የተመሰጠረ ምትኬ ተፈጥሮ ተረጋግጧል (${Math.max(1, Math.round(parsed.data.backup.sizeBytes / 1024))} KB)።`,
+      );
+      await loadBackupList();
+    } catch {
+      onToast('error', isEn ? 'Network error creating backup.' : 'የኔትወርክ ችግር።');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleVerifyBackupFile = async (fileName: string) => {
+    setBackupBusy(`verify:${fileName}`);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/backups/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ fileName }),
+      });
+      const parsed = await safeReadJsonResponse<{ ok?: boolean; valid?: boolean; error?: string }>(res);
+      if (!parsed.ok || !parsed.data?.valid) {
+        onToast(
+          'error',
+          parsed.data?.error ||
+            parsed.errorText ||
+            (isEn ? 'Backup verification failed.' : 'የምትኬ ማረጋገጫ አልተሳካም።'),
+        );
+        return;
+      }
+      setVerifiedBackupFile(fileName);
+      onToast(
+        'info',
+        isEn ? `Verified AES-256 snapshot integrity: ${fileName}` : `የምትኬ ትክክለኛነት ተረጋግጧል፦ ${fileName}`,
+      );
+    } catch {
+      onToast('error', isEn ? 'Network error verifying backup.' : 'የኔትወርክ ችግር።');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleDownloadBackupFile = async (fileName: string) => {
+    setBackupBusy(`dl:${fileName}`);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const ticketRes = await fetch('/api/export/ticket', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ kind: 'db-backup' }),
+      });
+      const parsed = await safeReadJsonResponse<{ ticket?: string; error?: string }>(ticketRes);
+      if (!parsed.ok || !parsed.data?.ticket) {
+        onToast(
+          'error',
+          parsed.data?.error ||
+            parsed.errorText ||
+            (isEn ? 'Could not authorize backup download.' : 'የምትኬ ማውረጃ ፈቃድ አልተገኘም።'),
+        );
+        return;
+      }
+      const url = `/api/admin/backups/download/${encodeURIComponent(fileName)}?ticket=${encodeURIComponent(parsed.data.ticket)}`;
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      onToast(
+        'info',
+        isEn ? `Downloading encrypted snapshot ${fileName}…` : `የተመሰጠረ ምትኬ በማውረድ ላይ ${fileName}…`,
+      );
+    } catch {
+      onToast('error', isEn ? 'Network error downloading backup.' : 'የኔትወርክ ችግር።');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
 
   useEffect(() => {
     setBranchDrafts(branches);
@@ -145,6 +303,9 @@ export function StoreSettingsModule({
         }
       } catch {
         // ignore network errors
+      }
+      if (!cancelled) {
+        await loadBackupList();
       }
     })();
     return () => {
@@ -590,16 +751,26 @@ export function StoreSettingsModule({
     e.preventDefault();
     const code = promoCodeInput.trim().toUpperCase().replace(/\s+/g, '');
     if (!code) {
-      onToast('error', 'Enter a promo code (e.g. BELIKA15).');
+      onToast('error', isEn ? 'Enter a promo code (e.g. BELIKA15).' : 'የቅናሽ ኮድ ያስገቡ (ለምሳሌ BELIKA15)።');
       return;
     }
-    const val = Math.max(1, Number.parseFloat(promoValue) || 10);
+    const rawVal = Math.max(1, Number.parseFloat(promoValue) || 10);
+    const val = promoType === 'percent' ? Math.min(100, rawVal) : rawVal;
     const minSub = Math.max(0, Number.parseFloat(promoMinSubtotal) || 0);
+    const parsedMax = Number.parseInt(promoMaxUses, 10);
+    const parsedPerCustomer = Number.parseInt(promoPerCustomerLimit, 10);
+    const cleanExpiry = promoExpiresAt.trim();
     const created: PromoCode = {
       code,
       type: promoType,
       value: val,
       minSubtotal: minSub > 0 ? minSub : undefined,
+      expiresAt: cleanExpiry || undefined,
+      maxUses: Number.isFinite(parsedMax) && parsedMax >= 1 ? parsedMax : undefined,
+      perCustomerLimit:
+        Number.isFinite(parsedPerCustomer) && parsedPerCustomer >= 1
+          ? parsedPerCustomer
+          : undefined,
       label: promoLabel.trim() || (promoType === 'percent' ? `${val}% Off` : `ETB ${val} Off`),
       labelAm: promoLabel.trim() || (promoType === 'percent' ? `${val}% ቅናሽ` : `${val} ብር ቅናሽ`),
       active: true,
@@ -607,7 +778,13 @@ export function StoreSettingsModule({
     setPromos((prev) => [created, ...prev.filter((p) => p.code !== code)]);
     setPromoCodeInput('');
     setPromoLabel('');
-    onToast('info', `Promo "${code}" saved and synced.`);
+    setPromoExpiresAt('');
+    setPromoMaxUses('');
+    setPromoPerCustomerLimit('');
+    onToast(
+      'info',
+      isEn ? `Promo "${code}" saved and synced.` : `የቅናሽ ኮድ "${code}" ተቀምጧል።`,
+    );
   };
 
   const handleTogglePromo = (code: string) => {
@@ -2365,93 +2542,187 @@ export function StoreSettingsModule({
               </p>
             </div>
 
-            <form onSubmit={handleCreatePromo} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-              <input
-                value={promoCodeInput}
-                onChange={(e) => setPromoCodeInput(e.target.value)}
-                placeholder="CODE (BELIKA15)"
-                required
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs font-bold uppercase text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-              />
-              <select
-                value={promoType}
-                onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed')}
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
-              >
-                <option value="percent">% Discount</option>
-                <option value="fixed">ETB Fixed Off</option>
-              </select>
-              <input
-                type="number"
-                value={promoValue}
-                onChange={(e) => setPromoValue(e.target.value)}
-                placeholder="Value"
-                required
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-              />
-              <input
-                value={promoLabel}
-                onChange={(e) => setPromoLabel(e.target.value)}
-                placeholder="Display Label (Optional)"
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Promo</span>
-              </button>
+            <form onSubmit={handleCreatePromo} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <input
+                  value={promoCodeInput}
+                  onChange={(e) => setPromoCodeInput(e.target.value)}
+                  placeholder={isEn ? 'CODE (BELIKA15)' : 'ኮድ (BELIKA15)'}
+                  required
+                  className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs font-bold uppercase text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                />
+                <select
+                  value={promoType}
+                  onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed')}
+                  className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
+                >
+                  <option value="percent">{isEn ? '% Discount' : '% ቅናሽ'}</option>
+                  <option value="fixed">{isEn ? 'ETB Fixed Off' : 'ETB ቋሚ ቅናሽ'}</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={promoType === 'percent' ? 100 : undefined}
+                  value={promoValue}
+                  onChange={(e) => setPromoValue(e.target.value)}
+                  placeholder={isEn ? 'Value' : 'መጠን'}
+                  required
+                  className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                />
+                <input
+                  value={promoLabel}
+                  onChange={(e) => setPromoLabel(e.target.value)}
+                  placeholder={isEn ? 'Display Label (Optional)' : 'መግለጫ (አማራጭ)'}
+                  className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#71717A]">
+                    {isEn ? 'Min Order (ETB)' : 'ዝቅተኛ ትዕዛዝ (ETB)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={promoMinSubtotal}
+                    onChange={(e) => setPromoMinSubtotal(e.target.value)}
+                    placeholder="0"
+                    className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#71717A]">
+                    {isEn ? 'Expiry Date' : 'የሚያበቃበት ቀን'}
+                  </label>
+                  <input
+                    type="date"
+                    value={promoExpiresAt}
+                    onChange={(e) => setPromoExpiresAt(e.target.value)}
+                    className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#71717A]">
+                    {isEn ? 'Max Total Uses' : 'ጠቅላላ የአጠቃቀም ገደብ'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={promoMaxUses}
+                    onChange={(e) => setPromoMaxUses(e.target.value)}
+                    placeholder={isEn ? 'Unlimited' : 'ያልተገደበ'}
+                    className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#71717A]">
+                    {isEn ? 'Per Customer' : 'ለአንድ ደንበኛ'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={promoPerCustomerLimit}
+                    onChange={(e) => setPromoPerCustomerLimit(e.target.value)}
+                    placeholder={isEn ? 'Unlimited' : 'ያልተገደበ'}
+                    className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{isEn ? 'Add Promo' : 'ኮድ ጨምር'}</span>
+                  </button>
+                </div>
+              </div>
             </form>
 
             <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB]">
               {promos.length === 0 ? (
-                <p className="py-10 text-center text-xs text-[#71717A]">No promo codes configured.</p>
+                <p className="py-10 text-center text-xs text-[#71717A]">
+                  {isEn ? 'No promo codes configured.' : 'ምንም የቅናሽ ኮድ አልተመዘገበም።'}
+                </p>
               ) : (
-                promos.map((p) => (
-                  <div
-                    key={p.code}
-                    className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-background"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-mono text-xs font-bold text-charcoal">{p.code}</span>
-                        <span className="text-[11px] font-bold text-accent-strong tabular-nums">
-                          · {p.type === 'percent' ? `${p.value}% Off` : `ETB ${p.value} Off`}
-                        </span>
-                        <span
-                          className={`text-[11px] font-bold ${
-                            p.active ? 'text-success' : 'text-[#71717A]'
-                          }`}
-                        >
-                          · {p.active ? (isEn ? 'Active' : 'ንቁ') : isEn ? 'Paused' : 'ቆሟል'}
-                        </span>
+                promos.map((p) => {
+                  const expired = isPromoExpired(p);
+                  const used = p.usedCount ?? 0;
+                  const exhausted = Boolean(p.maxUses && used >= p.maxUses);
+                  return (
+                    <div
+                      key={p.code}
+                      className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-background"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-mono text-xs font-bold text-charcoal">{p.code}</span>
+                          <span className="text-[11px] font-bold text-accent-strong tabular-nums">
+                            · {p.type === 'percent' ? `${p.value}% Off` : `ETB ${p.value} Off`}
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold ${
+                              expired || exhausted
+                                ? 'text-[#B91C1C]'
+                                : p.active
+                                  ? 'text-success'
+                                  : 'text-[#71717A]'
+                            }`}
+                          >
+                            ·{' '}
+                            {expired
+                              ? isEn
+                                ? 'Expired'
+                                : 'ጊዜው አልፏል'
+                              : exhausted
+                                ? isEn
+                                  ? 'Limit Reached'
+                                  : 'ገደቡ ሞልቷል'
+                                : p.active
+                                  ? isEn
+                                    ? 'Active'
+                                    : 'ንቁ'
+                                  : isEn
+                                    ? 'Paused'
+                                    : 'ቆሟል'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#71717A]">
+                          {isEn ? p.label : p.labelAm || p.label}
+                          {p.minSubtotal ? ` · Min ETB ${p.minSubtotal.toLocaleString()}` : ''}
+                          {p.expiresAt ? ` · ${isEn ? 'Ends' : 'መጨረሻ'} ${p.expiresAt.slice(0, 10)}` : ''}
+                          {p.maxUses
+                            ? ` · ${used}/${p.maxUses} ${isEn ? 'used' : 'ጥቅም'}`
+                            : used > 0
+                              ? ` · ${used} ${isEn ? 'used' : 'ጥቅም'}`
+                              : ''}
+                          {p.perCustomerLimit
+                            ? ` · ${p.perCustomerLimit}/${isEn ? 'customer' : 'ደንበኛ'}`
+                            : ''}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[#71717A]">
-                        {p.label}
-                        {p.minSubtotal ? ` · Min order ETB ${p.minSubtotal.toLocaleString()}` : ''}
-                      </p>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePromo(p.code)}
-                        className="min-h-[34px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
-                      >
-                        {p.active ? 'Pause' : 'Enable'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePromo(p.code)}
-                        aria-label={`Delete ${p.code}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePromo(p.code)}
+                          className="min-h-[34px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                        >
+                          {p.active ? (isEn ? 'Pause' : 'አቁም') : isEn ? 'Enable' : 'አንቃ'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePromo(p.code)}
+                          aria-label={`Delete ${p.code}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </section>
@@ -2539,6 +2810,131 @@ export function StoreSettingsModule({
                     ))}
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* Owner-Only Encrypted SQLite Backups (AES-256-GCM) */}
+            <div className="rounded-2xl border border-border bg-white p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <Database className="h-4 w-4 shrink-0 text-accent-strong" />
+                    <h2 className="text-sm font-bold text-charcoal">
+                      {isEn ? 'Encrypted Database Backups' : 'የተመሰጠሩ የዳታቤዝ ምትኬዎች'}
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[#71717A]">
+                    {isEn
+                      ? 'Create, verify, and download AES-256 encrypted SQLite snapshots of orders, products, staff, and settings.'
+                      : 'የትዕዛዞች፣ ምርቶች፣ ሰራተኞች እና ቅንብሮች በAES-256 የተመሰጠረ ምትኬ ይፍጠሩ፣ ያረጋግጡ እና ያውርዱ።'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={backupBusy !== null || !backupState?.keyConfigured}
+                    onClick={() => void handleCreateEncryptedBackup()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Database className="h-3.5 w-3.5" />
+                    <span>
+                      {backupBusy === 'create'
+                        ? isEn
+                          ? 'Creating…'
+                          : 'በመፍጠር ላይ…'
+                        : isEn
+                          ? 'Create & Verify Backup'
+                          : 'ምትኬ ፍጠር እና አረጋግጥ'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {backupState && !backupState.keyConfigured && (
+                <div className="mt-4 rounded-xl border border-border bg-background p-3.5 text-xs text-[#52525B]">
+                  {isEn
+                    ? 'Set BELIKA_BACKUP_KEY (64-character hex) in server environment secrets—or run npm run backup:init-key on the server—to enable one-tap encrypted snapshots.'
+                    : 'የተመሰጠረ ምትኬን ለማንቃት በሰርቨር ሚስጥራዊ ቅንብር ውስጥ BELIKA_BACKUP_KEY (64 ቁምፊ hex) ያስገቡ ወይም npm run backup:init-key ያስኪዱ።'}
+                </div>
+              )}
+
+              {backupState && backupState.backups.length > 0 && (
+                <div className="mt-4 space-y-2">
+                  {backupState.backups.slice(0, 6).map((bk) => {
+                    const sizeKb = Math.max(1, Math.round(bk.sizeBytes / 1024));
+                    const isVerifiedNow = verifiedBackupFile === bk.fileName;
+                    return (
+                      <div
+                        key={bk.fileName}
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-background p-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-mono text-xs font-semibold text-charcoal">
+                            {bk.fileName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#71717A]">
+                            {sizeKb} KB · {new Date(bk.createdAt).toLocaleString()}
+                            {bk.counts
+                              ? ` · ${bk.counts.products} ${isEn ? 'items' : 'ምርቶች'} / ${bk.counts.orders} ${isEn ? 'orders' : 'ትዕዛዞች'}`
+                              : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={backupBusy !== null || !backupState.keyConfigured}
+                            onClick={() => void handleVerifyBackupFile(bk.fileName)}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-border bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
+                          >
+                            {isVerifiedNow ? (
+                              <Check className="h-3.5 w-3.5 text-success" />
+                            ) : (
+                              <Shield className="h-3.5 w-3.5 text-accent-strong" />
+                            )}
+                            <span>
+                              {backupBusy === `verify:${bk.fileName}`
+                                ? isEn
+                                  ? 'Checking…'
+                                  : 'በማረጋገጥ ላይ…'
+                                : isVerifiedNow
+                                  ? isEn
+                                    ? 'Verified'
+                                    : 'ተረጋግጧል'
+                                  : isEn
+                                    ? 'Verify'
+                                    : 'አረጋግጥ'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={backupBusy !== null}
+                            onClick={() => void handleDownloadBackupFile(bk.fileName)}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>
+                              {backupBusy === `dl:${bk.fileName}`
+                                ? isEn
+                                  ? 'Preparing…'
+                                  : 'በማዘጋጀት ላይ…'
+                                : isEn
+                                  ? 'Download'
+                                  : 'አውርድ'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {backupState && backupState.keyConfigured && backupState.backups.length === 0 && (
+                <p className="mt-4 text-xs text-[#71717A]">
+                  {isEn
+                    ? 'No encrypted snapshots saved yet. Tap "Create & Verify Backup" to save your first backup.'
+                    : 'እስካሁን የተቀመጠ ምትኬ የለም። የመጀመሪያውን ለማስቀመጥ "ምትኬ ፍጠር እና አረጋግጥ" ይንኩ።'}
+                </p>
               )}
             </div>
           </section>

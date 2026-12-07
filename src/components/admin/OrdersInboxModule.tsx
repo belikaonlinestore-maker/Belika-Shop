@@ -12,8 +12,10 @@ import {
   Phone,
   Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Truck,
   Users,
@@ -34,6 +36,7 @@ import {
   OrderStatus,
   PaymentMethod,
   Product,
+  ReturnRequest,
   StockMovement,
   StoreOrder,
   SupportMessage,
@@ -48,7 +51,9 @@ export type OrdersInboxSubTab = 'orders' | 'messages' | 'customers' | 'waitlist'
 export interface OrdersInboxModuleProps {
   language: Language;
   currentUser: AuthUser;
+  authToken?: string | null;
   products: Product[];
+  onProductsSynced?: (products: Product[]) => void;
   orders: StoreOrder[];
   supportMessages: SupportMessage[];
   registeredCustomers: AuthUser[];
@@ -71,7 +76,14 @@ export interface OrdersInboxModuleProps {
   onUpdateOrderStatus: (
     orderId: string,
     nextStatus: OrderStatus,
-    meta?: { riderName?: string; riderPhone?: string; reason?: string },
+    meta?: {
+      riderName?: string;
+      riderPhone?: string;
+      reason?: string;
+      requireDeliveryPin?: boolean;
+      deliveryPin?: string;
+      bypassDeliveryPin?: boolean;
+    },
   ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onReplySupport: (
     id: string,
@@ -90,7 +102,9 @@ export interface OrdersInboxModuleProps {
 export function OrdersInboxModule({
   language,
   currentUser,
+  authToken,
   products,
+  onProductsSynced,
   orders,
   supportMessages,
   registeredCustomers,
@@ -112,6 +126,7 @@ export function OrdersInboxModule({
   onAdjustStock,
   onToast,
 }: OrdersInboxModuleProps) {
+  const isEn = language === 'en';
   const t = COPY[language];
   const isOwner = currentUser.role === 'owner';
   const isBranchScoped =
@@ -146,7 +161,92 @@ export function OrdersInboxModule({
   const [dispatchRiders, setDispatchRiders] = useState<
     Record<string, { name: string; phone: string }>
   >({});
+  const [requirePinMap, setRequirePinMap] = useState<Record<string, boolean>>({});
+  const [deliveryPinInputs, setDeliveryPinInputs] = useState<Record<string, string>>({});
+  const [bypassPinMap, setBypassPinMap] = useState<Record<string, boolean>>({});
+  const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [returnsExpanded, setReturnsExpanded] = useState(false);
+  const [returnsLoading, setReturnsLoading] = useState(false);
+  const [busyReturnId, setBusyReturnId] = useState<string | null>(null);
+  const [returnNotes, setReturnNotes] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  const loadReturnRequests = async () => {
+    setReturnsLoading(true);
+    try {
+      const res = await fetch('/api/returns', {
+        credentials: 'include',
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data?.returns)) {
+        setReturnRequests(data.returns as ReturnRequest[]);
+      }
+    } catch {
+      // Ignore transient network errors
+    } finally {
+      setReturnsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadReturnRequests();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken, currentUser.id]);
+
+  const handleReturnDecision = async (
+    returnId: string,
+    nextStatus: 'approved' | 'rejected' | 'completed',
+    restock = false,
+  ) => {
+    setBusyReturnId(returnId);
+    try {
+      const res = await fetch(`/api/returns/${encodeURIComponent(returnId)}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          status: nextStatus,
+          restock,
+          resolutionNote: (returnNotes[returnId] ?? '').trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.returnRequest) {
+        onToast('error', data?.error || (isEn ? 'Could not update return request.' : 'ጥያቄውን ማዘመን አልተቻለም።'));
+        return;
+      }
+      setReturnRequests((prev) =>
+        prev.map((item) => (item.id === returnId ? (data.returnRequest as ReturnRequest) : item)),
+      );
+      if (restock && Array.isArray(data.products) && onProductsSynced) {
+        onProductsSynced(data.products as Product[]);
+      }
+      onToast(
+        'info',
+        restock
+          ? isEn
+            ? `Return ${returnId} completed and items restocked.`
+            : `መመለስ ${returnId} ተጠናቅቆ ክምችት ታድሷል።`
+          : isEn
+            ? `Return ${returnId} marked ${nextStatus}.`
+            : `ጥያቄ ${returnId} ተዘምኗል።`,
+      );
+    } catch {
+      onToast('error', isEn ? 'Network error updating return request.' : 'የኔትወርክ ስህተት ተፈጥሯል።');
+    } finally {
+      setBusyReturnId(null);
+    }
+  };
+
+  const pendingReturnsCount = useMemo(
+    () => returnRequests.filter((r) => r.status === 'requested' || r.status === 'approved').length,
+    [returnRequests],
+  );
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -309,7 +409,14 @@ export function OrdersInboxModule({
   const handleStatusTransition = async (
     orderId: string,
     nextStatus: OrderStatus,
-    meta?: { riderName?: string; riderPhone?: string; reason?: string },
+    meta?: {
+      riderName?: string;
+      riderPhone?: string;
+      reason?: string;
+      requireDeliveryPin?: boolean;
+      deliveryPin?: string;
+      bypassDeliveryPin?: boolean;
+    },
   ) => {
     setBusyOrderId(orderId);
     try {
@@ -625,6 +732,213 @@ export function OrdersInboxModule({
 
         {/* ================= ORDERS & DISPATCH ================= */}
         {subTab === 'orders' && (
+          <div className="space-y-4">
+            {/* Collapsible Returns & Size Exchanges Panel */}
+            <div className="rounded-2xl border border-border bg-white">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !returnsExpanded;
+                  setReturnsExpanded(next);
+                  if (next) void loadReturnRequests();
+                }}
+                className="flex min-h-[46px] w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <RotateCcw className="h-4 w-4 shrink-0 text-accent-strong" />
+                  <span className="truncate text-xs font-bold text-charcoal sm:text-sm">
+                    {isEn ? 'Returns & Size Exchanges' : 'የመመለስ እና የመጠን መቀየር ጥያቄዎች'}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      pendingReturnsCount > 0
+                        ? 'bg-[#FEF3C7] text-accent-strong'
+                        : 'bg-background text-[#71717A]'
+                    }`}
+                  >
+                    {pendingReturnsCount} {isEn ? 'open' : 'ክፍት'}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-accent-strong">
+                  {returnsExpanded
+                    ? isEn
+                      ? 'Hide'
+                      : 'ደብቅ'
+                    : isEn
+                      ? `View (${returnRequests.length})`
+                      : `አሳይ (${returnRequests.length})`}
+                </span>
+              </button>
+
+              {returnsExpanded && (
+                <div className="space-y-3 border-t border-border p-3.5 sm:p-4">
+                  {returnsLoading && returnRequests.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-[#71717A]">
+                      {isEn ? 'Loading requests…' : 'ጥያቄዎች በመጫን ላይ…'}
+                    </p>
+                  ) : returnRequests.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-[#71717A]">
+                      {isEn
+                        ? 'No post-delivery return or size exchange requests yet.'
+                        : 'እስካሁን ምንም የመመለስ ወይም የመጠን መቀየር ጥያቄ የለም።'}
+                    </p>
+                  ) : (
+                    returnRequests.map((ret) => {
+                      const isRetBusy = busyReturnId === ret.id;
+                      const badgeClass =
+                        ret.status === 'completed'
+                          ? 'bg-[#ECFDF5] text-success'
+                          : ret.status === 'approved'
+                            ? 'bg-[#FEF3C7] text-accent-strong'
+                            : ret.status === 'rejected'
+                              ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                              : 'bg-background text-charcoal';
+                      return (
+                        <div
+                          key={ret.id}
+                          className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-bold text-charcoal">{ret.id}</span>
+                              <span className="text-[#71717A]">· {ret.orderId}</span>
+                              <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase text-charcoal border border-[#E5E7EB]">
+                                {ret.type === 'exchange'
+                                  ? isEn
+                                    ? 'Exchange'
+                                    : 'መቀየር'
+                                  : isEn
+                                    ? 'Return'
+                                    : 'መመለስ'}
+                              </span>
+                            </div>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}
+                            >
+                              {ret.status}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-[#52525B]">
+                            <strong>{ret.customerName}</strong> ({ret.customerPhone}) ·{' '}
+                            {ret.reason}
+                            {ret.type === 'return' && ret.refundAmount > 0
+                              ? ` · Refund ETB ${ret.refundAmount.toLocaleString('en-US')}`
+                              : ''}
+                          </p>
+
+                          <div className="space-y-1">
+                            {ret.items.map((it) => (
+                              <div
+                                key={`${it.productId}-${it.variantId}`}
+                                className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px]"
+                              >
+                                <span className="font-medium text-charcoal">
+                                  {it.quantity}× {it.productName} ({it.size} / {it.color})
+                                </span>
+                                {it.requestedSize && (
+                                  <span className="font-semibold text-accent-strong">
+                                    → {isEn ? 'Want size' : 'የተጠየቀ መጠን'} {it.requestedSize}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          {ret.note && (
+                            <p className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-[#52525B]">
+                              {ret.note}
+                            </p>
+                          )}
+
+                          {ret.proofImage && (
+                            <div className="flex items-center gap-2">
+                              <img
+                                src={ret.proofImage}
+                                alt={`Proof for ${ret.id}`}
+                                className="h-14 w-14 rounded-lg border border-[#E5E7EB] object-cover"
+                              />
+                              <span className="text-[11px] text-[#71717A]">
+                                {isEn ? 'Customer proof photo attached' : 'የደንበኛ ማስረጃ ፎቶ ተያይዟል'}
+                              </span>
+                            </div>
+                          )}
+
+                          {ret.restocked && (
+                            <p className="text-[11px] font-semibold text-success">
+                              ✓ {isEn ? 'Returned items added back to variant stock.' : 'የተመለሱ ዕቃዎች ወደ ክምችት ታክለዋል።'}
+                            </p>
+                          )}
+
+                          {(ret.status === 'requested' || ret.status === 'approved') && (
+                            <div className="space-y-2 border-t border-[#E5E7EB] pt-2">
+                              <input
+                                type="text"
+                                value={returnNotes[ret.id] ?? ret.resolutionNote ?? ''}
+                                onChange={(e) =>
+                                  setReturnNotes((prev) => ({ ...prev, [ret.id]: e.target.value }))
+                                }
+                                placeholder={
+                                  isEn
+                                    ? 'Optional note to customer (e.g. drop-off time / refund ref)'
+                                    : 'ለደንበኛው ማስታወሻ (አማራጭ)'
+                                }
+                                className="min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                {ret.status === 'requested' && (
+                                  <button
+                                    type="button"
+                                    disabled={isRetBusy}
+                                    onClick={() => void handleReturnDecision(ret.id, 'approved')}
+                                    className="min-h-[34px] rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
+                                  >
+                                    {isEn ? 'Approve' : 'አጽድቅ'}
+                                  </button>
+                                )}
+                                {ret.status === 'approved' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isRetBusy}
+                                      onClick={() =>
+                                        void handleReturnDecision(ret.id, 'completed', true)
+                                      }
+                                      className="min-h-[34px] rounded-lg bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
+                                    >
+                                      {isEn ? 'Complete & Restock' : 'ጨርስ እና ክምችት ጨምር'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isRetBusy}
+                                      onClick={() =>
+                                        void handleReturnDecision(ret.id, 'completed', false)
+                                      }
+                                      className="min-h-[34px] rounded-lg border border-success bg-white px-3 text-xs font-semibold text-success disabled:opacity-50"
+                                    >
+                                      {isEn ? 'Complete (No Restock)' : 'ጨርስ (ያለ ክምችት)'}
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isRetBusy}
+                                  onClick={() => void handleReturnDecision(ret.id, 'rejected')}
+                                  className="min-h-[34px] rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
+                                >
+                                  {isEn ? 'Decline' : 'አትቀበል'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredOrders.length === 0 ? (
               <div className="rounded-2xl border border-border bg-white px-5 py-12 text-center lg:col-span-2">
@@ -985,6 +1299,86 @@ export function OrdersInboxModule({
                             className="mt-1 min-h-[36px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs focus:border-accent-strong focus:outline-none"
                           />
                         </div>
+                        <label className="flex cursor-pointer items-center gap-2 pt-1 text-[11px] font-medium text-charcoal sm:col-span-2">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(requirePinMap[order.id])}
+                            onChange={(e) =>
+                              setRequirePinMap((prev) => ({
+                                ...prev,
+                                [order.id]: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded border-[#D4D4D8] accent-[#D9741F]"
+                          />
+                          <span>
+                            {isEn
+                              ? 'Require 4-digit customer delivery PIN at handoff'
+                              : 'በርክክብ ጊዜ ባለ 4 አሃዝ የደንበኛ ማረጋገጫ ፒን ይጠይቅ'}
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Rider Delivery PIN Verification for In-Transit Orders */}
+                    {order.status === 'out-for-delivery' && order.deliveryPinRequired && (
+                      <div className="mt-3 space-y-2 rounded-lg border border-[#F5A25A]/50 bg-[#FAF8F5] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-charcoal">
+                            <ShieldCheck className="h-3.5 w-3.5 text-accent-strong" />
+                            {isEn
+                              ? 'Customer 4-Digit Delivery PIN Required'
+                              : 'ባለ 4 አሃዝ የደንበኛ ርክክብ ፒን ያስፈልጋል'}
+                          </span>
+                          {isOwner && order.deliveryPin && (
+                            <span className="font-mono text-[11px] font-bold text-accent-strong tabular-nums">
+                              {isEn ? 'Owner ref:' : 'ፒን፡'} {order.deliveryPin}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={4}
+                            placeholder="1234"
+                            disabled={Boolean(bypassPinMap[order.id])}
+                            value={deliveryPinInputs[order.id] ?? ''}
+                            onChange={(e) =>
+                              setDeliveryPinInputs((prev) => ({
+                                ...prev,
+                                [order.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                              }))
+                            }
+                            className="min-h-[38px] w-28 rounded-lg border border-[#E5E7EB] bg-white px-3 text-center font-mono text-sm font-bold tracking-widest text-charcoal focus:border-accent-strong focus:outline-none disabled:opacity-50"
+                          />
+                          {isOwner && (
+                            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#52525B]">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(bypassPinMap[order.id])}
+                                onChange={(e) =>
+                                  setBypassPinMap((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.checked,
+                                  }))
+                                }
+                                className="h-3.5 w-3.5 rounded accent-[#D9741F]"
+                              />
+                              <span>{isEn ? 'Owner override' : 'የባለቤት ማለፊያ'}</span>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {order.status === 'completed' && order.deliveryPinVerifiedAt && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-success">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>
+                          {isEn ? 'Delivery PIN verified' : 'የርክክብ ፒን ተረጋግጧል'}
+                          {order.deliveryPinVerifiedBy ? ` · ${order.deliveryPinVerifiedBy}` : ''}
+                        </span>
                       </div>
                     )}
 
@@ -1030,6 +1424,7 @@ export function OrdersInboxModule({
                             void handleStatusTransition(order.id, 'out-for-delivery', {
                               riderName: rider.name.trim() || 'Store Delivery Rider',
                               riderPhone: rider.phone.trim() || '0917229698',
+                              requireDeliveryPin: Boolean(requirePinMap[order.id]),
                             });
                           }}
                           className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
@@ -1043,7 +1438,25 @@ export function OrdersInboxModule({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => void handleStatusTransition(order.id, 'completed')}
+                          onClick={() => {
+                            const needsPin =
+                              order.status === 'out-for-delivery' && Boolean(order.deliveryPinRequired);
+                            const bypass = isOwner && Boolean(bypassPinMap[order.id]);
+                            const pin = (deliveryPinInputs[order.id] ?? '').trim();
+                            if (needsPin && !bypass && pin.length !== 4) {
+                              onToast(
+                                'error',
+                                isEn
+                                  ? 'Enter the customer’s 4-digit delivery PIN before completing.'
+                                  : 'ከማጠናቀቅዎ በፊት የደንበኛውን ባለ 4 አሃዝ ፒን ያስገቡ።',
+                              );
+                              return;
+                            }
+                            void handleStatusTransition(order.id, 'completed', {
+                              ...(needsPin && !bypass ? { deliveryPin: pin } : {}),
+                              ...(needsPin && bypass ? { bypassDeliveryPin: true } : {}),
+                            });
+                          }}
                           className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-success px-3.5 text-xs font-semibold text-white disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1093,6 +1506,7 @@ export function OrdersInboxModule({
                 );
               })
             )}
+          </div>
           </div>
         )}
 

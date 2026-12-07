@@ -12,6 +12,7 @@ import {
   sanitizePaymentAccountsMap,
   sanitizePaymentActiveMap,
   sanitizePaymentLogosMap,
+  type ActiveSessionInfo,
   type AppNotification,
   type BranchDepartment,
   type CustomerAddress,
@@ -19,11 +20,13 @@ import {
   type Department,
   type PaymentMethod,
   type ProductReview,
+  type ReturnRequest,
   type ShopSale,
   type StaffDepartment,
   type StaffPermissionMatrix,
   type StockMovement,
   type StoreCategory,
+  type UserPreferences,
   type WorkspaceActivityItem,
   type WorkspaceTask,
 } from './shared/belikaDomain.ts';
@@ -44,6 +47,7 @@ export type StoredAccount = {
   emailVerified?: boolean;
   mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
+  preferences?: UserPreferences;
   lastLoginAt?: string;
   lastSeenAt?: string;
   active: boolean;
@@ -121,6 +125,10 @@ export type StoredOrder = {
   deliverySubcity?: string;
   deliveryRiderName?: string;
   deliveryRiderPhone?: string;
+  deliveryPinRequired?: boolean;
+  deliveryPin?: string;
+  deliveryPinVerifiedAt?: string;
+  deliveryPinVerifiedBy?: string;
   cancellationReason?: string;
   note?: string;
   paymentMethod?: string;
@@ -164,6 +172,10 @@ export type StoredPromo = {
   type: 'percent' | 'fixed';
   value: number;
   minSubtotal?: number;
+  expiresAt?: string;
+  maxUses?: number;
+  perCustomerLimit?: number;
+  usedCount?: number;
   label: string;
   labelAm: string;
   active: boolean;
@@ -647,6 +659,23 @@ export class BelikaStoreDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_customer_wishlist_user ON customer_wishlist(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS return_requests (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        department TEXT NOT NULL,
+        type TEXT NOT NULL,
+        status TEXT NOT NULL,
+        restocked INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_return_requests_user ON return_requests(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id);
+      CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status, created_at DESC);
     `);
 
     const accountMigrations = [
@@ -654,10 +683,14 @@ export class BelikaStoreDatabase {
       'ALTER TABLE accounts ADD COLUMN job_title TEXT;',
       'ALTER TABLE accounts ADD COLUMN avatar_url TEXT;',
       'ALTER TABLE accounts ADD COLUMN permissions_json TEXT;',
+      'ALTER TABLE accounts ADD COLUMN preferences_json TEXT;',
       'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;',
       'ALTER TABLE accounts ADD COLUMN last_login_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE sessions ADD COLUMN session_id TEXT;',
+      'ALTER TABLE sessions ADD COLUMN device_label TEXT;',
+      'ALTER TABLE sessions ADD COLUMN last_seen_at TEXT;',
     ];
     for (const stmt of accountMigrations) {
       try {
@@ -873,6 +906,14 @@ export class BelikaStoreDatabase {
         parsedPermissions = undefined;
       }
     }
+    let parsedPreferences: UserPreferences | undefined;
+    if (typeof row.preferences_json === 'string' && row.preferences_json.trim()) {
+      try {
+        parsedPreferences = JSON.parse(row.preferences_json) as UserPreferences;
+      } catch {
+        parsedPreferences = undefined;
+      }
+    }
     const rawDept = row.department ? String(row.department) : '';
     const department: StaffDepartment | undefined =
       rawDept === 'Operations' ||
@@ -899,6 +940,7 @@ export class BelikaStoreDatabase {
       emailVerified: Boolean(row.email_verified),
       mustChangePin: Boolean(row.must_change_pin),
       permissions: parsedPermissions,
+      preferences: parsedPreferences,
       lastLoginAt: row.last_login_at ? String(row.last_login_at) : undefined,
       lastSeenAt: liveLastSeen ?? dbLastSeen,
       active: Boolean(row.active),
@@ -958,8 +1000,8 @@ export class BelikaStoreDatabase {
   upsertAccount(acc: StoredAccount) {
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -973,6 +1015,7 @@ export class BelikaStoreDatabase {
            email_verified = excluded.email_verified,
            must_change_pin = excluded.must_change_pin,
            permissions_json = excluded.permissions_json,
+           preferences_json = excluded.preferences_json,
            last_login_at = COALESCE(excluded.last_login_at, accounts.last_login_at),
            last_seen_at = COALESCE(excluded.last_seen_at, accounts.last_seen_at),
            active = excluded.active,
@@ -994,6 +1037,7 @@ export class BelikaStoreDatabase {
         acc.emailVerified ? 1 : 0,
         acc.mustChangePin ? 1 : 0,
         acc.permissions ? JSON.stringify(acc.permissions) : null,
+        acc.preferences ? JSON.stringify(acc.preferences) : null,
         acc.lastLoginAt ?? null,
         acc.lastSeenAt ?? null,
         acc.active ? 1 : 0,
@@ -1032,9 +1076,11 @@ export class BelikaStoreDatabase {
   }
 
   // Sessions (hash-only storage with dual-lookup legacy migration)
-  createSession(accountId: string, ttlDays = 30): string {
+  createSession(accountId: string, ttlDays = 30, deviceLabel?: string): string {
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const sessionId = `sess-${crypto.randomBytes(8).toString('hex')}`;
+    const safeLabel = String(deviceLabel ?? 'Web Browser').trim().slice(0, 80) || 'Web Browser';
     const expiresAt = Date.now() + ttlDays * 24 * 60 * 60 * 1000;
     const nowIso = new Date().toISOString();
     this.liveLastSeenMap.set(accountId, nowIso);
@@ -1042,8 +1088,10 @@ export class BelikaStoreDatabase {
       .prepare('UPDATE accounts SET last_seen_at = ? WHERE id = ?')
       .run(nowIso, accountId);
     this.db
-      .prepare('INSERT INTO sessions (token, account_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
-      .run(tokenHash, accountId, expiresAt, nowIso);
+      .prepare(
+        'INSERT INTO sessions (token, account_id, expires_at, created_at, session_id, device_label, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(tokenHash, accountId, expiresAt, nowIso, sessionId, safeLabel, nowIso);
     this.checkpointWal();
     return rawToken;
   }
@@ -1052,13 +1100,13 @@ export class BelikaStoreDatabase {
     if (!token) return null;
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     let row = this.db
-      .prepare('SELECT account_id, expires_at FROM sessions WHERE token = ?')
-      .get(tokenHash) as { account_id?: string; expires_at?: number } | undefined;
+      .prepare('SELECT account_id, expires_at, last_seen_at FROM sessions WHERE token = ?')
+      .get(tokenHash) as { account_id?: string; expires_at?: number; last_seen_at?: string } | undefined;
 
     if (!row?.account_id) {
       const legacyRow = this.db
-        .prepare('SELECT account_id, expires_at FROM sessions WHERE token = ?')
-        .get(token) as { account_id?: string; expires_at?: number } | undefined;
+        .prepare('SELECT account_id, expires_at, last_seen_at FROM sessions WHERE token = ?')
+        .get(token) as { account_id?: string; expires_at?: number; last_seen_at?: string } | undefined;
       if (legacyRow?.account_id) {
         row = legacyRow;
         try {
@@ -1076,9 +1124,78 @@ export class BelikaStoreDatabase {
       this.deleteSession(token);
       return null;
     }
+    const lastSeenMs = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
+    if (!lastSeenMs || Date.now() - lastSeenMs > 5 * 60 * 1000) {
+      try {
+        this.db
+          .prepare('UPDATE sessions SET last_seen_at = ? WHERE token = ?')
+          .run(new Date().toISOString(), tokenHash);
+      } catch {
+        // Non-fatal
+      }
+    }
     const acc = this.findAccountById(row.account_id);
     if (!acc || !acc.active) return null;
     return acc;
+  }
+
+  listActiveSessionsForAccount(accountId: string, currentRawToken?: string): ActiveSessionInfo[] {
+    const now = Date.now();
+    const currentHash = currentRawToken
+      ? crypto.createHash('sha256').update(currentRawToken).digest('hex')
+      : '';
+    const rows = this.db
+      .prepare(
+        `SELECT token, session_id, device_label, created_at, last_seen_at, expires_at
+         FROM sessions
+         WHERE account_id = ? AND expires_at >= ?
+         ORDER BY COALESCE(last_seen_at, created_at) DESC`,
+      )
+      .all(accountId, now) as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      const storedToken = String(r.token ?? '');
+      let sid = r.session_id ? String(r.session_id) : '';
+      if (!sid) {
+        sid = `sess-${crypto.createHash('sha256').update(`sid:${storedToken}`).digest('hex').slice(0, 16)}`;
+        try {
+          this.db.prepare('UPDATE sessions SET session_id = ? WHERE token = ?').run(sid, storedToken);
+        } catch {
+          // Non-fatal
+        }
+      }
+      return {
+        id: sid,
+        deviceLabel: r.device_label ? String(r.device_label) : 'Signed-in device',
+        createdAt: String(r.created_at),
+        lastSeenAt: r.last_seen_at ? String(r.last_seen_at) : String(r.created_at),
+        expiresAt: Number(r.expires_at ?? 0),
+        isCurrent: Boolean(currentHash && (storedToken === currentHash || storedToken === currentRawToken)),
+      };
+    });
+  }
+
+  revokeSessionByIdForAccount(accountId: string, sessionId: string): boolean {
+    const cleanId = String(sessionId ?? '').trim();
+    if (!cleanId) return false;
+    const res = this.db
+      .prepare('DELETE FROM sessions WHERE account_id = ? AND session_id = ?')
+      .run(accountId, cleanId);
+    if (Number(res.changes ?? 0) > 0) {
+      this.checkpointWal();
+      return true;
+    }
+    return false;
+  }
+
+  revokeOtherSessionsForAccount(accountId: string, currentRawToken: string): number {
+    if (!currentRawToken) return 0;
+    const currentHash = crypto.createHash('sha256').update(currentRawToken).digest('hex');
+    const res = this.db
+      .prepare('DELETE FROM sessions WHERE account_id = ? AND token <> ? AND token <> ?')
+      .run(accountId, currentHash, currentRawToken);
+    const removed = Number(res.changes ?? 0);
+    if (removed > 0) this.checkpointWal();
+    return removed;
   }
 
   deleteSession(token: string) {
@@ -3309,6 +3426,84 @@ export class BelikaStoreDatabase {
     });
   }
 
+  // Return & Size Exchange Requests
+  private rowToReturnRequest(row: Record<string, unknown> | undefined): ReturnRequest | null {
+    if (!row || typeof row.data_json !== 'string') return null;
+    try {
+      const parsed = JSON.parse(row.data_json) as ReturnRequest;
+      return {
+        ...parsed,
+        id: String(row.id),
+        orderId: String(row.order_id),
+        userId: String(row.user_id),
+        status: String(row.status) as ReturnRequest['status'],
+        restocked: Boolean(row.restocked) || Boolean(parsed.restocked),
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  upsertReturnRequest(record: ReturnRequest) {
+    this.db
+      .prepare(
+        `INSERT INTO return_requests (id, order_id, user_id, department, type, status, restocked, created_at, updated_at, data_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           department = excluded.department,
+           type = excluded.type,
+           status = excluded.status,
+           restocked = excluded.restocked,
+           updated_at = excluded.updated_at,
+           data_json = excluded.data_json`,
+      )
+      .run(
+        record.id,
+        record.orderId,
+        record.userId,
+        record.department,
+        record.type,
+        record.status,
+        record.restocked ? 1 : 0,
+        record.createdAt,
+        record.updatedAt,
+        JSON.stringify(record),
+      );
+    this.checkpointWal();
+  }
+
+  getReturnRequestById(id: string): ReturnRequest | null {
+    const row = this.db
+      .prepare('SELECT * FROM return_requests WHERE id = ?')
+      .get(id) as Record<string, unknown> | undefined;
+    return this.rowToReturnRequest(row);
+  }
+
+  getReturnRequests(limit = 300): ReturnRequest[] {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM return_requests ORDER BY created_at DESC LIMIT ?')
+      .all(safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToReturnRequest(r)!).filter(Boolean);
+  }
+
+  getReturnRequestsByUser(userId: string, limit = 100): ReturnRequest[] {
+    const safeLimit = Math.max(1, Math.min(300, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM return_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(userId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToReturnRequest(r)!).filter(Boolean);
+  }
+
+  getReturnRequestsByOrder(orderId: string): ReturnRequest[] {
+    const rows = this.db
+      .prepare('SELECT * FROM return_requests WHERE order_id = ? ORDER BY created_at DESC')
+      .all(orderId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToReturnRequest(r)!).filter(Boolean);
+  }
+
   getAllTableCounts() {
     const countOf = (table: string) => {
       const row = this.db.prepare(`SELECT COUNT(1) as cnt FROM ${table}`).get() as
@@ -3339,6 +3534,7 @@ export class BelikaStoreDatabase {
       changeJournal: countOf('change_journal'),
       customerAddresses: countOf('customer_addresses'),
       customerWishlist: countOf('customer_wishlist'),
+      returnRequests: countOf('return_requests'),
     };
   }
 

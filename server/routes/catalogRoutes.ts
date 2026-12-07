@@ -1,0 +1,664 @@
+import crypto from "crypto";
+import type { StoredAccount } from "../../serverDb.ts";
+import {
+  isMockupProduct,
+  isProductPubliclyApproved,
+  type AppNotification,
+  type ApprovalStatus,
+  type BranchDepartment,
+  type Department,
+  type StoreCategory,
+} from "../../shared/belikaDomain.ts";
+import {
+  sendFreeExpoPushNotification,
+  sendFreeTelegramAlert,
+} from "../../serverNotify.ts";
+import type { ServerRouteContext } from "./routeContext.ts";
+
+export function registerCatalogRoutes(ctx: ServerRouteContext): void {
+  const {
+    app,
+    db,
+    mediaStore,
+    ALLOWED_IMAGE_MIME,
+    MAX_BASE64_LENGTH,
+    checkRateLimit,
+    getClientIp,
+    requireStaffPermission,
+    requireAnyStaffPermission,
+    getAuthAccount,
+    normalizeApprovalStatus,
+    getCatalogForServer,
+    buildItemSummaryFromProduct,
+    merchantCanAccessProduct,
+    parsePagination,
+    buildPaginationMeta,
+    isSafeProductImageRef,
+    parseImagePayload,
+  } = ctx;
+
+  // Catalog, Categories, Reviews, Promos, Approvals, Walk-In Sales & Stock Endpoints
+  app.get('/api/categories', (_req, res) => {
+    res.json({ categories: db.getCategories() });
+  });
+
+  app.put('/api/categories', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to update categories.' });
+      return;
+    }
+    const incoming = req.body?.categories;
+    if (!Array.isArray(incoming)) {
+      res.status(400).json({ error: 'Categories array is required.' });
+      return;
+    }
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const sanitizedIncoming: StoreCategory[] = incoming
+      .filter((c): c is Partial<StoreCategory> => Boolean(c && typeof c === 'object' && c.name))
+      .slice(0, 120)
+      .map((c, idx) => ({
+        id: String(c.id || `cat-${Date.now()}-${idx}`).trim().slice(0, 80),
+        name: String(c.name).trim().slice(0, 80),
+        nameAm: String(c.nameAm || c.name).trim().slice(0, 80),
+        department: isScopedMerchant
+          ? acc.assignedBranch
+          : c.department === 'Men' || c.department === 'Women' || c.department === 'Kids'
+            ? c.department
+            : 'All',
+        subcategories: Array.isArray(c.subcategories)
+          ? c.subcategories.map((s) => String(s).trim()).filter(Boolean).slice(0, 40)
+          : [],
+        accentColor: String(c.accentColor || '#0B0B0A').trim().slice(0, 20),
+        isCustom: Boolean(c.isCustom),
+      }));
+
+    if (isScopedMerchant) {
+      const preservedOther = db
+        .getCategories()
+        .filter((cat) => cat.department !== acc.assignedBranch);
+      db.saveCategories([...preservedOther, ...sanitizedIncoming]);
+    } else {
+      db.saveCategories(sanitizedIncoming);
+    }
+    res.json({ categories: db.getCategories() });
+  });
+
+  app.post('/api/categories', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to create categories.' });
+      return;
+    }
+    const name = String(req.body?.name ?? '').trim().slice(0, 80);
+    if (!name) {
+      res.status(400).json({ error: 'Category name is required.' });
+      return;
+    }
+    const forcedDept: Department =
+      acc.role === 'merchant' && acc.assignedBranch !== 'All'
+        ? acc.assignedBranch
+        : req.body?.department === 'Men' ||
+            req.body?.department === 'Women' ||
+            req.body?.department === 'Kids'
+          ? req.body.department
+          : 'All';
+    const cat: StoreCategory = {
+      id: String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80),
+      name,
+      nameAm: String(req.body?.nameAm || name).trim().slice(0, 80),
+      department: forcedDept,
+      subcategories: Array.isArray(req.body?.subcategories)
+        ? req.body.subcategories.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 40)
+        : [],
+      accentColor: String(req.body?.accentColor || '#0B0B0A').trim().slice(0, 20),
+      isCustom: req.body?.isCustom !== undefined ? Boolean(req.body.isCustom) : true,
+    };
+    db.upsertCategory(cat);
+    res.status(201).json({ category: cat, categories: db.getCategories() });
+  });
+
+  app.delete('/api/categories/:id', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to delete categories.' });
+      return;
+    }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      const targetCat = db.getCategories().find((c) => c.id === req.params.id);
+      if (targetCat && targetCat.department !== acc.assignedBranch) {
+        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+        return;
+      }
+    }
+    db.deleteCategory(req.params.id);
+    res.json({ ok: true, categories: db.getCategories() });
+  });
+
+  app.get('/api/products', (req, res) => {
+    const publicProducts = getCatalogForServer().filter((p) =>
+      isProductPubliclyApproved({
+        status: p.status === 'draft' ? 'draft' : 'published',
+        approvalStatus: normalizeApprovalStatus(p.approvalStatus),
+      }),
+    );
+    if (req.query.page !== undefined || req.query.limit !== undefined) {
+      const { page, limit, offset } = parsePagination(req, 100, 500);
+      const paged = publicProducts.slice(offset, offset + limit);
+      res.json({
+        products: paged,
+        pagination: buildPaginationMeta(page, limit, publicProducts.length, paged.length),
+      });
+      return;
+    }
+    res.json({ products: publicProducts, total: publicProducts.length });
+  });
+
+  app.get('/api/admin/products', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock', 'manage_orders'])) {
+      res.status(403).json({ error: 'Product, stock, or order permission required to view admin catalog.' });
+      return;
+    }
+    const fullCatalog = getCatalogForServer();
+    const scoped =
+      acc.role === 'owner' || acc.assignedBranch === 'All'
+        ? fullCatalog
+        : fullCatalog.filter((p) => p.department === acc.assignedBranch);
+    const { page, limit, offset } = parsePagination(req, 50, 250);
+    const paged = scoped.slice(offset, offset + limit);
+    res.json({
+      products: paged,
+      pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
+    });
+  });
+
+  app.post('/api/admin/media/upload', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to upload media.' });
+      return;
+    }
+    const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
+    if (rawItems.length === 0) {
+      res.status(400).json({ error: 'Provide at least one image payload.' });
+      return;
+    }
+    try {
+      const uploaded: Array<{ fullUrl: string; thumbnailUrl: string; storage: 'r2' | 'disk' }> = [];
+      for (const entry of rawItems) {
+        const fullRaw =
+          typeof entry === 'string'
+            ? entry
+            : entry && typeof entry === 'object' && typeof (entry as { full?: unknown }).full === 'string'
+              ? String((entry as { full: string }).full)
+              : '';
+        const thumbRaw =
+          entry && typeof entry === 'object' && typeof (entry as { thumbnail?: unknown }).thumbnail === 'string'
+            ? String((entry as { thumbnail: string }).thumbnail)
+            : '';
+
+        if (!isSafeProductImageRef(fullRaw)) {
+          res.status(400).json({ error: 'Invalid or unsupported image format.' });
+          return;
+        }
+        const storedFull = fullRaw.startsWith('data:image/')
+          ? await mediaStore.storeDataUrl(fullRaw)
+          : { ok: true as const, url: fullRaw.trim(), storage: (mediaStore.isR2Enabled() ? 'r2' : 'disk') as 'r2' | 'disk', bytes: 0 };
+        if (!storedFull.ok) {
+          res.status(400).json({ error: storedFull.error });
+          return;
+        }
+        let thumbnailUrl = storedFull.url;
+        if (thumbRaw && isSafeProductImageRef(thumbRaw)) {
+          if (thumbRaw.startsWith('data:image/')) {
+            const storedThumb = await mediaStore.storeDataUrl(thumbRaw);
+            if (storedThumb.ok) thumbnailUrl = storedThumb.url;
+          } else {
+            thumbnailUrl = thumbRaw.trim();
+          }
+        }
+        uploaded.push({
+          fullUrl: storedFull.url,
+          thumbnailUrl,
+          storage: storedFull.storage,
+        });
+      }
+      res.json({ ok: true, items: uploaded });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to store uploaded media.',
+      });
+    }
+  });
+
+  const normalizeAdminProductRecord = async (
+    item: Record<string, unknown>,
+    existing: Record<string, unknown> | undefined,
+    acc: StoredAccount,
+    isOwner: boolean,
+    isScopedMerchant: boolean,
+    nowIso: string,
+    newlySubmittedForApproval: Array<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> => {
+    const pid = String(item.id);
+    const rawDept =
+      item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
+        ? item.department
+        : existing?.department === 'Men' || existing?.department === 'Women' || existing?.department === 'Kids'
+          ? existing.department
+          : 'Women';
+    const effectiveDept: BranchDepartment = isScopedMerchant
+      ? (acc.assignedBranch as BranchDepartment)
+      : (rawDept as BranchDepartment);
+
+    let approvalStatus: ApprovalStatus;
+    const approvalNote =
+      typeof item.approvalNote === 'string'
+        ? item.approvalNote
+        : typeof existing?.approvalNote === 'string'
+          ? existing.approvalNote
+          : undefined;
+    let approvedBy =
+      typeof item.approvedBy === 'string'
+        ? item.approvedBy
+        : typeof existing?.approvedBy === 'string'
+          ? existing.approvedBy
+          : undefined;
+    let approvedAt =
+      typeof item.approvedAt === 'string'
+        ? item.approvedAt
+        : typeof existing?.approvedAt === 'string'
+          ? existing.approvedAt
+          : undefined;
+    const submittedBy =
+      typeof item.submittedBy === 'string'
+        ? item.submittedBy
+        : typeof existing?.submittedBy === 'string'
+          ? existing.submittedBy
+          : acc.name;
+
+    if (isOwner) {
+      approvalStatus =
+        item.approvalStatus === 'pending_approval' ||
+        item.approvalStatus === 'rejected' ||
+        item.approvalStatus === 'approved'
+          ? item.approvalStatus
+          : existing
+            ? normalizeApprovalStatus(existing.approvalStatus)
+            : 'approved';
+      if (approvalStatus === 'approved' && !approvedBy) {
+        approvedBy = acc.name;
+        approvedAt = approvedAt || nowIso;
+      }
+    } else {
+      const prevStatus = existing ? normalizeApprovalStatus(existing.approvalStatus) : null;
+      if (!existing || prevStatus !== 'approved' || item.approvalStatus === 'pending_approval') {
+        approvalStatus = 'pending_approval';
+        if (!existing || prevStatus !== 'pending_approval') {
+          newlySubmittedForApproval.push({
+            ...item,
+            department: effectiveDept,
+            approvalStatus,
+            submittedBy,
+          });
+        }
+      } else {
+        approvalStatus = 'approved';
+      }
+    }
+
+    const rawImages = Array.isArray(item.images) ? item.images.filter(isSafeProductImageRef).slice(0, 8) : undefined;
+    const cleanImages = rawImages
+      ? await Promise.all(rawImages.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
+      : undefined;
+
+    const rawThumbnails = Array.isArray(item.thumbnails)
+      ? item.thumbnails.filter(isSafeProductImageRef).slice(0, 8)
+      : undefined;
+    const cleanThumbnails = rawThumbnails
+      ? await Promise.all(rawThumbnails.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
+      : undefined;
+
+    const rawThumbnail = isSafeProductImageRef(item.thumbnail) ? item.thumbnail.trim() : undefined;
+    const cleanThumbnail = rawThumbnail
+      ? await mediaStore.externalizeImageRef(rawThumbnail)
+      : cleanThumbnails?.[0] ?? cleanImages?.[0];
+
+    const { thumbnail: _rawThumb, thumbnails: _rawThumbs, images: _rawImgs, ...restItem } = item;
+    return {
+      ...restItem,
+      id: pid,
+      ...(cleanImages && cleanImages.length > 0 ? { images: cleanImages } : {}),
+      ...(cleanThumbnails && cleanThumbnails.length > 0 ? { thumbnails: cleanThumbnails } : {}),
+      ...(cleanThumbnail ? { thumbnail: cleanThumbnail } : {}),
+      department: effectiveDept,
+      approvalStatus,
+      approvalNote,
+      approvedBy,
+      approvedAt,
+      submittedBy,
+    };
+  };
+
+  app.post('/api/admin/products/upsert', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to save product.' });
+      return;
+    }
+    const rawProduct = req.body?.product;
+    if (!rawProduct || typeof rawProduct !== 'object' || typeof (rawProduct as { id?: unknown }).id !== 'string') {
+      res.status(400).json({ error: 'Valid product object with id is required.' });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const pid = String((rawProduct as { id: string }).id);
+    const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
+    const existing = existingIdx >= 0 ? existingCatalog[existingIdx] : undefined;
+    const isOwner = acc.role === 'owner';
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const nowIso = new Date().toISOString();
+    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
+
+    const normalized = await normalizeAdminProductRecord(
+      rawProduct as Record<string, unknown>,
+      existing,
+      acc,
+      isOwner,
+      isScopedMerchant,
+      nowIso,
+      newlySubmittedForApproval,
+    );
+
+    const nextCatalog =
+      existingIdx >= 0
+        ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
+        : [normalized, ...existingCatalog];
+    db.saveProducts(nextCatalog);
+
+    for (const pendingItem of newlySubmittedForApproval) {
+      const dept = (pendingItem.department as Department) || acc.assignedBranch;
+      const pname = String(pendingItem.name ?? pid);
+      const price = Number(pendingItem.price ?? 0);
+      db.createNotification({
+        title: `Approval Needed: ${pname}`,
+        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+        kind: 'approval',
+        productId: pid,
+        department: dept,
+        targetRole: 'owner',
+        actionType: 'approval',
+        itemSummary: buildItemSummaryFromProduct(pendingItem, {
+          productName: pname,
+          price,
+        }),
+      });
+    }
+
+    res.json({ ok: true, product: normalized, count: nextCatalog.length });
+  });
+
+  app.put('/api/admin/products', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to update catalog.' });
+      return;
+    }
+    const incoming = req.body?.products;
+    if (!Array.isArray(incoming)) {
+      res.status(400).json({ error: 'Products array is required.' });
+      return;
+    }
+    const existingCatalog = getCatalogForServer();
+    const existingMap = new Map<string, Record<string, unknown>>();
+    for (const p of existingCatalog) {
+      existingMap.set(String(p.id), p);
+    }
+
+    const isOwner = acc.role === 'owner';
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const nowIso = new Date().toISOString();
+    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
+
+    const filteredIncoming = incoming
+      .filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'),
+      )
+      .slice(0, 10_000);
+
+    const normalizedIncoming = await Promise.all(
+      filteredIncoming.map((item) =>
+        normalizeAdminProductRecord(
+          item,
+          existingMap.get(String(item.id)),
+          acc,
+          isOwner,
+          isScopedMerchant,
+          nowIso,
+          newlySubmittedForApproval,
+        ),
+      ),
+    );
+
+    let mergedCatalog: Array<Record<string, unknown>>;
+    if (isScopedMerchant) {
+      // Preserve other departments completely so a branch merchant cannot overwrite or drop them
+      const otherBranches = existingCatalog.filter((p) => p.department !== acc.assignedBranch);
+      mergedCatalog = [...otherBranches, ...normalizedIncoming];
+    } else {
+      mergedCatalog = normalizedIncoming;
+    }
+
+    db.saveProducts(mergedCatalog);
+
+    for (const pendingItem of newlySubmittedForApproval) {
+      const dept = (pendingItem.department as Department) || acc.assignedBranch;
+      const pid = String(pendingItem.id);
+      const pname = String(pendingItem.name ?? pid);
+      const price = Number(pendingItem.price ?? 0);
+      db.createNotification({
+        title: `Approval Needed: ${pname}`,
+        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+        kind: 'approval',
+        productId: pid,
+        department: dept,
+        targetRole: 'owner',
+        actionType: 'approval',
+        itemSummary: buildItemSummaryFromProduct(pendingItem, {
+          productName: pname,
+          price,
+        }),
+      });
+    }
+
+    const updatedCatalog = getCatalogForServer();
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+    res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
+  });
+
+  app.post('/api/admin/products/:id/approval', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
+      return;
+    }
+    const decisionRaw = req.body?.decision;
+    if (decisionRaw !== 'approved' && decisionRaw !== 'rejected' && decisionRaw !== 'pending_approval') {
+      res.status(400).json({ error: 'Decision must be "approved", "rejected", or "pending_approval".' });
+      return;
+    }
+    const decision: ApprovalStatus = decisionRaw;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
+    const productId = req.params.id;
+    const fullCatalog = getCatalogForServer();
+    const idx = fullCatalog.findIndex((p) => p.id === productId);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const target = fullCatalog[idx];
+    const updatedProduct: Record<string, unknown> = {
+      ...target,
+      approvalStatus: decision,
+      approvalNote: note || (decision === 'approved' ? undefined : target.approvalNote),
+      approvedBy: decision === 'approved' ? acc.name : undefined,
+      approvedAt: decision === 'approved' ? nowIso : undefined,
+      status: decision === 'approved' ? 'published' : target.status,
+    };
+    const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
+    db.saveProducts(nextCatalog);
+
+    const dept = (String(updatedProduct.department || 'Women') as Department);
+    const pname = String(updatedProduct.name ?? productId);
+    db.createNotification({
+      title: decision === 'approved' ? `Item Approved: ${pname}` : `Item Returned: ${pname}`,
+      titleAm: decision === 'approved' ? `ምርት ጸድቋል፦ ${pname}` : `ምርት ተመልሷል፦ ${pname}`,
+      body:
+        decision === 'approved'
+          ? `${acc.name} approved "${pname}" for live storefront publishing (${dept}).`
+          : `${acc.name} marked "${pname}" as ${decision === 'rejected' ? 'rejected' : 'pending'}.${note ? ` Note: ${note}` : ''}`,
+      bodyAm:
+        decision === 'approved'
+          ? `${acc.name} "${pname}" በቀጥታ እንዲታይ አጽድቀዋል።`
+          : `${acc.name} "${pname}" እንዲስተካከል መልሰዋል።${note ? ` ማስታወሻ፦ ${note}` : ''}`,
+      kind: 'approval',
+      productId,
+      department: dept,
+      targetRole: 'staff',
+      actionType: 'product',
+      itemSummary: buildItemSummaryFromProduct(updatedProduct, {
+        productName: pname,
+        price: Number(updatedProduct.price ?? 0),
+      }),
+    });
+
+    res.json({ ok: true, product: updatedProduct, products: getCatalogForServer() });
+  });
+
+  app.delete('/api/admin/products/:id', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Permission required to delete catalog items.' });
+      return;
+    }
+    const productId = req.params.id;
+    if (isMockupProduct(productId)) {
+      res.status(400).json({
+        error: 'Demo mock-up products cannot be deleted. You can clear uploaded items or edit details instead.',
+        errorAm: 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።',
+      });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const target = existingCatalog.find((p) => p.id === productId);
+    if (!target) {
+      res.status(404).json({ error: 'Product not found in catalog.' });
+      return;
+    }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.department !== acc.assignedBranch) {
+      res.status(403).json({ error: 'You can only delete products in your assigned branch.' });
+      return;
+    }
+
+    const filtered = existingCatalog.filter((p) => p.id !== productId);
+    db.saveProducts(filtered);
+
+    const updatedCatalog = getCatalogForServer();
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+
+    res.json({
+      ok: true,
+      deletedId: productId,
+      products: scopedResponse,
+    });
+  });
+
+  app.post('/api/admin/products/clear-uploaded', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Permission required to manage catalog.' });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const isOwner = acc.role === 'owner' || acc.assignedBranch === 'All';
+    const merchantBranch = acc.assignedBranch;
+
+    let clearedCount = 0;
+    const nextCatalog = existingCatalog.filter((p) => {
+      // Keep demo mock-up samples intact at all times
+      if (isMockupProduct(String(p.id))) {
+        return true;
+      }
+      // If branch scoped merchant, only delete products in their assigned department
+      if (!isOwner && p.department !== merchantBranch) {
+        return true;
+      }
+      clearedCount += 1;
+      return false;
+    });
+
+    db.saveProducts(nextCatalog);
+
+    const updatedCatalog = getCatalogForServer();
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+
+    res.json({
+      ok: true,
+      clearedCount,
+      products: scopedResponse,
+    });
+  });
+}
