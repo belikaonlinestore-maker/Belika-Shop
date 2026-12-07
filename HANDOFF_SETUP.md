@@ -12,7 +12,7 @@ Use this guide to run **Belika Shop** (Web Storefront + Express API + Expo Mobil
 ### Backend (`server.ts`, `serverDb.ts`, `serverAiRouter.ts`, `serverNotify.ts`, `serverCatalogSeed.ts`)
 - Express server on port `3000` (`tsx server.ts` in dev with `vite.middlewares`, static `dist/` in production).
 - SQLite persistence via `node:sqlite` (`serverDb.ts`).
-- Multi-provider AI routing (`serverAiRouter.ts`) supporting Gemini, Groq, OpenRouter, HuggingFace, and GitHub Models.
+- Server-side Gemini AI vision routing (`serverAiRouter.ts`) powered by Gemini (`GEMINI_API_KEY`).
 - Transactional email & Telegram alerts (`serverNotify.ts`).
 - Key routes:
   - `GET /api/health` → service & integration readiness
@@ -34,10 +34,11 @@ Use this guide to run **Belika Shop** (Web Storefront + Express API + Expo Mobil
 ## 2. Environment Variables (`.env.example`)
 Configure secrets in your runtime environment (never commit `.env` files):
 - `GEMINI_API_KEY` — Server-side Gemini AI key (AI auto-fill & camera search)
+- `BELIKA_OWNER_EMAIL` / `BELIKA_OWNER_PASSWORD` / `BELIKA_ADMIN_PASSCODE` — Auto-bootstrap & recover the Owner Admin account on fresh deploys (prevents Web/Expo from asking to set up Owner as new)
 - `GOOGLE_MAPS_API_KEY` — Google Maps Platform key (optional interactive map pin)
 - `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` — Optional Chapa online payments
 - `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` / `GMAIL_SMTP_USER` / `GMAIL_SMTP_APP_PASSWORD` — Optional notifications & email codes
-- `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_URL` — Optional Cloudflare R2 media storage
+- `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_URL` — Optional Cloudflare R2 media storage (recommended for persistent product photos across redeploys)
 
 ---
 

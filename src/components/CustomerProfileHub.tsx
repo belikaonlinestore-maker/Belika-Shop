@@ -21,10 +21,12 @@ import {
   Pencil,
   Phone,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Trash2,
   Truck,
   User,
@@ -33,6 +35,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  ActiveSessionInfo,
   AppNotification,
   AuthUser,
   CustomerAddress,
@@ -42,8 +45,11 @@ import {
   OrderStatus,
   PaymentMethod,
   Product,
+  ReturnRequest,
   StoreOrder,
+  UserPreferences,
 } from '../data/belikaCatalog';
+import { fileToOptimizedDataUrl } from '../utils/imageHelper';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
@@ -302,11 +308,289 @@ export function CustomerProfileHub({
   const [pwBusy, setPwBusy] = useState(false);
   const [pwFeedback, setPwFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Synced preferences state
+  const [prefLang, setPrefLang] = useState<Language>(currentUser.preferences?.language ?? language);
+  const [prefOrderAlerts, setPrefOrderAlerts] = useState(
+    currentUser.preferences?.orderAlerts ?? true,
+  );
+  const [prefRestockAlerts, setPrefRestockAlerts] = useState(
+    currentUser.preferences?.restockAlerts ?? true,
+  );
+  const [prefPromoAlerts, setPrefPromoAlerts] = useState(
+    currentUser.preferences?.promoAlerts ?? true,
+  );
+  const [prefBusy, setPrefBusy] = useState(false);
+  const [prefFeedback, setPrefFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Active sessions state
+  const [activeSessions, setActiveSessions] = useState<ActiveSessionInfo[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+  const [sessionFeedback, setSessionFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+
+  // Customer returns & size exchanges state
+  const [myReturns, setMyReturns] = useState<ReturnRequest[]>([]);
+  const [returnOrderId, setReturnOrderId] = useState<string | null>(null);
+  const [returnType, setReturnType] = useState<'exchange' | 'return'>('exchange');
+  const [returnItemKey, setReturnItemKey] = useState('');
+  const [returnQty, setReturnQty] = useState(1);
+  const [returnRequestedSize, setReturnRequestedSize] = useState('');
+  const [returnReason, setReturnReason] = useState('Wrong size / fit');
+  const [returnNote, setReturnNote] = useState('');
+  const [returnProof, setReturnProof] = useState<string>('');
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [returnFeedback, setReturnFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+
+  const authHeaders = (withJson = false): Record<string, string> => ({
+    ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+  });
+
+  const loadMyReturns = async () => {
+    try {
+      const res = await fetch('/api/returns', {
+        credentials: 'include',
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data?.returns)) {
+        setMyReturns(data.returns as ReturnRequest[]);
+      }
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  const loadActiveSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const res = await fetch('/api/auth/sessions', {
+        credentials: 'include',
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data?.sessions)) {
+        setActiveSessions(data.sessions as ActiveSessionInfo[]);
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
   useEffect(() => {
     setProfName(currentUser.name || '');
     setProfEmail(currentUser.email || '');
     setProfPhone(currentUser.phone || '');
-  }, [currentUser.id, currentUser.name, currentUser.email, currentUser.phone]);
+    setPrefLang(currentUser.preferences?.language ?? language);
+    setPrefOrderAlerts(currentUser.preferences?.orderAlerts ?? true);
+    setPrefRestockAlerts(currentUser.preferences?.restockAlerts ?? true);
+    setPrefPromoAlerts(currentUser.preferences?.promoAlerts ?? true);
+  }, [
+    currentUser.id,
+    currentUser.name,
+    currentUser.email,
+    currentUser.phone,
+    currentUser.preferences,
+    language,
+  ]);
+
+  useEffect(() => {
+    if (section === 'orders') {
+      void loadMyReturns();
+    } else if (section === 'security') {
+      void loadActiveSessions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, currentUser.id, authToken]);
+
+  const handleSavePreferences = async () => {
+    if (!onUpdateProfile) return;
+    setPrefBusy(true);
+    setPrefFeedback(null);
+    const nextPrefs: UserPreferences = {
+      language: prefLang,
+      orderAlerts: prefOrderAlerts,
+      restockAlerts: prefRestockAlerts,
+      promoAlerts: prefPromoAlerts,
+    };
+    try {
+      const res = await onUpdateProfile({ preferences: nextPrefs });
+      setPrefFeedback({
+        type: res.ok ? 'ok' : 'err',
+        text: res.ok
+          ? isEn
+            ? 'Preferences saved across your devices.'
+            : 'ምርጫዎችዎ በሁሉም መሳሪያዎችዎ ተቀምጠዋል።'
+          : res.message || (isEn ? 'Could not save preferences.' : 'ምርጫዎችን ማስቀመጥ አልተቻለም።'),
+      });
+    } finally {
+      setPrefBusy(false);
+    }
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    setSessionBusyId(sessionId);
+    setSessionFeedback(null);
+    try {
+      const res = await fetch(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authHeaders(false),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSessionFeedback({
+          type: 'err',
+          text: data?.error || (isEn ? 'Could not sign out device.' : 'መሳሪያውን ማውጣት አልተቻለም።'),
+        });
+        return;
+      }
+      if (data?.revokedCurrent) {
+        onSignOut();
+        return;
+      }
+      if (Array.isArray(data?.sessions)) {
+        setActiveSessions(data.sessions as ActiveSessionInfo[]);
+      } else {
+        setActiveSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      }
+      setSessionFeedback({
+        type: 'ok',
+        text: isEn ? 'Device signed out.' : 'መሳሪያው ከመለያ ወጥቷል።',
+      });
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    setSessionBusyId('__others__');
+    setSessionFeedback(null);
+    try {
+      const res = await fetch('/api/auth/sessions/revoke-others', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(true),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSessionFeedback({
+          type: 'err',
+          text: data?.error || (isEn ? 'Could not sign out other devices.' : 'ሌሎች መሳሪያዎችን ማውጣት አልተቻለም።'),
+        });
+        return;
+      }
+      if (Array.isArray(data?.sessions)) {
+        setActiveSessions(data.sessions as ActiveSessionInfo[]);
+      }
+      const count = Number(data?.revokedCount ?? 0);
+      setSessionFeedback({
+        type: 'ok',
+        text:
+          count > 0
+            ? isEn
+              ? `Signed out ${count} other device${count === 1 ? '' : 's'}.`
+              : `${count} ሌሎች መሳሪያዎች ከመለያ ወጥተዋል።`
+            : isEn
+              ? 'No other active sessions found.'
+              : 'ሌላ ንቁ መሳሪያ አልተገኘም።',
+      });
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const openReturnFormForOrder = (ord: StoreOrder) => {
+    const first = ord.items[0];
+    setReturnOrderId(ord.id);
+    setReturnType('exchange');
+    setReturnItemKey(first ? `${first.productId}::${first.variantId}` : '');
+    setReturnQty(1);
+    setReturnRequestedSize('');
+    setReturnReason('Wrong size / fit');
+    setReturnNote('');
+    setReturnProof('');
+    setReturnFeedback(null);
+  };
+
+  const handleReturnProofSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToOptimizedDataUrl(file, 720, 0.72);
+      if (dataUrl.length > 440_000) {
+        setReturnFeedback({
+          type: 'err',
+          text: isEn ? 'Photo is too large. Pick a smaller image.' : 'ፎቶው በጣም ትልቅ ነው፤ አነስ ያለ ይምረጡ።',
+        });
+        return;
+      }
+      setReturnProof(dataUrl);
+      setReturnFeedback(null);
+    } catch {
+      setReturnFeedback({
+        type: 'err',
+        text: isEn ? 'Could not read image file.' : 'ፎቶውን ማንበብ አልተቻለም።',
+      });
+    }
+  };
+
+  const handleSubmitReturn = async (ord: StoreOrder) => {
+    const matched = ord.items.find((it) => `${it.productId}::${it.variantId}` === returnItemKey) ?? ord.items[0];
+    if (!matched) return;
+    setReturnBusy(true);
+    setReturnFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(ord.id)}/returns`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(true),
+        body: JSON.stringify({
+          type: returnType,
+          reason: returnReason,
+          note: returnNote.trim() || undefined,
+          proofImage: returnProof || undefined,
+          items: [
+            {
+              productId: matched.productId,
+              variantId: matched.variantId,
+              quantity: Math.max(1, Math.min(matched.quantity, returnQty)),
+              requestedSize:
+                returnType === 'exchange' ? returnRequestedSize.trim() || undefined : undefined,
+            },
+          ],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.returnRequest) {
+        setReturnFeedback({
+          type: 'err',
+          text:
+            data?.error ||
+            (isEn ? 'Could not submit request.' : 'ጥያቄውን መላክ አልተቻለም።'),
+        });
+        return;
+      }
+      setMyReturns((prev) => [data.returnRequest as ReturnRequest, ...prev]);
+      setReturnOrderId(null);
+      setReturnProof('');
+      setReturnNote('');
+    } catch {
+      setReturnFeedback({
+        type: 'err',
+        text: isEn ? 'Network error submitting request.' : 'የኔትወርክ ስህተት ተፈጥሯል።',
+      });
+    } finally {
+      setReturnBusy(false);
+    }
+  };
 
   useEffect(() => {
     scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1686,6 +1970,61 @@ export function CustomerProfileHub({
                       </span>
                     </div>
 
+                    {ord.status === 'out-for-delivery' &&
+                      ord.deliveryPinRequired &&
+                      ord.deliveryPin && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-strong/30 bg-[#FAF8F5] px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-accent-strong">
+                              {isEn ? 'Delivery Confirmation PIN' : 'የርክክብ ማረጋገጫ ፒን'}
+                            </p>
+                            <p className="text-[11px] text-[#52525B]">
+                              {isEn
+                                ? 'Share this 4-digit code with the rider when handing over your package.'
+                                : 'ዕቃዎን ሲረከቡ ይህን ባለ 4 አሃዝ ኮድ ለአድራሹ ይስጡ።'}
+                            </p>
+                          </div>
+                          <span className="rounded-lg bg-charcoal px-3 py-1 font-mono text-base font-bold tracking-[0.2em] text-white tabular-nums">
+                            {ord.deliveryPin}
+                          </span>
+                        </div>
+                      )}
+
+                    {myReturns
+                      .filter((r) => r.orderId === ord.id)
+                      .map((ret) => (
+                        <div
+                          key={ret.id}
+                          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-[11px]"
+                        >
+                          <span className="font-medium text-charcoal">
+                            <strong className="font-mono">{ret.id}</strong> ·{' '}
+                            {ret.type === 'exchange'
+                              ? isEn
+                                ? 'Size Exchange'
+                                : 'የመጠን መቀየር'
+                              : isEn
+                                ? 'Return'
+                                : 'መመለስ'}{' '}
+                            ({ret.reason})
+                            {ret.resolutionNote ? ` — ${ret.resolutionNote}` : ''}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              ret.status === 'completed'
+                                ? 'bg-[#ECFDF5] text-success'
+                                : ret.status === 'approved'
+                                  ? 'bg-[#FEF3C7] text-accent-strong'
+                                  : ret.status === 'rejected'
+                                    ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                                    : 'bg-white text-charcoal border border-[#E5E7EB]'
+                            }`}
+                          >
+                            {ret.status}
+                          </span>
+                        </div>
+                      ))}
+
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {onOpenOrderById && (
                         <button
@@ -1705,6 +2044,16 @@ export function CustomerProfileHub({
                           {isEn ? 'Need Help?' : 'ድጋፍ ጠይቅ'}
                         </button>
                       )}
+                      {ord.status === 'completed' && returnOrderId !== ord.id && (
+                        <button
+                          type="button"
+                          onClick={() => openReturnFormForOrder(ord)}
+                          className={`inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-1.5 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-accent-strong hover:text-accent-strong ${FOCUS_RING}`}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>{isEn ? 'Return / Exchange' : 'መመለስ / መቀየር'}</span>
+                        </button>
+                      )}
                       {isCancelable && onCancelOrder && cancellingOrderId !== ord.id && (
                         <button
                           type="button"
@@ -1715,6 +2064,186 @@ export function CustomerProfileHub({
                         </button>
                       )}
                     </div>
+
+                    {returnOrderId === ord.id && (
+                      <div className="mt-3 space-y-2.5 rounded-xl border border-[#ECE8E2] bg-[#FAF8F5] p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-bold text-charcoal">
+                            {isEn ? 'Request Return or Size Exchange' : 'የመመለስ ወይም የመጠን መቀየር ጥያቄ'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setReturnOrderId(null)}
+                            className="text-[11px] font-semibold text-[#71717A] hover:text-charcoal"
+                          >
+                            {isEn ? 'Close' : 'ዝጋ'}
+                          </button>
+                        </div>
+
+                        {returnFeedback && (
+                          <p
+                            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                              returnFeedback.type === 'ok'
+                                ? 'border-[#BBF7D0] bg-[#ECFDF5] text-success'
+                                : 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                            }`}
+                          >
+                            {returnFeedback.text}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReturnType('exchange')}
+                            className={`min-h-[36px] rounded-lg border px-2.5 text-xs font-semibold ${
+                              returnType === 'exchange'
+                                ? 'border-charcoal bg-charcoal text-white'
+                                : 'border-[#E5E7EB] bg-white text-charcoal'
+                            }`}
+                          >
+                            {isEn ? 'Size Exchange' : 'መጠን ቀይር'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReturnType('return')}
+                            className={`min-h-[36px] rounded-lg border px-2.5 text-xs font-semibold ${
+                              returnType === 'return'
+                                ? 'border-charcoal bg-charcoal text-white'
+                                : 'border-[#E5E7EB] bg-white text-charcoal'
+                            }`}
+                          >
+                            {isEn ? 'Return & Refund' : 'መልስ / ገንዘብ ተመላሽ'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <select
+                            value={returnItemKey}
+                            onChange={(e) => {
+                              setReturnItemKey(e.target.value);
+                              setReturnQty(1);
+                            }}
+                            className="min-h-[38px] w-full min-w-0 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal sm:col-span-2"
+                          >
+                            {ord.items.map((it) => (
+                              <option
+                                key={`${it.productId}::${it.variantId}`}
+                                value={`${it.productId}::${it.variantId}`}
+                              >
+                                {products.find((p) => p.id === it.productId)?.name || it.productId} ({it.size} / {it.color}) × {it.quantity}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={
+                              ord.items.find(
+                                (it) => `${it.productId}::${it.variantId}` === returnItemKey,
+                              )?.quantity ?? 1
+                            }
+                            value={returnQty}
+                            onChange={(e) =>
+                              setReturnQty(Math.max(1, Number.parseInt(e.target.value, 10) || 1))
+                            }
+                            aria-label={isEn ? 'Quantity' : 'ብዛት'}
+                            className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs text-charcoal"
+                          />
+                        </div>
+
+                        {returnType === 'exchange' && (
+                          <input
+                            type="text"
+                            value={returnRequestedSize}
+                            onChange={(e) => setReturnRequestedSize(e.target.value)}
+                            placeholder={
+                              isEn ? 'Desired size (e.g. L, 42, Age 7-8)' : 'የሚፈልጉት መጠን (ለምሳሌ L, 42)'
+                            }
+                            className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal"
+                          />
+                        )}
+
+                        <select
+                          value={returnReason}
+                          onChange={(e) => setReturnReason(e.target.value)}
+                          className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal"
+                        >
+                          <option value="Wrong size / fit">
+                            {isEn ? 'Wrong size / fit' : 'መጠኑ አልተስማማም'}
+                          </option>
+                          <option value="Wrong item delivered">
+                            {isEn ? 'Wrong item delivered' : 'የተሳሳተ ዕቃ ደርሷል'}
+                          </option>
+                          <option value="Damaged or defect">
+                            {isEn ? 'Damaged or defect' : 'ጉዳት ወይም እንከን አለው'}
+                          </option>
+                          <option value="Changed my mind">
+                            {isEn ? 'Changed my mind' : 'ሀሳቤን ቀይሬያለሁ'}
+                          </option>
+                        </select>
+
+                        <input
+                          type="text"
+                          value={returnNote}
+                          onChange={(e) => setReturnNote(e.target.value)}
+                          placeholder={isEn ? 'Extra details (optional)' : 'ተጨማሪ ማብራሪያ (አማራጭ)'}
+                          className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-charcoal"
+                        />
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[11px] font-semibold text-charcoal hover:border-accent-strong">
+                            <Camera className="h-3.5 w-3.5 text-accent-strong" />
+                            <span>
+                              {returnProof
+                                ? isEn
+                                  ? 'Change Photo'
+                                  : 'ፎቶ ቀይር'
+                                : isEn
+                                  ? 'Add Photo Proof (Optional)'
+                                  : 'ፎቶ አያይዝ (አማራጭ)'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              onChange={(e) => void handleReturnProofSelected(e)}
+                              className="sr-only"
+                            />
+                          </label>
+                          {returnProof && (
+                            <img
+                              src={returnProof}
+                              alt="Proof preview"
+                              className="h-9 w-9 rounded-md border border-[#E5E7EB] object-cover"
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={returnBusy}
+                            onClick={() => void handleSubmitReturn(ord)}
+                            className="min-h-[38px] rounded-lg bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-55"
+                          >
+                            {returnBusy
+                              ? isEn
+                                ? 'Submitting…'
+                                : 'በመላክ ላይ…'
+                              : isEn
+                                ? 'Submit Request'
+                                : 'ጥያቄ ላክ'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReturnOrderId(null)}
+                            className="min-h-[38px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal"
+                          >
+                            {isEn ? 'Cancel' : 'ተው'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {cancellingOrderId === ord.id && (
                       <div className="mt-3 space-y-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs">
@@ -2478,6 +3007,173 @@ export function CustomerProfileHub({
                     : 'የይለፍ ቃል አዘምን'}
               </button>
             </form>
+
+            {/* Synced Language & Alert Preferences */}
+            {onUpdateProfile && (
+              <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-accent-strong" />
+                  <h4 className="text-[15px] font-bold text-charcoal">
+                    {isEn ? 'Language & Alert Preferences' : 'የቋንቋ እና የማሳወቂያ ምርጫዎች'}
+                  </h4>
+                </div>
+                {prefFeedback && (
+                  <p
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                      prefFeedback.type === 'ok'
+                        ? 'border-[#BBF7D0] bg-[#ECFDF5] text-success'
+                        : 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                    }`}
+                  >
+                    {prefFeedback.text}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPrefLang('en')}
+                    className={`min-h-[38px] rounded-lg border text-xs font-semibold ${
+                      prefLang === 'en'
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-[#E5E7EB] bg-[#FAF8F5] text-charcoal'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrefLang('am')}
+                    className={`min-h-[38px] rounded-lg border text-xs font-semibold ${
+                      prefLang === 'am'
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-[#E5E7EB] bg-[#FAF8F5] text-charcoal'
+                    }`}
+                  >
+                    አማርኛ (Amharic)
+                  </button>
+                </div>
+                <div className="space-y-2 text-xs text-charcoal">
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-[#FAF8F5] px-3 py-2.5">
+                    <span>{isEn ? 'Order & delivery updates' : 'የትዕዛዝ እና የማድረስ መረጃዎች'}</span>
+                    <input
+                      type="checkbox"
+                      checked={prefOrderAlerts}
+                      onChange={(e) => setPrefOrderAlerts(e.target.checked)}
+                      className="h-4 w-4 accent-[#D9741F]"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-[#FAF8F5] px-3 py-2.5">
+                    <span>{isEn ? 'Back-in-stock waitlist alerts' : 'ዕቃ ሲገባ ማሳወቂያ'}</span>
+                    <input
+                      type="checkbox"
+                      checked={prefRestockAlerts}
+                      onChange={(e) => setPrefRestockAlerts(e.target.checked)}
+                      className="h-4 w-4 accent-[#D9741F]"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-[#FAF8F5] px-3 py-2.5">
+                    <span>{isEn ? 'Promo codes & seasonal drops' : 'የቅናሽ ኮዶች እና አዲስ ዕቃዎች'}</span>
+                    <input
+                      type="checkbox"
+                      checked={prefPromoAlerts}
+                      onChange={(e) => setPrefPromoAlerts(e.target.checked)}
+                      className="h-4 w-4 accent-[#D9741F]"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={prefBusy}
+                  onClick={() => void handleSavePreferences()}
+                  className={`min-h-[42px] w-full rounded-lg bg-charcoal py-2 text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-55 ${FOCUS_RING}`}
+                >
+                  {prefBusy
+                    ? isEn
+                      ? 'Saving…'
+                      : 'በማስቀመጥ ላይ…'
+                    : isEn
+                      ? 'Save Preferences'
+                      : 'ምርጫዎችን አስቀምጥ'}
+                </button>
+              </div>
+            )}
+
+            {/* Active Sessions & Remote Sign-Out */}
+            <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-accent-strong" />
+                  <h4 className="text-[15px] font-bold text-charcoal">
+                    {isEn ? 'Active Sessions' : 'ንቁ መሳሪያዎች'}
+                  </h4>
+                </div>
+                {activeSessions.some((s) => !s.isCurrent) && (
+                  <button
+                    type="button"
+                    disabled={sessionBusyId === '__others__'}
+                    onClick={() => void handleRevokeOtherSessions()}
+                    className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                  >
+                    {isEn ? 'Sign Out Other Devices' : 'ሌሎችን አውጣ'}
+                  </button>
+                )}
+              </div>
+
+              {sessionFeedback && (
+                <p
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                    sessionFeedback.type === 'ok'
+                      ? 'border-[#BBF7D0] bg-[#ECFDF5] text-success'
+                      : 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                  }`}
+                >
+                  {sessionFeedback.text}
+                </p>
+              )}
+
+              {sessionsLoading && activeSessions.length === 0 ? (
+                <p className="py-3 text-center text-xs text-[#71717A]">
+                  {isEn ? 'Loading signed-in devices…' : 'መሳሪያዎች በመጫን ላይ…'}
+                </p>
+              ) : activeSessions.length === 0 ? (
+                <p className="py-3 text-center text-xs text-[#71717A]">
+                  {isEn ? 'Only this current session is active.' : 'ይህ መሳሪያ ብቻ ንቁ ነው።'}
+                </p>
+              ) : (
+                <div className="divide-y divide-[#ECE8E2] rounded-lg border border-[#ECE8E2]">
+                  {activeSessions.map((sess) => (
+                    <div
+                      key={sess.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-charcoal">{sess.deviceLabel}</span>
+                          {sess.isCurrent && (
+                            <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-success">
+                              {isEn ? 'This device' : 'ይህ መሳሪያ'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#71717A]">
+                          {isEn ? 'Last active' : 'መጨረሻ የታየበት'} {formatShortDate(sess.lastSeenAt || sess.createdAt)}
+                        </p>
+                      </div>
+                      {!sess.isCurrent && (
+                        <button
+                          type="button"
+                          disabled={sessionBusyId === sess.id}
+                          onClick={() => void handleRevokeSession(sess.id)}
+                          className="min-h-[32px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-[#B91C1C] hover:border-[#FECACA] hover:bg-[#FEF2F2] disabled:opacity-50"
+                        >
+                          {isEn ? 'Sign Out' : 'አውጣ'}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"

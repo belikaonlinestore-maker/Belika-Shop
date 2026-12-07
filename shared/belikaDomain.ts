@@ -960,6 +960,22 @@ export type WorkspaceActivityItem = {
   createdAt: string;
 };
 
+export type UserPreferences = {
+  language?: Language;
+  orderAlerts?: boolean;
+  promoAlerts?: boolean;
+  restockAlerts?: boolean;
+};
+
+export type ActiveSessionInfo = {
+  id: string;
+  deviceLabel: string;
+  createdAt: string;
+  lastSeenAt?: string;
+  expiresAt: number;
+  isCurrent: boolean;
+};
+
 export type AuthUser = {
   id: string;
   name: string;
@@ -974,6 +990,7 @@ export type AuthUser = {
   emailVerified?: boolean;
   mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
+  preferences?: UserPreferences;
   lastLoginAt?: string;
   lastSeenAt?: string;
   active: boolean;
@@ -1173,10 +1190,26 @@ export type PromoCode = {
   type: 'percent' | 'fixed';
   value: number;
   minSubtotal?: number;
+  expiresAt?: string;
+  maxUses?: number;
+  perCustomerLimit?: number;
+  usedCount?: number;
   label: string;
   labelAm: string;
   active: boolean;
 };
+
+export function isPromoExpired(
+  promo: Pick<PromoCode, 'expiresAt'> | null | undefined,
+  nowMs = Date.now(),
+): boolean {
+  const raw = promo?.expiresAt?.trim();
+  if (!raw) return false;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return false;
+  return nowMs > parsed;
+}
 
 export type CustomerProfile = {
   name: string;
@@ -1229,10 +1262,52 @@ export type StoreOrder = {
   status: OrderStatus;
   deliveryRiderName?: string;
   deliveryRiderPhone?: string;
+  deliveryPinRequired?: boolean;
+  deliveryPin?: string;
+  deliveryPinVerifiedAt?: string;
+  deliveryPinVerifiedBy?: string;
   cancellationReason?: string;
   note?: string;
   createdAt: string;
   statusUpdatedAt?: string;
+};
+
+export type ReturnRequestType = 'return' | 'exchange';
+export type ReturnRequestStatus = 'requested' | 'approved' | 'rejected' | 'completed';
+
+export type ReturnRequestItem = {
+  productId: string;
+  variantId: string;
+  productName: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  requestedSize?: string;
+  requestedColor?: string;
+};
+
+export type ReturnRequest = {
+  id: string;
+  orderId: string;
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  department: Department;
+  type: ReturnRequestType;
+  reason: string;
+  note?: string;
+  proofImage?: string;
+  items: ReturnRequestItem[];
+  refundAmount: number;
+  status: ReturnRequestStatus;
+  resolutionNote?: string;
+  restocked?: boolean;
+  restockedAt?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type StockMovement = {

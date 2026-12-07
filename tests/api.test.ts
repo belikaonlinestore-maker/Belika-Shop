@@ -63,14 +63,18 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     return res.body.token as string;
   }
 
-  async function registerCustomer(identifier: string, name = 'Test Customer') {
+  async function registerCustomer(
+    identifier: string,
+    name = 'Test Customer',
+    password = 'customer-password-123',
+  ) {
     const res = await request(ctx.app)
       .post('/api/auth/register')
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({
         name,
         identifier,
-        password: 'customer-password-123',
+        password,
       });
     expect(res.status).toBe(201);
     return {
@@ -255,11 +259,11 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send(forgedPayload);
 
     expect(first.status).toBe(201);
-    // cargo = 4500 ETB; BELIKA10 = 10% (450 ETB) -> 4050 ETB; default Addis delivery under 5000 = 220 ETB -> total 4270 ETB
+    // cargo = 4500 ETB; BELIKA10 = 10% (450 ETB) -> 4050 ETB; Women branch flatRate under 5000 = 150 ETB -> total 4200 ETB
     expect(first.body.order.subtotal).toBe(4500);
     expect(first.body.order.discountAmount).toBe(450);
-    expect(first.body.order.estimatedDeliveryFee).toBe(220);
-    expect(first.body.order.total).toBe(4270);
+    expect(first.body.order.estimatedDeliveryFee).toBe(150);
+    expect(first.body.order.total).toBe(4200);
 
     const replay = await request(ctx.app)
       .post('/api/orders')
@@ -363,7 +367,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       });
     expect(orderOne.status).toBe(201);
 
-    const orderTwo = await request(ctx.app)
+    // With atomic 2-hour soft stock hold, a second order for qty 2 (3 + 2 > 4) is blocked immediately with 409
+    const blockedOrderTwo = await request(ctx.app)
       .post('/api/orders')
       .set('Authorization', `Bearer ${cust.token}`)
       .set('X-Requested-With', 'XMLHttpRequest')
@@ -374,7 +379,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
         paymentMethod: 'cod',
         items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 2 }],
       });
-    expect(orderTwo.status).toBe(201);
+    expect(blockedOrderTwo.status).toBe(409);
 
     // Confirming orderOne deducts stock 4 -> 1
     const confirmOne = await request(ctx.app)
@@ -388,14 +393,6 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       ?.variants.find((v) => v.id === 'cargo-v0-0')?.stock;
     expect(cargoAfterConfirm).toBe(1);
 
-    // Confirming orderTwo (qty 2 > remaining 1) must reject with 409
-    const confirmTwo = await request(ctx.app)
-      .patch(`/api/orders/${orderTwo.body.order.id}/status`)
-      .set('Authorization', `Bearer ${ownerToken}`)
-      .set('X-Requested-With', 'XMLHttpRequest')
-      .send({ status: 'confirmed' });
-    expect(confirmTwo.status).toBe(409);
-
     // Customer cancels confirmed orderOne -> restores stock 1 -> 4
     const cancelOne = await request(ctx.app)
       .post(`/api/orders/${orderOne.body.order.id}/cancel`)
@@ -408,7 +405,20 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       ?.variants.find((v) => v.id === 'cargo-v0-0')?.stock;
     expect(cargoAfterCancel).toBe(4);
 
-    // Now confirm and complete orderTwo, then verify completed -> cancelled returns 409
+    // Now place, confirm, and complete orderTwo (qty 2 <= restored 4), then verify completed -> cancelled returns 409
+    const orderTwo = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Stock Tester',
+        customerPhone: '0955555555',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 2 }],
+      });
+    expect(orderTwo.status).toBe(201);
+
     const confirmTwoOk = await request(ctx.app)
       .patch(`/api/orders/${orderTwo.body.order.id}/status`)
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -543,6 +553,12 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send({ identifier: 'menstaff@belika.et', password: '123456' });
     expect(menLogin.status).toBe(200);
     const menToken = menLogin.body.token as string;
+    const menPinSwap = await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+    expect(menPinSwap.status).toBe(200);
 
     const womenLogin = await request(ctx.app)
       .post('/api/auth/login')
@@ -550,6 +566,12 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send({ identifier: 'womenstaff@belika.et', password: '123456' });
     expect(womenLogin.status).toBe(200);
     const womenToken = womenLogin.body.token as string;
+    const womenPinSwap = await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${womenToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+    expect(womenPinSwap.status).toBe(200);
 
     // 1. Department scoping on GET /api/admin/products
     const menAdminCatalog = await request(ctx.app)
@@ -759,6 +781,34 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({ identifier: 'mencsv@belika.et', password: '123456' });
     const menToken = menLogin.body.token as string;
+    await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+
+    // Enable Chapa on the Women branch so checkout accepts paymentMethod='chapa'
+    const currentBranchesRes = await request(ctx.app).get('/api/store/branches');
+    const updatedBranches = {
+      ...currentBranchesRes.body.branches,
+      Women: {
+        ...currentBranchesRes.body.branches.Women,
+        paymentAccounts: {
+          ...(currentBranchesRes.body.branches.Women.paymentAccounts ?? {}),
+          chapa: 'BELIKA-CHAPA-MERCHANT',
+        },
+        paymentActive: {
+          ...(currentBranchesRes.body.branches.Women.paymentActive ?? {}),
+          chapa: true,
+        },
+      },
+    };
+    const enableChapaRes = await request(ctx.app)
+      .put('/api/admin/branches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ branches: updatedBranches });
+    expect(enableChapaRes.status).toBe(200);
 
     // 2. Signed Chapa webhook test (with mocked fetch and restored env)
     const origWebhookSecret = process.env.CHAPA_WEBHOOK_SECRET;
@@ -1019,6 +1069,13 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     const expoZip = await JSZip.loadAsync(expoRes.body as Buffer);
     expect(expoZip.file('App.tsx')).toBeTruthy();
     expect(expoZip.file('package.json')).toBeTruthy();
+    expect(expoZip.file('metro.config.js')).toBeTruthy();
+    expect(expoZip.file('src/domain.ts')).toBeTruthy();
+    expect(expoZip.file('src/styles.ts')).toBeTruthy();
+    expect(expoZip.file('src/shared/belikaDomain.ts')).toBeTruthy();
+    const zippedDomain = await expoZip.file('src/domain.ts')!.async('string');
+    expect(zippedDomain).toContain('./shared/belikaDomain');
+    expect(zippedDomain).not.toContain('../../shared/belikaDomain');
 
     const ticketRes = await request(ctx.app)
       .post('/api/export/ticket')
@@ -1173,7 +1230,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-04');
+    expect(jsonRes.body.report?.version).toBe('v2.3.0');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-07');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(6);
 
@@ -1334,6 +1392,12 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send({ identifier: 'finance_kidus@belika.et', password: '123456' });
     expect(financeLogin.status).toBe(200);
     const financeToken = financeLogin.body.token as string;
+    const financePinSwap = await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${financeToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+    expect(financePinSwap.status).toBe(200);
 
     // Finance staff CAN verify payment
     const financeVerifyRes = await request(ctx.app)
@@ -1991,14 +2055,20 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .send({ passcode: 'wrong' });
     expect(limitedAfterRestart.status).toBe(429);
 
-    // 10 consecutive failed password attempts trigger persistent lockout (429 even with correct password)
-    for (let i = 0; i < 10; i += 1) {
+    // 5 consecutive failed password attempts trigger persistent lockout (401 on 1..4, 429 on 5th & subsequent even with correct password)
+    for (let i = 0; i < 4; i += 1) {
       const fail = await request(ctx.app)
         .post('/api/auth/login')
         .set('X-Requested-With', 'XMLHttpRequest')
         .send({ identifier: '0977112233', password: 'wrong-password' });
       expect(fail.status).toBe(401);
     }
+    const fifthFail = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '0977112233', password: 'wrong-password' });
+    expect(fifthFail.status).toBe(429);
+
     const lockedRes = await request(ctx.app)
       .post('/api/auth/login')
       .set('X-Requested-With', 'XMLHttpRequest')
@@ -2035,6 +2105,30 @@ describe('Belika Store API security, checkout, payment verification, and stock l
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })) as typeof fetch;
+
+      // Enable Chapa on Women branch for this test
+      const brRes = await request(ctx.app).get('/api/store/branches');
+      const saveBrRes = await request(ctx.app)
+        .put('/api/admin/branches')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          branches: {
+            ...brRes.body.branches,
+            Women: {
+              ...brRes.body.branches.Women,
+              paymentAccounts: {
+                ...(brRes.body.branches.Women.paymentAccounts ?? {}),
+                chapa: 'BELIKA-CHAPA-MERCHANT',
+              },
+              paymentActive: {
+                ...(brRes.body.branches.Women.paymentActive ?? {}),
+                chapa: true,
+              },
+            },
+          },
+        });
+      expect(saveBrRes.status).toBe(200);
 
       // Create Chapa order (cargo = ETB 4,500)
       const orderRes = await request(ctx.app)
@@ -2257,6 +2351,657 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({ status: 'resolved' });
     expect(closeAttempt.status).toBe(403);
+  });
+
+  it('applies custom branch deliveryPricing overrides inside POST /api/orders', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0912345678', 'Delivery Pricing Tester');
+
+    const brRes = await request(ctx.app).get('/api/store/branches');
+    expect(brRes.status).toBe(200);
+    const saveBr = await request(ctx.app)
+      .put('/api/admin/branches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        branches: {
+          ...brRes.body.branches,
+          Women: {
+            ...brRes.body.branches.Women,
+            deliveryPricing: {
+              flatRate: 275,
+              freeThreshold: 12000,
+              areaRates: {
+                gerji: 330,
+              },
+            },
+          },
+        },
+      });
+    expect(saveBr.status).toBe(200);
+
+    // Custom areaRate match via deliveryAddress (cargo = ETB 4,500 < 12,000 threshold -> fee 330)
+    const areaOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        department: 'Women',
+        customerName: 'Delivery Pricing Tester',
+        customerPhone: '0912345678',
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        deliverySubcity: 'Bole',
+        deliveryAddress: 'Gerji Mebrat Hail',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect([200, 201]).toContain(areaOrder.status);
+    expect(areaOrder.body.order.estimatedDeliveryFee).toBe(330);
+    expect(areaOrder.body.order.total).toBe(4830);
+
+    // Custom flatRate when areaRates do not match (fee 275)
+    const flatOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        department: 'Women',
+        customerName: 'Delivery Pricing Tester',
+        customerPhone: '0912345678',
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        deliverySubcity: 'Yeka',
+        deliveryAddress: 'Signal Area',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect([200, 201]).toContain(flatOrder.status);
+    expect(flatOrder.body.order.estimatedDeliveryFee).toBe(275);
+    expect(flatOrder.body.order.total).toBe(4775);
+  });
+
+  it('enforces atomic 2-hour soft inventory reservation holds and releases stock on cancel', async () => {
+    const ownerToken = await claimOwner();
+    const custA = await registerCustomer('0911112233', 'Buyer A');
+    const custB = await registerCustomer('0911114455', 'Buyer B');
+
+    // Bring cargo-v0-0 (seeded at stock=4) down to exactly 1 unit
+    const adjustRes = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', difference: -3, reason: 'Set last unit' });
+    expect(adjustRes.status).toBe(200);
+
+    // First shopper places pending order for the last unit -> succeeds
+    const firstOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer A',
+        customerPhone: '0911112233',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect([200, 201]).toContain(firstOrder.status);
+
+    // Second shopper tries to buy the same last unit while first order is held -> 409 Conflict
+    const secondOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custB.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer B',
+        customerPhone: '0911114455',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(secondOrder.status).toBe(409);
+    expect(String(secondOrder.body.error || '').toLowerCase()).toContain('reserved');
+
+    // Cancel first order -> hold releases immediately and second shopper can order
+    const cancelRes = await request(ctx.app)
+      .post(`/api/orders/${firstOrder.body.order.id}/cancel`)
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ reason: 'Changed mind' });
+    expect(cancelRes.status).toBe(200);
+
+    const retryOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custB.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer B',
+        customerPhone: '0911114455',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect([200, 201]).toContain(retryOrder.status);
+  });
+
+  it('restricts encrypted SQLite backup routes strictly to Owner and supports create/verify/download', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0922334455', 'Backup Gate Customer');
+
+    const prevKey = process.env.BELIKA_BACKUP_KEY;
+    const prevDir = process.env.BELIKA_BACKUP_DIR;
+    const testBackupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-api-bk-'));
+    try {
+      process.env.BELIKA_BACKUP_KEY = crypto.randomBytes(32).toString('hex');
+      process.env.BELIKA_BACKUP_DIR = testBackupDir;
+
+      // Guests & customers are blocked (403)
+      expect((await request(ctx.app).get('/api/admin/backups')).status).toBe(403);
+      expect(
+        (await request(ctx.app).get('/api/admin/backups').set('Authorization', `Bearer ${cust.token}`)).status,
+      ).toBe(403);
+      expect(
+        (
+          await request(ctx.app)
+            .post('/api/admin/backups/create')
+            .set('Authorization', `Bearer ${cust.token}`)
+            .set('X-Requested-With', 'XMLHttpRequest')
+        ).status,
+      ).toBe(403);
+
+      // Owner creates & verifies an encrypted snapshot
+      const createRes = await request(ctx.app)
+        .post('/api/admin/backups/create')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.backup?.verified).toBe(true);
+      const fileName = createRes.body.backup.fileName as string;
+      expect(fileName.endsWith('.sqlite.enc')).toBe(true);
+
+      // List returns created snapshot metadata without leaking key material
+      const listRes = await request(ctx.app)
+        .get('/api/admin/backups')
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.keyConfigured).toBe(true);
+      expect(JSON.stringify(listRes.body)).not.toContain(process.env.BELIKA_BACKUP_KEY);
+      expect(listRes.body.backups.some((b: { fileName: string }) => b.fileName === fileName)).toBe(true);
+
+      // Path traversal attempt is rejected (400)
+      const travRes = await request(ctx.app)
+        .post('/api/admin/backups/verify')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ fileName: '../.env' });
+      expect(travRes.status).toBe(400);
+
+      // Verify succeeds
+      const verRes = await request(ctx.app)
+        .post('/api/admin/backups/verify')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ fileName });
+      expect(verRes.status).toBe(200);
+      expect(verRes.body.valid).toBe(true);
+
+      // Ticketed encrypted download works once, then rejects reuse
+      const tkRes = await request(ctx.app)
+        .post('/api/export/ticket')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ kind: 'db-backup' });
+      expect(tkRes.status).toBe(200);
+      const dlRes = await request(ctx.app).get(
+        `/api/admin/backups/download/${encodeURIComponent(fileName)}?ticket=${encodeURIComponent(tkRes.body.ticket)}`,
+      );
+      expect(dlRes.status).toBe(200);
+      const dlReuse = await request(ctx.app).get(
+        `/api/admin/backups/download/${encodeURIComponent(fileName)}?ticket=${encodeURIComponent(tkRes.body.ticket)}`,
+      );
+      expect(dlReuse.status).toBe(403);
+    } finally {
+      if (prevKey === undefined) delete process.env.BELIKA_BACKUP_KEY;
+      else process.env.BELIKA_BACKUP_KEY = prevKey;
+      if (prevDir === undefined) delete process.env.BELIKA_BACKUP_DIR;
+      else process.env.BELIKA_BACKUP_DIR = prevDir;
+      fs.rmSync(testBackupDir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces promo expiry dates, maxUses, perCustomerLimit, and live usedCount atomically', async () => {
+    const ownerToken = await claimOwner();
+    const custA = await registerCustomer('0915000111', 'Promo Shopper A');
+    const custB = await registerCustomer('0915000222', 'Promo Shopper B');
+    const custC = await registerCustomer('0915000333', 'Promo Shopper C');
+
+    const savePromos = await request(ctx.app)
+      .put('/api/admin/promos')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        promos: [
+          {
+            code: 'OLD2020',
+            type: 'percent',
+            value: 15,
+            expiresAt: '2020-01-01',
+            label: 'Expired Promo',
+            labelAm: 'ጊዜው ያለፈበት',
+            active: true,
+          },
+          {
+            code: 'LIMITED2',
+            type: 'fixed',
+            value: 500,
+            minSubtotal: 1000,
+            expiresAt: '2099-12-31',
+            maxUses: 2,
+            perCustomerLimit: 1,
+            label: 'ETB 500 Off Limited',
+            labelAm: '500 ብር ቅናሽ',
+            active: true,
+          },
+        ],
+      });
+    expect(savePromos.status).toBe(200);
+
+    const placeWithPromo = (token: string, phone: string, code: string) =>
+      request(ctx.app)
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          department: 'Women',
+          customerName: 'Promo Buyer',
+          customerPhone: phone,
+          fulfillment: 'pickup',
+          paymentMethod: 'cod',
+          promoCode: code,
+          items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+        });
+
+    // Expired promo rejected
+    const expiredRes = await placeWithPromo(custA.token, '0915000111', 'OLD2020');
+    expect(expiredRes.status).toBe(400);
+    expect(String(expiredRes.body.error).toLowerCase()).toContain('expired');
+
+    // First redemption by Customer A succeeds
+    const okA = await placeWithPromo(custA.token, '0915000111', 'LIMITED2');
+    expect([200, 201]).toContain(okA.status);
+    expect(okA.body.order.discountAmount).toBe(500);
+
+    // Second redemption by same Customer A blocked by perCustomerLimit = 1
+    const dupA = await placeWithPromo(custA.token, '0915000111', 'LIMITED2');
+    expect(dupA.status).toBe(400);
+    expect(String(dupA.body.error).toLowerCase()).toContain('limit');
+
+    // First redemption by Customer B succeeds (total uses now 2/2)
+    const okB = await placeWithPromo(custB.token, '0915000222', 'LIMITED2');
+    expect([200, 201]).toContain(okB.status);
+
+    // GET /api/promos reports live usedCount = 2
+    const listRes = await request(ctx.app).get('/api/promos');
+    expect(listRes.status).toBe(200);
+    const limitedRow = listRes.body.promos.find((p: { code: string }) => p.code === 'LIMITED2');
+    expect(limitedRow?.usedCount).toBe(2);
+
+    // Customer C blocked by maxUses = 2
+    const blockedC = await placeWithPromo(custC.token, '0915000333', 'LIMITED2');
+    expect(blockedC.status).toBe(400);
+    expect(String(blockedC.body.error).toLowerCase()).toContain('maximum');
+
+    // Cancel Customer B's order -> frees 1 slot -> Customer C succeeds
+    const cancelB = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(okB.body.order.id)}/cancel`)
+      .set('Authorization', `Bearer ${custB.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ reason: 'Changed mind' });
+    expect(cancelB.status).toBe(200);
+
+    const okC = await placeWithPromo(custC.token, '0915000333', 'LIMITED2');
+    expect([200, 201]).toContain(okC.status);
+  });
+
+  it('generates, masks, verifies, and allows audited Owner override for 4-digit delivery PIN', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0916000111', 'PIN Shopper');
+
+    // Create a Women branch merchant & rotate temp PIN
+    const createStaff = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'PIN Branch Rider',
+        identifier: 'pinrider',
+        password: 'temp-pin-1234',
+        assignedBranch: 'All',
+        department: 'Operations',
+      });
+    expect([200, 201]).toContain(createStaff.status);
+    const staffLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'pinrider', password: 'temp-pin-1234' });
+    const staffToken = staffLogin.body.token as string;
+    await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: 'temp-pin-1234', newPin: 'rotated-pin-5678' });
+
+    const ordRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        department: 'Women',
+        customerName: 'PIN Shopper',
+        customerPhone: '0916000111',
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect([200, 201]).toContain(ordRes.status);
+    const orderId = ordRes.body.order.id as string;
+
+    // Confirm then dispatch with requireDeliveryPin: true
+    await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'confirmed' });
+
+    const dispRes = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'out-for-delivery', deliveryRiderName: 'Dawit', requireDeliveryPin: true });
+    expect(dispRes.status).toBe(200);
+    expect(dispRes.body.order.deliveryPinRequired).toBe(true);
+    // Masked from non-owner merchant!
+    expect(dispRes.body.order.deliveryPin).toBeUndefined();
+
+    // Masked on staff GET /api/orders too
+    const staffOrders = await request(ctx.app)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${staffToken}`);
+    const staffOrd = staffOrders.body.orders.find((o: { id: string }) => o.id === orderId);
+    expect(staffOrd?.deliveryPin).toBeUndefined();
+
+    // Visible to the customer who owns the order
+    const custOrders = await request(ctx.app)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`);
+    const custOrd = custOrders.body.orders.find((o: { id: string }) => o.id === orderId);
+    expect(custOrd?.deliveryPin).toMatch(/^\d{4}$/);
+    const realPin = custOrd.deliveryPin as string;
+
+    // Staff cannot complete without PIN or with wrong PIN
+    const noPinRes = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed' });
+    expect(noPinRes.status).toBe(400);
+
+    const wrongPin = realPin === '1111' ? '2222' : '1111';
+    const badPinRes = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed', deliveryPin: wrongPin });
+    expect(badPinRes.status).toBe(400);
+
+    // Merchant cannot use Owner bypass flag
+    const merchBypass = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed', bypassDeliveryPin: true });
+    expect(merchBypass.status).toBe(400);
+
+    // Valid 4-digit PIN completes the order
+    const okComp = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed', deliveryPin: realPin });
+    expect(okComp.status).toBe(200);
+    expect(okComp.body.order.deliveryPinVerifiedAt).toBeTruthy();
+
+    // Unauthenticated public tracking never leaks deliveryPin
+    const trackRes = await request(ctx.app)
+      .get('/api/orders/track')
+      .query({ orderId, phone: '0916000111' });
+    expect(trackRes.status).toBe(200);
+    expect(trackRes.body.order.deliveryPin).toBeUndefined();
+  });
+
+  it('supports post-delivery Return & Size Exchange requests with atomic variant restock and idempotency', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('0917000111', 'Return Shopper');
+    const stranger = await registerCustomer('0917000999', 'Other Shopper');
+
+    const beforeProducts = await request(ctx.app).get('/api/products');
+    const cargoBefore = beforeProducts.body.products.find((p: { id: string }) => p.id === 'cargo');
+    const stockBefore = cargoBefore.variants.find((v: { id: string }) => v.id === 'cargo-v0-0').stock as number;
+
+    const ordRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        department: 'Men',
+        customerName: 'Return Shopper',
+        customerPhone: '0917000111',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 2 }],
+      });
+    const orderId = ordRes.body.order.id as string;
+
+    // Cannot request return before delivery is completed
+    const earlyRet = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(orderId)}/returns`)
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        type: 'exchange',
+        reason: 'Wrong size / fit',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1, requestedSize: 'XL' }],
+      });
+    expect(earlyRet.status).toBe(400);
+
+    // Confirm (decrements stock by 2) & complete
+    await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'confirmed' });
+    await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(orderId)}/status`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed' });
+
+    // Stranger cannot request return on customer's order
+    const strangerRet = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(orderId)}/returns`)
+      .set('Authorization', `Bearer ${stranger.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        type: 'return',
+        reason: 'Wrong item',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(strangerRet.status).toBe(403);
+
+    // Customer submits valid return for 1 unit
+    const createRet = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(orderId)}/returns`)
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        type: 'return',
+        reason: 'Wrong size / fit',
+        note: 'Unworn with tag attached',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(createRet.status).toBe(201);
+    const returnId = createRet.body.returnRequest.id as string;
+    expect(createRet.body.returnRequest.refundAmount).toBe(4500);
+
+    // Over-quantity request (2 more when only 1 remains) blocked with 409
+    const overRet = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(orderId)}/returns`)
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        type: 'return',
+        reason: 'Wrong size / fit',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 2 }],
+      });
+    expect(overRet.status).toBe(409);
+
+    // Customer cannot approve their own return
+    const selfApprove = await request(ctx.app)
+      .patch(`/api/returns/${encodeURIComponent(returnId)}`)
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'approved' });
+    expect(selfApprove.status).toBe(403);
+
+    // Owner approves then completes with restock: true
+    const approveRes = await request(ctx.app)
+      .patch(`/api/returns/${encodeURIComponent(returnId)}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'approved', resolutionNote: 'Drop off at Megenagna branch' });
+    expect(approveRes.status).toBe(200);
+
+    const completeRes = await request(ctx.app)
+      .patch(`/api/returns/${encodeURIComponent(returnId)}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed', restock: true, resolutionNote: 'Refunded via Telebirr' });
+    expect(completeRes.status).toBe(200);
+    expect(completeRes.body.restocked).toBe(true);
+
+    // Stock should be stockBefore - 2 (confirmed) + 1 (restocked)
+    const afterProducts = await request(ctx.app).get('/api/products');
+    const cargoAfter = afterProducts.body.products.find((p: { id: string }) => p.id === 'cargo');
+    const stockAfter = cargoAfter.variants.find((v: { id: string }) => v.id === 'cargo-v0-0').stock as number;
+    expect(stockAfter).toBe(stockBefore - 1);
+
+    // Re-completing cannot double-restock (409)
+    const dupComplete = await request(ctx.app)
+      .patch(`/api/returns/${encodeURIComponent(returnId)}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'completed', restock: true });
+    expect(dupComplete.status).toBe(409);
+  });
+
+  it('persists account preferences across sessions and revokes active sessions safely', async () => {
+    const cust = await registerCustomer('0918000111', 'Session User', 'StrongPass1234!');
+    const other = await registerCustomer('0918000222', 'Other Session User', 'StrongPass5678!');
+
+    // Save preferences via PATCH /api/profile
+    const prefRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        preferences: {
+          language: 'am',
+          orderAlerts: true,
+          promoAlerts: false,
+          restockAlerts: true,
+        },
+      });
+    expect(prefRes.status).toBe(200);
+    expect(prefRes.body.user.preferences).toEqual({
+      language: 'am',
+      orderAlerts: true,
+      promoAlerts: false,
+      restockAlerts: true,
+    });
+
+    // Sign in from two additional devices
+    const login2 = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/126.0.0.0 Mobile')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '0918000111', password: 'StrongPass1234!' });
+    expect(login2.status).toBe(200);
+    expect(login2.body.user.preferences?.language).toBe('am');
+    const token2 = login2.body.token as string;
+
+    const login3 = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Belika-Client', 'expo-mobile')
+      .set('User-Agent', 'okhttp/4.12.0')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '0918000111', password: 'StrongPass1234!' });
+    expect(login3.status).toBe(200);
+    const token3 = login3.body.token as string;
+
+    // List sessions (3 total, no raw tokens exposed)
+    const listRes = await request(ctx.app)
+      .get('/api/auth/sessions')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.sessions.length).toBe(3);
+    const serialized = JSON.stringify(listRes.body.sessions);
+    expect(serialized).not.toContain(cust.token);
+    expect(serialized).not.toContain(token2);
+    expect(serialized).not.toContain(token3);
+
+    const expoSession = listRes.body.sessions.find((s: { deviceLabel: string }) =>
+      s.deviceLabel.includes('Belika Mobile App'),
+    );
+    expect(expoSession).toBeTruthy();
+
+    // Another user cannot revoke cust's session
+    const crossRevoke = await request(ctx.app)
+      .delete(`/api/auth/sessions/${encodeURIComponent(expoSession.id)}`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(crossRevoke.status).toBe(404);
+
+    // Owner of session revokes Expo session specifically
+    const delOne = await request(ctx.app)
+      .delete(`/api/auth/sessions/${encodeURIComponent(expoSession.id)}`)
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(delOne.status).toBe(200);
+    expect(delOne.body.sessions.length).toBe(2);
+
+    // Revoked token3 is immediately rejected
+    const check3 = await request(ctx.app)
+      .get('/api/auth/sessions')
+      .set('Authorization', `Bearer ${token3}`);
+    expect(check3.status).toBe(401);
+
+    // Revoke all remaining other sessions from cust.token
+    const revokeOthers = await request(ctx.app)
+      .post('/api/auth/sessions/revoke-others')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(revokeOthers.status).toBe(200);
+    expect(revokeOthers.body.revokedCount).toBe(1);
+    expect(revokeOthers.body.sessions.length).toBe(1);
+    expect(revokeOthers.body.sessions[0].isCurrent).toBe(true);
+
+    // token2 rejected, cust.token still valid
+    const check2 = await request(ctx.app)
+      .get('/api/auth/sessions')
+      .set('Authorization', `Bearer ${token2}`);
+    expect(check2.status).toBe(401);
   });
 });
 

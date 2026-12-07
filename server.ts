@@ -39,6 +39,7 @@ import {
   formatPaymentMethodLabel,
   isPaymentMethodActive,
   isProductPubliclyApproved,
+  isPromoExpired,
   isValidPaymentMethod,
   normalizeHeroPromoCards,
   normalizeStorefrontAnnouncement,
@@ -55,11 +56,14 @@ import {
   type Department,
   type PaymentMethod,
   type ProductReview,
+  type ReturnRequest,
+  type ReturnRequestItem,
   type StaffDepartment,
   type StaffPermissionKey,
   type StaffPermissionMatrix,
   type StockMovement,
   type StoreCategory,
+  type UserPreferences,
   type WorkspaceTask,
   type WorkspaceTaskPriority,
   type WorkspaceTaskStatus,
@@ -70,7 +74,25 @@ import {
   generateAuditMarkdownReport,
   generateAuditPdfBytes,
 } from './shared/belikaAuditReport.ts';
+import {
+  BackupOperationError,
+  createEncryptedBackup,
+  listBackups,
+  loadBackupKey,
+  resolveBackupDirectory,
+  resolveSafeFileInside,
+  verifyEncryptedBackup,
+} from './serverBackup.ts';
 
+import { registerCustomerAccountRoutes } from './server/routes/customerAccountRoutes.ts';
+import { registerStaffWorkspaceRoutes } from './server/routes/staffWorkspaceRoutes.ts';
+import { registerSupportWaitlistRoutes } from './server/routes/supportWaitlistRoutes.ts';
+import { registerCatalogRoutes } from './server/routes/catalogRoutes.ts';
+import { registerPosAndCatalogExtrasRoutes } from './server/routes/posAndCatalogExtrasRoutes.ts';
+import { registerReturnsRoutes } from './server/routes/returnsRoutes.ts';
+import { registerAdminOpsRoutes } from './server/routes/adminOpsRoutes.ts';
+import { registerMapsAndAiRoutes } from './server/routes/mapsAndAiRoutes.ts';
+import type { ServerRouteContext } from './server/routes/routeContext.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -327,11 +349,112 @@ export async function createApp(options: CreateAppOptions = {}) {
       emailVerified: Boolean(acc.emailVerified),
       mustChangePin: Boolean(acc.mustChangePin),
       permissions: acc.permissions,
+      preferences: acc.preferences,
       lastLoginAt: acc.lastLoginAt,
       lastSeenAt: acc.lastSeenAt,
       active: acc.active,
       createdAt: acc.createdAt,
     };
+  }
+
+  function summarizeDeviceLabel(req: express.Request): string {
+    const customClient = String(req.headers['x-belika-client'] ?? '').trim().toLowerCase();
+    const ua = String(req.headers['user-agent'] ?? '');
+    const uaLower = ua.toLowerCase();
+    if (customClient.includes('expo') || uaLower.includes('expo') || uaLower.includes('okhttp')) {
+      if (uaLower.includes('iphone') || uaLower.includes('ipad') || uaLower.includes('ios')) {
+        return 'Belika Mobile App (iOS)';
+      }
+      if (uaLower.includes('android') || uaLower.includes('okhttp')) {
+        return 'Belika Mobile App (Android)';
+      }
+      return 'Belika Mobile App';
+    }
+    const browser = uaLower.includes('edg/')
+      ? 'Edge'
+      : uaLower.includes('opr/') || uaLower.includes('opera')
+        ? 'Opera'
+        : uaLower.includes('chrome/') && !uaLower.includes('chromium')
+          ? 'Chrome'
+          : uaLower.includes('firefox/')
+            ? 'Firefox'
+            : uaLower.includes('safari/') && !uaLower.includes('chrome/')
+              ? 'Safari'
+              : uaLower.includes('node') || uaLower.includes('superagent')
+                ? 'API Client'
+                : 'Web Browser';
+    const os = uaLower.includes('android')
+      ? 'Android'
+      : uaLower.includes('iphone')
+        ? 'iPhone'
+        : uaLower.includes('ipad')
+          ? 'iPad'
+          : uaLower.includes('windows')
+            ? 'Windows'
+            : uaLower.includes('mac os') || uaLower.includes('macintosh')
+              ? 'macOS'
+              : uaLower.includes('linux')
+                ? 'Linux'
+                : '';
+    return os ? `${browser} on ${os}` : browser;
+  }
+
+  function getRequestSessionToken(req: express.Request): string {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim();
+      if (token) return token;
+    }
+    const cookies = parseCookies(req);
+    return cookies[SESSION_COOKIE_NAME] || '';
+  }
+
+  function sanitizeOrderForViewer(order: StoredOrder, viewer: StoredAccount): StoredOrder {
+    // Keep 4-digit Proof-of-Delivery PIN visible to the customer & Owner; hide from branch staff until verified/completed
+    if (
+      viewer.role === 'merchant' &&
+      order.deliveryPinRequired &&
+      order.status !== 'completed'
+    ) {
+      const { deliveryPin: _hiddenPin, ...rest } = order;
+      return rest;
+    }
+    return order;
+  }
+
+  function computePromoUsageCounts(orders: StoredOrder[]): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const ord of orders) {
+      if (ord.status === 'cancelled' || !ord.promoCode) continue;
+      const key = ord.promoCode.trim().toUpperCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  function sanitizeReturnProofImage(raw: unknown): string | undefined {
+    if (raw === undefined || raw === null) return undefined;
+    const val = String(raw).trim();
+    if (!val) return undefined;
+    if (
+      /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(val) &&
+      val.length <= 450_000
+    ) {
+      return val;
+    }
+    if (val.startsWith('/uploads/') && !val.includes('..') && val.length <= 260) {
+      return val;
+    }
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString().slice(0, 500);
+      }
+    } catch {
+      // ignore invalid url
+    }
+    return undefined;
   }
 
   function sanitizeAvatarUrl(raw: unknown): string | undefined {
@@ -597,6 +720,23 @@ export async function createApp(options: CreateAppOptions = {}) {
       .filter(Boolean),
   );
 
+  const isAllowedDevOrigin = (rawOrigin: string): boolean => {
+    try {
+      const parsed = new URL(rawOrigin);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+      if (host.endsWith('.run.app') || host.endsWith('.ai.studio')) return true;
+      // Allow private LAN hosts for Expo Go / phone testing during local development
+      if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
   // CORS handling: supports Expo Go (no Origin header) and credentialed Web requests without wildcard+credentials mismatch
   app.use('/api', (req, res, next) => {
     const origin = String(req.headers.origin ?? '').trim();
@@ -608,7 +748,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       } catch {
         sameHost = false;
       }
-      if (sameHost || allowedOriginsSet.has(origin) || !IS_PRODUCTION) {
+      if (sameHost || allowedOriginsSet.has(origin) || (!IS_PRODUCTION && isAllowedDevOrigin(origin))) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -935,8 +1075,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       aiSources,
       mapsConfigured: Boolean(getUsableMapsApiKey()),
       emailConfigured: hasFreeEmailProviderConfigured(),
+      telegramConfigured: Boolean(
+        process.env.TELEGRAM_BOT_TOKEN?.trim() && process.env.TELEGRAM_CHAT_ID?.trim(),
+      ),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
+      r2MediaConfigured: mediaStore.isR2Enabled(),
+      ownerConfigured: db.hasActiveOwner(),
+      ownerEnvBootstrapConfigured: Boolean(
+        (process.env.BELIKA_OWNER_PASSWORD || '').trim().length >= 6,
+      ),
+      adminPasscodeConfigured: Boolean(getAdminPasscode()),
       database: 'sqlite',
     });
   });
@@ -1031,7 +1180,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const token = db.runInTransaction(() => {
       db.upsertAccount(ownerAcc);
       db.deleteAllSessionsForAccount(ownerAcc.id);
-      return db.createSession(ownerAcc.id);
+      return db.createSession(ownerAcc.id, 30, summarizeDeviceLabel(req));
     });
     db.clearAuthLockout(ownerAcc.identifier);
     db.clearAuthLockout(`acct:${ownerAcc.identifier}`);
@@ -1101,7 +1250,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
       db.upsertAccount(account);
       db.deleteAllSessionsForAccount(account.id);
-      return db.createSession(account.id);
+      return db.createSession(account.id, 30, summarizeDeviceLabel(req));
     });
 
     if (!token) {
@@ -1149,7 +1298,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: nowIso,
     };
     db.upsertAccount(account);
-    const token = db.createSession(account.id);
+    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
     setSessionCookie(req, res, token);
     res.status(201).json({ token, user: toPublicUser(account) });
   });
@@ -1280,7 +1429,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: nowIso,
     };
     db.upsertAccount(account);
-    const token = db.createSession(account.id);
+    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
     setSessionCookie(req, res, token);
     res.status(201).json({ token, user: toPublicUser(account) });
   });
@@ -1380,7 +1529,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       db.clearAuthLockout(account.email);
       db.clearAuthLockout(`acct:${account.email}`);
     }
-    const token = db.createSession(account.id);
+    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
     setSessionCookie(req, res, token);
     res.json({ ok: true, token, user: toPublicUser(account) });
   });
@@ -1482,7 +1631,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const loginAt = db.recordAccountLogin(account.id);
     account.lastLoginAt = loginAt;
     account.lastSeenAt = loginAt;
-    const token = db.createSession(account.id);
+    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
     setSessionCookie(req, res, token);
     res.json({ token, user: toPublicUser(account) });
   });
@@ -1730,6 +1879,23 @@ export async function createApp(options: CreateAppOptions = {}) {
         acc.avatarUrl = safeAvatar || undefined;
       }
     }
+    if (req.body?.preferences && typeof req.body.preferences === 'object' && !Array.isArray(req.body.preferences)) {
+      const rawPrefs = req.body.preferences as Record<string, unknown>;
+      const nextPrefs: UserPreferences = { ...(acc.preferences ?? {}) };
+      if (rawPrefs.language === 'en' || rawPrefs.language === 'am') {
+        nextPrefs.language = rawPrefs.language;
+      }
+      if (typeof rawPrefs.orderAlerts === 'boolean') {
+        nextPrefs.orderAlerts = rawPrefs.orderAlerts;
+      }
+      if (typeof rawPrefs.promoAlerts === 'boolean') {
+        nextPrefs.promoAlerts = rawPrefs.promoAlerts;
+      }
+      if (typeof rawPrefs.restockAlerts === 'boolean') {
+        nextPrefs.restockAlerts = rawPrefs.restockAlerts;
+      }
+      acc.preferences = nextPrefs;
+    }
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     if (newPassword) {
       const minLen = acc.role === 'merchant' ? 6 : 10;
@@ -1773,511 +1939,123 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.post('/api/profile', handleSelfProfileUpdate);
   app.patch('/api/profile', handleSelfProfileUpdate);
 
-  // Phase 2 — Customer Profile Hub: Saved Addresses & Server-Synchronized Wishlist
-  const MAX_CUSTOMER_ADDRESSES = 15;
-  const MAX_CUSTOMER_WISHLIST = 100;
-
-  function parseOptionalCoords(
-    raw: unknown,
-  ):
-    | { ok: true; value: { lat: number; lng: number } | null | undefined }
-    | { ok: false; error: string } {
-    if (raw === undefined) return { ok: true, value: undefined };
-    if (raw === null) return { ok: true, value: null };
-    if (typeof raw !== 'object' || Array.isArray(raw)) {
-      return { ok: false, error: 'Coordinates must be an object with latitude and longitude.' };
-    }
-    const obj = raw as { lat?: unknown; lng?: unknown };
-    const latEmpty = obj.lat === undefined || obj.lat === null || obj.lat === '';
-    const lngEmpty = obj.lng === undefined || obj.lng === null || obj.lng === '';
-    if (latEmpty && lngEmpty) return { ok: true, value: null };
-    if (latEmpty || lngEmpty) {
-      return { ok: false, error: 'Provide both latitude and longitude, or omit coordinates.' };
-    }
-    const lat = typeof obj.lat === 'number' ? obj.lat : Number(obj.lat);
-    const lng = typeof obj.lng === 'number' ? obj.lng : Number(obj.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-      return {
-        ok: false,
-        error: 'Optional coordinates must include valid latitude (-90 to 90) and longitude (-180 to 180).',
-      };
-    }
-    return {
-      ok: true,
-      value: {
-        lat: Math.round(lat * 1_000_000) / 1_000_000,
-        lng: Math.round(lng * 1_000_000) / 1_000_000,
-      },
-    };
-  }
-
-  function sanitizeOptionalAddressText(raw: unknown, maxLen: number): string | undefined {
-    if (typeof raw !== 'string') return undefined;
-    const trimmed = raw.trim().slice(0, maxLen);
-    return trimmed || undefined;
-  }
-
-  app.get('/api/customer/addresses', (req, res) => {
+  // Active Sessions viewer & remote revocation (self-scoped, never exposes raw tokens/hashes)
+  app.get('/api/auth/sessions', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc) {
-      res.status(401).json({ error: 'Authentication required to view saved addresses.' });
+      res.status(401).json({ error: 'Authentication required to inspect active sessions.' });
       return;
     }
-    res.json({ addresses: db.getCustomerAddresses(acc.id) });
+    res.setHeader('Cache-Control', 'no-store');
+    const rawToken = getRequestSessionToken(req);
+    const sessions = db.listActiveSessionsForAccount(acc.id, rawToken);
+    res.json({ sessions });
   });
 
-  app.post('/api/customer/addresses', (req, res) => {
+  app.post('/api/auth/sessions/revoke-others', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc) {
-      res.status(401).json({ error: 'Authentication required to save an address.' });
+      res.status(401).json({ error: 'Authentication required.' });
       return;
     }
     const ip = getClientIp(req);
-    if (!checkRateLimit(`cust-addr:${ip}:${acc.id}`, 40, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many address updates. Please wait a few minutes.' });
+    if (!checkRateLimit(`sess-revoke-others:${ip}:${acc.id}`, 20, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many session revocation requests. Please wait a few minutes.' });
       return;
     }
-    const existing = db.getCustomerAddresses(acc.id);
-    if (existing.length >= MAX_CUSTOMER_ADDRESSES) {
-      res.status(400).json({
-        error: `You can save up to ${MAX_CUSTOMER_ADDRESSES} delivery addresses. Delete an older one first.`,
-      });
-      return;
-    }
-
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const label = typeof body.label === 'string' ? body.label.trim().slice(0, 50) : '';
-    const city = typeof body.city === 'string' ? body.city.trim().slice(0, 80) : '';
-    const address = typeof body.address === 'string' ? body.address.trim().slice(0, 220) : '';
-    if (!label) {
-      res.status(400).json({ error: 'Address label is required (e.g. Home, Office).' });
-      return;
-    }
-    if (!city) {
-      res.status(400).json({ error: 'City is required.' });
-      return;
-    }
-    if (address.length < 3) {
-      res.status(400).json({ error: 'Delivery address must be at least 3 characters.' });
-      return;
-    }
-    if (body.isDefault !== undefined && typeof body.isDefault !== 'boolean') {
-      res.status(400).json({ error: 'isDefault must be a boolean.' });
-      return;
-    }
-
-    const parsedCoords = parseOptionalCoords(body.coords);
-    if (!parsedCoords.ok) {
-      res.status(400).json({ error: parsedCoords.error });
-      return;
-    }
-
-    const created = db.createCustomerAddress({
-      userId: acc.id,
-      label,
-      recipientName: sanitizeOptionalAddressText(body.recipientName, 80),
-      recipientPhone: sanitizeOptionalAddressText(body.recipientPhone, 32),
-      city,
-      subcity: sanitizeOptionalAddressText(body.subcity, 80),
-      address,
-      landmark: sanitizeOptionalAddressText(body.landmark, 180),
-      zone: sanitizeOptionalAddressText(body.zone, 80),
-      coords: parsedCoords.value ?? undefined,
-      isDefault: Boolean(body.isDefault),
-    });
-
-    res.status(201).json({
-      ok: true,
-      address: created,
-      addresses: db.getCustomerAddresses(acc.id),
-    });
-  });
-
-  app.patch('/api/customer/addresses/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to update an address.' });
-      return;
-    }
-    const addrId = String(req.params.id ?? '').trim().slice(0, 80);
-    if (!addrId) {
-      res.status(400).json({ error: 'Address ID is required.' });
-      return;
-    }
-
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const patch: Parameters<typeof db.updateCustomerAddress>[2] = {};
-
-    if (body.label !== undefined) {
-      const label = typeof body.label === 'string' ? body.label.trim().slice(0, 50) : '';
-      if (!label) {
-        res.status(400).json({ error: 'Address label cannot be empty.' });
-        return;
-      }
-      patch.label = label;
-    }
-    if (body.city !== undefined) {
-      const city = typeof body.city === 'string' ? body.city.trim().slice(0, 80) : '';
-      if (!city) {
-        res.status(400).json({ error: 'City cannot be empty.' });
-        return;
-      }
-      patch.city = city;
-    }
-    if (body.address !== undefined) {
-      const address = typeof body.address === 'string' ? body.address.trim().slice(0, 220) : '';
-      if (address.length < 3) {
-        res.status(400).json({ error: 'Delivery address must be at least 3 characters.' });
-        return;
-      }
-      patch.address = address;
-    }
-    if (body.recipientName !== undefined) {
-      patch.recipientName = body.recipientName === null ? null : (sanitizeOptionalAddressText(body.recipientName, 80) ?? null);
-    }
-    if (body.recipientPhone !== undefined) {
-      patch.recipientPhone = body.recipientPhone === null ? null : (sanitizeOptionalAddressText(body.recipientPhone, 32) ?? null);
-    }
-    if (body.subcity !== undefined) {
-      patch.subcity = body.subcity === null ? null : (sanitizeOptionalAddressText(body.subcity, 80) ?? null);
-    }
-    if (body.landmark !== undefined) {
-      patch.landmark = body.landmark === null ? null : (sanitizeOptionalAddressText(body.landmark, 180) ?? null);
-    }
-    if (body.zone !== undefined) {
-      patch.zone = body.zone === null ? null : (sanitizeOptionalAddressText(body.zone, 80) ?? null);
-    }
-    if (body.coords !== undefined) {
-      const parsedCoords = parseOptionalCoords(body.coords);
-      if (!parsedCoords.ok) {
-        res.status(400).json({ error: parsedCoords.error });
-        return;
-      }
-      patch.coords = parsedCoords.value;
-    }
-    if (body.isDefault !== undefined) {
-      if (typeof body.isDefault !== 'boolean') {
-        res.status(400).json({ error: 'isDefault must be a boolean.' });
-        return;
-      }
-      patch.isDefault = body.isDefault;
-    }
-
-    const result = db.updateCustomerAddress(addrId, acc.id, patch);
-    if (result.status === 'not_found') {
-      res.status(404).json({ error: 'Saved address not found.' });
-      return;
-    }
-    if (result.status === 'forbidden') {
-      res.status(403).json({ error: 'You do not have permission to update this address.' });
-      return;
-    }
+    const rawToken = getRequestSessionToken(req);
+    const revokedCount = db.revokeOtherSessionsForAccount(acc.id, rawToken);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      address: result.address,
-      addresses: db.getCustomerAddresses(acc.id),
+      revokedCount,
+      sessions: db.listActiveSessionsForAccount(acc.id, rawToken),
     });
   });
 
-  app.post('/api/customer/addresses/:id/default', (req, res) => {
+  app.delete('/api/auth/sessions/:sessionId', (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc) {
-      res.status(401).json({ error: 'Authentication required to set default address.' });
-      return;
-    }
-    const addrId = String(req.params.id ?? '').trim().slice(0, 80);
-    const result = db.updateCustomerAddress(addrId, acc.id, { isDefault: true });
-    if (result.status === 'not_found') {
-      res.status(404).json({ error: 'Saved address not found.' });
-      return;
-    }
-    if (result.status === 'forbidden') {
-      res.status(403).json({ error: 'You do not have permission to update this address.' });
-      return;
-    }
-    res.json({
-      ok: true,
-      address: result.address,
-      addresses: db.getCustomerAddresses(acc.id),
-    });
-  });
-
-  app.delete('/api/customer/addresses/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to delete an address.' });
-      return;
-    }
-    const addrId = String(req.params.id ?? '').trim().slice(0, 80);
-    const result = db.deleteCustomerAddress(addrId, acc.id);
-    if (result.status === 'not_found') {
-      res.status(404).json({ error: 'Saved address not found.' });
-      return;
-    }
-    if (result.status === 'forbidden') {
-      res.status(403).json({ error: 'You do not have permission to delete this address.' });
-      return;
-    }
-    res.json({
-      ok: true,
-      promotedDefaultId: result.promotedDefaultId,
-      addresses: db.getCustomerAddresses(acc.id),
-    });
-  });
-
-  function isProductVisibleForWishlist(
-    acc: StoredAccount,
-    prod: Record<string, unknown> | undefined,
-  ): prod is Record<string, unknown> {
-    if (!prod) return false;
-    const isPublic =
-      String(prod.status ?? 'published') !== 'draft' &&
-      isProductPubliclyApproved(prod as { approvalStatus?: ApprovalStatus });
-    if (isPublic) return true;
-    return (acc.role === 'owner' || acc.role === 'merchant') && merchantCanAccessProduct(acc, prod);
-  }
-
-  function validateWishlistEntry(
-    acc: StoredAccount,
-    productId: string,
-    variantId: string | undefined,
-    catalog: Array<Record<string, unknown>>,
-  ):
-    | { ok: true; product: Record<string, unknown>; variant?: { id: string; size: string; color: string; stock: number } }
-    | { ok: false; status: number; error: string } {
-    if (!productId || productId.length > 80) {
-      return { ok: false, status: 400, error: 'Valid productId is required.' };
-    }
-    const prod = catalog.find((p) => String(p.id ?? '') === productId);
-    if (!isProductVisibleForWishlist(acc, prod)) {
-      return { ok: false, status: 404, error: 'Product not found or currently unavailable.' };
-    }
-    if (variantId) {
-      if (variantId.length > 80) {
-        return { ok: false, status: 400, error: 'Invalid variantId.' };
-      }
-      const variants = Array.isArray(prod.variants)
-        ? (prod.variants as Array<{ id?: unknown; size?: unknown; color?: unknown; stock?: unknown }>)
-        : [];
-      const matched = variants.find((v) => String(v.id ?? '') === variantId);
-      if (!matched) {
-        return { ok: false, status: 400, error: 'Selected product variant does not exist for this product.' };
-      }
-      return {
-        ok: true,
-        product: prod,
-        variant: {
-          id: String(matched.id),
-          size: String(matched.size ?? ''),
-          color: String(matched.color ?? ''),
-          stock: Math.max(0, Number(matched.stock ?? 0)),
-        },
-      };
-    }
-    return { ok: true, product: prod };
-  }
-
-  function buildCustomerWishlistPayload(acc: StoredAccount, catalog = getCatalogForServer()) {
-    const rawItems = db.getCustomerWishlist(acc.id);
-    const items = rawItems
-      .map((entry) => {
-        const prod = catalog.find((p) => String(p.id ?? '') === entry.productId);
-        if (!isProductVisibleForWishlist(acc, prod)) return null;
-        const variants = Array.isArray(prod.variants)
-          ? (prod.variants as Array<{ id?: unknown; size?: unknown; color?: unknown; stock?: unknown }>)
-          : [];
-        const matchedVariant = entry.variantId
-          ? variants.find((v) => String(v.id ?? '') === entry.variantId)
-          : undefined;
-        const totalStock = variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock ?? 0)), 0);
-        const images = Array.isArray(prod.images) ? (prod.images as unknown[]) : [];
-        const thumbnail = typeof images[0] === 'string' ? images[0] : undefined;
-        return {
-          ...entry,
-          productName: String(prod.name ?? entry.productId),
-          productNameAm: String(prod.nameAm ?? prod.name ?? entry.productId),
-          price: Number(prod.price ?? 0),
-          department: String(prod.department ?? ''),
-          thumbnail,
-          inStock: matchedVariant ? Number(matchedVariant.stock ?? 0) > 0 : totalStock > 0,
-          variantSize: matchedVariant ? String(matchedVariant.size ?? '') : undefined,
-          variantColor: matchedVariant ? String(matchedVariant.color ?? '') : undefined,
-          variantStock: matchedVariant ? Math.max(0, Number(matchedVariant.stock ?? 0)) : undefined,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    const productIds = Array.from(new Set(items.map((item) => item.productId)));
-    return { items, productIds };
-  }
-
-  app.get('/api/customer/wishlist', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to view wishlist.' });
-      return;
-    }
-    res.json(buildCustomerWishlistPayload(acc));
-  });
-
-  app.post('/api/customer/wishlist', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to update wishlist.' });
+      res.status(401).json({ error: 'Authentication required.' });
       return;
     }
     const ip = getClientIp(req);
-    if (!checkRateLimit(`cust-wish:${ip}:${acc.id}`, 80, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many wishlist updates. Please wait a few minutes.' });
+    if (!checkRateLimit(`sess-revoke:${ip}:${acc.id}`, 30, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many session revocation requests. Please wait a few minutes.' });
       return;
     }
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const productId = typeof body.productId === 'string' ? body.productId.trim() : '';
-    const variantId =
-      typeof body.variantId === 'string' && body.variantId.trim()
-        ? body.variantId.trim()
-        : undefined;
-
-    const catalog = getCatalogForServer();
-    const validation = validateWishlistEntry(acc, productId, variantId, catalog);
-    if (!validation.ok) {
-      res.status(validation.status).json({ error: validation.error });
+    const sessionId = String(req.params.sessionId ?? '').trim().slice(0, 80);
+    if (!sessionId || !/^sess-[a-f0-9]{8,32}$/i.test(sessionId)) {
+      res.status(400).json({ error: 'Valid session ID is required.' });
       return;
     }
-
-    const currentItems = db.getCustomerWishlist(acc.id);
-    const alreadySaved = currentItems.some(
-      (i) => i.productId === productId && (i.variantId ?? '') === (variantId ?? ''),
-    );
-    if (!alreadySaved && currentItems.length >= MAX_CUSTOMER_WISHLIST) {
-      res.status(400).json({
-        error: `Wishlist limit reached (${MAX_CUSTOMER_WISHLIST} items). Remove an item before adding more.`,
-      });
+    const rawToken = getRequestSessionToken(req);
+    const before = db.listActiveSessionsForAccount(acc.id, rawToken);
+    const target = before.find((s) => s.id === sessionId);
+    if (!target) {
+      res.status(404).json({ error: 'Session not found.' });
       return;
     }
-
-    const { item, created } = db.addCustomerWishlistItem(acc.id, productId, variantId);
-    const payload = buildCustomerWishlistPayload(acc, catalog);
-    res.status(created ? 201 : 200).json({
-      ok: true,
-      created,
-      item,
-      ...payload,
-    });
-  });
-
-  app.post('/api/customer/wishlist/sync', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to sync wishlist.' });
+    const removed = db.revokeSessionByIdForAccount(acc.id, sessionId);
+    if (!removed) {
+      res.status(404).json({ error: 'Session not found.' });
       return;
     }
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`cust-wish-sync:${ip}:${acc.id}`, 20, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many wishlist sync requests. Please wait a few minutes.' });
-      return;
+    if (target.isCurrent) {
+      clearSessionCookie(req, res);
     }
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const candidates: Array<{ productId: string; variantId?: string }> = [];
-    if (Array.isArray(body.items)) {
-      for (const raw of body.items.slice(0, 50)) {
-        if (raw && typeof raw === 'object') {
-          const obj = raw as { productId?: unknown; variantId?: unknown };
-          if (typeof obj.productId === 'string' && obj.productId.trim()) {
-            candidates.push({
-              productId: obj.productId.trim(),
-              variantId:
-                typeof obj.variantId === 'string' && obj.variantId.trim()
-                  ? obj.variantId.trim()
-                  : undefined,
-            });
-          }
-        }
-      }
-    }
-    if (Array.isArray(body.productIds)) {
-      for (const rawId of body.productIds.slice(0, 50)) {
-        if (typeof rawId === 'string' && rawId.trim()) {
-          candidates.push({ productId: rawId.trim() });
-        }
-      }
-    }
-
-    const catalog = getCatalogForServer();
-    let addedCount = 0;
-    let skippedCount = 0;
-
-    db.runInTransaction(() => {
-      let currentCount = db.getCustomerWishlist(acc.id).length;
-      const seen = new Set<string>();
-      for (const candidate of candidates) {
-        const dedupeKey = `${candidate.productId}::${candidate.variantId ?? ''}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-
-        const check = validateWishlistEntry(acc, candidate.productId, candidate.variantId, catalog);
-        if (!check.ok) {
-          skippedCount += 1;
-          continue;
-        }
-        const existingList = db.getCustomerWishlist(acc.id);
-        const already = existingList.some(
-          (i) =>
-            i.productId === candidate.productId &&
-            (i.variantId ?? '') === (candidate.variantId ?? ''),
-        );
-        if (already) continue;
-        if (currentCount >= MAX_CUSTOMER_WISHLIST) {
-          skippedCount += 1;
-          continue;
-        }
-        const result = db.addCustomerWishlistItem(acc.id, candidate.productId, candidate.variantId);
-        if (result.created) {
-          addedCount += 1;
-          currentCount += 1;
-        }
-      }
-    });
-
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      addedCount,
-      skippedCount,
-      ...buildCustomerWishlistPayload(acc, catalog),
+      revokedCurrent: target.isCurrent,
+      sessions: target.isCurrent ? [] : db.listActiveSessionsForAccount(acc.id, rawToken),
     });
   });
 
-  app.delete('/api/customer/wishlist/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to remove wishlist items.' });
-      return;
-    }
-    const targetId = String(req.params.id ?? '').trim().slice(0, 80);
-    if (!targetId) {
-      res.status(400).json({ error: 'Wishlist item ID or product ID is required.' });
-      return;
-    }
 
-    const byIdResult = db.removeCustomerWishlistById(targetId, acc.id);
-    if (byIdResult === 'forbidden') {
-      res.status(403).json({ error: 'You do not have permission to remove this wishlist item.' });
-      return;
-    }
-    if (byIdResult === 'ok') {
-      res.json({ ok: true, ...buildCustomerWishlistPayload(acc) });
-      return;
-    }
+  const routeCtx: ServerRouteContext = {
+    app,
+    db,
+    mediaStore,
+    rootDir: __dirname,
+    resolvedDbPath,
+    VALID_PAYMENT_METHODS,
+    DEFAULT_SERVER_BRANCHES,
+    ALLOWED_IMAGE_MIME,
+    MAX_BASE64_LENGTH,
+    checkRateLimit,
+    getClientIp,
+    normalizeIdentifier,
+    normalizePhoneDigits,
+    hashSecret,
+    normalizeStaffDepartment,
+    sanitizePermissionsPatch,
+    requireStaffPermission,
+    requireAnyStaffPermission,
+    toPublicUser,
+    computePromoUsageCounts,
+    sanitizeReturnProofImage,
+    sanitizeAvatarUrl,
+    sanitizeHttpUrl,
+    sanitizeOptionalHttpUrl,
+    getAuthAccount,
+    normalizeApprovalStatus,
+    getCatalogForServer,
+    buildItemSummaryFromProduct,
+    resolveOrderDepartments,
+    accountOwnsOrManagesOrder,
+    merchantCanAccessOrder,
+    merchantCanAccessProduct,
+    merchantCanAccessSupport,
+    parsePagination,
+    buildPaginationMeta,
+    isSafeProductImageRef,
+    getUsableMapsApiKey,
+    parseImagePayload,
+    normalizeColors,
+  };
 
-    const variantQuery =
-      typeof req.query.variantId === 'string' ? req.query.variantId.trim() : undefined;
-    const removedCount = db.removeCustomerWishlistByProduct(acc.id, targetId, variantQuery);
-    if (removedCount === 0) {
-      res.status(404).json({ error: 'Wishlist item not found.' });
-      return;
-    }
-    res.json({ ok: true, ...buildCustomerWishlistPayload(acc) });
-  });
+  registerCustomerAccountRoutes(routeCtx);
 
   app.post('/api/auth/push-token', (req, res) => {
     const acc = getAuthAccount(req);
@@ -2330,512 +2108,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true });
   });
 
-  app.get('/api/admin/staff', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
-      res.status(403).json({ error: 'Staff management permission required.' });
-      return;
-    }
-    const staff = db
-      .getAllAccounts()
-      .filter((a) => a.role === 'merchant' || a.role === 'owner')
-      .map(toPublicUser);
-    res.json({ staff });
-  });
 
-  app.get('/api/admin/customers', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['manage_orders', 'reply_support', 'manage_staff'])) {
-      res.status(403).json({ error: 'Orders, support, or staff permission required to view customers.' });
-      return;
-    }
-    const { page, limit, offset } = parsePagination(req, 50, 200);
-    const { items, total } = db.getCustomersPage(limit, offset);
-    const customers = items.map(toPublicUser);
-    res.json({
-      customers,
-      pagination: buildPaginationMeta(page, limit, total, customers.length),
-    });
-  });
-
-  app.post('/api/admin/staff', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
-      res.status(403).json({ error: 'Staff management permission required.' });
-      return;
-    }
-    const name = String(req.body?.name ?? '').trim();
-    const identifier = normalizeIdentifier(req.body?.identifier);
-    const pin = String(req.body?.pin ?? req.body?.password ?? '');
-    const branchRaw = String(req.body?.assignedBranch ?? 'All');
-    const assignedBranch: StoredAccount['assignedBranch'] =
-      branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids' ? branchRaw : 'All';
-    const department = req.body?.department ? normalizeStaffDepartment(req.body.department) : 'Operations';
-    const jobTitle = String(req.body?.jobTitle ?? '').trim().slice(0, 80) || 'Branch Merchant';
-    const permissionsPatch = sanitizePermissionsPatch(req.body?.permissions);
-
-    if (!name || !identifier || pin.length < 6) {
-      res.status(400).json({ error: 'Merchant name, login phone/email, and temporary PIN (6+ characters) are required.' });
-      return;
-    }
-    if (acc.role !== 'owner' && req.body?.role === 'owner') {
-      res.status(403).json({ error: 'Only Owner Admin can grant the Owner role.' });
-      return;
-    }
-    if (permissionsPatch && acc.role !== 'owner') {
-      for (const [k, v] of Object.entries(permissionsPatch)) {
-        if (v === true && !requireStaffPermission(acc, k as StaffPermissionKey)) {
-          res.status(403).json({ error: `Cannot grant permission "${k}" without possessing it.` });
-          return;
-        }
-      }
-    }
-    const existing = db.findAccountByIdentifierOrEmail(identifier);
-    const { salt, hash } = await hashSecret(pin);
-    if (existing) {
-      if (existing.role === 'owner') {
-        if (acc.role !== 'owner') {
-          res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
-          return;
-        }
-        if (existing.id !== acc.id) {
-          res.status(409).json({ error: 'Cannot overwrite another Owner account.' });
-          return;
-        }
-      }
-      existing.name = name;
-      existing.role = existing.role === 'owner' ? 'owner' : 'merchant';
-      existing.assignedBranch = assignedBranch;
-      existing.department = department;
-      existing.jobTitle = jobTitle;
-      if (permissionsPatch) {
-        existing.permissions = { ...(existing.permissions ?? {}), ...permissionsPatch };
-      }
-      existing.active = true;
-      existing.salt = salt;
-      existing.passwordHash = hash;
-      if (existing.role !== 'owner') {
-        existing.mustChangePin = true;
-      }
-      db.upsertAccount(existing);
-      db.addWorkspaceAudit({
-        actorId: acc.id,
-        actorName: acc.name,
-        actorRole: acc.role,
-        department,
-        action: `Updated staff account ${existing.name}`,
-        detail: `${jobTitle} · ${department} · ${assignedBranch} branch`,
-        targetId: existing.id,
-      });
-      res.json({ staff: toPublicUser(existing) });
-      return;
-    }
-    const created: StoredAccount = {
-      id: `stf-${Date.now()}`,
-      name,
-      identifier,
-      phone: identifier.includes('@') ? undefined : identifier,
-      email: identifier.includes('@') ? identifier : undefined,
-      role: 'merchant',
-      assignedBranch,
-      department,
-      jobTitle,
-      permissions: permissionsPatch,
-      mustChangePin: true,
-      active: true,
-      salt,
-      passwordHash: hash,
-      createdAt: new Date().toISOString(),
-    };
-    db.upsertAccount(created);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department,
-      action: `Invited staff member ${created.name}`,
-      detail: `${jobTitle} · ${department} · ${assignedBranch} branch`,
-      targetId: created.id,
-    });
-    res.status(201).json({ staff: toPublicUser(created) });
-  });
-
-  app.patch('/api/admin/staff/:id', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
-      res.status(403).json({ error: 'Staff management permission required.' });
-      return;
-    }
-    const target = db.findAccountById(req.params.id);
-    if (!target) {
-      res.status(404).json({ error: 'Staff account not found.' });
-      return;
-    }
-    if (target.role === 'owner' && acc.role !== 'owner') {
-      res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
-      return;
-    }
-    if (acc.role !== 'owner' && req.body?.role === 'owner') {
-      res.status(403).json({ error: 'Only Owner Admin can grant the Owner role.' });
-      return;
-    }
-    if (typeof req.body?.name === 'string' && req.body.name.trim()) {
-      target.name = req.body.name.trim().slice(0, 80);
-    }
-    if (typeof req.body?.email === 'string') {
-      const nextEmail = req.body.email.trim().toLowerCase();
-      if (nextEmail) target.email = nextEmail;
-    }
-    if (typeof req.body?.phone === 'string') {
-      target.phone = req.body.phone.trim().slice(0, 32) || undefined;
-    }
-    if (req.body?.avatarUrl !== undefined) {
-      const safeAvatar = sanitizeAvatarUrl(req.body.avatarUrl);
-      if (safeAvatar !== undefined) target.avatarUrl = safeAvatar || undefined;
-    }
-    if (typeof req.body?.active === 'boolean' && target.id !== acc.id) {
-      target.active = req.body.active;
-      if (!target.active) db.deleteAllSessionsForAccount(target.id);
-    }
-    const branchRaw = String(req.body?.assignedBranch ?? '');
-    if (branchRaw === 'All' || branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids') {
-      target.assignedBranch = branchRaw;
-    }
-    if (req.body?.department !== undefined) {
-      target.department = normalizeStaffDepartment(req.body.department);
-    }
-    if (typeof req.body?.jobTitle === 'string' && req.body.jobTitle.trim()) {
-      target.jobTitle = req.body.jobTitle.trim().slice(0, 80);
-    }
-    const permissionsPatch = sanitizePermissionsPatch(req.body?.permissions);
-    if (permissionsPatch) {
-      if (acc.role !== 'owner') {
-        for (const [k, v] of Object.entries(permissionsPatch)) {
-          if (v === true && !requireStaffPermission(acc, k as StaffPermissionKey)) {
-            res.status(403).json({ error: `Cannot grant permission "${k}" without possessing it.` });
-            return;
-          }
-        }
-      }
-      target.permissions = { ...(target.permissions ?? {}), ...permissionsPatch };
-    }
-    if (typeof req.body?.pin === 'string' && req.body.pin.trim().length > 0) {
-      const nextPin = req.body.pin.trim();
-      const minLen = target.role === 'owner' ? 10 : 6;
-      if (nextPin.length < minLen) {
-        res.status(400).json({
-          error:
-            target.role === 'owner'
-              ? 'Owner password must be at least 10 characters.'
-              : 'Staff PIN must be at least 6 characters.',
-        });
-        return;
-      }
-      const { salt, hash } = await hashSecret(nextPin);
-      target.salt = salt;
-      target.passwordHash = hash;
-      if (target.role === 'merchant' && target.id !== acc.id) {
-        target.mustChangePin = true;
-        db.deleteAllSessionsForAccount(target.id);
-      }
-    }
-    db.upsertAccount(target);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department: target.department ?? 'Operations',
-      action: target.active
-        ? `Updated role/access for ${target.name}`
-        : `Suspended access for ${target.name}`,
-      detail: `${target.jobTitle || 'Branch Merchant'} · ${target.department || 'Operations'} (${target.assignedBranch})`,
-      targetId: target.id,
-    });
-    res.json({ staff: toPublicUser(target) });
-  });
-
-  app.delete('/api/admin/staff/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
-      res.status(403).json({ error: 'Staff management permission required.' });
-      return;
-    }
-    if (req.params.id === acc.id) {
-      res.status(400).json({ error: 'You cannot delete the active Owner account.' });
-      return;
-    }
-    const existing = db.findAccountById(req.params.id);
-    if (!existing) {
-      res.status(404).json({ error: 'Staff account not found.' });
-      return;
-    }
-    if (existing.role === 'owner') {
-      res.status(403).json({ error: 'Cannot delete an Owner account.' });
-      return;
-    }
-    db.deleteAccount(req.params.id);
-    if (existing) {
-      db.addWorkspaceAudit({
-        actorId: acc.id,
-        actorName: acc.name,
-        actorRole: acc.role,
-        department: existing.department ?? 'Operations',
-        action: `Removed staff account ${existing.name}`,
-        targetId: existing.id,
-      });
-    }
-    res.json({ ok: true });
-  });
-
-  app.get('/api/admin/role-permissions', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || !requireStaffPermission(acc, 'manage_staff')) {
-      res.status(403).json({ error: 'Staff management permission required.' });
-      return;
-    }
-    res.json({ departmentPermissions: db.getDepartmentPermissions() });
-  });
-
-  app.put('/api/admin/role-permissions', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
-      return;
-    }
-    const incoming = req.body?.departmentPermissions;
-    if (!incoming || typeof incoming !== 'object') {
-      res.status(400).json({ error: 'Invalid departmentPermissions payload.' });
-      return;
-    }
-    const current = db.getDepartmentPermissions();
-    const next = { ...current };
-    for (const dept of STAFF_DEPARTMENTS) {
-      const patch = sanitizePermissionsPatch((incoming as Record<string, unknown>)[dept]);
-      if (patch) {
-        next[dept] = { ...current[dept], ...patch };
-      }
-    }
-    db.saveDepartmentPermissions(next);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department: 'Operations',
-      action: 'Updated department permission matrix',
-      detail: 'Synchronized SQLite role rules across Operations, Support, Inventory, Finance & Marketing.',
-    });
-    res.json({ departmentPermissions: next });
-  });
-
-  app.get('/api/workspace/overview', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const allTasks = db.getWorkspaceTasks();
-    const tasks =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? allTasks
-        : allTasks.filter((t) => !t.branch || t.branch === 'All' || t.branch === acc.assignedBranch);
-    const audit = db.getWorkspaceAudit(60);
-    const team = db
-      .getAllAccounts()
-      .filter((a) => a.role === 'owner' || a.role === 'merchant')
-      .map((a) => ({
-        id: a.id,
-        name: a.name,
-        role: a.role,
-        assignedBranch: a.assignedBranch,
-        department: a.department ?? 'Operations',
-        jobTitle: a.jobTitle ?? (a.role === 'owner' ? 'Store Owner' : 'Branch Merchant'),
-        active: a.active,
-        lastSeenAt: a.lastSeenAt,
-      }));
-    res.json({
-      tasks,
-      audit,
-      team,
-      departmentPermissions: db.getDepartmentPermissions(),
-    });
-  });
-
-  app.post('/api/workspace/tasks', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const title = String(req.body?.title ?? '').trim().slice(0, 140);
-    if (!title) {
-      res.status(400).json({ error: 'Task title is required.' });
-      return;
-    }
-    const department = normalizeStaffDepartment(req.body?.department);
-    const priorityRaw = String(req.body?.priority ?? 'medium');
-    const priority: WorkspaceTaskPriority =
-      priorityRaw === 'low' || priorityRaw === 'medium' || priorityRaw === 'high' || priorityRaw === 'urgent'
-        ? priorityRaw
-        : 'medium';
-    const statusRaw = String(req.body?.status ?? (priority === 'urgent' ? 'urgent' : 'todo'));
-    const status: WorkspaceTaskStatus =
-      statusRaw === 'todo' || statusRaw === 'in_progress' || statusRaw === 'urgent' || statusRaw === 'completed'
-        ? statusRaw
-        : 'todo';
-    const assigneeId = typeof req.body?.assigneeId === 'string' && req.body.assigneeId.trim()
-      ? req.body.assigneeId.trim()
-      : undefined;
-    const assigneeAcc = assigneeId ? db.findAccountById(assigneeId) : null;
-    const branchRaw = String(req.body?.branch ?? acc.assignedBranch);
-    const branch: Department =
-      acc.role === 'merchant' && acc.assignedBranch !== 'All'
-        ? acc.assignedBranch
-        : branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids'
-          ? branchRaw
-          : 'All';
-    const nowIso = new Date().toISOString();
-    const task: WorkspaceTask = {
-      id: `tsk-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-      title,
-      description: String(req.body?.description ?? '').trim().slice(0, 500) || undefined,
-      department,
-      priority,
-      status,
-      assigneeId: assigneeAcc?.id ?? assigneeId,
-      assigneeName: assigneeAcc?.name ?? (String(req.body?.assigneeName ?? '').trim() || undefined),
-      branch,
-      dueAt: typeof req.body?.dueAt === 'string' && req.body.dueAt.trim() ? req.body.dueAt.trim() : undefined,
-      createdById: acc.id,
-      createdByName: acc.name,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    db.upsertWorkspaceTask(task);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department,
-      action: `Created task "${task.title}"`,
-      detail: `${priority.toUpperCase()} priority${task.assigneeName ? ` · Assigned to ${task.assigneeName}` : ''}`,
-      targetId: task.id,
-    });
-    res.status(201).json({ task });
-  });
-
-  app.patch('/api/workspace/tasks/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const existing = db.getWorkspaceTaskById(req.params.id);
-    if (!existing) {
-      res.status(404).json({ error: 'Workspace task not found.' });
-      return;
-    }
-    if (
-      acc.role === 'merchant' &&
-      acc.assignedBranch !== 'All' &&
-      existing.branch &&
-      existing.branch !== 'All' &&
-      existing.branch !== acc.assignedBranch
-    ) {
-      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-      return;
-    }
-    const statusRaw = String(req.body?.status ?? '');
-    if (statusRaw === 'todo' || statusRaw === 'in_progress' || statusRaw === 'urgent' || statusRaw === 'completed') {
-      existing.status = statusRaw;
-    }
-    const priorityRaw = String(req.body?.priority ?? '');
-    if (priorityRaw === 'low' || priorityRaw === 'medium' || priorityRaw === 'high' || priorityRaw === 'urgent') {
-      existing.priority = priorityRaw;
-    }
-    if (req.body?.department !== undefined) {
-      existing.department = normalizeStaffDepartment(req.body.department);
-    }
-    if (typeof req.body?.title === 'string' && req.body.title.trim()) {
-      existing.title = req.body.title.trim().slice(0, 140);
-    }
-    if (req.body?.assigneeId !== undefined) {
-      const aid = String(req.body.assigneeId || '').trim();
-      const targetAcc = aid ? db.findAccountById(aid) : null;
-      existing.assigneeId = targetAcc?.id || undefined;
-      existing.assigneeName = targetAcc?.name || undefined;
-    }
-    existing.updatedAt = new Date().toISOString();
-    db.upsertWorkspaceTask(existing);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department: existing.department,
-      action: `Marked "${existing.title}" as ${existing.status.replace('_', ' ')}`,
-      targetId: existing.id,
-    });
-    res.json({ task: existing });
-  });
-
-  app.delete('/api/workspace/tasks/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const existing = db.getWorkspaceTaskById(req.params.id);
-    if (!existing) {
-      res.status(404).json({ error: 'Workspace task not found.' });
-      return;
-    }
-    if (acc.role !== 'owner' && existing.createdById !== acc.id) {
-      res.status(403).json({ error: 'Only Owner or task creator can delete this task.' });
-      return;
-    }
-    db.deleteWorkspaceTask(existing.id);
-    db.addWorkspaceAudit({
-      actorId: acc.id,
-      actorName: acc.name,
-      actorRole: acc.role,
-      department: existing.department,
-      action: `Removed task "${existing.title}"`,
-      targetId: existing.id,
-    });
-    res.json({ ok: true });
-  });
-
-  app.get('/api/admin/system-capacity', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin access required.' });
-      return;
-    }
-    const productsCount = getCatalogForServer().length;
-    const stats = db.getStorageStats();
-    res.json({
-      ...stats,
-      sqliteBytes: stats.dbSizeBytes,
-      accountsCount: stats.counts.accounts,
-      ordersCount: stats.counts.orders,
-      productsCount,
-      notificationsCount: stats.counts.notifications,
-      supportCount: stats.counts.supportMessages,
-      waitlistCount: stats.counts.waitlist,
-      freeResources: {
-        database: 'Node 22 Built-in SQLite WAL (Free, persistent local disk)',
-        mediaStorage: mediaStore.isR2Enabled()
-          ? 'Cloudflare R2 Object Storage (10GB Free, Zero Egress)'
-          : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
-        aiProviders: getConfiguredAiSources(),
-        emailConfigured: hasFreeEmailProviderConfigured(),
-        pushNotifications: 'Expo Push API (Free unlimited push delivery)',
-      },
-    });
-  });
+  registerStaffWorkspaceRoutes(routeCtx);
 
   app.put('/api/admin/branches', (req, res) => {
     const acc = getAuthAccount(req);
@@ -3012,6 +2286,37 @@ export async function createApp(options: CreateAppOptions = {}) {
               ? normalizeHeroPromoCards(base.heroPromoCards)
               : normalizeHeroPromoCards(undefined),
         storeLocations: sanitizedStoreLocations,
+        deliveryPricing: (() => {
+          const rawDp = src.deliveryPricing;
+          if (!rawDp || typeof rawDp !== 'object') return base.deliveryPricing;
+          const dpObj = rawDp as Record<string, unknown>;
+          const baseDp =
+            base.deliveryPricing && typeof base.deliveryPricing === 'object'
+              ? (base.deliveryPricing as Record<string, unknown>)
+              : {};
+          const parseEtb = (val: unknown, fallback: number): number => {
+            const n = Number(val);
+            if (!Number.isFinite(n) || n < 0) return fallback;
+            return Math.min(1_000_000, Math.round(n));
+          };
+          const cleanAreaRates: Record<string, number> = {};
+          if (dpObj.areaRates && typeof dpObj.areaRates === 'object') {
+            for (const [areaKey, rawRate] of Object.entries(dpObj.areaRates as Record<string, unknown>).slice(0, 60)) {
+              const cleanKey = String(areaKey).trim().slice(0, 60);
+              const rateNum = Number(rawRate);
+              if (cleanKey && Number.isFinite(rateNum) && rateNum >= 0) {
+                cleanAreaRates[cleanKey] = Math.min(100_000, Math.round(rateNum));
+              }
+            }
+          } else if (baseDp.areaRates && typeof baseDp.areaRates === 'object') {
+            Object.assign(cleanAreaRates, baseDp.areaRates);
+          }
+          return {
+            flatRate: parseEtb(dpObj.flatRate, Number(baseDp.flatRate ?? 150)),
+            freeThreshold: parseEtb(dpObj.freeThreshold, Number(baseDp.freeThreshold ?? 5000)),
+            areaRates: cleanAreaRates,
+          };
+        })(),
         coords:
           src.coords && Number.isFinite(Number(src.coords.lat)) && Number.isFinite(Number(src.coords.lng))
             ? { lat: Number(src.coords.lat), lng: Number(src.coords.lng) }
@@ -3035,1848 +2340,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ branches: nextBranches });
   });
 
-  app.post('/api/support', (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`support:${ip}`, 12, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many support requests. Please wait a few minutes.' });
-      return;
-    }
-    const customerName = String(req.body?.customerName ?? '').trim().slice(0, 80);
-    const contact = String(req.body?.contact ?? '').trim().slice(0, 80);
-    const message = String(req.body?.message ?? '').trim().slice(0, 800);
-    const topic = String(req.body?.topic ?? 'Order Support').trim().slice(0, 80);
-    const orderId = String(req.body?.orderId ?? '').trim().slice(0, 40) || undefined;
-    let department = String(req.body?.department ?? '').trim().slice(0, 20) || undefined;
-    if (!customerName || !contact || !message) {
-      res.status(400).json({ error: 'Name, contact phone/email, and support message are required.' });
-      return;
-    }
 
-    const catalog = getCatalogForServer();
-    const linkedOrder = orderId ? db.getOrderById(orderId) : null;
-    if (!department && linkedOrder) {
-      const orderDepts = Array.from(resolveOrderDepartments(linkedOrder, catalog));
-      if (orderDepts.length === 1) {
-        department = orderDepts[0];
-      }
-    }
-
-    const created: StoredSupport = {
-      id: `sup-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-      orderId,
-      customerName,
-      contact,
-      department,
-      topic,
-      message,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-    };
-    db.upsertSupport(created);
-
-    const firstLine = linkedOrder?.items?.[0];
-    const firstProd = firstLine ? catalog.find((p) => p.id === firstLine.productId) : undefined;
-    const itemSummary = buildItemSummaryFromProduct(firstProd, {
-      productName: firstLine?.productName,
-      color: firstLine?.color,
-      size: firstLine?.size,
-      quantity: firstLine?.quantity,
-      price: firstLine?.unitPrice,
-    });
-    const alertDept: Department =
-      department === 'Men' || department === 'Women' || department === 'Kids' ? department : 'All';
-
-    db.createNotification({
-      title: orderId ? `Customer Message · ${orderId}` : `Support Request · ${topic}`,
-      titleAm: orderId ? `የደንበኛ መልዕክት · ${orderId}` : `የድጋፍ መልዕክት · ${topic}`,
-      body: `${customerName} (${contact}): ${message}`,
-      bodyAm: `${customerName} (${contact}): ${message}`,
-      kind: 'support',
-      orderId,
-      productId: firstLine?.productId,
-      department: alertDept,
-      targetRole: 'staff',
-      actionType: 'support',
-      itemSummary,
-    });
-
-    res.status(201).json({ supportMessage: created });
-  });
-
-  app.get('/api/support', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Authentication required to view support messages.' });
-      return;
-    }
-    const allMessages = db.getSupportMessages();
-    if (acc.role === 'owner') {
-      res.json({ messages: allMessages });
-      return;
-    }
-    if (acc.role === 'merchant') {
-      if (!requireAnyStaffPermission(acc, ['reply_support', 'verify_payments'])) {
-        res.status(403).json({ error: 'Support reply or payment verification permission required.' });
-        return;
-      }
-      res.json({
-        messages:
-          acc.assignedBranch === 'All'
-            ? allMessages
-            : allMessages.filter((m) => merchantCanAccessSupport(acc, m)),
-      });
-      return;
-    }
-    const accIdentifiers = new Set(
-      [acc.identifier, acc.email, acc.phone]
-        .filter(Boolean)
-        .map((s) => String(s).trim().toLowerCase()),
-    );
-    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
-    res.json({
-      messages: allMessages.filter((m) => {
-        const contactLower = m.contact.trim().toLowerCase();
-        if (accIdentifiers.has(contactLower)) return true;
-        if (accPhone.length >= 9 && normalizePhoneDigits(m.contact) === accPhone) return true;
-        return false;
-      }),
-    });
-  });
-
-  app.patch('/api/support/:id', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const msg = db.getSupportMessageById(req.params.id);
-    if (!msg) {
-      res.status(404).json({ error: 'Support message not found.' });
-      return;
-    }
-    if (!merchantCanAccessSupport(acc, msg)) {
-      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-      return;
-    }
-
-    const decision = req.body?.decision;
-    if (decision !== undefined && decision !== 'verified' && decision !== 'rejected') {
-      res.status(400).json({ error: 'Decision must be "verified" or "rejected".' });
-      return;
-    }
-    if (decision && !requireStaffPermission(acc, 'verify_payments')) {
-      res.status(403).json({ error: 'Payment verification permission required.' });
-      return;
-    }
-    const touchesSupportFields =
-      typeof req.body?.reply === 'string' ||
-      req.body?.status === 'open' ||
-      req.body?.status === 'resolved';
-    if (!decision && touchesSupportFields && !requireStaffPermission(acc, 'reply_support')) {
-      res.status(403).json({ error: 'Support reply permission required.' });
-      return;
-    }
-    if (!decision && !touchesSupportFields && !requireAnyStaffPermission(acc, ['reply_support', 'verify_payments'])) {
-      res.status(403).json({ error: 'Support reply or payment verification permission required.' });
-      return;
-    }
-
-    const linkedOrder = msg.orderId ? db.getOrderById(msg.orderId) : null;
-    if (decision && linkedOrder && !merchantCanAccessOrder(acc, linkedOrder)) {
-      res.status(403).json({ error: `Order belongs to another branch (your branch: ${acc.assignedBranch}).` });
-      return;
-    }
-
-    let updatedOrder: StoredOrder | null = null;
-    db.runInTransaction(() => {
-      if (typeof req.body?.reply === 'string') {
-        msg.reply = req.body.reply.trim().slice(0, 800);
-      }
-      if (req.body?.status === 'open' || req.body?.status === 'resolved') {
-        msg.status = req.body.status;
-      }
-      if (decision) {
-        msg.verificationStatus = decision;
-        msg.status = 'resolved';
-        msg.resolvedBy = acc.name;
-        msg.resolvedAt = new Date().toISOString();
-        if (!msg.reply) {
-          msg.reply =
-            decision === 'verified'
-              ? `Payment verified by ${acc.name}.`
-              : `Payment reference could not be matched by ${acc.name}. Please double-check your receipt reference.`;
-        }
-      } else if (msg.status === 'resolved' && !msg.resolvedAt) {
-        msg.resolvedBy = acc.name;
-        msg.resolvedAt = new Date().toISOString();
-      }
-      db.upsertSupport(msg);
-
-      if (decision && linkedOrder) {
-        const nextPayStatus: PaymentVerificationStatus =
-          decision === 'verified' ? 'merchant_verified' : 'rejected';
-        linkedOrder.paymentStatus = nextPayStatus;
-        linkedOrder.paymentVerifiedAt = new Date().toISOString();
-        linkedOrder.paymentVerifiedBy = acc.name;
-        db.upsertOrder(linkedOrder);
-        db.updatePaymentVerificationByOrder(linkedOrder.id, nextPayStatus, acc.name);
-        db.resolveManualVerificationTicketsByOrder(linkedOrder.id, decision, acc.name, msg.reply);
-        updatedOrder = linkedOrder;
-
-        const firstLinePay = linkedOrder.items[0];
-        const firstProdPay = firstLinePay
-          ? getCatalogForServer().find((p) => p.id === firstLinePay.productId)
-          : undefined;
-        db.createNotification({
-          userId: linkedOrder.userId,
-          contact: linkedOrder.customerEmail || linkedOrder.customerPhone,
-          title:
-            decision === 'verified'
-              ? `Payment Confirmed: ${linkedOrder.id}`
-              : `Payment Issue: ${linkedOrder.id}`,
-          titleAm:
-            decision === 'verified'
-              ? `ክፍያ ተረጋግጧል፦ ${linkedOrder.id}`
-              : `የክፍያ ማረጋገጫ ችግር፦ ${linkedOrder.id}`,
-          body:
-            decision === 'verified'
-              ? `Belika staff confirmed your ETB ${linkedOrder.total.toLocaleString('en-US')} transfer for Order ${linkedOrder.id}.`
-              : `We could not match your payment reference for Order ${linkedOrder.id}. Please contact Belika Support.`,
-          bodyAm:
-            decision === 'verified'
-              ? `ለትዕዛዝ ${linkedOrder.id} የከፈሉት ETB ${linkedOrder.total.toLocaleString('en-US')} በሱቃችን ተረጋግጧል።`
-              : `ለትዕዛዝ ${linkedOrder.id} የላኩት የክፍያ ማረጋገጫ አልተዛመደም። እባክዎ ድጋፍን ያግኙ።`,
-          kind: 'order',
-          orderId: linkedOrder.id,
-          productId: firstLinePay?.productId,
-          variantId: firstLinePay?.variantId,
-          targetRole: 'customer',
-          actionType: 'payment',
-          itemSummary: buildItemSummaryFromProduct(firstProdPay, {
-            productName: firstLinePay?.productName,
-            color: firstLinePay?.color,
-            size: firstLinePay?.size,
-            quantity: firstLinePay?.quantity,
-            price: firstLinePay?.unitPrice,
-          }),
-        });
-      } else if (msg.reply) {
-        const firstLine = linkedOrder?.items?.[0];
-        const firstProd = firstLine
-          ? getCatalogForServer().find((p) => p.id === firstLine.productId)
-          : undefined;
-        db.createNotification({
-          contact: msg.contact,
-          title: `Support Reply: ${msg.topic}`,
-          titleAm: `የድጋፍ መልስ፦ ${msg.topic}`,
-          body: msg.reply,
-          bodyAm: msg.reply,
-          kind: 'support',
-          orderId: msg.orderId,
-          productId: firstLine?.productId,
-          targetRole: 'customer',
-          actionType: 'support',
-          itemSummary: buildItemSummaryFromProduct(firstProd, {
-            productName: firstLine?.productName,
-            color: firstLine?.color,
-            size: firstLine?.size,
-            quantity: firstLine?.quantity,
-            price: firstLine?.unitPrice,
-          }),
-        });
-      }
-    });
-
-    if (msg.reply) {
-      const targetAcc = db.findAccountByIdentifierOrEmail(msg.contact);
-      if (targetAcc?.expoPushToken) {
-        void sendFreeExpoPushNotification({
-          expoPushToken: targetAcc.expoPushToken,
-          title: `Belika Support: ${msg.topic}`,
-          body: msg.reply,
-          data: { kind: 'support', orderId: msg.orderId },
-        });
-      }
-    }
-
-    res.json({ supportMessage: msg, ...(updatedOrder ? { order: updatedOrder } : {}) });
-  });
-
-  // Restock Waitlist Persistence Endpoints (PII & management routes restricted to staff)
-  app.get('/api/waitlist', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required to view waitlist.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support', 'manage_orders'])) {
-      res.status(403).json({ error: 'Stock, support, or order permission required to view waitlist.' });
-      return;
-    }
-    const allWaitlist = db.getWaitlist();
-    if (acc.role === 'owner' || acc.assignedBranch === 'All') {
-      res.json({ waitlist: allWaitlist });
-      return;
-    }
-    const catalog = getCatalogForServer();
-    res.json({
-      waitlist: allWaitlist.filter((entry) => {
-        const prod = catalog.find((p) => p.id === entry.productId);
-        return merchantCanAccessProduct(acc, prod);
-      }),
-    });
-  });
-
-  app.get('/api/waitlist/mine', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Sign in to view your restock alerts.' });
-      return;
-    }
-    const accEmails = new Set(
-      [acc.email, acc.identifier]
-        .filter((v): v is string => Boolean(v && v.includes('@')))
-        .map((v) => v.trim().toLowerCase()),
-    );
-    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
-    const mine = db.getWaitlist().filter((entry) => {
-      const entryEmail = (entry.email || '').trim().toLowerCase();
-      if (entryEmail && accEmails.has(entryEmail)) return true;
-      const entryPhone = normalizePhoneDigits(entry.phone);
-      if (accPhone.length >= 9 && entryPhone === accPhone) return true;
-      return false;
-    });
-    res.json({ waitlist: mine });
-  });
-
-  app.post('/api/waitlist', (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`waitlist-sub:${ip}`, 15, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many restock alert requests. Please wait a few minutes.' });
-      return;
-    }
-    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
-    const productName = String(req.body?.productName ?? '').trim().slice(0, 140);
-    const variantId = String(req.body?.variantId ?? '').trim().slice(0, 80) || undefined;
-    const size = String(req.body?.size ?? 'Standard').trim().slice(0, 40);
-    const color = String(req.body?.color ?? 'Default').trim().slice(0, 60);
-    const email = String(req.body?.email ?? '').trim().slice(0, 120) || undefined;
-    const phone = String(req.body?.phone ?? '').trim().slice(0, 40) || undefined;
-    const id = `wl-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-
-    if (!productId || !productName || (!email && !phone)) {
-      res.status(400).json({ error: 'Product and contact email or phone are required.' });
-      return;
-    }
-
-    const existing = db.getWaitlist().find(
-      (item) =>
-        item.productId === productId &&
-        item.size.toLowerCase() === size.toLowerCase() &&
-        item.color.toLowerCase() === color.toLowerCase() &&
-        (email ? (item.email ?? '').toLowerCase() === email.toLowerCase() : (item.phone ?? '') === phone) &&
-        item.status === 'pending',
-    );
-    if (existing) {
-      res.json({ entry: existing, deduplicated: true });
-      return;
-    }
-
-    const created: StoredWaitlist = {
-      id,
-      productId,
-      productName,
-      variantId,
-      size,
-      color,
-      email,
-      phone,
-      createdAt: new Date().toISOString(),
-      dismissedAlert: false,
-      status: 'pending',
-    };
-    db.upsertWaitlist(created);
-    res.status(201).json({ entry: created });
-  });
-
-  app.post('/api/waitlist/notify-batch', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
-      res.status(403).json({ error: 'Stock or support permission required to notify waitlist.' });
-      return;
-    }
-    const ids = Array.isArray(req.body?.ids)
-      ? req.body.ids.filter((id: unknown): id is string => typeof id === 'string')
-      : [];
-    if (ids.length === 0) {
-      res.json({ updated: 0 });
-      return;
-    }
-    const catalog = getCatalogForServer();
-    const idSet = new Set(ids);
-    const nowIso = new Date().toISOString();
-    let updated = 0;
-    for (const item of db.getWaitlist()) {
-      const prod = catalog.find((p) => p.id === item.productId);
-      if (!merchantCanAccessProduct(acc, prod)) continue;
-      if (idSet.has(item.id) && item.status !== 'notified') {
-        updated += 1;
-        const nextItem: StoredWaitlist = {
-          ...item,
-          status: 'notified',
-          notifiedAt: nowIso,
-          dismissedAlert: false,
-        };
-        db.upsertWaitlist(nextItem);
-        const contact = item.email || item.phone;
-        if (contact) {
-          db.createNotification({
-            contact,
-            title: `Back in Stock: ${item.productName}`,
-            titleAm: `እቃ ተመልሷል፦ ${item.productName}`,
-            body: `${item.productName} (${item.size} · ${item.color}) is available to order again.`,
-            bodyAm: `${item.productName} (${item.size} · ${item.color}) አሁን መግዛት ይችላሉ።`,
-            kind: 'waitlist',
-            productId: item.productId,
-            variantId: item.variantId,
-            department: prod?.department ? (String(prod.department) as Department) : undefined,
-            targetRole: 'customer',
-            actionType: 'product',
-            itemSummary: buildItemSummaryFromProduct(prod, {
-              productName: item.productName,
-              color: item.color,
-              size: item.size,
-            }),
-          });
-        }
-      }
-    }
-    res.json({ updated });
-  });
-
-  app.patch('/api/waitlist/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
-      res.status(403).json({ error: 'Stock or support permission required to update waitlist.' });
-      return;
-    }
-    const target = db.getWaitlistById(req.params.id);
-    if (!target) {
-      res.status(404).json({ error: 'Waitlist entry not found.' });
-      return;
-    }
-    const prod = getCatalogForServer().find((p) => p.id === target.productId);
-    if (!merchantCanAccessProduct(acc, prod)) {
-      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-      return;
-    }
-    if (req.body?.status === 'pending' || req.body?.status === 'notified') {
-      target.status = req.body.status;
-      target.notifiedAt = req.body.status === 'notified' ? new Date().toISOString() : undefined;
-    }
-    if (typeof req.body?.dismissedAlert === 'boolean') {
-      target.dismissedAlert = req.body.dismissedAlert;
-    }
-    db.upsertWaitlist(target);
-    res.json({ entry: target });
-  });
-
-  app.delete('/api/waitlist/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'reply_support'])) {
-      res.status(403).json({ error: 'Stock or support permission required to remove waitlist entries.' });
-      return;
-    }
-    const target = db.getWaitlistById(req.params.id);
-    if (target) {
-      const prod = getCatalogForServer().find((p) => p.id === target.productId);
-      if (!merchantCanAccessProduct(acc, prod)) {
-        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-        return;
-      }
-    }
-    db.deleteWaitlist(req.params.id);
-    res.json({ ok: true });
-  });
-
-  // Catalog, Categories, Reviews, Promos, Approvals, Walk-In Sales & Stock Endpoints
-  app.get('/api/categories', (_req, res) => {
-    res.json({ categories: db.getCategories() });
-  });
-
-  app.put('/api/categories', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to update categories.' });
-      return;
-    }
-    const incoming = req.body?.categories;
-    if (!Array.isArray(incoming)) {
-      res.status(400).json({ error: 'Categories array is required.' });
-      return;
-    }
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const sanitizedIncoming: StoreCategory[] = incoming
-      .filter((c): c is Partial<StoreCategory> => Boolean(c && typeof c === 'object' && c.name))
-      .slice(0, 120)
-      .map((c, idx) => ({
-        id: String(c.id || `cat-${Date.now()}-${idx}`).trim().slice(0, 80),
-        name: String(c.name).trim().slice(0, 80),
-        nameAm: String(c.nameAm || c.name).trim().slice(0, 80),
-        department: isScopedMerchant
-          ? acc.assignedBranch
-          : c.department === 'Men' || c.department === 'Women' || c.department === 'Kids'
-            ? c.department
-            : 'All',
-        subcategories: Array.isArray(c.subcategories)
-          ? c.subcategories.map((s) => String(s).trim()).filter(Boolean).slice(0, 40)
-          : [],
-        accentColor: String(c.accentColor || '#0B0B0A').trim().slice(0, 20),
-        isCustom: Boolean(c.isCustom),
-      }));
-
-    if (isScopedMerchant) {
-      const preservedOther = db
-        .getCategories()
-        .filter((cat) => cat.department !== acc.assignedBranch);
-      db.saveCategories([...preservedOther, ...sanitizedIncoming]);
-    } else {
-      db.saveCategories(sanitizedIncoming);
-    }
-    res.json({ categories: db.getCategories() });
-  });
-
-  app.post('/api/categories', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to create categories.' });
-      return;
-    }
-    const name = String(req.body?.name ?? '').trim().slice(0, 80);
-    if (!name) {
-      res.status(400).json({ error: 'Category name is required.' });
-      return;
-    }
-    const forcedDept: Department =
-      acc.role === 'merchant' && acc.assignedBranch !== 'All'
-        ? acc.assignedBranch
-        : req.body?.department === 'Men' ||
-            req.body?.department === 'Women' ||
-            req.body?.department === 'Kids'
-          ? req.body.department
-          : 'All';
-    const cat: StoreCategory = {
-      id: String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80),
-      name,
-      nameAm: String(req.body?.nameAm || name).trim().slice(0, 80),
-      department: forcedDept,
-      subcategories: Array.isArray(req.body?.subcategories)
-        ? req.body.subcategories.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 40)
-        : [],
-      accentColor: String(req.body?.accentColor || '#0B0B0A').trim().slice(0, 20),
-      isCustom: req.body?.isCustom !== undefined ? Boolean(req.body.isCustom) : true,
-    };
-    db.upsertCategory(cat);
-    res.status(201).json({ category: cat, categories: db.getCategories() });
-  });
-
-  app.delete('/api/categories/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to delete categories.' });
-      return;
-    }
-    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
-      const targetCat = db.getCategories().find((c) => c.id === req.params.id);
-      if (targetCat && targetCat.department !== acc.assignedBranch) {
-        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-        return;
-      }
-    }
-    db.deleteCategory(req.params.id);
-    res.json({ ok: true, categories: db.getCategories() });
-  });
-
-  app.get('/api/products', (req, res) => {
-    const publicProducts = getCatalogForServer().filter((p) =>
-      isProductPubliclyApproved({
-        status: p.status === 'draft' ? 'draft' : 'published',
-        approvalStatus: normalizeApprovalStatus(p.approvalStatus),
-      }),
-    );
-    if (req.query.page !== undefined || req.query.limit !== undefined) {
-      const { page, limit, offset } = parsePagination(req, 100, 500);
-      const paged = publicProducts.slice(offset, offset + limit);
-      res.json({
-        products: paged,
-        pagination: buildPaginationMeta(page, limit, publicProducts.length, paged.length),
-      });
-      return;
-    }
-    res.json({ products: publicProducts, total: publicProducts.length });
-  });
-
-  app.get('/api/admin/products', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock', 'manage_orders'])) {
-      res.status(403).json({ error: 'Product, stock, or order permission required to view admin catalog.' });
-      return;
-    }
-    const fullCatalog = getCatalogForServer();
-    const scoped =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? fullCatalog
-        : fullCatalog.filter((p) => p.department === acc.assignedBranch);
-    const { page, limit, offset } = parsePagination(req, 50, 250);
-    const paged = scoped.slice(offset, offset + limit);
-    res.json({
-      products: paged,
-      pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
-    });
-  });
-
-  app.post('/api/admin/media/upload', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to upload media.' });
-      return;
-    }
-    const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
-    if (rawItems.length === 0) {
-      res.status(400).json({ error: 'Provide at least one image payload.' });
-      return;
-    }
-    try {
-      const uploaded: Array<{ fullUrl: string; thumbnailUrl: string; storage: 'r2' | 'disk' }> = [];
-      for (const entry of rawItems) {
-        const fullRaw =
-          typeof entry === 'string'
-            ? entry
-            : entry && typeof entry === 'object' && typeof (entry as { full?: unknown }).full === 'string'
-              ? String((entry as { full: string }).full)
-              : '';
-        const thumbRaw =
-          entry && typeof entry === 'object' && typeof (entry as { thumbnail?: unknown }).thumbnail === 'string'
-            ? String((entry as { thumbnail: string }).thumbnail)
-            : '';
-
-        if (!isSafeProductImageRef(fullRaw)) {
-          res.status(400).json({ error: 'Invalid or unsupported image format.' });
-          return;
-        }
-        const storedFull = fullRaw.startsWith('data:image/')
-          ? await mediaStore.storeDataUrl(fullRaw)
-          : { ok: true as const, url: fullRaw.trim(), storage: (mediaStore.isR2Enabled() ? 'r2' : 'disk') as 'r2' | 'disk', bytes: 0 };
-        if (!storedFull.ok) {
-          res.status(400).json({ error: storedFull.error });
-          return;
-        }
-        let thumbnailUrl = storedFull.url;
-        if (thumbRaw && isSafeProductImageRef(thumbRaw)) {
-          if (thumbRaw.startsWith('data:image/')) {
-            const storedThumb = await mediaStore.storeDataUrl(thumbRaw);
-            if (storedThumb.ok) thumbnailUrl = storedThumb.url;
-          } else {
-            thumbnailUrl = thumbRaw.trim();
-          }
-        }
-        uploaded.push({
-          fullUrl: storedFull.url,
-          thumbnailUrl,
-          storage: storedFull.storage,
-        });
-      }
-      res.json({ ok: true, items: uploaded });
-    } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to store uploaded media.',
-      });
-    }
-  });
-
-  const normalizeAdminProductRecord = async (
-    item: Record<string, unknown>,
-    existing: Record<string, unknown> | undefined,
-    acc: StoredAccount,
-    isOwner: boolean,
-    isScopedMerchant: boolean,
-    nowIso: string,
-    newlySubmittedForApproval: Array<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> => {
-    const pid = String(item.id);
-    const rawDept =
-      item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
-        ? item.department
-        : existing?.department === 'Men' || existing?.department === 'Women' || existing?.department === 'Kids'
-          ? existing.department
-          : 'Women';
-    const effectiveDept: BranchDepartment = isScopedMerchant
-      ? (acc.assignedBranch as BranchDepartment)
-      : (rawDept as BranchDepartment);
-
-    let approvalStatus: ApprovalStatus;
-    const approvalNote =
-      typeof item.approvalNote === 'string'
-        ? item.approvalNote
-        : typeof existing?.approvalNote === 'string'
-          ? existing.approvalNote
-          : undefined;
-    let approvedBy =
-      typeof item.approvedBy === 'string'
-        ? item.approvedBy
-        : typeof existing?.approvedBy === 'string'
-          ? existing.approvedBy
-          : undefined;
-    let approvedAt =
-      typeof item.approvedAt === 'string'
-        ? item.approvedAt
-        : typeof existing?.approvedAt === 'string'
-          ? existing.approvedAt
-          : undefined;
-    const submittedBy =
-      typeof item.submittedBy === 'string'
-        ? item.submittedBy
-        : typeof existing?.submittedBy === 'string'
-          ? existing.submittedBy
-          : acc.name;
-
-    if (isOwner) {
-      approvalStatus =
-        item.approvalStatus === 'pending_approval' ||
-        item.approvalStatus === 'rejected' ||
-        item.approvalStatus === 'approved'
-          ? item.approvalStatus
-          : existing
-            ? normalizeApprovalStatus(existing.approvalStatus)
-            : 'approved';
-      if (approvalStatus === 'approved' && !approvedBy) {
-        approvedBy = acc.name;
-        approvedAt = approvedAt || nowIso;
-      }
-    } else {
-      const prevStatus = existing ? normalizeApprovalStatus(existing.approvalStatus) : null;
-      if (!existing || prevStatus !== 'approved' || item.approvalStatus === 'pending_approval') {
-        approvalStatus = 'pending_approval';
-        if (!existing || prevStatus !== 'pending_approval') {
-          newlySubmittedForApproval.push({
-            ...item,
-            department: effectiveDept,
-            approvalStatus,
-            submittedBy,
-          });
-        }
-      } else {
-        approvalStatus = 'approved';
-      }
-    }
-
-    const rawImages = Array.isArray(item.images) ? item.images.filter(isSafeProductImageRef).slice(0, 8) : undefined;
-    const cleanImages = rawImages
-      ? await Promise.all(rawImages.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
-      : undefined;
-
-    const rawThumbnails = Array.isArray(item.thumbnails)
-      ? item.thumbnails.filter(isSafeProductImageRef).slice(0, 8)
-      : undefined;
-    const cleanThumbnails = rawThumbnails
-      ? await Promise.all(rawThumbnails.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
-      : undefined;
-
-    const rawThumbnail = isSafeProductImageRef(item.thumbnail) ? item.thumbnail.trim() : undefined;
-    const cleanThumbnail = rawThumbnail
-      ? await mediaStore.externalizeImageRef(rawThumbnail)
-      : cleanThumbnails?.[0] ?? cleanImages?.[0];
-
-    const { thumbnail: _rawThumb, thumbnails: _rawThumbs, images: _rawImgs, ...restItem } = item;
-    return {
-      ...restItem,
-      id: pid,
-      ...(cleanImages && cleanImages.length > 0 ? { images: cleanImages } : {}),
-      ...(cleanThumbnails && cleanThumbnails.length > 0 ? { thumbnails: cleanThumbnails } : {}),
-      ...(cleanThumbnail ? { thumbnail: cleanThumbnail } : {}),
-      department: effectiveDept,
-      approvalStatus,
-      approvalNote,
-      approvedBy,
-      approvedAt,
-      submittedBy,
-    };
-  };
-
-  app.post('/api/admin/products/upsert', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to save product.' });
-      return;
-    }
-    const rawProduct = req.body?.product;
-    if (!rawProduct || typeof rawProduct !== 'object' || typeof (rawProduct as { id?: unknown }).id !== 'string') {
-      res.status(400).json({ error: 'Valid product object with id is required.' });
-      return;
-    }
-
-    const existingCatalog = getCatalogForServer();
-    const pid = String((rawProduct as { id: string }).id);
-    const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
-    const existing = existingIdx >= 0 ? existingCatalog[existingIdx] : undefined;
-    const isOwner = acc.role === 'owner';
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const nowIso = new Date().toISOString();
-    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
-
-    const normalized = await normalizeAdminProductRecord(
-      rawProduct as Record<string, unknown>,
-      existing,
-      acc,
-      isOwner,
-      isScopedMerchant,
-      nowIso,
-      newlySubmittedForApproval,
-    );
-
-    const nextCatalog =
-      existingIdx >= 0
-        ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
-        : [normalized, ...existingCatalog];
-    db.saveProducts(nextCatalog);
-
-    for (const pendingItem of newlySubmittedForApproval) {
-      const dept = (pendingItem.department as Department) || acc.assignedBranch;
-      const pname = String(pendingItem.name ?? pid);
-      const price = Number(pendingItem.price ?? 0);
-      db.createNotification({
-        title: `Approval Needed: ${pname}`,
-        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
-        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
-        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
-        kind: 'approval',
-        productId: pid,
-        department: dept,
-        targetRole: 'owner',
-        actionType: 'approval',
-        itemSummary: buildItemSummaryFromProduct(pendingItem, {
-          productName: pname,
-          price,
-        }),
-      });
-    }
-
-    res.json({ ok: true, product: normalized, count: nextCatalog.length });
-  });
-
-  app.put('/api/admin/products', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to update catalog.' });
-      return;
-    }
-    const incoming = req.body?.products;
-    if (!Array.isArray(incoming)) {
-      res.status(400).json({ error: 'Products array is required.' });
-      return;
-    }
-    const existingCatalog = getCatalogForServer();
-    const existingMap = new Map<string, Record<string, unknown>>();
-    for (const p of existingCatalog) {
-      existingMap.set(String(p.id), p);
-    }
-
-    const isOwner = acc.role === 'owner';
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const nowIso = new Date().toISOString();
-    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
-
-    const filteredIncoming = incoming
-      .filter((item): item is Record<string, unknown> =>
-        Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'),
-      )
-      .slice(0, 10_000);
-
-    const normalizedIncoming = await Promise.all(
-      filteredIncoming.map((item) =>
-        normalizeAdminProductRecord(
-          item,
-          existingMap.get(String(item.id)),
-          acc,
-          isOwner,
-          isScopedMerchant,
-          nowIso,
-          newlySubmittedForApproval,
-        ),
-      ),
-    );
-
-    let mergedCatalog: Array<Record<string, unknown>>;
-    if (isScopedMerchant) {
-      // Preserve other departments completely so a branch merchant cannot overwrite or drop them
-      const otherBranches = existingCatalog.filter((p) => p.department !== acc.assignedBranch);
-      mergedCatalog = [...otherBranches, ...normalizedIncoming];
-    } else {
-      mergedCatalog = normalizedIncoming;
-    }
-
-    db.saveProducts(mergedCatalog);
-
-    for (const pendingItem of newlySubmittedForApproval) {
-      const dept = (pendingItem.department as Department) || acc.assignedBranch;
-      const pid = String(pendingItem.id);
-      const pname = String(pendingItem.name ?? pid);
-      const price = Number(pendingItem.price ?? 0);
-      db.createNotification({
-        title: `Approval Needed: ${pname}`,
-        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
-        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
-        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
-        kind: 'approval',
-        productId: pid,
-        department: dept,
-        targetRole: 'owner',
-        actionType: 'approval',
-        itemSummary: buildItemSummaryFromProduct(pendingItem, {
-          productName: pname,
-          price,
-        }),
-      });
-    }
-
-    const updatedCatalog = getCatalogForServer();
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
-    res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
-  });
-
-  app.post('/api/admin/products/:id/approval', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
-      return;
-    }
-    const decisionRaw = req.body?.decision;
-    if (decisionRaw !== 'approved' && decisionRaw !== 'rejected' && decisionRaw !== 'pending_approval') {
-      res.status(400).json({ error: 'Decision must be "approved", "rejected", or "pending_approval".' });
-      return;
-    }
-    const decision: ApprovalStatus = decisionRaw;
-    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
-    const productId = req.params.id;
-    const fullCatalog = getCatalogForServer();
-    const idx = fullCatalog.findIndex((p) => p.id === productId);
-    if (idx < 0) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    const target = fullCatalog[idx];
-    const updatedProduct: Record<string, unknown> = {
-      ...target,
-      approvalStatus: decision,
-      approvalNote: note || (decision === 'approved' ? undefined : target.approvalNote),
-      approvedBy: decision === 'approved' ? acc.name : undefined,
-      approvedAt: decision === 'approved' ? nowIso : undefined,
-      status: decision === 'approved' ? 'published' : target.status,
-    };
-    const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
-    db.saveProducts(nextCatalog);
-
-    const dept = (String(updatedProduct.department || 'Women') as Department);
-    const pname = String(updatedProduct.name ?? productId);
-    db.createNotification({
-      title: decision === 'approved' ? `Item Approved: ${pname}` : `Item Returned: ${pname}`,
-      titleAm: decision === 'approved' ? `ምርት ጸድቋል፦ ${pname}` : `ምርት ተመልሷል፦ ${pname}`,
-      body:
-        decision === 'approved'
-          ? `${acc.name} approved "${pname}" for live storefront publishing (${dept}).`
-          : `${acc.name} marked "${pname}" as ${decision === 'rejected' ? 'rejected' : 'pending'}.${note ? ` Note: ${note}` : ''}`,
-      bodyAm:
-        decision === 'approved'
-          ? `${acc.name} "${pname}" በቀጥታ እንዲታይ አጽድቀዋል።`
-          : `${acc.name} "${pname}" እንዲስተካከል መልሰዋል።${note ? ` ማስታወሻ፦ ${note}` : ''}`,
-      kind: 'approval',
-      productId,
-      department: dept,
-      targetRole: 'staff',
-      actionType: 'product',
-      itemSummary: buildItemSummaryFromProduct(updatedProduct, {
-        productName: pname,
-        price: Number(updatedProduct.price ?? 0),
-      }),
-    });
-
-    res.json({ ok: true, product: updatedProduct, products: getCatalogForServer() });
-  });
-
-  app.delete('/api/admin/products/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Permission required to delete catalog items.' });
-      return;
-    }
-    const productId = req.params.id;
-    if (isMockupProduct(productId)) {
-      res.status(400).json({
-        error: 'Demo mock-up products cannot be deleted. You can clear uploaded items or edit details instead.',
-        errorAm: 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።',
-      });
-      return;
-    }
-
-    const existingCatalog = getCatalogForServer();
-    const target = existingCatalog.find((p) => p.id === productId);
-    if (!target) {
-      res.status(404).json({ error: 'Product not found in catalog.' });
-      return;
-    }
-    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.department !== acc.assignedBranch) {
-      res.status(403).json({ error: 'You can only delete products in your assigned branch.' });
-      return;
-    }
-
-    const filtered = existingCatalog.filter((p) => p.id !== productId);
-    db.saveProducts(filtered);
-
-    const updatedCatalog = getCatalogForServer();
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
-
-    res.json({
-      ok: true,
-      deletedId: productId,
-      products: scopedResponse,
-    });
-  });
-
-  app.post('/api/admin/products/clear-uploaded', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Permission required to manage catalog.' });
-      return;
-    }
-
-    const existingCatalog = getCatalogForServer();
-    const isOwner = acc.role === 'owner' || acc.assignedBranch === 'All';
-    const merchantBranch = acc.assignedBranch;
-
-    let clearedCount = 0;
-    const nextCatalog = existingCatalog.filter((p) => {
-      // Keep demo mock-up samples intact at all times
-      if (isMockupProduct(String(p.id))) {
-        return true;
-      }
-      // If branch scoped merchant, only delete products in their assigned department
-      if (!isOwner && p.department !== merchantBranch) {
-        return true;
-      }
-      clearedCount += 1;
-      return false;
-    });
-
-    db.saveProducts(nextCatalog);
-
-    const updatedCatalog = getCatalogForServer();
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
-
-    res.json({
-      ok: true,
-      clearedCount,
-      products: scopedResponse,
-    });
-  });
-
-  app.get('/api/admin/shop-sales', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['manage_orders', 'verify_payments', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Orders, payment, or stock permission required to view shop sales.' });
-      return;
-    }
-    const requestedDeptRaw = String(req.query.department ?? '').trim();
-    const requestedDept: Department | undefined =
-      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
-        ? requestedDeptRaw
-        : undefined;
-    const scopeDept: Department | undefined =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? requestedDept
-        : acc.assignedBranch;
-    const sales = db.getShopSales(scopeDept, 400);
-    const activeSales = sales.filter((s) => !s.voided);
-    const totalRevenue = activeSales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const totalUnits = activeSales.reduce((sum, s) => sum + s.quantity, 0);
-    const byDepartment: Record<BranchDepartment, { revenue: number; units: number; count: number }> = {
-      Women: { revenue: 0, units: 0, count: 0 },
-      Men: { revenue: 0, units: 0, count: 0 },
-      Kids: { revenue: 0, units: 0, count: 0 },
-    };
-    for (const s of activeSales) {
-      byDepartment[s.department].revenue += s.totalAmount;
-      byDepartment[s.department].units += s.quantity;
-      byDepartment[s.department].count += 1;
-    }
-    res.json({
-      sales,
-      summary: {
-        totalRevenue,
-        totalUnits,
-        salesCount: activeSales.length,
-        byDepartment,
-      },
-    });
-  });
-
-  app.post('/api/admin/shop-sales', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['manage_orders', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Order management or stock permission required to record walk-in sales.' });
-      return;
-    }
-    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
-    let variantId = String(req.body?.variantId ?? '').trim().slice(0, 80);
-    const quantity = Math.floor(Number(req.body?.quantity ?? 1));
-    const unitPriceRaw = req.body?.unitPrice !== undefined ? Number(req.body.unitPrice) : undefined;
-    const paymentMethodRaw = String(req.body?.paymentMethod ?? 'cod').trim().toLowerCase();
-    const paymentMethod: PaymentMethod = VALID_PAYMENT_METHODS.has(paymentMethodRaw)
-      ? (paymentMethodRaw as PaymentMethod)
-      : 'cod';
-    const rawNote = req.body?.customerNote ?? req.body?.note ?? req.body?.notes;
-    const customerNote = typeof rawNote === 'string' ? rawNote.trim().slice(0, 220) : undefined;
-    const clientSaleId = req.body?.clientSaleId ? String(req.body.clientSaleId).trim().slice(0, 100) : undefined;
-
-    if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > 99) {
-      res.status(400).json({ error: 'Valid productId and quantity (1–99) are required.' });
-      return;
-    }
-
-    const catalogSnapshot = getCatalogForServer();
-    const targetProduct = catalogSnapshot.find((p) => p.id === productId);
-    if (!targetProduct) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-    if (!variantId && Array.isArray(targetProduct.variants) && targetProduct.variants.length > 0) {
-      variantId = String((targetProduct.variants[0] as { id?: string }).id ?? '');
-    }
-
-    const targetDeptRaw = String(targetProduct.department ?? 'Women');
-    const targetDept: BranchDepartment =
-      targetDeptRaw === 'Men' || targetDeptRaw === 'Kids' ? targetDeptRaw : 'Women';
-    const storedBranches = db.getBranches();
-    const rawTargetBranch = storedBranches[targetDept] ?? storedBranches.Women;
-    const targetBranch = {
-      ...DEFAULT_SERVER_BRANCHES[targetDept],
-      ...(rawTargetBranch ?? {}),
-      department: targetDept,
-    } as unknown as BranchInfo;
-    if (paymentMethod !== 'cod' && !isPaymentMethodActive(targetBranch, paymentMethod)) {
-      res.status(400).json({
-        error:
-          'Selected payment method is currently inactive or missing an account number. Choose an active method or Cash.',
-      });
-      return;
-    }
-
-    const outcome = db.recordShopSale({
-      productId,
-      variantId,
-      quantity,
-      unitPrice: unitPriceRaw,
-      paymentMethod,
-      customerNote,
-      staffId: acc.id,
-      staffName: acc.name,
-      assignedBranch: acc.role === 'owner' ? 'All' : acc.assignedBranch,
-      fallbackCatalog: catalogSnapshot,
-      clientSaleId,
-    });
-
-    if (!outcome.ok) {
-      if (outcome.status === 409) {
-        db.createNotification({
-          title: `POS Conflict Flagged: ${String(targetProduct.name || targetProduct.id)}`,
-          titleAm: `የሱቅ ሽያጭ ክምችት ግጭት፦ ${String(targetProduct.name || targetProduct.id)}`,
-          body: `Walk-in POS sale (${quantity}× ${String(targetProduct.name || targetProduct.id)}) failed due to insufficient stock (${outcome.error}). Flagged for Owner review.`,
-          bodyAm: `ለ${String(targetProduct.name || targetProduct.id)} የተደረገ የሱቅ ሽያጭ በቂ ክምችት ባለመኖሩ አልተፈጸመም (${outcome.error})። ለባለቤቱ ተልኳል።`,
-          kind: 'stock',
-          productId: String(targetProduct.id),
-          variantId,
-          department: targetDept,
-          targetRole: 'owner',
-          actionType: 'product',
-          itemSummary: {
-            productName: String(targetProduct.name || targetProduct.id),
-            thumbnail: Array.isArray(targetProduct.images) && targetProduct.images[0] ? String(targetProduct.images[0]) : undefined,
-            quantity,
-            price: Number(targetProduct.price) || 0,
-          },
-        });
-      }
-      res.status(outcome.status).json({
-        error: outcome.error,
-        conflictFlagged: outcome.status === 409,
-        message: outcome.status === 409 ? `${outcome.error} (Flagged for Owner review)` : outcome.error,
-      });
-      return;
-    }
-
-    const itemSummary: AppNotification['itemSummary'] = {
-      productName: outcome.sale.productName,
-      thumbnail: outcome.thumbnail,
-      color: outcome.sale.color,
-      size: outcome.sale.size,
-      quantity: outcome.sale.quantity,
-      price: outcome.sale.unitPrice,
-    };
-
-    db.createNotification({
-      title: `Walk-In Sale ${outcome.sale.id}: ${outcome.sale.productName}`,
-      titleAm: `የሱቅ ሽያጭ ${outcome.sale.id}፦ ${outcome.sale.productName}`,
-      body: `${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} sold for ETB ${outcome.sale.totalAmount.toLocaleString('en-US')} by ${acc.name} (${outcome.newStock} left).`,
-      bodyAm: `${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} በETB ${outcome.sale.totalAmount.toLocaleString('en-US')} ተሸጧል (${outcome.newStock} ቀርቷል)።`,
-      kind: 'sale',
-      productId: outcome.sale.productId,
-      variantId: outcome.sale.variantId,
-      department: outcome.sale.department,
-      targetRole: 'owner',
-      actionType: 'sale',
-      itemSummary,
-    });
-
-    if (outcome.newStock <= 2) {
-      db.createNotification({
-        title: outcome.newStock === 0 ? `Out of Stock: ${outcome.sale.productName}` : `Low Stock (${outcome.newStock} left): ${outcome.sale.productName}`,
-        titleAm: outcome.newStock === 0 ? `አልቋል፦ ${outcome.sale.productName}` : `አነስተኛ ክምችት (${outcome.newStock})፦ ${outcome.sale.productName}`,
-        body: `${outcome.sale.size} · ${outcome.sale.color} dropped to ${outcome.newStock} after walk-in sale ${outcome.sale.id}.`,
-        bodyAm: `${outcome.sale.size} · ${outcome.sale.color} ከሽያጭ በኋላ ${outcome.newStock} ብቻ ቀርቷል።`,
-        kind: 'stock',
-        productId: outcome.sale.productId,
-        variantId: outcome.sale.variantId,
-        department: outcome.sale.department,
-        targetRole: 'staff',
-        actionType: 'product',
-        itemSummary,
-      });
-    }
-
-    const updatedCatalog = getCatalogForServer();
-    const scopedProducts =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? updatedCatalog
-        : updatedCatalog.filter((p) => p.department === acc.assignedBranch);
-
-    res.status(201).json({
-      ok: true,
-      sale: outcome.sale,
-      movement: outcome.movement,
-      previousStock: outcome.previousStock,
-      newStock: outcome.newStock,
-      lowStockAlert: outcome.newStock <= DEFAULT_LOW_STOCK_LIMIT,
-      products: scopedProducts,
-    });
-  });
-
-  app.post('/api/admin/shop-sales/:id/void', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Only the store owner can void a walk-in sale.' });
-      return;
-    }
-    const saleId = String(req.params.id ?? '').trim().slice(0, 80);
-    if (!saleId) {
-      res.status(400).json({ error: 'Valid sale ID is required.' });
-      return;
-    }
-    const rawReason = req.body?.reason;
-    const reason = typeof rawReason === 'string' ? rawReason.trim().slice(0, 180) : undefined;
-    const outcome = db.voidShopSale({
-      saleId,
-      actorId: acc.id,
-      actorName: acc.name,
-      reason,
-      fallbackCatalog: getCatalogForServer(),
-    });
-    if (!outcome.ok) {
-      res.status(outcome.status).json({ error: outcome.error });
-      return;
-    }
-
-    db.createNotification({
-      title: `Voided Sale ${outcome.sale.id}: ${outcome.sale.productName}`,
-      titleAm: `የተሰረዘ ሽያጭ ${outcome.sale.id}፦ ${outcome.sale.productName}`,
-      body: `${acc.name} voided ${outcome.sale.quantity}× ${outcome.sale.size} · ${outcome.sale.color} (ETB ${outcome.sale.totalAmount.toLocaleString('en-US')}). Stock restored ${outcome.previousStock} → ${outcome.newStock}.${reason ? ` Reason: ${reason}` : ''}`,
-      bodyAm: `${acc.name} ሽያጩን ሰርዘዋል፤ ክምችት ከ${outcome.previousStock} ወደ ${outcome.newStock} ተመልሷል።`,
-      kind: 'stock',
-      productId: outcome.sale.productId,
-      variantId: outcome.sale.variantId,
-      department: outcome.sale.department,
-      targetRole: 'owner',
-      actionType: 'product',
-    });
-
-    res.json({
-      ok: true,
-      sale: outcome.sale,
-      movement: outcome.movement,
-      previousStock: outcome.previousStock,
-      newStock: outcome.newStock,
-      products: getCatalogForServer(),
-    });
-  });
-
-  app.post('/api/admin/shop-sales/flag-conflict', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
-    const reason = String(req.body?.reason ?? 'Offline stock conflict').trim().slice(0, 250);
-    const quantity = Math.max(1, Math.floor(Number(req.body?.quantity ?? 1)));
-    const catalog = getCatalogForServer();
-    const prod = catalog.find((p) => p.id === productId);
-    const prodName = prod ? prod.name : (productId || 'Product');
-    const dept = (prod?.department ?? 'Women') as BranchDepartment;
-
-    db.createNotification({
-      title: `POS Conflict Flagged: ${prodName}`,
-      titleAm: `የሱቅ ሽያጭ ክምችት ግጭት፦ ${prodName}`,
-      body: `Offline Walk-In POS sale (${quantity}× ${prodName}) could not be completed: ${reason}. Flagged by ${acc.name} for Owner review.`,
-      bodyAm: `ከመስመር ውጭ የተመዘገበ የሱቅ ሽያጭ (${quantity}× ${prodName}) አልተጠናቀቀም፦ ${reason}። ለባለቤቱ ተልኳል።`,
-      kind: 'stock',
-      productId: productId || undefined,
-      department: dept,
-      targetRole: 'owner',
-      actionType: 'product',
-      itemSummary: prod ? {
-        productName: String(prod.name || prod.id),
-        thumbnail: Array.isArray(prod.images) && prod.images[0] ? String(prod.images[0]) : undefined,
-        quantity,
-        price: Number(prod.price) || 0,
-      } : undefined,
-    });
-
-    res.status(200).json({ ok: true, message: 'Stock conflict flagged for owner review.' });
-  });
-
-  const escapeCsvCell = (value: unknown): string => {
-    const raw = String(value ?? '');
-    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
-
-  app.get('/api/admin/reports/sales.csv', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['manage_orders', 'verify_payments'])) {
-      res.status(403).json({ error: 'Order or payment permission required to export sales reports.' });
-      return;
-    }
-    const requestedDeptRaw = String(req.query.department ?? '').trim();
-    const requestedDept: BranchDepartment | undefined =
-      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
-        ? requestedDeptRaw
-        : undefined;
-    const scopeDept: BranchDepartment | undefined =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? requestedDept
-        : (acc.assignedBranch as BranchDepartment);
-
-    const catalogSnapshot = getCatalogForServer();
-    const shopSales = db.getShopSales(scopeDept, 1000);
-    const onlineOrders = db
-      .getOrders(1000)
-      .filter((o) => {
-        if (o.status === 'cancelled') return false;
-        if (!merchantCanAccessOrder(acc, o)) return false;
-        if (scopeDept) {
-          return resolveOrderDepartments(o, catalogSnapshot).has(scopeDept);
-        }
-        return true;
-      });
-
-    const header = [
-      'Channel',
-      'RecordID',
-      'DateISO',
-      'Department',
-      'CustomerOrSummary',
-      'ItemCountOrQty',
-      'PaymentMethod',
-      'PaymentStatus',
-      'OrderStatus',
-      'TotalETB',
-    ].join(',');
-
-    const onlineRows = onlineOrders.map((o) =>
-      [
-        'Online Order',
-        o.id,
-        o.createdAt,
-        Array.from(resolveOrderDepartments(o, catalogSnapshot)).join(' / ') || 'Mixed',
-        o.customerName,
-        o.items.reduce((sum, line) => sum + line.quantity, 0),
-        o.paymentMethod || 'cod',
-        o.paymentStatus || 'cod',
-        o.status,
-        o.total,
-      ]
-        .map(escapeCsvCell)
-        .join(','),
-    );
-
-    const walkInRows = shopSales
-      .filter((s) => !s.voided)
-      .map((s) =>
-      [
-        'Walk-In POS',
-        s.id,
-        s.createdAt,
-        s.department,
-        `${s.productName} (${s.color} · ${s.size})`,
-        s.quantity,
-        s.paymentMethod,
-        'confirmed',
-        'completed',
-        s.totalAmount,
-      ]
-        .map(escapeCsvCell)
-        .join(','),
-    );
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="belika-sales-report.csv"');
-    res.send([header, ...onlineRows, ...walkInRows].join('\n'));
-  });
-
-  app.get('/api/admin/reports/inventory.csv', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'approve_products'])) {
-      res.status(403).json({ error: 'Stock or product permission required to export inventory reports.' });
-      return;
-    }
-    const requestedDeptRaw = String(req.query.department ?? '').trim();
-    const requestedDept: BranchDepartment | undefined =
-      requestedDeptRaw === 'Men' || requestedDeptRaw === 'Women' || requestedDeptRaw === 'Kids'
-        ? requestedDeptRaw
-        : undefined;
-    const scopeDept: BranchDepartment | undefined =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? requestedDept
-        : (acc.assignedBranch as BranchDepartment);
-
-    const catalog = getCatalogForServer().filter((p) =>
-      scopeDept ? p.department === scopeDept : true,
-    );
-
-    const header = [
-      'ProductID',
-      'Department',
-      'Category',
-      'ProductName',
-      'Brand',
-      'ApprovalStatus',
-      'PriceETB',
-      'VariantID',
-      'Size',
-      'Color',
-      'Stock',
-      'SoldCount',
-    ].join(',');
-
-    const rows: string[] = [];
-    for (const p of catalog) {
-      const variants = Array.isArray(p.variants)
-        ? (p.variants as Array<Record<string, unknown>>)
-        : [];
-      if (variants.length === 0) {
-        rows.push(
-          [
-            p.id,
-            p.department,
-            p.category,
-            p.name,
-            p.brand,
-            p.approvalStatus || 'approved',
-            p.price,
-            '',
-            p.sizes || 'Standard',
-            '',
-            0,
-            p.soldCount ?? 0,
-          ]
-            .map(escapeCsvCell)
-            .join(','),
-        );
-      } else {
-        for (const v of variants) {
-          rows.push(
-            [
-              p.id,
-              p.department,
-              p.category,
-              p.name,
-              p.brand,
-              p.approvalStatus || 'approved',
-              p.price,
-              v.id,
-              v.size,
-              v.color,
-              v.stock ?? 0,
-              p.soldCount ?? 0,
-            ]
-              .map(escapeCsvCell)
-              .join(','),
-          );
-        }
-      }
-    }
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="belika-inventory-report.csv"');
-    res.send([header, ...rows].join('\n'));
-  });
-
-  app.get('/api/stock-movements', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['adjust_stock', 'approve_products', 'manage_orders'])) {
-      res.status(403).json({ error: 'Stock, product, or order permission required to view stock movements.' });
-      return;
-    }
-    const { page, limit, offset } = parsePagination(req, 50, 200);
-    if (acc.role === 'owner' || acc.assignedBranch === 'All') {
-      const { items, total } = db.getStockMovementsPage(limit, offset);
-      res.json({
-        movements: items,
-        pagination: buildPaginationMeta(page, limit, total, items.length),
-      });
-      return;
-    }
-    const branchProductIds = new Set(
-      getCatalogForServer()
-        .filter((p) => p.department === acc.assignedBranch)
-        .map((p) => String(p.id)),
-    );
-    const scoped = db.getStockMovements(500).filter((m) => branchProductIds.has(m.productId));
-    const paged = scoped.slice(offset, offset + limit);
-    res.json({
-      movements: paged,
-      pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
-    });
-  });
-
-  app.post('/api/admin/stock-adjustments', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireStaffPermission(acc, 'adjust_stock')) {
-      res.status(403).json({ error: 'Stock adjustment permission required.' });
-      return;
-    }
-    const productId = String(req.body?.productId ?? '').trim().slice(0, 80);
-    const variantId = String(req.body?.variantId ?? '').trim().slice(0, 80);
-    const difference = Math.round(Number(req.body?.difference ?? 0));
-    const kindRaw = String(req.body?.kind ?? (difference >= 0 ? 'restock' : 'sale'));
-    const kind: StockMovement['kind'] =
-      kindRaw === 'restock' || kindRaw === 'sale' || kindRaw === 'order' || kindRaw === 'return'
-        ? kindRaw
-        : difference >= 0
-          ? 'restock'
-          : 'sale';
-    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 180) : undefined;
-
-    if (!productId || !variantId || !Number.isFinite(difference) || difference === 0) {
-      res.status(400).json({ error: 'Valid productId, variantId, and non-zero difference are required.' });
-      return;
-    }
-
-    const catalogSnapshot = getCatalogForServer();
-    const targetProduct = catalogSnapshot.find((p) => p.id === productId);
-    if (
-      acc.role !== 'owner' &&
-      acc.assignedBranch !== 'All' &&
-      targetProduct &&
-      targetProduct.department !== acc.assignedBranch
-    ) {
-      res.status(403).json({
-        error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.`,
-      });
-      return;
-    }
-
-    const outcome = db.adjustVariantStock({
-      productId,
-      variantId,
-      difference,
-      kind,
-      reason: reason || `Staff adjustment (${acc.name})`,
-      staffLabel: acc.name,
-      fallbackCatalog: catalogSnapshot,
-    });
-
-    if (!outcome.ok) {
-      res.status(outcome.status).json({ error: outcome.error });
-      return;
-    }
-
-    if (outcome.previousStock === 0 && outcome.newStock > 0) {
-      const nowIso = new Date().toISOString();
-      for (const entry of db.getWaitlist()) {
-        if (
-          entry.status === 'pending' &&
-          entry.productId === productId &&
-          entry.size.toLowerCase() === outcome.size.toLowerCase() &&
-          entry.color.toLowerCase() === outcome.color.toLowerCase()
-        ) {
-          db.upsertWaitlist({
-            ...entry,
-            status: 'notified',
-            notifiedAt: nowIso,
-            dismissedAlert: false,
-          });
-          const contact = entry.email || entry.phone;
-          if (contact) {
-            db.createNotification({
-              contact,
-              title: `Back in Stock: ${outcome.productName}`,
-              titleAm: `እቃ ተመልሷል፦ ${outcome.productName}`,
-              body: `${outcome.productName} (${outcome.size} · ${outcome.color}) is available to order again.`,
-              bodyAm: `${outcome.productName} (${outcome.size} · ${outcome.color}) አሁን መግዛት ይችላሉ።`,
-              kind: 'waitlist',
-              productId,
-              variantId,
-              department: targetProduct?.department ? (String(targetProduct.department) as Department) : undefined,
-              targetRole: 'customer',
-              actionType: 'product',
-              itemSummary: buildItemSummaryFromProduct(targetProduct, {
-                productName: outcome.productName,
-                color: outcome.color,
-                size: outcome.size,
-              }),
-            });
-          }
-        }
-      }
-    }
-
-    const updatedCatalog = getCatalogForServer();
-    const scopedProducts =
-      acc.role === 'owner' || acc.assignedBranch === 'All'
-        ? updatedCatalog
-        : updatedCatalog.filter((p) => p.department === acc.assignedBranch);
-
-    res.json({
-      ok: true,
-      movement: outcome.movement,
-      previousStock: outcome.previousStock,
-      newStock: outcome.newStock,
-      products: scopedProducts,
-    });
-  });
-
-  app.get('/api/products/:id/reviews', (req, res) => {
-    const product = getCatalogForServer().find((p) => p.id === req.params.id);
-    if (!product) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-    const reviews = Array.isArray(product.reviews) ? (product.reviews as ProductReview[]) : [];
-    res.json({
-      reviews,
-      rating: Number(product.rating ?? 5),
-      reviewCount: Number(product.reviewCount ?? reviews.length),
-    });
-  });
-
-  app.post('/api/products/:id/reviews', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc) {
-      res.status(401).json({ error: 'Please sign in to submit a product review.' });
-      return;
-    }
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`review:${ip}:${acc.id}`, 12, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many review submissions. Please wait a few minutes.' });
-      return;
-    }
-    const productId = req.params.id;
-    const catalog = getCatalogForServer();
-    const product = catalog.find((p) => p.id === productId);
-    if (!product) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-
-    const rating = Number(req.body?.rating);
-    const fitRaw = String(req.body?.fit ?? 'true-to-size');
-    const fit: ProductReview['fit'] =
-      fitRaw === 'runs-small' || fitRaw === 'runs-large' ? fitRaw : 'true-to-size';
-    const comment = String(req.body?.comment ?? '').trim().slice(0, 600);
-    const author = String(req.body?.author ?? acc.name).trim().slice(0, 80) || acc.name;
-
-    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
-      res.status(400).json({ error: 'Rating must be between 1 and 5.' });
-      return;
-    }
-    if (comment.length < 3) {
-      res.status(400).json({ error: 'Please write a short review (at least 3 characters).' });
-      return;
-    }
-
-    const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
-    const verifiedPurchase = db.getOrders(500).some((ord) => {
-      if (ord.status !== 'completed') return false;
-      const matchesUser =
-        ord.userId === acc.id ||
-        (accPhone.length >= 9 && normalizePhoneDigits(ord.customerPhone) === accPhone);
-      return matchesUser && ord.items.some((item) => item.productId === productId);
-    });
-
-    const created = db.addProductReview({
-      productId,
-      userId: acc.id,
-      author,
-      rating,
-      fit,
-      comment,
-      verifiedPurchase,
-    });
-
-    const updatedCatalog = getCatalogForServer();
-    const updatedProduct = updatedCatalog.find((p) => p.id === productId);
-    const reviews = Array.isArray(updatedProduct?.reviews)
-      ? (updatedProduct.reviews as ProductReview[])
-      : [created];
-    const nextRating = Number(updatedProduct?.rating ?? created.rating);
-    const nextCount = Number(updatedProduct?.reviewCount ?? reviews.length);
-
-    const savedProducts = db.getProducts();
-    if (Array.isArray(savedProducts)) {
-      db.saveProducts(
-        savedProducts.map((p) =>
-          p.id === productId
-            ? { ...p, rating: nextRating, reviewCount: nextCount }
-            : p,
-        ),
-      );
-    }
-
-    res.status(201).json({
-      review: created,
-      reviews,
-      rating: nextRating,
-      reviewCount: nextCount,
-    });
-  });
-
-  app.get('/api/promos', (_req, res) => {
-    res.json({ promos: db.getPromos() });
-  });
-
-  app.put('/api/admin/promos', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireStaffPermission(acc, 'manage_promos')) {
-      res.status(403).json({ error: 'Promo management permission required.' });
-      return;
-    }
-    const incoming = req.body?.promos;
-    if (!Array.isArray(incoming)) {
-      res.status(400).json({ error: 'Promos array is required.' });
-      return;
-    }
-    const sanitized: StoredPromo[] = incoming
-      .filter((p): p is Partial<StoredPromo> => Boolean(p && typeof p === 'object' && p.code))
-      .slice(0, 100)
-      .map((p) => ({
-        code: String(p.code).trim().toUpperCase().slice(0, 32),
-        type: p.type === 'fixed' ? 'fixed' : 'percent',
-        value: Math.max(0, Number(p.value) || 0),
-        minSubtotal:
-          typeof p.minSubtotal === 'number' && Number.isFinite(p.minSubtotal)
-            ? Math.max(0, p.minSubtotal)
-            : undefined,
-        label: String(p.label ?? '').trim().slice(0, 140),
-        labelAm: String(p.labelAm ?? p.label ?? '').trim().slice(0, 140),
-        active: Boolean(p.active ?? true),
-      }));
-    db.savePromos(sanitized);
-    res.json({ promos: sanitized });
-  });
+  registerSupportWaitlistRoutes(routeCtx);
+  registerCatalogRoutes(routeCtx);
+  registerPosAndCatalogExtrasRoutes(routeCtx);
 
   // Order Persistence & Guest Tracking Endpoints
   app.get('/api/orders', (req, res) => {
@@ -4902,14 +2369,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       if (acc.assignedBranch === 'All') {
         const { items, total } = db.getOrdersPage(limit, offset);
         res.json({
-          orders: items,
+          orders: items.map((ord) => sanitizeOrderForViewer(ord, acc)),
           pagination: buildPaginationMeta(page, limit, total, items.length),
         });
         return;
       }
       const allOrders = db.getOrders(500);
       const scoped = allOrders.filter((ord) => merchantCanAccessOrder(acc, ord));
-      const paged = scoped.slice(offset, offset + limit);
+      const paged = scoped.slice(offset, offset + limit).map((ord) => sanitizeOrderForViewer(ord, acc));
       res.json({
         orders: paged,
         pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
@@ -5005,11 +2472,16 @@ export async function createApp(options: CreateAppOptions = {}) {
     const subtotal = sanitizedItems.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
     const requestedPromo = body?.promoCode ? String(body.promoCode).trim().toUpperCase().slice(0, 40) : undefined;
     let appliedPromoCode: string | undefined;
+    let appliedPromoRecord: StoredPromo | undefined;
     let discountAmount = 0;
     if (requestedPromo) {
       const promo = db.getPromos().find((p) => p.active && p.code.toUpperCase() === requestedPromo);
       if (!promo) {
         res.status(400).json({ error: `Promo code "${requestedPromo}" is invalid or inactive.` });
+        return;
+      }
+      if (isPromoExpired(promo)) {
+        res.status(400).json({ error: `Promo code "${promo.code}" has expired.` });
         return;
       }
       if (promo.minSubtotal && subtotal < promo.minSubtotal) {
@@ -5019,15 +2491,28 @@ export async function createApp(options: CreateAppOptions = {}) {
         return;
       }
       appliedPromoCode = promo.code;
+      appliedPromoRecord = promo;
       discountAmount =
         promo.type === 'percent'
           ? Math.round((subtotal * promo.value) / 100)
           : Math.min(subtotal, promo.value);
     }
 
+    const rawOrderDept = (body as Record<string, unknown> | undefined)?.department;
+    const checkoutDept: BranchDepartment =
+      rawOrderDept === 'Men' || rawOrderDept === 'Kids' || rawOrderDept === 'Women'
+        ? rawOrderDept
+        : 'Women';
+    const currentBranches = db.getBranches();
+    const targetBranch = (currentBranches[checkoutDept] ??
+      currentBranches.Women) as unknown as BranchInfo;
+
     const fulfillment: 'pickup' | 'delivery' = body?.fulfillment === 'pickup' ? 'pickup' : 'delivery';
     const deliveryCity = body?.deliveryCity ? String(body.deliveryCity).trim().slice(0, 80) : 'Addis Ababa';
     const deliverySubcity = body?.deliverySubcity ? String(body.deliverySubcity).trim().slice(0, 80) : undefined;
+    const deliveryAddressForPricing = body?.deliveryAddress
+      ? String(body.deliveryAddress).trim().slice(0, 220)
+      : undefined;
     const deliveryDistanceKm =
       typeof body?.deliveryDistanceKm === 'number' && Number.isFinite(body.deliveryDistanceKm)
         ? body.deliveryDistanceKm
@@ -5037,8 +2522,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       fulfillment,
       deliveryCity,
       deliverySubcity,
+      deliveryAddress: deliveryAddressForPricing,
       deliveryDistanceKm,
       discountedSubtotal,
+      branch: targetBranch,
     });
 
     const total = Math.max(0, discountedSubtotal + estimatedDeliveryFee);
@@ -5046,14 +2533,6 @@ export async function createApp(options: CreateAppOptions = {}) {
       typeof body?.paymentMethod === 'string' && VALID_PAYMENT_METHODS.has(body.paymentMethod)
         ? body.paymentMethod
         : 'cod';
-    const rawOrderDept = (body as Record<string, unknown> | undefined)?.department;
-    const checkoutDept: BranchDepartment =
-      rawOrderDept === 'Men' || rawOrderDept === 'Kids' || rawOrderDept === 'Women'
-        ? rawOrderDept
-        : 'Women';
-    const currentBranches = db.getBranches();
-    const targetBranch = (currentBranches[checkoutDept] ??
-      currentBranches.Women) as unknown as BranchInfo;
     if (
       !targetBranch ||
       !isPaymentMethodActive(targetBranch, paymentMethod as PaymentMethod)
@@ -5181,7 +2660,100 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
     const involvedDepts = Array.from(resolveOrderDepartments(created, catalog));
 
+    // 2-hour soft inventory reservation window prevents double-selling last units during manual bank review
+    const SOFT_STOCK_HOLD_TTL_MS = 2 * 60 * 60 * 1000;
     const txOutcome = db.runInTransaction(() => {
+      const latestCatalog =
+        db.getProducts() ?? (DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>);
+      const holdCutoffMs = nowDate.getTime() - SOFT_STOCK_HOLD_TTL_MS;
+      const existingOrdersSnapshot = db.getOrders(2000);
+      if (appliedPromoRecord) {
+        const promoKey = appliedPromoRecord.code.trim().toUpperCase();
+        if (isPromoExpired(appliedPromoRecord, nowDate.getTime())) {
+          return {
+            ok: false as const,
+            reason: 'promo' as const,
+            error: `Promo code "${appliedPromoRecord.code}" has expired.`,
+          };
+        }
+        const callerPhoneDigits = normalizePhoneDigits(customerPhone || acc.phone || acc.identifier);
+        const callerEmailLower = (customerEmail || acc.email || '').trim().toLowerCase();
+        let totalPromoUses = 0;
+        let customerPromoUses = 0;
+        for (const existingOrder of existingOrdersSnapshot) {
+          if (existingOrder.status === 'cancelled' || !existingOrder.promoCode) continue;
+          if (existingOrder.promoCode.trim().toUpperCase() !== promoKey) continue;
+          totalPromoUses += 1;
+          const matchesUser = existingOrder.userId === acc.id;
+          const matchesPhone =
+            callerPhoneDigits.length >= 9 &&
+            normalizePhoneDigits(existingOrder.customerPhone) === callerPhoneDigits;
+          const matchesEmail =
+            Boolean(callerEmailLower) &&
+            String(existingOrder.customerEmail ?? '').trim().toLowerCase() === callerEmailLower;
+          if (matchesUser || matchesPhone || matchesEmail) {
+            customerPromoUses += 1;
+          }
+        }
+        if (appliedPromoRecord.maxUses && totalPromoUses >= appliedPromoRecord.maxUses) {
+          return {
+            ok: false as const,
+            reason: 'promo' as const,
+            error: `Promo code "${appliedPromoRecord.code}" has reached its maximum redemption limit.`,
+          };
+        }
+        if (
+          appliedPromoRecord.perCustomerLimit &&
+          customerPromoUses >= appliedPromoRecord.perCustomerLimit
+        ) {
+          return {
+            ok: false as const,
+            reason: 'promo' as const,
+            error: `You have already reached the usage limit for promo code "${appliedPromoRecord.code}".`,
+          };
+        }
+      }
+
+      const reservedByVariant = new Map<string, number>();
+      for (const existingOrder of existingOrdersSnapshot) {
+        if (existingOrder.status !== 'requested') continue;
+        const createdMs = Date.parse(existingOrder.createdAt);
+        if (!Number.isFinite(createdMs) || createdMs <= holdCutoffMs) continue;
+        for (const existingLine of existingOrder.items) {
+          const vKey = `${existingLine.productId}::${existingLine.variantId}`;
+          reservedByVariant.set(
+            vKey,
+            (reservedByVariant.get(vKey) ?? 0) + Math.max(0, Number(existingLine.quantity) || 0),
+          );
+        }
+      }
+
+      const requestedByVariant = new Map<string, number>();
+      for (const line of sanitizedItems) {
+        const vKey = `${line.productId}::${line.variantId}`;
+        const cumulativeQty = (requestedByVariant.get(vKey) ?? 0) + line.quantity;
+        requestedByVariant.set(vKey, cumulativeQty);
+        const latestProd = latestCatalog.find((p) => p.id === line.productId);
+        const latestVariants = Array.isArray(latestProd?.variants)
+          ? (latestProd.variants as Array<{ id?: string; size?: string; stock?: number }>)
+          : [];
+        if (latestVariants.length === 0) continue;
+        const matched = latestVariants.find((v) => v.id === line.variantId);
+        const physicalStock = Number(matched?.stock ?? 0);
+        const heldQty = reservedByVariant.get(vKey) ?? 0;
+        const availableStock = Math.max(0, physicalStock - heldQty);
+        if (!matched || availableStock < cumulativeQty) {
+          return {
+            ok: false as const,
+            reason: 'stock' as const,
+            error:
+              heldQty > 0 && physicalStock >= cumulativeQty
+                ? `${line.productName} (${line.size}) is temporarily reserved by a pending order (2-hour hold). Please check again shortly.`
+                : `Insufficient stock for ${line.productName} (${line.size}).`,
+          };
+        }
+      }
+
       if (paymentMethod !== 'cod' && paymentReference) {
         const refCheck = db.reserveOrUpdatePaymentVerification({
           paymentMethod,
@@ -5194,7 +2766,11 @@ export async function createApp(options: CreateAppOptions = {}) {
           verifiedBy: paymentVerifiedBy,
         });
         if (!refCheck.ok) {
-          return { ok: false as const, conflictOrderId: refCheck.conflictOrderId };
+          return {
+            ok: false as const,
+            reason: 'duplicate_ref' as const,
+            conflictOrderId: refCheck.conflictOrderId,
+          };
         }
       }
       db.upsertOrder(created);
@@ -5249,6 +2825,14 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
 
     if (!txOutcome.ok) {
+      if (txOutcome.reason === 'promo') {
+        res.status(400).json({ error: txOutcome.error });
+        return;
+      }
+      if (txOutcome.reason === 'stock') {
+        res.status(409).json({ error: txOutcome.error });
+        return;
+      }
       res.status(409).json({
         error: `Duplicate payment reference: "${paymentReference}" was already submitted on order ${txOutcome.conflictOrderId}.`,
       });
@@ -6264,6 +3848,54 @@ export async function createApp(options: CreateAppOptions = {}) {
         currentProducts = updatedProducts;
       }
 
+      if (nextStatus === 'completed' && order.deliveryPinRequired && order.deliveryPin) {
+        const ownerBypass = acc.role === 'owner' && req.body?.bypassDeliveryPin === true;
+        if (ownerBypass) {
+          order.deliveryPinVerifiedAt = new Date().toISOString();
+          order.deliveryPinVerifiedBy = `${acc.name} (Owner override)`;
+          db.addWorkspaceAudit({
+            actorId: acc.id,
+            actorName: acc.name,
+            actorRole: acc.role,
+            department: acc.department ?? 'Operations',
+            action: `Completed order ${order.id} with delivery PIN override`,
+            targetId: order.id,
+          });
+        } else {
+          if (!checkRateLimit(`delivery-pin:${order.id}`, 10, 30 * 60 * 1000)) {
+            return {
+              ok: false as const,
+              errorStatus: 429,
+              error: 'Too many invalid delivery PIN attempts for this order. Ask the Store Owner to override.',
+            };
+          }
+          const providedPin = String(req.body?.deliveryPin ?? '').trim();
+          if (!/^\d{4}$/.test(providedPin)) {
+            return {
+              ok: false as const,
+              errorStatus: 400,
+              error: 'A 4-digit customer delivery PIN is required to mark this order delivered.',
+            };
+          }
+          if (!verifyPasscodeMatch(providedPin, order.deliveryPin)) {
+            return {
+              ok: false as const,
+              errorStatus: 400,
+              error: 'Invalid 4-digit customer delivery PIN. Please confirm with the customer.',
+            };
+          }
+          order.deliveryPinVerifiedAt = new Date().toISOString();
+          order.deliveryPinVerifiedBy = acc.name;
+        }
+      }
+
+      if (nextStatus === 'out-for-delivery' && req.body?.requireDeliveryPin === true) {
+        order.deliveryPinRequired = true;
+        if (!order.deliveryPin) {
+          order.deliveryPin = String(crypto.randomInt(1000, 10000));
+        }
+      }
+
       order.status = nextStatus as StoredOrder['status'];
       if (typeof req.body?.deliveryRiderName === 'string') {
         order.deliveryRiderName = req.body.deliveryRiderName.trim();
@@ -6290,7 +3922,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const { order, currentProducts, unchanged } = txResult;
     if (unchanged) {
-      res.json({ order, products: currentProducts });
+      res.json({ order: sanitizeOrderForViewer(order, acc), products: currentProducts });
       return;
     }
 
@@ -6315,11 +3947,20 @@ export async function createApp(options: CreateAppOptions = {}) {
               ? 'ተሰርዟል'
               : 'ተጠይቋል';
 
+    const pinNoteEn =
+      order.deliveryPinRequired && order.deliveryPin
+        ? ` Delivery confirmation PIN: ${order.deliveryPin} — share only upon handoff.`
+        : '';
+    const pinNoteAm =
+      order.deliveryPinRequired && order.deliveryPin
+        ? ` የርክክብ ማረጋገጫ ፒን፡ ${order.deliveryPin} — ዕቃውን ሲረከቡ ብቻ ለአድራሹ ይስጡ።`
+        : '';
+
     const notifBodyEn =
       nextStatus === 'confirmed'
         ? `Payment & items confirmed for Order ${order.id}. Belika staff is packing your selection.`
         : nextStatus === 'out-for-delivery'
-          ? `Order ${order.id} is out for delivery! Assigned driver: ${order.deliveryRiderName || 'Store Delivery'} (${order.deliveryRiderPhone || '0917229698'}).`
+          ? `Order ${order.id} is out for delivery! Assigned driver: ${order.deliveryRiderName || 'Store Delivery'} (${order.deliveryRiderPhone || '0917229698'}).${pinNoteEn}`
           : nextStatus === 'completed'
             ? `Order ${order.id} has been delivered successfully. Thank you for shopping with Belika!`
             : nextStatus === 'cancelled'
@@ -6330,7 +3971,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       nextStatus === 'confirmed'
         ? `ለትዕዛዝ ${order.id} ክፍያ እና ዕቃዎች ተረጋግጠዋል። ሰራተኞች በማዘጋጀት ላይ ናቸው።`
         : nextStatus === 'out-for-delivery'
-          ? `ትዕዛዝ ${order.id} በመንገድ ላይ ነው! አድራሽ፡ ${order.deliveryRiderName || 'የሱቅ አድራሽ'} (${order.deliveryRiderPhone || '0917229698'})።`
+          ? `ትዕዛዝ ${order.id} በመንገድ ላይ ነው! አድራሽ፡ ${order.deliveryRiderName || 'የሱቅ አድራሽ'} (${order.deliveryRiderPhone || '0917229698'})።${pinNoteAm}`
           : nextStatus === 'completed'
             ? `ትዕዛዝ ${order.id} በተሳካ ሁኔታ ደርሷል። በሊካን ስለመረጡ እናመሰግናለን!`
             : nextStatus === 'cancelled'
@@ -6385,7 +4026,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
     }
 
-    res.json({ order, products: currentProducts });
+    res.json({ order: sanitizeOrderForViewer(order, acc), products: currentProducts });
   });
 
   // Customer order cancellation (authenticated owner of order or staff)
@@ -6593,343 +4234,9 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.post('/api/orders/track', handleOrderTrackLookup);
   app.get('/api/orders/track', handleOrderTrackLookup);
 
-  type ExportTicketKind = 'project' | 'expo' | 'audit-md' | 'audit-pdf';
 
-  const exportTickets = new Map<
-    string,
-    { accountId: string; kind: ExportTicketKind; expiresAt: number }
-  >();
-
-  function issueExportTicket(accountId: string, kind: ExportTicketKind): string {
-    const now = Date.now();
-    for (const [key, entry] of exportTickets.entries()) {
-      if (entry.expiresAt <= now) {
-        exportTickets.delete(key);
-      }
-    }
-    const ticket = crypto.randomBytes(24).toString('hex');
-    exportTickets.set(ticket, {
-      accountId,
-      kind,
-      expiresAt: now + 2 * 60 * 1000,
-    });
-    return ticket;
-  }
-
-  function resolveExportOwner(
-    req: express.Request,
-    kind: ExportTicketKind,
-  ): StoredAccount | null {
-    const directAcc = getAuthAccount(req);
-    if (directAcc && directAcc.role === 'owner') {
-      return directAcc;
-    }
-    const rawTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
-    if (!rawTicket) return null;
-    const entry = exportTickets.get(rawTicket);
-    if (!entry) return null;
-    exportTickets.delete(rawTicket);
-    if (entry.expiresAt <= Date.now() || entry.kind !== kind) {
-      return null;
-    }
-    const acc = db.getAllAccounts().find((a) => a.id === entry.accountId && a.active);
-    return acc && acc.role === 'owner' ? acc : null;
-  }
-
-  app.post('/api/export/ticket', (req, res) => {
-    const rawKind = req.body?.kind;
-    const kind: ExportTicketKind =
-      rawKind === 'expo' || rawKind === 'audit-md' || rawKind === 'audit-pdf'
-        ? rawKind
-        : 'project';
-    if ((kind === 'project' || kind === 'expo') && process.env.ALLOW_SOURCE_EXPORT === 'false') {
-      res.status(403).json({ error: 'Project source export is disabled on this server.' });
-      return;
-    }
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required for this export.' });
-      return;
-    }
-    const ticket = issueExportTicket(acc.id, kind);
-    res.json({ ticket, kind, expiresInMs: 120000 });
-  });
-
-  app.get('/api/export-project.zip', async (req, res) => {
-    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
-      res.status(403).json({ error: 'Project source export is disabled on this server.' });
-      return;
-    }
-    const acc = resolveExportOwner(req, 'project');
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to export project source.' });
-      return;
-    }
-    try {
-      db.checkpointWal();
-      const zip = new JSZip();
-      const rootDir = path.resolve(__dirname);
-      const EXCLUDED_DIRS = new Set([
-        'node_modules',
-        'dist',
-        'dev-dist',
-        'coverage',
-        '.expo',
-        '.git',
-        '.gmp_cache',
-        '.vite',
-        '.aistudio',
-        '.cache',
-        'belika-backups',
-        '.belika-backups',
-        '.belika-keys',
-        'uploads',
-      ]);
-      const EXCLUDED_FILES = new Set([
-        '.env',
-        '.env.local',
-        '.env.production',
-        '.DS_Store',
-        'server.js',
-        'bun.lock',
-        '.belika_store_data.json',
-        '.belika_store.sqlite',
-        '.belika_store.sqlite-wal',
-        '.belika_store.sqlite-shm',
-        'belika.db',
-        'belika.db-wal',
-        'belika.db-shm',
-        'backup-audit.log',
-      ]);
-
-      const addDirectoryToZip = (currentDir: string, relPrefix: string) => {
-        const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-        for (const entry of entries) {
-          if (entry.isDirectory()) {
-            if (
-              EXCLUDED_DIRS.has(entry.name) ||
-              (relPrefix === 'public/assets' && entry.name === 'aistudio')
-            ) {
-              continue;
-            }
-            const nextRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-            addDirectoryToZip(path.join(currentDir, entry.name), nextRel);
-          } else if (entry.isFile()) {
-            if (
-              EXCLUDED_FILES.has(entry.name) ||
-              entry.name.endsWith('.zip') ||
-              entry.name.endsWith('-wal') ||
-              entry.name.endsWith('-shm') ||
-              entry.name.endsWith('.sqlite') ||
-              entry.name.endsWith('.sqlite.enc') ||
-              entry.name.endsWith('.enc') ||
-              entry.name.endsWith('.key') ||
-              entry.name.endsWith('.db') ||
-              entry.name.endsWith('.meta.json') ||
-              (entry.name.startsWith('.env.') && entry.name !== '.env.example')
-            ) {
-              continue;
-            }
-            const filePath = path.join(currentDir, entry.name);
-            const zipPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-            const content = fs.readFileSync(filePath);
-            const isCompressedMedia = /\.(jpe?g|png|webp|ico|woff2?|mp4)$/i.test(entry.name);
-            zip.file(
-              zipPath,
-              content,
-              isCompressedMedia
-                ? { compression: 'STORE' }
-                : { compression: 'DEFLATE', compressionOptions: { level: 6 } },
-            );
-          }
-        }
-      };
-
-      addDirectoryToZip(rootDir, '');
-
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader(
-        'Content-Disposition',
-        'attachment; filename="belika-online-store-full-project.zip"',
-      );
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-
-      await new Promise<void>((resolve, reject) => {
-        const stream = zip.generateNodeStream({
-          type: 'nodebuffer',
-          streamFiles: true,
-          compression: 'DEFLATE',
-          compressionOptions: { level: 6 },
-        });
-        stream.on('error', reject);
-        res.on('finish', resolve);
-        res.on('error', reject);
-        stream.pipe(res);
-      });
-    } catch (error) {
-      if (!res.headersSent) {
-        res.status(500).json({
-          error: error instanceof Error ? error.message : 'Failed to build project ZIP archive.',
-        });
-      } else if (!res.writableEnded) {
-        res.end();
-      }
-    }
-  });
-
-  app.get('/api/export-expo.zip', async (req, res) => {
-    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
-      res.status(403).json({ error: 'Expo source export is disabled on this server.' });
-      return;
-    }
-    const acc = resolveExportOwner(req, 'expo');
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to export Expo bundle.' });
-      return;
-    }
-    try {
-      const zip = new JSZip();
-      const expoAppPath = path.resolve(__dirname, 'expo/App.tsx');
-      const expoAssetsDir = path.resolve(__dirname, 'expo/assets');
-
-      if (!fs.existsSync(expoAppPath)) {
-        res.status(404).json({ error: 'expo/App.tsx not found.' });
-        return;
-      }
-
-      zip.file('App.tsx', fs.readFileSync(expoAppPath));
-      const expoPackagePath = path.resolve(__dirname, 'expo/package.json');
-      const expoAppJsonPath = path.resolve(__dirname, 'expo/app.json');
-      const expoTsconfigPath = path.resolve(__dirname, 'expo/tsconfig.json');
-      if (fs.existsSync(expoPackagePath)) {
-        zip.file('package.json', fs.readFileSync(expoPackagePath));
-      }
-      if (fs.existsSync(expoAppJsonPath)) {
-        zip.file('app.json', fs.readFileSync(expoAppJsonPath));
-      }
-      if (fs.existsSync(expoTsconfigPath)) {
-        zip.file('tsconfig.json', fs.readFileSync(expoTsconfigPath));
-      }
-
-      if (fs.existsSync(expoAssetsDir)) {
-        const assetFiles = fs.readdirSync(expoAssetsDir, { withFileTypes: true });
-        for (const entry of assetFiles) {
-          if (entry.isFile()) {
-            const isCompressedMedia = /\.(jpe?g|png|webp|ico|woff2?|mp4)$/i.test(entry.name);
-            zip.file(
-              `assets/${entry.name}`,
-              fs.readFileSync(path.join(expoAssetsDir, entry.name)),
-              isCompressedMedia
-                ? { compression: 'STORE' }
-                : { compression: 'DEFLATE', compressionOptions: { level: 6 } },
-            );
-          }
-        }
-      }
-
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader(
-        'Content-Disposition',
-        'attachment; filename="belika-expo-bundle.zip"',
-      );
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-
-      await new Promise<void>((resolve, reject) => {
-        const stream = zip.generateNodeStream({
-          type: 'nodebuffer',
-          streamFiles: true,
-          compression: 'DEFLATE',
-          compressionOptions: { level: 6 },
-        });
-        stream.on('error', reject);
-        res.on('finish', resolve);
-        res.on('error', reject);
-        stream.pipe(res);
-      });
-    } catch (error) {
-      if (!res.headersSent) {
-        res.status(500).json({
-          error: error instanceof Error ? error.message : 'Failed to build Expo bundle ZIP.',
-        });
-      } else if (!res.writableEnded) {
-        res.end();
-      }
-    }
-  });
-
-  // Owner-only Project Audit & Upgrade Center API + downloadable Markdown & PDF reports
-  app.get('/api/admin/audit-report', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to view the project audit center.' });
-      return;
-    }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ report: BELIKA_AUDIT_REPORT });
-  });
-
-  app.get('/api/admin/audit-report.md', (req, res) => {
-    const acc = resolveExportOwner(req, 'audit-md');
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to download the audit Markdown report.' });
-      return;
-    }
-    const markdown = generateAuditMarkdownReport();
-    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="belika-project-audit-upgrade-report.md"',
-    );
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(markdown);
-  });
-
-  app.get('/api/admin/audit-report.pdf', (req, res) => {
-    const acc = resolveExportOwner(req, 'audit-pdf');
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to download the audit PDF report.' });
-      return;
-    }
-    const pdfBuffer = Buffer.from(generateAuditPdfBytes());
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="belika-project-audit-upgrade-report.pdf"',
-    );
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(pdfBuffer);
-  });
-
-  // Owner-only plain text endpoints for Expo App.tsx (requires Owner auth or one-time export ticket)
-  const serveExpoAppTsx = (req: express.Request, res: express.Response) => {
-    if (process.env.ALLOW_SOURCE_EXPORT === 'false') {
-      res.status(403).json({ error: 'Expo source export is disabled on this server.' });
-      return;
-    }
-    const acc = resolveExportOwner(req, 'expo');
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Owner Admin authentication is required to export Expo source.' });
-      return;
-    }
-    const expoAppPath = path.resolve(__dirname, 'expo/App.tsx');
-    if (!fs.existsSync(expoAppPath)) {
-      res.status(404).type('text/plain').send('expo/App.tsx not found.');
-      return;
-    }
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="App.tsx.txt"');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(expoAppPath);
-  };
-  app.get('/App.tsx.txt', serveExpoAppTsx);
-  app.get('/App.tsx', serveExpoAppTsx);
-  app.get('/api/export-expo/App.tsx', serveExpoAppTsx);
-  app.get('/api/export-expo/App.tsx.txt', serveExpoAppTsx);
+  registerReturnsRoutes(routeCtx);
+  registerAdminOpsRoutes(routeCtx);
 
   app.use('/catalog-images', express.static(path.resolve(__dirname, 'src/assets/images')));
   app.use(
@@ -6944,477 +4251,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     }),
   );
 
-  app.get('/api/maps/reverse-geocode', async (req, res) => {
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-    const lang = req.query.language === 'am' ? 'am' : 'en';
 
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-      res.status(400).json({ error: 'Invalid latitude or longitude coordinates.' });
-      return;
-    }
-
-    const mapsKey = getUsableMapsApiKey();
-    if (!mapsKey) {
-      res.status(503).json({ error: 'Google Maps API key is not configured on the server.' });
-      return;
-    }
-
-    try {
-      const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-      url.searchParams.set('latlng', `${lat},${lng}`);
-      url.searchParams.set('language', lang);
-      url.searchParams.set('key', mapsKey);
-
-      const response = await fetch(url.toString());
-      const data = (await response.json()) as {
-        status?: string;
-        error_message?: string;
-        results?: Array<{
-          formatted_address?: string;
-          place_id?: string;
-          address_components?: Array<{
-            long_name: string;
-            types: string[];
-          }>;
-        }>;
-      };
-
-      if (response.status === 429 || data.status === 'OVER_QUERY_LIMIT' || data.status === 'OVER_DAILY_LIMIT') {
-        res.status(429).json({
-          error: data.error_message || 'Google Maps Geocoding quota exceeded.',
-          quotaExceeded: true,
-        });
-        return;
-      }
-
-      if (!response.ok || (data.status && data.status !== 'OK' && data.status !== 'ZERO_RESULTS')) {
-        res.status(502).json({
-          error: data.error_message || `Geocoding failed with status: ${data.status ?? response.status}`,
-        });
-        return;
-      }
-
-      const first = data.results?.[0];
-      if (!first) {
-        res.json({
-          formattedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-          neighborhood: '',
-          subcity: '',
-          placeId: '',
-        });
-        return;
-      }
-
-      const components = first.address_components ?? [];
-      const findComponent = (types: string[]) =>
-        components.find((comp) => types.some((t) => comp.types.includes(t)))?.long_name ?? '';
-
-      res.json({
-        formattedAddress: first.formatted_address ?? `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-        neighborhood: findComponent(['neighborhood', 'sublocality_level_2', 'sublocality_level_1', 'route']),
-        subcity: findComponent(['sublocality_level_1', 'administrative_area_level_2', 'locality']),
-        placeId: first.place_id ?? '',
-      });
-    } catch (error) {
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to reverse-geocode location.',
-      });
-    }
-  });
-
-  app.get('/api/maps/places-autocomplete', async (req, res) => {
-    const input = String(req.query.input ?? '').trim();
-    if (!input || input.length < 2) {
-      res.json({ predictions: [] });
-      return;
-    }
-    const mapsKey = getUsableMapsApiKey();
-    if (!mapsKey) {
-      res.json({ predictions: [] });
-      return;
-    }
-    try {
-      const url = new URL('https://maps.googleapis.com/maps/api/place/autocomplete/json');
-      url.searchParams.set('input', input);
-      url.searchParams.set('components', 'country:et');
-      url.searchParams.set('location', '9.0205,38.8022');
-      url.searchParams.set('radius', '30000');
-      url.searchParams.set('key', mapsKey);
-
-      const response = await fetch(url.toString());
-      const data = await response.json() as { predictions?: any[]; status?: string; error_message?: string };
-      if (!response.ok || data.status === 'REQUEST_DENIED' || data.status === 'OVER_QUERY_LIMIT') {
-        res.json({ predictions: [], error: data.error_message || data.status });
-        return;
-      }
-      res.json(data);
-    } catch {
-      res.json({ predictions: [] });
-    }
-  });
-
-  app.get('/api/maps/place-details', async (req, res) => {
-    const placeId = String(req.query.place_id ?? '').trim();
-    if (!placeId) {
-      res.status(400).json({ error: 'place_id is required' });
-      return;
-    }
-    const mapsKey = getUsableMapsApiKey();
-    if (!mapsKey) {
-      res.status(503).json({ error: 'Maps API key not configured' });
-      return;
-    }
-    try {
-      const url = new URL('https://maps.googleapis.com/maps/api/place/details/json');
-      url.searchParams.set('place_id', placeId);
-      url.searchParams.set('fields', 'formatted_address,geometry,name,address_components');
-      url.searchParams.set('key', mapsKey);
-
-      const response = await fetch(url.toString());
-      const data = await response.json() as { result?: any; status?: string; error_message?: string };
-      res.json(data);
-    } catch (e) {
-      res.status(500).json({ error: 'Failed to fetch place details' });
-    }
-  });
-
-  app.post('/api/ai/analyze-garment', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required for catalog AI analysis.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required for catalog AI analysis.' });
-      return;
-    }
-    const ip = getClientIp(req);
-    if (
-      !checkRateLimit(`ai-garment-ip:${ip}`, 600, 15 * 60 * 1000) ||
-      !checkRateLimit(`ai-garment:${ip}:${acc.id}`, 400, 15 * 60 * 1000)
-    ) {
-      res.setHeader('Retry-After', '900');
-      res.status(429).json({ error: 'Too many AI catalog analysis requests. Please wait a minute and retry.' });
-      return;
-    }
-    const rawImages: unknown[] = Array.isArray(req.body?.images) && req.body.images.length > 0
-      ? req.body.images.slice(0, 8)
-      : req.body?.imageBase64
-        ? [req.body.imageBase64]
-        : [];
-
-    const parsedImages: Array<{ data: string; mimeType: string }> = [];
-    for (const raw of rawImages) {
-      const parsed = parseImagePayload(raw, req.body?.mimeType);
-      if (!parsed.ok) {
-        res.status(400).json({ error: parsed.error });
-        return;
-      }
-      parsedImages.push({ data: parsed.data, mimeType: parsed.mimeType });
-    }
-
-    if (parsedImages.length === 0) {
-      res.status(400).json({ error: 'At least one garment image is required.' });
-      return;
-    }
-
-    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
-    const existingCategories = Array.isArray(req.body?.existingCategories)
-      ? req.body.existingCategories.filter((c: unknown): c is string => typeof c === 'string').slice(0, 20)
-      : [];
-
-    const categoryHint = existingCategories.length
-      ? `Prefer matching one of these store categories if appropriate: ${existingCategories.join(', ')}.`
-      : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
-
-    const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
-You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
-${categoryHint}
-${note ? `Merchant note: ${note}` : ''}
-1. Decide which photos show the SAME product (same cut, style, seams, collar, design, and brand — just different colors or angles) versus DIFFERENT products (different garment type, silhouette, shoe, bag, or unrelated item).
-2. Fill "productGroups":
-   - Group matching photos together into one entry with their 1-based "photoNumbers" (for example [1, 3, 5]).
-   - Put different/non-matching products into SEPARATE entries in "productGroups".
-   - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.
-3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
-4. Inspect tags, collars, chest logos, embroidery, prints, and patches closely to detect the real BRAND name (use "Belika Select" only if unbranded).
-5. Identify clear English "name" and natural Amharic "nameAm", exact material/fabric ("fabric"), "department" ("Men", "Women", or "Kids"), best matching store "category", "subcategory", and realistic "recommendedSizes" (apparel XS-XXL, shoes 38-43, kids sizes, or ["Free size"] for one-size bags/accessories).
-6. Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}:
-   - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
-   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names.`;
-
-    const result = await runGeminiVision({
-      mode: 'garment',
-      images: parsedImages,
-      prompt,
-    });
-
-    if (!result.ok) {
-      res.status(result.status).json({
-        error: result.error,
-      });
-      return;
-    }
-
-    const data = { ...result.data } as Record<string, unknown>;
-    const topColors = normalizeColors(data.colors);
-    const rawTopPerImage = Array.isArray(data.perImageColors)
-      ? data.perImageColors.map((c) => String(c ?? '').trim())
-      : [];
-
-    const totalPhotos = parsedImages.length;
-    const rawGroups = Array.isArray(data.productGroups) ? data.productGroups : [];
-    const seenPhotoIdx = new Set<number>();
-
-    const normalizedGroups: Array<Record<string, unknown>> = [];
-    for (const rawGroup of rawGroups) {
-      if (!rawGroup || typeof rawGroup !== 'object') continue;
-      const g = rawGroup as Record<string, unknown>;
-      const rawNums = Array.isArray(g.photoNumbers) ? g.photoNumbers : [];
-      const photoIndices: number[] = [];
-      for (const n of rawNums) {
-        const idx = Number(n) - 1;
-        if (Number.isInteger(idx) && idx >= 0 && idx < totalPhotos && !seenPhotoIdx.has(idx)) {
-          seenPhotoIdx.add(idx);
-          photoIndices.push(idx);
-        }
-      }
-      if (photoIndices.length === 0) continue;
-
-      const groupColors = normalizeColors(g.colors);
-      const rawGroupPerImg = Array.isArray(g.perImageColors)
-        ? g.perImageColors.map((c) => String(c ?? '').trim())
-        : [];
-      const groupPerImageColors = photoIndices.map((photoIdx, pos) => {
-        return (
-          rawGroupPerImg[pos] ||
-          rawTopPerImage[photoIdx] ||
-          groupColors[pos]?.name ||
-          groupColors[0]?.name ||
-          topColors[0]?.name ||
-          'Standard'
-        );
-      });
-
-      const mergedGroupColors = [...groupColors];
-      groupPerImageColors.forEach((colorName) => {
-        if (
-          colorName &&
-          colorName !== 'Standard' &&
-          !mergedGroupColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
-        ) {
-          const matchingTop = topColors.find(
-            (c) => c.name.toLowerCase() === colorName.toLowerCase(),
-          );
-          mergedGroupColors.push(
-            matchingTop ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
-          );
-        }
-      });
-
-      const deptRaw = String(g.department ?? data.department ?? 'Women');
-      const dept = deptRaw === 'Men' || deptRaw === 'Women' || deptRaw === 'Kids' ? deptRaw : 'Women';
-
-      normalizedGroups.push({
-        photoIndices,
-        name: String(g.name ?? data.name ?? '').trim(),
-        nameAm: String(g.nameAm ?? data.nameAm ?? '').trim(),
-        brand: String(g.brand ?? data.brand ?? 'Belika Select').trim() || 'Belika Select',
-        department: dept,
-        category: String(g.category ?? data.category ?? '').trim(),
-        subcategory: String(g.subcategory ?? data.subcategory ?? '').trim(),
-        colors: mergedGroupColors,
-        perImageColors: groupPerImageColors,
-        pattern: String(g.pattern ?? data.pattern ?? '').trim(),
-        fabric: String(g.fabric ?? data.fabric ?? '').trim(),
-        recommendedSizes: Array.isArray(g.recommendedSizes)
-          ? g.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
-          : Array.isArray(data.recommendedSizes)
-            ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
-            : [],
-        sizeGuidance: String(g.sizeGuidance ?? data.sizeGuidance ?? '').trim(),
-        sizeGuidanceAm: String(g.sizeGuidanceAm ?? data.sizeGuidanceAm ?? '').trim(),
-        styleTags: Array.isArray(g.styleTags)
-          ? g.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
-          : [],
-        customizable: Boolean(g.customizable ?? data.customizable),
-        description: String(g.description ?? data.description ?? '').trim(),
-      });
-    }
-
-    // Guarantee every uploaded photo 0..totalPhotos-1 is included in normalizedGroups
-    const missingIndices: number[] = [];
-    for (let idx = 0; idx < totalPhotos; idx += 1) {
-      if (!seenPhotoIdx.has(idx)) {
-        missingIndices.push(idx);
-      }
-    }
-    if (missingIndices.length > 0) {
-      if (normalizedGroups.length === 0) {
-        normalizedGroups.push({
-          photoIndices: missingIndices,
-          name: String(data.name ?? '').trim(),
-          nameAm: String(data.nameAm ?? '').trim(),
-          brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
-          department:
-            data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
-              ? data.department
-              : 'Women',
-          category: String(data.category ?? '').trim(),
-          subcategory: String(data.subcategory ?? '').trim(),
-          colors: topColors,
-          perImageColors: missingIndices.map(
-            (idx) => rawTopPerImage[idx] || topColors[idx]?.name || topColors[0]?.name || 'Standard',
-          ),
-          pattern: String(data.pattern ?? '').trim(),
-          fabric: String(data.fabric ?? '').trim(),
-          recommendedSizes: Array.isArray(data.recommendedSizes)
-            ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
-            : [],
-          sizeGuidance: String(data.sizeGuidance ?? '').trim(),
-          sizeGuidanceAm: String(data.sizeGuidanceAm ?? '').trim(),
-          styleTags: Array.isArray(data.styleTags)
-            ? data.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
-            : [],
-          customizable: Boolean(data.customizable),
-          description: String(data.description ?? '').trim(),
-        });
-      } else {
-        missingIndices.forEach((idx) => {
-          const colorName = rawTopPerImage[idx] || topColors[idx]?.name || 'Standard';
-          const matchedTop = topColors.find(
-            (c) => c.name.toLowerCase() === colorName.toLowerCase(),
-          );
-          normalizedGroups.push({
-            photoIndices: [idx],
-            name: String(data.name ?? `Product Photo ${idx + 1}`).trim(),
-            nameAm: String(data.nameAm ?? '').trim(),
-            brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
-            department:
-              data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
-                ? data.department
-                : 'Women',
-            category: String(data.category ?? '').trim(),
-            subcategory: String(data.subcategory ?? '').trim(),
-            colors: matchedTop
-              ? [matchedTop]
-              : colorName && colorName !== 'Standard'
-                ? [{ name: colorName, nameAm: colorName, hex: '#8C857B' }]
-                : topColors,
-            perImageColors: [colorName],
-            pattern: String(data.pattern ?? '').trim(),
-            fabric: String(data.fabric ?? '').trim(),
-            recommendedSizes: Array.isArray(data.recommendedSizes)
-              ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
-              : [],
-            sizeGuidance: String(data.sizeGuidance ?? '').trim(),
-            sizeGuidanceAm: String(data.sizeGuidanceAm ?? '').trim(),
-            styleTags: Array.isArray(data.styleTags)
-              ? data.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
-              : [],
-            customizable: Boolean(data.customizable),
-            description: String(data.description ?? '').trim(),
-          });
-        });
-      }
-    }
-
-    // Build exact perImageColors of length totalPhotos using group + top-level detections
-    const finalPerImageColors = new Array<string>(totalPhotos).fill('');
-    normalizedGroups.forEach((grp) => {
-      const indices = grp.photoIndices as number[];
-      const grpPer = grp.perImageColors as string[];
-      indices.forEach((photoIdx, pos) => {
-        finalPerImageColors[photoIdx] = grpPer[pos] || rawTopPerImage[photoIdx] || 'Standard';
-      });
-    });
-
-    const mergedTopColors = [...topColors];
-    finalPerImageColors.forEach((colorName) => {
-      if (
-        colorName &&
-        colorName !== 'Standard' &&
-        !mergedTopColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
-      ) {
-        const fromGroup = normalizedGroups
-          .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
-          .find((c) => c.name.toLowerCase() === colorName.toLowerCase());
-        mergedTopColors.push(
-          fromGroup ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
-        );
-      }
-    });
-
-    data.colors = mergedTopColors;
-    data.perImageColors = finalPerImageColors;
-    data.productGroups = normalizedGroups;
-    data.aiSource = result.aiSource;
-    res.json(data);
-  });
-
-  app.post('/api/ai/visual-search', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`ai-search:${ip}`, 20, 15 * 60 * 1000)) {
-      res.setHeader('Retry-After', '900');
-      res.status(429).json({ error: 'Too many visual search requests. Please wait a few minutes.' });
-      return;
-    }
-    const parsedImage = parseImagePayload(req.body?.imageBase64, req.body?.mimeType);
-    if (!parsedImage.ok) {
-      res.status(400).json({ error: parsedImage.error });
-      return;
-    }
-
-    const catalog = getCatalogForServer()
-      .filter((item) =>
-        isProductPubliclyApproved({
-          status: item.status === 'draft' ? 'draft' : 'published',
-          approvalStatus: normalizeApprovalStatus(item.approvalStatus),
-        }),
-      )
-      .slice(0, 120)
-      .map((item: Record<string, unknown>) => ({
-        id: String(item.id ?? ''),
-        name: String(item.name ?? ''),
-        nameAm: String(item.nameAm ?? ''),
-        department: String(item.department ?? ''),
-        category: String(item.category ?? ''),
-        subcategory: String(item.subcategory ?? ''),
-        colors: Array.isArray(item.colorSwatches)
-          ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
-          : Array.isArray(item.colors)
-            ? item.colors
-            : [],
-        styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
-        price: Number(item.price ?? 0),
-      }));
-
-    const prompt = `You are Belika Shop's visual search engine.
-1. Inspect the uploaded fashion photo: identify the garment/shoe/accessory, its likely department (Men, Women, Kids, or All), category, visible colors (with CSS #RRGGBB hex codes + English & Amharic names), and style keywords.
-2. Rank the best matching products from this Belika catalog JSON based on garment type, silhouette, color palette, department, and style similarity. Return only real IDs from the catalog.
-
-Catalog:
-${JSON.stringify(catalog)}`;
-
-    const result = await runGeminiVision({
-      mode: 'visual-search',
-      images: [{ data: parsedImage.data, mimeType: parsedImage.mimeType }],
-      prompt,
-    });
-
-    if (!result.ok) {
-      res.status(result.status).json({
-        error: result.error,
-      });
-      return;
-    }
-
-    const data = { ...result.data };
-    data.colors = normalizeColors(data.colors);
-    data.aiSource = result.aiSource;
-    res.json(data);
-  });
+  registerMapsAndAiRoutes(routeCtx);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
