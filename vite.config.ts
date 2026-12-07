@@ -134,6 +134,9 @@ export default defineConfig(() => {
             if (id.includes('node_modules/lucide-react') || id.includes('node_modules/motion')) {
               return 'vendor-ui';
             }
+            if (id.includes('node_modules/@vis.gl/react-google-maps')) {
+              return 'vendor-maps';
+            }
             return undefined;
           },
         },

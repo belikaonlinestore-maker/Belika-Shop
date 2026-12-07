@@ -6,8 +6,7 @@ import http from 'http';
 import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
-import JSZip from 'jszip';
-import { getConfiguredAiSources, runGeminiVision } from './serverAiRouter.ts';
+import { getConfiguredAiSources } from './serverAiRouter.ts';
 import { DEFAULT_SERVER_CATALOG } from './serverCatalogSeed.ts';
 import {
   BelikaStoreDatabase,
@@ -69,20 +68,6 @@ import {
   type WorkspaceTaskStatus,
   isMockupProduct,
 } from './shared/belikaDomain.ts';
-import {
-  BELIKA_AUDIT_REPORT,
-  generateAuditMarkdownReport,
-  generateAuditPdfBytes,
-} from './shared/belikaAuditReport.ts';
-import {
-  BackupOperationError,
-  createEncryptedBackup,
-  listBackups,
-  loadBackupKey,
-  resolveBackupDirectory,
-  resolveSafeFileInside,
-  verifyEncryptedBackup,
-} from './serverBackup.ts';
 
 import { registerCustomerAccountRoutes } from './server/routes/customerAccountRoutes.ts';
 import { registerStaffWorkspaceRoutes } from './server/routes/staffWorkspaceRoutes.ts';
@@ -1069,8 +1054,10 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/health', (_req, res) => {
     const aiSources = getConfiguredAiSources();
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      version: '2.4.0',
       aiConfigured: aiSources.length > 0,
       aiSources,
       mapsConfigured: Boolean(getUsableMapsApiKey()),
@@ -2579,6 +2566,7 @@ export async function createApp(options: CreateAppOptions = {}) {
           `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(paymentReference)}`,
           {
             headers: { Authorization: `Bearer ${chapaKey}` },
+            signal: AbortSignal.timeout(12_000),
           },
         );
         const payload = (await resp.json().catch(() => ({}))) as {
@@ -2952,6 +2940,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const resp = await fetch('https://api.chapa.co/v1/transaction/initialize', {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: {
           Authorization: `Bearer ${chapaKey}`,
           'Content-Type': 'application/json',
@@ -3468,7 +3457,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const verifyResp = await fetch(
         `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`,
-        { headers: { Authorization: `Bearer ${chapaKey}` } },
+        {
+          headers: { Authorization: `Bearer ${chapaKey}` },
+          signal: AbortSignal.timeout(12_000),
+        },
       );
       const verifyPayload = (await verifyResp.json().catch(() => ({}))) as {
         status?: string;
@@ -4276,8 +4268,16 @@ export async function createApp(options: CreateAppOptions = {}) {
         res.status(400).json({ error: 'Invalid JSON request body.' });
         return;
       }
-      res.status(err?.status || 500).json({
-        error: err?.message || 'Unexpected server error.',
+      const statusCode =
+        typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+      if (statusCode >= 500) {
+        console.error('[belika:api] Unhandled server error:', err?.message || 'unknown error');
+      }
+      res.status(statusCode).json({
+        error:
+          statusCode >= 500 && IS_PRODUCTION
+            ? 'Unexpected server error.'
+            : err?.message || 'Unexpected server error.',
       });
     },
   );
@@ -4339,8 +4339,27 @@ export async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Belika Shop server running on http://0.0.0.0:${PORT}`);
   });
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceTimer = setTimeout(() => {
+      try {
+        db.checkpointWal();
+        db.close();
+      } catch {
+        // Ignore close errors during forced exit
+      }
+      process.exit(1);
+    }, 5_000);
+    forceTimer.unref?.();
     httpServer.close(() => {
+      clearTimeout(forceTimer);
+      try {
+        db.checkpointWal();
+      } catch {
+        // Ignore checkpoint error if DB already closed
+      }
       db.close();
       process.exit(0);
     });

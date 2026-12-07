@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server.ts';
+import { BelikaMediaStore } from '../serverMedia.ts';
 import {
   branchServesDepartment,
   DEFAULT_BRANCHES,
@@ -1230,7 +1231,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
-    expect(jsonRes.body.report?.version).toBe('v2.3.0');
+    expect(jsonRes.body.report?.version).toBe('v2.4.0');
     expect(jsonRes.body.report?.auditDate).toBe('2026-12-07');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(6);
@@ -3002,6 +3003,131 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .get('/api/auth/sessions')
       .set('Authorization', `Bearer ${token2}`);
     expect(check2.status).toBe(401);
+  });
+
+  it('validates Google Maps proxy inputs, returns 503 when unset, and enforces per-IP rate limits', async () => {
+    const prevMapsKey = process.env.GOOGLE_MAPS_API_KEY;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    try {
+      // Invalid latitude / longitude
+      const badCoords = await request(ctx.app)
+        .get('/api/maps/reverse-geocode')
+        .query({ lat: '999', lng: '38.75' });
+      expect(badCoords.status).toBe(400);
+
+      // Valid coordinates with unset key -> 503 (never calls external API)
+      const unsetReverse = await request(ctx.app)
+        .get('/api/maps/reverse-geocode')
+        .query({ lat: '9.0205', lng: '38.8022' });
+      expect(unsetReverse.status).toBe(503);
+
+      // Malformed / oversized place_id rejected with 400
+      const badPlace = await request(ctx.app)
+        .get('/api/maps/place-details')
+        .query({ place_id: '../etc/passwd?key=x' });
+      expect(badPlace.status).toBe(400);
+
+      const longPlace = await request(ctx.app)
+        .get('/api/maps/place-details')
+        .query({ place_id: 'A'.repeat(300) });
+      expect(longPlace.status).toBe(400);
+
+      // Valid place_id with unset key -> 503
+      const unsetPlace = await request(ctx.app)
+        .get('/api/maps/place-details')
+        .query({ place_id: 'ChIJ_BelikaAddis123' });
+      expect(unsetPlace.status).toBe(503);
+
+      // Autocomplete with unset key returns empty predictions cleanly
+      const unsetAuto = await request(ctx.app)
+        .get('/api/maps/places-autocomplete')
+        .query({ input: 'Bole Medhanialem' });
+      expect(unsetAuto.status).toBe(200);
+      expect(unsetAuto.body.predictions).toEqual([]);
+
+      // Rate limit on reverse-geocode (45 / 5 min): we already made 2 requests above
+      for (let i = 0; i < 43; i++) {
+        const r = await request(ctx.app)
+          .get('/api/maps/reverse-geocode')
+          .query({ lat: '999', lng: '0' });
+        expect(r.status).toBe(400);
+      }
+      const limited = await request(ctx.app)
+        .get('/api/maps/reverse-geocode')
+        .query({ lat: '9.0205', lng: '38.8022' });
+      expect(limited.status).toBe(429);
+    } finally {
+      if (prevMapsKey !== undefined) {
+        process.env.GOOGLE_MAPS_API_KEY = prevMapsKey;
+      } else {
+        delete process.env.GOOGLE_MAPS_API_KEY;
+      }
+    }
+  });
+
+  it('rejects spoofed/oversized base64 uploads and writes valid PNGs atomically in BelikaMediaStore', async () => {
+    const prevR2 = {
+      R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+      R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+      R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+      R2_BUCKET: process.env.R2_BUCKET,
+      R2_PUBLIC_URL: process.env.R2_PUBLIC_URL,
+    };
+    delete process.env.R2_ACCOUNT_ID;
+    delete process.env.R2_ACCESS_KEY_ID;
+    delete process.env.R2_SECRET_ACCESS_KEY;
+    delete process.env.R2_BUCKET;
+    delete process.env.R2_PUBLIC_URL;
+
+    const mediaDir = path.join(tempDir, 'media-uploads');
+    const store = new BelikaMediaStore(tempDir, mediaDir);
+
+    try {
+      // 1. SVG data URI rejected outright
+      const svgUri = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64')}`;
+      const svgRes = await store.storeDataUrl(svgUri);
+      expect(svgRes.ok).toBe(false);
+
+      // 2. Spoofed PNG header containing plain text/SVG magic bytes rejected
+      const spoofedPng = `data:image/png;base64,${Buffer.from('<svg>not actually a png file</svg>').toString('base64')}`;
+      const spoofRes = await store.storeDataUrl(spoofedPng);
+      expect(spoofRes.ok).toBe(false);
+
+      // 3. Oversized base64 payload (>5 MB binary equivalent) rejected before Buffer decode
+      const oversizedBase64 = 'A'.repeat(7_000_000);
+      const bigRes = await store.storeDataUrl(`data:image/png;base64,${oversizedBase64}`);
+      expect(bigRes.ok).toBe(false);
+
+      // 4. Valid 1x1 transparent PNG written atomically with zero leftover .tmp files
+      const validPngBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const okRes = await store.storeDataUrl(`data:image/png;base64,${validPngBase64}`);
+      expect(okRes.ok).toBe(true);
+      if (okRes.ok) {
+        expect(okRes.storage).toBe('disk');
+        expect(okRes.url).toMatch(/^\/uploads\/products\/[a-f0-9]{64}\.png$/);
+        const fileName = path.basename(okRes.url);
+        expect(fs.existsSync(path.join(store.productsDir, fileName))).toBe(true);
+        const files = fs.readdirSync(store.productsDir);
+        expect(files.some((f) => f.endsWith('.tmp'))).toBe(false);
+      }
+    } finally {
+      for (const [k, v] of Object.entries(prevR2)) {
+        if (v !== undefined) process.env[k] = v;
+        else delete process.env[k];
+      }
+    }
+  });
+
+  it('serves /api/health with version 2.4.0, no-store cache headers, and zero leaked secrets', async () => {
+    const res = await request(ctx.app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.body.ok).toBe(true);
+    expect(res.body.version).toBe('2.4.0');
+    expect(res.body.database).toBe('sqlite');
+    const serialized = JSON.stringify(res.body);
+    expect(serialized).not.toContain('belika-test-pass-2026');
   });
 });
 

@@ -1,0 +1,49 @@
+name: Belika Store CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belika-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Test, Web Build & Expo Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: TypeScript typecheck (Web + Backend + Shared)
+        run: npm run lint
+
+      - name: Run automated backend & backup test suite
+        run: npm test
+
+      - name: Build production Web & PWA bundle
+        run: npm run build
+
+      - name: Validate Expo Android/iOS config, assets, bundle & TypeScript
+        run: npm run verify:expo

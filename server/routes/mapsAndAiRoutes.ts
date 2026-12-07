@@ -17,6 +17,12 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
   } = ctx;
 
   app.get('/api/maps/reverse-geocode', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`maps:reverse:${ip}`, 45, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many location requests. Please wait a moment.' });
+      return;
+    }
+
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);
     const lang = req.query.language === 'am' ? 'am' : 'en';
@@ -38,7 +44,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       url.searchParams.set('language', lang);
       url.searchParams.set('key', mapsKey);
 
-      const response = await fetch(url.toString());
+      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
       const data = (await response.json()) as {
         status?: string;
         error_message?: string;
@@ -54,7 +60,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
 
       if (response.status === 429 || data.status === 'OVER_QUERY_LIMIT' || data.status === 'OVER_DAILY_LIMIT') {
         res.status(429).json({
-          error: data.error_message || 'Google Maps Geocoding quota exceeded.',
+          error: 'Google Maps Geocoding quota exceeded. Please try again shortly.',
           quotaExceeded: true,
         });
         return;
@@ -62,7 +68,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
 
       if (!response.ok || (data.status && data.status !== 'OK' && data.status !== 'ZERO_RESULTS')) {
         res.status(502).json({
-          error: data.error_message || `Geocoding failed with status: ${data.status ?? response.status}`,
+          error: `Geocoding failed with status: ${data.status ?? response.status}`,
         });
         return;
       }
@@ -88,15 +94,21 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
         subcity: findComponent(['sublocality_level_1', 'administrative_area_level_2', 'locality']),
         placeId: first.place_id ?? '',
       });
-    } catch (error) {
-      res.status(500).json({
-        error: error instanceof Error ? error.message : 'Failed to reverse-geocode location.',
+    } catch {
+      res.status(502).json({
+        error: 'Failed to reverse-geocode location. Please try again.',
       });
     }
   });
 
   app.get('/api/maps/places-autocomplete', async (req, res) => {
-    const input = String(req.query.input ?? '').trim();
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`maps:auto:${ip}`, 60, 5 * 60 * 1000)) {
+      res.status(429).json({ predictions: [], error: 'Too many address lookup requests.' });
+      return;
+    }
+
+    const input = String(req.query.input ?? '').trim().slice(0, 160);
     if (!input || input.length < 2) {
       res.json({ predictions: [] });
       return;
@@ -114,27 +126,33 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       url.searchParams.set('radius', '30000');
       url.searchParams.set('key', mapsKey);
 
-      const response = await fetch(url.toString());
-      const data = await response.json() as { predictions?: any[]; status?: string; error_message?: string };
+      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
+      const data = (await response.json()) as { predictions?: unknown[]; status?: string };
       if (!response.ok || data.status === 'REQUEST_DENIED' || data.status === 'OVER_QUERY_LIMIT') {
-        res.json({ predictions: [], error: data.error_message || data.status });
+        res.json({ predictions: [], error: data.status || 'LOOKUP_UNAVAILABLE' });
         return;
       }
-      res.json(data);
+      res.json({ predictions: Array.isArray(data.predictions) ? data.predictions : [], status: data.status });
     } catch {
       res.json({ predictions: [] });
     }
   });
 
   app.get('/api/maps/place-details', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`maps:details:${ip}`, 45, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many place detail requests. Please wait a moment.' });
+      return;
+    }
+
     const placeId = String(req.query.place_id ?? '').trim();
-    if (!placeId) {
-      res.status(400).json({ error: 'place_id is required' });
+    if (!placeId || placeId.length > 256 || !/^[A-Za-z0-9_-]+$/.test(placeId)) {
+      res.status(400).json({ error: 'Valid place_id is required.' });
       return;
     }
     const mapsKey = getUsableMapsApiKey();
     if (!mapsKey) {
-      res.status(503).json({ error: 'Maps API key not configured' });
+      res.status(503).json({ error: 'Maps API key not configured.' });
       return;
     }
     try {
@@ -143,11 +161,15 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       url.searchParams.set('fields', 'formatted_address,geometry,name,address_components');
       url.searchParams.set('key', mapsKey);
 
-      const response = await fetch(url.toString());
-      const data = await response.json() as { result?: any; status?: string; error_message?: string };
-      res.json(data);
-    } catch (e) {
-      res.status(500).json({ error: 'Failed to fetch place details' });
+      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
+      const data = (await response.json()) as { result?: unknown; status?: string };
+      if (!response.ok) {
+        res.status(502).json({ error: 'Failed to fetch place details.' });
+        return;
+      }
+      res.json({ result: data.result, status: data.status });
+    } catch {
+      res.status(502).json({ error: 'Failed to fetch place details.' });
     }
   });
 

@@ -75,6 +75,7 @@ export async function sendFreeExpoPushNotification(params: {
   try {
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
+      signal: AbortSignal.timeout(8_000),
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -118,6 +119,7 @@ export async function sendFreeTelegramAlert(params: {
   try {
     const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
       method: 'POST',
+      signal: AbortSignal.timeout(8_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,

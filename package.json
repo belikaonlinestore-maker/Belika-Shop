@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -11,6 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "verify:expo": "node scripts/verifyExpoConfig.mjs",
     "backup:init-key": "tsx scripts/backupCli.ts init-key",
     "backup:status": "tsx scripts/backupCli.ts status",
     "backup:create": "tsx scripts/backupCli.ts backup",

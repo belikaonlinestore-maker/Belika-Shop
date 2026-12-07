@@ -8,6 +8,7 @@ export type StoredImageFormat = {
 };
 
 const MAX_IMAGE_BINARY_BYTES = 5 * 1024 * 1024; // 5MB per compressed product photo
+const MAX_IMAGE_BASE64_CHARS = Math.ceil((MAX_IMAGE_BINARY_BYTES * 4) / 3) + 4;
 
 export function detectImageMagic(buf: Buffer): StoredImageFormat | null {
   if (!buf || buf.length < 12 || buf.length > MAX_IMAGE_BINARY_BYTES) return null;
@@ -119,6 +120,7 @@ async function putObjectToR2(
   const endpoint = `https://${host}${canonicalUri}`;
   const res = await fetch(endpoint, {
     method: 'PUT',
+    signal: AbortSignal.timeout(15_000),
     headers: {
       'Content-Type': contentType,
       'Cache-Control': 'public, max-age=31536000, immutable',
@@ -159,6 +161,12 @@ export class BelikaMediaStore {
       return { ok: false, error: 'Invalid base64 image payload.' };
     }
     const base64Clean = match[1].replace(/\s+/g, '');
+    if (base64Clean.length > MAX_IMAGE_BASE64_CHARS) {
+      return {
+        ok: false,
+        error: 'Unsupported or oversized image binary (max 5 MB WebP, JPEG, PNG, or GIF).',
+      };
+    }
     const buffer = Buffer.from(base64Clean, 'base64');
     const detected = detectImageMagic(buffer);
     if (!detected) {
@@ -183,7 +191,9 @@ export class BelikaMediaStore {
       return { ok: false, error: 'Invalid storage path.' };
     }
     if (!fs.existsSync(targetPath)) {
-      await fs.promises.writeFile(targetPath, buffer, { mode: 0o644 });
+      const tmpPath = `${targetPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      await fs.promises.writeFile(tmpPath, buffer, { mode: 0o644 });
+      await fs.promises.rename(tmpPath, targetPath);
     }
     return {
       ok: true,

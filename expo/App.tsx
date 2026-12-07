@@ -3786,13 +3786,11 @@ export default function App() {
       });
       if (result.canceled || !result.assets?.[0]?.base64) return;
       const asset = result.assets[0];
-      const uri = asset.uri;
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const img = document.createElement ? document.createElement('img') : ({} as any);
-        // On React Native, we can use the uri directly or resize via ImageManipulator if needed; here we ensure safe base64
-        const raw = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : uri;
-        resolve(raw);
-      });
+      const mime =
+        asset.mimeType && /^image\/(jpeg|jpg|png|webp)$/i.test(asset.mimeType)
+          ? asset.mimeType.toLowerCase().replace('image/jpg', 'image/jpeg')
+          : 'image/jpeg';
+      const dataUrl = asset.base64 ? `data:${mime};base64,${asset.base64}` : asset.uri;
       if (dataUrl.length > 440_000) {
         setProfileFeedback(
           language === 'en'

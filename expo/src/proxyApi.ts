@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export const PUBLISHED_API_BASE = 'https://belikaonlinestore.ai.studio';
 export const SHARED_API_BASE = 'https://ais-pre-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';
 export const DEV_API_BASE = 'https://ais-dev-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';

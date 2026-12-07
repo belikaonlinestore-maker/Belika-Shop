@@ -1112,6 +1112,8 @@ export type Product = {
   approvedAt?: string;
   submittedBy?: string;
   isSample?: boolean;
+  isNew?: boolean;
+  emoji?: string;
   createdAt?: string;
   sourceUrl?: string;
   sourceChannel?: string;
@@ -1936,6 +1938,37 @@ export const SIZE_GUIDE_CHARTS = {
     { eu: '39', cm: '25.0', uk: '6', usW: '8.5' },
     { eu: '40', cm: '25.6', uk: '6.5', usW: '9' },
     { eu: '41', cm: '26.3', uk: '7.5', usW: '10' },
+  ],
+  freeSize: [
+    { size: 'Free size', bustCm: '84–112', waistCm: '66–98', drapeCm: '140–148' },
+  ],
+  kidsApparel: [
+    { size: '4Y', age: '3–4 yrs', heightCm: '98–104', chestCm: '54–56', waistCm: '51–53' },
+    { size: '6Y', age: '5–6 yrs', heightCm: '110–116', chestCm: '58–61', waistCm: '54–56' },
+    { size: '8Y', age: '7–8 yrs', heightCm: '122–128', chestCm: '64–67', waistCm: '57–59' },
+    { size: '10Y', age: '9–10 yrs', heightCm: '134–140', chestCm: '70–74', waistCm: '60–63' },
+    { size: '12Y', age: '11–12 yrs', heightCm: '146–152', chestCm: '76–80', waistCm: '64–67' },
+  ],
+  adultShoes: [
+    { eu: '36', cm: '23.0', uk: '3.5', us: '6W' },
+    { eu: '37', cm: '23.5', uk: '4', us: '6.5W' },
+    { eu: '38', cm: '24.2', uk: '5', us: '7.5W' },
+    { eu: '39', cm: '25.0', uk: '6', us: '8.5W / 7M' },
+    { eu: '40', cm: '25.6', uk: '6.5', us: '9W / 7.5M' },
+    { eu: '41', cm: '26.3', uk: '7.5', us: '10W / 8.5M' },
+    { eu: '42', cm: '27.0', uk: '8', us: '9M' },
+    { eu: '43', cm: '27.6', uk: '9', us: '10M' },
+    { eu: '44', cm: '28.3', uk: '9.5', us: '10.5M' },
+  ],
+  kidsShoes: [
+    { eu: '28', cm: '17.6', uk: '10', us: '11K' },
+    { eu: '29', cm: '18.3', uk: '11', us: '11.5K' },
+    { eu: '30', cm: '19.0', uk: '11.5', us: '12.5K' },
+    { eu: '31', cm: '19.6', uk: '12.5', us: '13.5K' },
+    { eu: '32', cm: '20.3', uk: '13', us: '1Y' },
+    { eu: '33', cm: '21.0', uk: '1', us: '2Y' },
+    { eu: '34', cm: '21.6', uk: '2', us: '3Y' },
+    { eu: '35', cm: '22.3', uk: '2.5', us: '3.5Y' },
   ],
 };
 

@@ -122,8 +122,6 @@ import { CategoryDrawer } from './components/CategoryDrawer';
 import { FilterDrawer } from './components/FilterDrawer';
 import { CompareModal } from './components/CompareModal';
 import { CheckoutView } from './components/CheckoutView';
-import belikaLogoWhiteText from './assets/belika_logo_white_text.png';
-import { FOOTER_PAYMENT_LOGOS } from './assets/payments';
 import {
   AuthAccountModal,
   ExpoExportModal,

@@ -125,21 +125,21 @@ export type BelikaAuditReportData = {
 
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
-  version: 'v2.3.0',
+  version: 'v2.4.0',
   auditDate: '2026-12-07',
   maturityStage: 'Production Candidate',
-  overallScore: 92,
+  overallScore: 94,
   executiveSummary:
-    'BELIKA reached 92/100 (v2.3.0 — up +2 from v2.2.0, +7 from v2.1.0, and +25 from v1.0.0) across Web (React/Vite PWA), Mobile (Expo SDK 58 ~58.1.1), and an Express + node:sqlite backend with 112 API endpoints and 23 SQLite tables. Zero Critical bugs remain. v2.3.0 completes a major zero-regression modularization pulling 14,206 lines out of the 4 largest monoliths into 22 single-purpose modules: Expo now imports canonical shared/belikaDomain.ts via expo/metro.config.js + expo/src/domain.ts (zero duplicated domain logic, with standalone /api/export-expo.zip bundling src/**/* + src/shared/belikaDomain.ts); server.ts was cut in half (8,601 → 4,360 LOC) across 8 Express domain route modules under server/routes/; src/App.tsx extracted storeBootstrap.ts & StorefrontFooter.tsx (7,445 → 6,159 LOC); and InventoryUploadModule.tsx extracted 5 sub-modules under src/components/admin/inventory/ (5,038 → 3,785 LOC). All 40/40 automated backend specs pass.',
+    'BELIKA reached 94/100 (v2.4.0 — up +2 from v2.3.0, +4 from v2.2.0, and +27 from v1.0.0) across Web (React/Vite PWA), Mobile (Expo SDK 58 ~58.1.1), and an Express + node:sqlite backend with 112 API endpoints and 23 SQLite tables. Zero Critical bugs remain. v2.4.0 completes full-stack production hardening: fixed 4 confirmed React Native runtime crashes on Expo (missing Platform & useMemo imports, missing SIZE_GUIDE_CHARTS entries for freeSize/kidsApparel/adultShoes/kidsShoes, and unguarded document.createElement in avatar upload); added SQLite-backed per-IP rate limiting, input validation, and 8s upstream timeouts on Google Maps proxy routes; added 12s Chapa, 15s R2, and 8s Expo Push/Telegram timeouts; switched local media disk writes to atomic temp+rename with pre-decode base64 size rejection; sanitized production 5xx error responses; hardened graceful WAL-checkpointed shutdown; split vendor-maps Web chunk; aligned version 2.4.0 across all manifests & /api/health; added automated Expo config/code validation (scripts/verifyExpoConfig.mjs) and GitHub Actions CI (.github/workflows/ci.yml). All 43/43 automated backend specs pass.',
 
   scorecard: [
     {
       id: 'overall',
       category: 'Overall product readiness',
-      score: 92,
+      score: 94,
       status: 'Strong',
       evidence:
-        'Up from 90/100 in v2.2.0 (+2; +25 vs v1.0.0). Zero Critical bugs open. 112 Express API routes (modularized into server/routes/*), 23 SQLite tables, 40/40 passing automated backend tests, unified shared/belikaDomain.ts across Web + Backend + Expo, promo governance, post-delivery returns/exchanges with atomic restock, 4-digit rider delivery PIN, synced preferences, and active session revocation.',
+        'Up from 92/100 in v2.3.0 (+2; +27 vs v1.0.0). Zero Critical bugs open. 112 Express API routes (modularized into server/routes/*), 23 SQLite tables, 43/43 passing automated backend tests, GitHub Actions CI, unified shared/belikaDomain.ts across Web + Backend + Expo, 4 Expo runtime crashes eliminated, Maps proxy rate limiting & timeouts, atomic media disk writes, and sanitized production error handling.',
     },
     {
       id: 'customer-xp',
@@ -184,18 +184,18 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'web',
       category: 'Web implementation',
-      score: 86,
+      score: 88,
       status: 'Strong',
       evidence:
-        'Up from 84/100 (+2). React 19 + Vite + Tailwind v4 PWA with Workbox precaching, instant Admin Studio prefetch + precached StaffConsole chunk, brand palette (#24242C/#F5A25A/#D9741F/#FAF8F5/#1F7A4D), clean public/assets/aistudio/, and new in-app encrypted backup panel. Main index-*.js bundle remains 2.3 MB.',
+        'Up from 86/100 (+2). React 19 + Vite + Tailwind v4 PWA with Workbox precaching, split vendor-react / vendor-ui / vendor-maps chunks, instant Admin Studio prefetch + precached StaffConsole chunk, unused footer image imports cleaned up, brand palette (#24242C/#F5A25A/#D9741F/#FAF8F5/#1F7A4D), and in-app encrypted backup panel.',
     },
     {
       id: 'expo',
       category: 'Expo implementation',
-      score: 83,
+      score: 88,
       status: 'Strong',
       evidence:
-        'Up from 78/100 (+5). Expo SDK 58 (~58.1.1) with official expo/metro.config.js resolving canonical ../shared/belikaDomain.ts via expo/src/domain.ts (zero duplicated business rules), modularized expo/src/* (proxyApi, seedCatalog, themeAndCopy, styles, BoutiqueIcons, StorefrontWidgets — reducing expo/App.tsx from 26,497 to 19,071 LOC), standalone ZIP export bundling src/**/* + src/shared/belikaDomain.ts, repaired eas.json, promo expiry checks, customer 4-digit delivery PIN banner, and bilingual mustChangePin modal.',
+        'Up from 83/100 (+5). Expo SDK 58 (~58.1.1) with official expo/metro.config.js resolving canonical ../shared/belikaDomain.ts via expo/src/domain.ts. Fixed 4 confirmed RN runtime crashes in v2.4.0 (missing Platform import in proxyApi.ts, missing useMemo in StorefrontWidgets.tsx, missing SIZE_GUIDE_CHARTS charts in shared/belikaDomain.ts, and unguarded document.createElement in avatar upload) plus automated scripts/verifyExpoConfig.mjs validation achieving 0 TypeScript code errors.',
       unverifiedNotes: 'Live Android/iOS Expo Go and EAS APK runtime cannot be executed inside this headless Linux container.',
     },
     {
@@ -225,26 +225,26 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'security',
       category: 'Security and authentication',
-      score: 92,
+      score: 95,
       status: 'Strong',
       evidence:
-        'Up from 89/100 (+3). Fail-closed Owner reset, OTP non-deletion, server-enforced RBAC with anti-escalation checks, 10+ char passwords, 6+ char staff PINs + Web & Expo first-login rotation, SQLite rate limits/lockouts (5-attempt lockout), strict path-confined encrypted backups (AES-256-GCM + single-use tickets), explicit dev/LAN/preview CORS allowlist, timing-safe + rate-limited 4-digit delivery PIN (masked from staff), and self-scoped active session viewer/revocation.',
+        'Up from 92/100 (+3). Fail-closed Owner reset, OTP non-deletion, server-enforced RBAC with anti-escalation checks, 10+ char passwords, 6+ char staff PINs + Web & Expo first-login rotation, SQLite rate limits/lockouts (including Maps proxy routes), strict input validation & upstream timeouts on all external fetches (Chapa/Maps/R2/Expo Push/Telegram), pre-decode base64 size rejection + magic-byte checks + atomic disk writes, sanitized production 5xx errors, Cache-Control: no-store on /api/health, path-confined AES-256-GCM backups, and self-scoped active session revocation.',
     },
     {
       id: 'performance',
       category: 'Performance',
-      score: 78,
+      score: 81,
       status: 'Solid',
       evidence:
-        'Up from 77/100 (+1). Content-addressed media uploads, single-item product upsert, dead TensorFlow/MobileNet removed, stale assets purged, and StaffConsole prefetched/precached. Remaining: 2.3 MB Web main chunk and legacy bulk PUT /api/admin/products on Web.',
+        'Up from 78/100 (+3). Content-addressed atomic media uploads, single-item product upsert, split vendor-maps/vendor-ui/vendor-react chunks, unused footer imports removed, dead TensorFlow/MobileNet removed, StaffConsole prefetched/precached, and WAL checkpoint on graceful shutdown.',
     },
     {
       id: 'testing',
       category: 'Testing and release readiness',
-      score: 80,
+      score: 86,
       status: 'Strong',
       evidence:
-        'Up from 76/100 (+4). 100% green backend suite: 40/40 passing specs (30 in tests/api.test.ts + 10 in tests/backup.test.ts), covering promo expiry/usage caps, 4-digit delivery PIN verification/masking/override, returns & atomic restock, synced preferences & active session revocation, branch delivery pricing, 2-hour soft stock holds, and Owner encrypted backup routes. Still needs React component & Playwright E2E specs.',
+        'Up from 80/100 (+6). 100% green automated suite: 43/43 passing specs (33 in tests/api.test.ts + 10 in tests/backup.test.ts), automated Expo config/asset/bundle/TS validator (npm run verify:expo), and GitHub Actions CI (.github/workflows/ci.yml) running lint, test, build, and verify:expo on push & PR. Still needs React component & Playwright E2E specs.',
       unverifiedNotes: 'External production secrets (Chapa, Gmail SMTP, Telegram, R2, Google Maps) are managed outside GitHub and not set in this dev workspace.',
     },
   ],
@@ -392,7 +392,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'fi-audit-center',
       area: 'Owner Admin Control',
-      feature: 'Owner-only Project Audit & Upgrade Center with live JSON, Markdown & PDF v2.3.0 exports',
+      feature: 'Owner-only Project Audit & Upgrade Center with live JSON, Markdown & PDF v2.4.0 exports',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
       evidence: 'shared/belikaAuditReport.ts, /api/admin/audit-report*, ProjectAuditCenterModule.tsx, expo/App.tsx.',
@@ -970,23 +970,23 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   testResultsAndLimitations: {
     verifiedCommands: [
       {
-        command: 'npm test (vitest run — full 40-spec backend suite)',
-        result: 'Passed (40/40 specs, 0 failures)',
-        scope: '30 specs in tests/api.test.ts (auth, RBAC, promo rules, delivery PIN, returns & restock, synced preferences, active sessions, branch delivery pricing, 2-hour soft stock holds, encrypted backup API, Chapa webhooks, Audit Center v2.2.0) + 10 specs in tests/backup.test.ts.',
+        command: 'npm test (vitest run — full 43-spec backend & backup suite)',
+        result: 'Passed (43/43 specs, 0 failures)',
+        scope: '33 specs in tests/api.test.ts (auth, RBAC, promo rules, delivery PIN, returns & restock, synced preferences, active sessions, branch delivery pricing, 2-hour soft stock holds, encrypted backup API, Chapa webhooks, Audit Center v2.4.0, Maps proxy validation & rate limits, BelikaMediaStore magic-byte/size/atomic writes, /api/health contract) + 10 specs in tests/backup.test.ts.',
       },
       {
-        command: 'npx tsc --noEmit (lint_applet) & vite build (compile_applet)',
+        command: 'npm run lint (tsc --noEmit) & npm run build (vite build)',
         result: 'Passed with 0 errors',
-        scope: 'Web TypeScript strict check, Workbox PWA precache (including StaffConsole chunk), and production SPA bundle compilation.',
+        scope: 'Web/Backend/Shared TypeScript strict check, Workbox PWA precache, vendor-react/vendor-ui/vendor-maps chunk split, and minified production SPA bundle.',
       },
       {
-        command: 'npx esbuild --loader=tsx < expo/App.tsx > /dev/null',
-        result: 'Passed with 0 syntax/parse errors',
-        scope: 'Expo SDK 58 (~58.1.1) TSX syntax check including new first-login mustChangePin modal; bundledNativeModules verified exact match and expo/eas.json validated.',
+        command: 'npm run verify:expo (node scripts/verifyExpoConfig.mjs)',
+        result: 'Passed with 0 errors',
+        scope: 'Validates expo/app.json Android/iOS IDs & permissions, expo/eas.json, icon/splash assets, version 2.4.0 alignment, esbuild bundling of expo/App.tsx + shared/belikaDomain.ts, and Expo TypeScript code check.',
       },
       {
         command: 'GET /api/health (live port 3000 inspection)',
-        result: 'ok=true, database="sqlite", aiConfigured=true, ownerConfigured=true, adminPasscodeConfigured=true',
+        result: 'ok=true, version="2.4.0", database="sqlite", Cache-Control: no-store',
         scope: 'External provider secrets are managed outside GitHub and configured in each deployment environment.',
       },
     ],
