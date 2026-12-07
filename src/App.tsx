@@ -63,13 +63,15 @@ import {
   formatFooterBranchLines,
   FREE_DELIVERY_THRESHOLD,
   getContextualSizes,
+  getPopulatedCategories,
+  getPopulatedSubcategories,
   HERO_PROMO_SLIDES,
   HeroPromoSlide,
   isPaymentMethodActive,
   isProductPubliclyApproved,
+  isMockupProduct,
   Language,
   matchesCategoryFilter,
-  normalizeCategoryKey,
   normalizeStoreLocations,
   OrderStatus,
   PaymentMethod,
@@ -886,7 +888,7 @@ export default function App() {
           if (!Array.isArray(data?.products)) return null;
           const combined = [...data.products];
           if (data.pagination?.hasMore) {
-            const totalPages = Math.min(12, Math.max(1, Number(data.pagination.totalPages ?? 1)));
+            const totalPages = Math.min(200, Math.max(1, Number(data.pagination.totalPages ?? 1)));
             for (let page = 2; page <= totalPages; page += 1) {
               const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
                 credentials: 'include',
@@ -1118,7 +1120,7 @@ export default function App() {
         if (!Array.isArray(data?.products)) return null;
         const combined = [...data.products];
         if (data.pagination?.hasMore) {
-          const totalPages = Math.min(12, Math.max(1, Number(data.pagination.totalPages ?? 1)));
+          const totalPages = Math.min(200, Math.max(1, Number(data.pagination.totalPages ?? 1)));
           for (let page = 2; page <= totalPages; page += 1) {
             const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
               credentials: 'include',
@@ -1206,9 +1208,16 @@ export default function App() {
     supportMessages,
   ]);
 
+  const hideDemoProducts = Boolean(branches.Women?.storefrontAnnouncement?.hideDemoProducts);
+
   const publishedProducts = useMemo(
-    () => products.filter((product) => isProductPubliclyApproved(product)),
-    [products],
+    () =>
+      products.filter(
+        (product) =>
+          isProductPubliclyApproved(product) &&
+          (!hideDemoProducts || !isMockupProduct(product)),
+      ),
+    [products, hideDemoProducts],
   );
 
   const dynamicHeroSlides = useMemo<HeroPromoSlide[]>(() => {
@@ -1646,30 +1655,39 @@ export default function App() {
     [recentlyViewedIds, publishedProducts, department],
   );
 
-  const visibleCategories = useMemo(() => {
-    const deptMatched = categories.filter(
-      (cat) =>
-        department === 'All' || cat.department === 'All' || cat.department === department,
-    );
-    if (department !== 'All') return deptMatched;
-    const byKey = new Map<string, StoreCategory>();
-    for (const cat of deptMatched) {
-      const key = normalizeCategoryKey(cat.name);
-      const existing = byKey.get(key);
-      if (!existing || cat.name === 'Outerwear & Jackets') {
-        byKey.set(key, cat);
-      }
-    }
-    return Array.from(byKey.values());
-  }, [categories, department]);
+  const visibleCategories = useMemo(
+    () => getPopulatedCategories(categories, publishedProducts, department),
+    [categories, publishedProducts, department],
+  );
 
   const activeCategoryObj = useMemo(
     () =>
       selectedCategory === 'All'
         ? undefined
-        : categories.find((c) => matchesCategoryFilter(c.name, selectedCategory)),
-    [categories, selectedCategory],
+        : visibleCategories.find((c) => matchesCategoryFilter(c.name, selectedCategory)) ??
+          categories.find((c) => matchesCategoryFilter(c.name, selectedCategory)),
+    [visibleCategories, categories, selectedCategory],
   );
+
+  const activeSubcategories = useMemo(
+    () => getPopulatedSubcategories(activeCategoryObj, publishedProducts, department),
+    [activeCategoryObj, publishedProducts, department],
+  );
+
+  useEffect(() => {
+    if (
+      selectedCategory !== 'All' &&
+      !visibleCategories.some((c) => matchesCategoryFilter(c.name, selectedCategory))
+    ) {
+      setSelectedCategory('All');
+      setSelectedSubcategory('All');
+    } else if (
+      selectedSubcategory !== 'All' &&
+      !activeSubcategories.some((s) => s.toLowerCase() === selectedSubcategory.toLowerCase())
+    ) {
+      setSelectedSubcategory('All');
+    }
+  }, [visibleCategories, activeSubcategories, selectedCategory, selectedSubcategory]);
 
   const availableColors = useMemo(() => {
     const seen: Record<string, string> = {};
@@ -2229,36 +2247,80 @@ export default function App() {
     }
   };
 
-  const handleAddReview = (
+  const handleAddReview = async (
     productId: string,
     review: Omit<ProductReview, 'id' | 'createdAt'>,
-  ) => {
-    const nextReview: ProductReview = {
-      id: `rev-${Date.now()}`,
-      ...review,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    setProducts((current) =>
-      current.map((p) => {
-        if (p.id !== productId) return p;
-        const reviews = [nextReview, ...(p.reviews ?? [])];
-        const count = (p.reviewCount ?? 0) + 1;
-        const prevTotal = (p.rating ?? 4.8) * (p.reviewCount ?? 0);
-        const nextAvg = Number(((prevTotal + review.rating) / count).toFixed(1));
-        const updated = { ...p, reviews, reviewCount: count, rating: nextAvg };
-        setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
-        return updated;
-      }),
-    );
-    if (currentUser) {
-      fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) {
+      return {
+        ok: false,
+        error:
+          language === 'en'
+            ? 'Please sign in to post a review.'
+            : 'አስተያየት ለመጻፍ እባክዎ መጀመሪያ ይግቡ።',
+      };
+    }
+
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(true),
         body: JSON.stringify(review),
-      }).catch(() => {});
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          error:
+            typeof data?.error === 'string' && data.error.trim()
+              ? data.error
+              : language === 'en'
+                ? 'Could not save review.'
+                : 'ግምገማውን ማስቀመጥ አልተቻለም።',
+        };
+      }
+
+      const nextReview: ProductReview =
+        data?.review ?? {
+          id: `rev-${Date.now()}`,
+          ...review,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+
+      setProducts((current) =>
+        current.map((p) => {
+          if (p.id !== productId) return p;
+          const reviews = Array.isArray(data?.reviews)
+            ? (data.reviews as ProductReview[])
+            : [nextReview, ...(p.reviews ?? [])];
+          const count =
+            typeof data?.reviewCount === 'number' ? data.reviewCount : reviews.length;
+          const nextAvg =
+            typeof data?.rating === 'number'
+              ? data.rating
+              : Number(
+                  (
+                    reviews.reduce((sum, item) => sum + item.rating, 0) /
+                    Math.max(1, reviews.length)
+                  ).toFixed(1),
+                );
+          const updated = { ...p, reviews, reviewCount: count, rating: nextAvg };
+          setSelectedProduct((prevSel) => (prevSel?.id === productId ? updated : prevSel));
+          return updated;
+        }),
+      );
+      setToast(language === 'en' ? 'Review saved' : 'ግምገማዎ ተቀምጧል');
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error:
+          language === 'en'
+            ? 'Network error saving review. Please try again.'
+            : 'ግምገማውን በመላክ ላይ የኔትወርክ ስህተት አጋጥሟል።',
+      };
     }
-    setToast(language === 'en' ? 'Review saved' : 'ግምገማዎ ተቀምጧል');
   };
 
   const syncProductsToServer = (nextProducts: Product[]) => {
@@ -2328,6 +2390,73 @@ export default function App() {
     }
   };
 
+  const handleDeleteProduct = async (
+    productId: string,
+  ): Promise<{ ok: boolean; message?: string }> => {
+    if (isMockupProduct(productId)) {
+      const msg =
+        language === 'en'
+          ? 'Demo mockup products cannot be deleted. You can clear uploaded items or edit details.'
+          : 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።';
+      setToast(msg);
+      return { ok: false, message: msg };
+    }
+    try {
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = data?.error || (language === 'en' ? 'Could not delete product.' : 'ምርቱን መሰረዝ አልተቻለም።');
+        setToast(err);
+        return { ok: false, message: err };
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      } else {
+        setProducts((prev) => prev.filter((p) => p.id !== productId));
+      }
+      setToast(language === 'en' ? 'Product removed from stock.' : 'ምርቱ ከክምችት ተሰርዟል።');
+      return { ok: true };
+    } catch {
+      const msg = language === 'en' ? 'Network error deleting product.' : 'ምርቱን ሲሰርዙ የኔትወርክ ስህተት አጋጥሟል።';
+      setToast(msg);
+      return { ok: false, message: msg };
+    }
+  };
+
+  const handleClearUploadedProducts = async (): Promise<{ ok: boolean; count?: number; message?: string }> => {
+    try {
+      const res = await fetch('/api/admin/products/clear-uploaded', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = data?.error || (language === 'en' ? 'Could not clear uploaded items.' : 'የተጫኑትን እቃዎች ማጽዳት አልተቻለም።');
+        setToast(err);
+        return { ok: false, message: err };
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(mergeServerProducts(data.products as Product[]));
+      }
+      const count = Number(data.clearedCount ?? 0);
+      setToast(
+        language === 'en'
+          ? `Cleared ${count} uploaded items. Mockups preserved.`
+          : `${count} የተጫኑ እቃዎች ተሰርዘዋል። የናሙና ምርቶች ተጠብቀዋል።`,
+      );
+      return { ok: true, count };
+    } catch {
+      const msg = language === 'en' ? 'Network error clearing uploaded items.' : 'የተጫኑትን እቃዎች ሲያጸዱ የኔትወርክ ስህተት አጋጥሟል።';
+      setToast(msg);
+      return { ok: false, message: msg };
+    }
+  };
+
   const handleRecordShopSale = async (payload: {
     productId: string;
     variantId: string;
@@ -2344,7 +2473,7 @@ export default function App() {
         productId: payload.productId,
         variantId: payload.variantId,
         quantity: payload.quantity,
-        paymentMethod: payload.paymentMethod,
+        paymentMethod: payload.paymentMethod ?? 'cash',
         note: payload.note,
       });
       const updatedQueue = await getQueuedSales();
@@ -2372,7 +2501,7 @@ export default function App() {
           productId: payload.productId,
           variantId: payload.variantId,
           quantity: payload.quantity,
-          paymentMethod: payload.paymentMethod,
+          paymentMethod: payload.paymentMethod ?? 'cash',
           note: payload.note,
         });
         const updatedQueue = await getQueuedSales();
@@ -2413,7 +2542,7 @@ export default function App() {
         productId: payload.productId,
         variantId: payload.variantId,
         quantity: payload.quantity,
-        paymentMethod: payload.paymentMethod,
+        paymentMethod: payload.paymentMethod ?? 'cash',
         note: payload.note,
       });
       const updatedQueue = await getQueuedSales();
@@ -3542,14 +3671,86 @@ export default function App() {
 
   const similarProducts = useMemo(() => {
     if (!selectedProduct) return [];
+    const tokenize = (p: Product) =>
+      `${p.name} ${p.subcategory ?? ''} ${(p.styleTags ?? []).join(' ')}`
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3);
+    const baseTokens = new Set(tokenize(selectedProduct));
+
     return publishedProducts
       .filter(
-        (p) =>
-          p.id !== selectedProduct.id &&
-          (p.category === selectedProduct.category || p.department === selectedProduct.department),
+        (p) => p.id !== selectedProduct.id && p.department === selectedProduct.department,
       )
-      .slice(0, 4);
+      .map((candidate) => {
+        const hasStock = (candidate.variants ?? []).some((v) => v.stock > 0);
+        let score = hasStock ? 20 : 0;
+        if (candidate.category === selectedProduct.category) score += 80;
+        if (
+          selectedProduct.subcategory &&
+          candidate.subcategory &&
+          candidate.subcategory.toLowerCase() === selectedProduct.subcategory.toLowerCase()
+        ) {
+          score += 35;
+        }
+        for (const tok of tokenize(candidate)) {
+          if (baseTokens.has(tok)) score += 25;
+        }
+        return { product: candidate, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4)
+      .map((entry) => entry.product);
   }, [selectedProduct, publishedProducts]);
+
+  const bundlePartner = useMemo(() => {
+    if (!selectedProduct) return null;
+    const text = `${selectedProduct.name} ${selectedProduct.category} ${selectedProduct.subcategory ?? ''}`.toLowerCase();
+    const isBottoms = /pant|trouser|jean|skirt|tight|legging|short|jogger|sweatpant/.test(text);
+    const isDressOrSet = /dress|kemis|jumpsuit|romper|set|suit/.test(text);
+    const isTop = /top|tee|shirt|polo|blouse|crop|sweater|hoodie/.test(text);
+    const isShoes = /shoe|sneaker|flat|heel|loafer|boot|sandal/.test(text);
+
+    const candidates = publishedProducts.filter(
+      (p) =>
+        p.id !== selectedProduct.id &&
+        (p.variants ?? []).some((v) => v.stock > 0) &&
+        p.department === selectedProduct.department &&
+        p.category !== selectedProduct.category,
+    );
+    if (candidates.length === 0) return null;
+
+    const scored = candidates.map((cand) => {
+      const cText = `${cand.name} ${cand.category} ${cand.subcategory ?? ''}`.toLowerCase();
+      let score = 10;
+      if (isBottoms && /top|tee|shirt|crop|blouse|jacket|outerwear|hoodie|shoe|sneaker/.test(cText)) {
+        score += 60;
+      } else if (isDressOrSet && /shoe|flat|heel|sandal|jacket|outerwear|cardigan|blazer/.test(cText)) {
+        score += 60;
+      } else if (isTop && /pant|trouser|jean|skirt|shoe|jacket|outerwear/.test(cText)) {
+        score += 60;
+      } else if (isShoes && /set|dress|trouser|pant|top|jacket/.test(cText)) {
+        score += 50;
+      }
+      if (/kemis|traditional/.test(text) && /kemis|traditional/.test(cText)) score += 15;
+      return { cand, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored[0]?.cand ?? null;
+  }, [selectedProduct, publishedProducts]);
+
+  const bundlePromo = useMemo(() => {
+    if (!selectedProduct || !bundlePartner) return null;
+    const combined = selectedProduct.price + bundlePartner.price;
+    const eligible = promos
+      .filter((p) => p.active && (!p.minSubtotal || combined >= p.minSubtotal))
+      .sort((a, b) => {
+        const savA = a.type === 'percent' ? Math.round((combined * a.value) / 100) : a.value;
+        const savB = b.type === 'percent' ? Math.round((combined * b.value) / 100) : b.value;
+        return savB - savA;
+      });
+    return eligible[0] ?? null;
+  }, [selectedProduct, bundlePartner, promos]);
 
   const orderStatusLabel = (status: OrderStatus) => {
     if (status === 'requested') return t.requested;
@@ -5107,7 +5308,14 @@ export default function App() {
                   const isSelected =
                     selectedCategory !== 'All' &&
                     matchesCategoryFilter(cat.name, selectedCategory);
-                  const thumb = CATEGORY_THUMBNAILS[cat.name];
+                  const fallbackProduct = publishedProducts.find(
+                    (p) =>
+                      (department === 'All' || p.department === department) &&
+                      matchesCategoryFilter(p.category, cat.name),
+                  );
+                  const thumb =
+                    CATEGORY_THUMBNAILS[cat.name] ||
+                    (fallbackProduct ? getProductThumbnail(fallbackProduct, 0) : '');
                   return (
                     <button
                       key={cat.id}
@@ -5155,8 +5363,8 @@ export default function App() {
                 <span className="w-2 shrink-0 sm:hidden" aria-hidden="true" />
               </div>
 
-              {/* Subcategory Filter Bar when Active Category has Subcategories */}
-              {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
+              {/* Subcategory Filter Bar when Active Category has Populated Subcategories */}
+              {activeCategoryObj && activeSubcategories.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#E5E7EB] pt-3">
                   <button
                     type="button"
@@ -5169,7 +5377,7 @@ export default function App() {
                   >
                     {language === 'en' ? `All ${activeCategoryObj.name}` : 'ሁሉም'}
                   </button>
-                  {activeCategoryObj.subcategories.map((sub) => (
+                  {activeSubcategories.map((sub) => (
                     <button
                       key={sub}
                       type="button"
@@ -5553,6 +5761,8 @@ export default function App() {
                 notifications={notifications}
                 onMarkNotificationsRead={handleMarkNotificationsRead}
                 onApproveProduct={handleApproveProduct}
+                onDeleteProduct={handleDeleteProduct}
+                onClearUploadedProducts={handleClearUploadedProducts}
                 onRecordShopSale={handleRecordShopSale}
                 onVoidShopSale={handleVoidShopSale}
                 newOrderAlertCount={newOrderAlertCount}
@@ -6742,6 +6952,8 @@ export default function App() {
           language={language}
           isFavorite={favorites.includes(selectedProduct.id)}
           similarProducts={similarProducts}
+          bundlePartner={bundlePartner}
+          bundlePromo={bundlePromo}
           initialColor={detailInitialColor}
           initialSize={detailInitialSize}
           departmentLabel={departmentLabel}
@@ -6758,6 +6970,10 @@ export default function App() {
             scrollToCatalog();
           }}
           onAddToCart={addToCart}
+          onApplyBundlePromo={(code) => {
+            setAppliedPromoCode(code);
+            setPromoInput(code);
+          }}
           onOpenBagDrawer={() => setShowBagDrawer(true)}
           onGoToCheckout={() => setView('cart')}
           onAddReview={handleAddReview}

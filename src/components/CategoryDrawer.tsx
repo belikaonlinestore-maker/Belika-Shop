@@ -4,9 +4,11 @@ import {
   CATEGORY_THUMBNAILS,
   COPY,
   Department,
+  getPopulatedCategories,
+  getPopulatedSubcategories,
+  getProductThumbnail,
   Language,
   matchesCategoryFilter,
-  normalizeCategoryKey,
   Product,
   StoreCategory,
 } from '../data/belikaCatalog';
@@ -53,62 +55,24 @@ export function CategoryDrawer({
     [products, browseDep],
   );
 
-  const visibleCats = useMemo(() => {
-    const q = catQuery.trim().toLowerCase();
-    const filtered = categories.filter((cat) => {
-      const matchesDep =
-        browseDep === 'All' || cat.department === 'All' || cat.department === browseDep;
-      if (!matchesDep) return false;
-      if (!q) return true;
-      return (
-        cat.name.toLowerCase().includes(q) ||
-        cat.nameAm.toLowerCase().includes(q) ||
-        cat.subcategories.some((sub) => sub.toLowerCase().includes(q))
-      );
-    });
+  const visibleCats = useMemo(
+    () =>
+      getPopulatedCategories(categories, products, browseDep, {
+        searchQuery: catQuery,
+      }).sort((a, b) => b.productCount - a.productCount),
+    [categories, products, browseDep, catQuery],
+  );
 
-    const deduped: StoreCategory[] = [];
-    if (browseDep === 'All') {
-      const mergedByKey = new Map<string, StoreCategory>();
-      for (const cat of filtered) {
-        const key = normalizeCategoryKey(cat.name);
-        const existing = mergedByKey.get(key);
-        if (!existing) {
-          const isOuterwearAlias = key === 'outerwear & jackets';
-          mergedByKey.set(key, {
-            ...cat,
-            name: isOuterwearAlias ? 'Outerwear & Jackets' : cat.name,
-            department: 'All',
-            subcategories: [...cat.subcategories],
-          });
-        } else {
-          const mergedSubs = new Set([...existing.subcategories, ...cat.subcategories]);
-          existing.subcategories = Array.from(mergedSubs);
-        }
-      }
-      deduped.push(...mergedByKey.values());
-    } else {
-      deduped.push(...filtered);
-    }
-
-    return [...deduped].sort((a, b) => {
-      const countA = products.filter(
-        (p) =>
-          p.status !== 'draft' &&
-          (browseDep === 'All' || p.department === browseDep) &&
-          matchesCategoryFilter(p.category, a.name),
-      ).length;
-      const countB = products.filter(
-        (p) =>
-          p.status !== 'draft' &&
-          (browseDep === 'All' || p.department === browseDep) &&
-          matchesCategoryFilter(p.category, b.name),
-      ).length;
-      if (countA === 0 && countB > 0) return 1;
-      if (countB === 0 && countA > 0) return -1;
-      return countB - countA;
-    });
-  }, [categories, products, browseDep, catQuery]);
+  const getCategoryThumb = (catName: string): string => {
+    if (CATEGORY_THUMBNAILS[catName]) return CATEGORY_THUMBNAILS[catName];
+    const match = products.find(
+      (p) =>
+        p.status !== 'draft' &&
+        (browseDep === 'All' || p.department === browseDep) &&
+        matchesCategoryFilter(p.category, catName),
+    );
+    return (match ? getProductThumbnail(match, 0) : '') ?? '';
+  };
 
   if (!open) return null;
   const t = COPY[language];
@@ -278,13 +242,8 @@ export function CategoryDrawer({
                 {categoryViewMode === 'grid' ? (
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">
                     {visibleCats.map((cat) => {
-                      const thumb = CATEGORY_THUMBNAILS[cat.name];
-                      const count = products.filter(
-                        (p) =>
-                          p.status !== 'draft' &&
-                          (browseDep === 'All' || p.department === browseDep) &&
-                          matchesCategoryFilter(p.category, cat.name),
-                      ).length;
+                      const thumb = getCategoryThumb(cat.name);
+                      const count = cat.productCount;
                       const isSelected = matchesCategoryFilter(selectedCategory, cat.name);
 
                       return (
@@ -340,13 +299,8 @@ export function CategoryDrawer({
                 ) : (
                   <div className="space-y-2.5">
                     {visibleCats.map((cat) => {
-                      const thumb = CATEGORY_THUMBNAILS[cat.name];
-                      const count = products.filter(
-                        (p) =>
-                          p.status !== 'draft' &&
-                          (browseDep === 'All' || p.department === browseDep) &&
-                          matchesCategoryFilter(p.category, cat.name),
-                      ).length;
+                      const thumb = getCategoryThumb(cat.name);
+                      const count = cat.productCount;
                       const isSelected = matchesCategoryFilter(selectedCategory, cat.name);
 
                       return (
@@ -411,30 +365,34 @@ export function CategoryDrawer({
                             </button>
                           </div>
 
-                          {cat.subcategories.length > 0 && (
-                            <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#F4F4F5] pt-2">
-                              <span className="mr-1 self-center text-[10px] font-semibold text-[#52525B]">
-                                {language === 'en' ? 'Subcategories:' : 'ንዑስ ምድቦች:'}
-                              </span>
-                              {cat.subcategories.map((sub) => (
-                                <button
-                                  key={`expanded-sub-${cat.id}-${sub}`}
-                                  type="button"
-                                  onClick={() => {
-                                    onSelectCategory(
-                                      cat.department === 'All' ? browseDep : cat.department,
-                                      cat.name,
-                                      sub,
-                                    );
-                                    onClose();
-                                  }}
-                                  className="rounded-[2px] bg-background px-2.5 py-1 text-[11px] font-medium text-charcoal transition-colors hover:bg-charcoal hover:text-[#FFFFFF]"
-                                >
-                                  {sub}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          {(() => {
+                            const activeSubs = getPopulatedSubcategories(cat, products, browseDep);
+                            if (activeSubs.length === 0) return null;
+                            return (
+                              <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#F4F4F5] pt-2">
+                                <span className="mr-1 self-center text-[10px] font-semibold text-[#52525B]">
+                                  {language === 'en' ? 'Subcategories:' : 'ንዑስ ምድቦች:'}
+                                </span>
+                                {activeSubs.map((sub) => (
+                                  <button
+                                    key={`expanded-sub-${cat.id}-${sub}`}
+                                    type="button"
+                                    onClick={() => {
+                                      onSelectCategory(
+                                        cat.department === 'All' ? browseDep : cat.department,
+                                        cat.name,
+                                        sub,
+                                      );
+                                      onClose();
+                                    }}
+                                    className="rounded-[2px] bg-background px-2.5 py-1 text-[11px] font-medium text-charcoal transition-colors hover:bg-charcoal hover:text-[#FFFFFF]"
+                                  >
+                                    {sub}
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })}
@@ -445,16 +403,16 @@ export function CategoryDrawer({
               {/* Clean Hairline Subcategory Directory */}
               <div className="divide-y divide-[#E5E7EB] border-t border-[#E5E7EB]">
                 {visibleCats
-                  .filter((cat) => cat.subcategories.length > 0)
                   .map((cat) => {
+                    const populatedSubs = getPopulatedSubcategories(cat, products, browseDep);
                     const subsToShow = normalizedQuery
-                      ? cat.subcategories.filter(
+                      ? populatedSubs.filter(
                           (sub) =>
                             sub.toLowerCase().includes(normalizedQuery) ||
                             cat.name.toLowerCase().includes(normalizedQuery) ||
                             cat.nameAm.toLowerCase().includes(normalizedQuery),
                         )
-                      : cat.subcategories;
+                      : populatedSubs;
 
                     if (subsToShow.length === 0) return null;
 

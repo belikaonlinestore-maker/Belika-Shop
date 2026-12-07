@@ -1,0 +1,208 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+export type StoredImageFormat = {
+  ext: 'webp' | 'jpg' | 'png' | 'gif';
+  mime: string;
+};
+
+const MAX_IMAGE_BINARY_BYTES = 5 * 1024 * 1024; // 5MB per compressed product photo
+
+export function detectImageMagic(buf: Buffer): StoredImageFormat | null {
+  if (!buf || buf.length < 12 || buf.length > MAX_IMAGE_BINARY_BYTES) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' };
+  }
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: 'webp', mime: 'image/webp' };
+  }
+  if (buf.subarray(0, 4).toString('ascii') === 'GIF8') {
+    return { ext: 'gif', mime: 'image/gif' };
+  }
+  return null;
+}
+
+type R2Config = {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  publicUrl: string;
+};
+
+function getR2Config(): R2Config | null {
+  const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
+  const bucket = (process.env.R2_BUCKET || '').trim();
+  const publicUrl = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !publicUrl) {
+    return null;
+  }
+  if (!/^https:\/\//i.test(publicUrl) || !/^[a-z0-9-]+$/i.test(accountId)) {
+    return null;
+  }
+  return { accountId, accessKeyId, secretAccessKey, bucket, publicUrl };
+}
+
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return crypto.createHmac('sha256', key).update(data, 'utf8').digest();
+}
+
+function sha256Hex(data: Buffer | string): string {
+  return crypto.createHash('sha256').update(data).digest('hex');
+}
+
+async function putObjectToR2(
+  cfg: R2Config,
+  objectKey: string,
+  body: Buffer,
+  contentType: string,
+): Promise<string> {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = 'auto';
+  const service = 's3';
+  const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
+  const cleanKey = objectKey.replace(/^\/+/, '');
+  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${cleanKey
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/')}`;
+  const payloadHash = sha256Hex(body);
+
+  const canonicalHeaders =
+    `content-type:${contentType}\n` +
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalRequest = [
+    'PUT',
+    canonicalUri,
+    '',
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const kDate = hmacSha256(`AWS4${cfg.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, service);
+  const kSigning = hmacSha256(kService, 'aws4_request');
+  const signature = crypto
+    .createHmac('sha256', kSigning)
+    .update(stringToSign, 'utf8')
+    .digest('hex');
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const endpoint = `https://${host}${canonicalUri}`;
+  const res = await fetch(endpoint, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+      Authorization: authorization,
+    },
+    body: new Uint8Array(body),
+  });
+
+  if (!res.ok) {
+    throw new Error(`R2 upload failed with status ${res.status}`);
+  }
+  return `${cfg.publicUrl}/${cleanKey}`;
+}
+
+export class BelikaMediaStore {
+  public readonly uploadsDir: string;
+  public readonly productsDir: string;
+
+  constructor(baseDir: string, customUploadsDir?: string) {
+    const rawDir = (customUploadsDir ?? process.env.BELIKA_UPLOADS_DIR ?? '').trim();
+    this.uploadsDir = rawDir ? path.resolve(rawDir) : path.resolve(baseDir, 'uploads');
+    this.productsDir = path.resolve(this.uploadsDir, 'products');
+    fs.mkdirSync(this.productsDir, { recursive: true });
+  }
+
+  public isR2Enabled(): boolean {
+    return getR2Config() !== null;
+  }
+
+  public async storeDataUrl(
+    dataUrl: string,
+  ): Promise<{ ok: true; url: string; storage: 'r2' | 'disk'; bytes: number } | { ok: false; error: string }> {
+    const trimmed = dataUrl.trim();
+    const match = trimmed.match(/^data:image\/(?:png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match) {
+      return { ok: false, error: 'Invalid base64 image payload.' };
+    }
+    const base64Clean = match[1].replace(/\s+/g, '');
+    const buffer = Buffer.from(base64Clean, 'base64');
+    const detected = detectImageMagic(buffer);
+    if (!detected) {
+      return {
+        ok: false,
+        error: 'Unsupported or oversized image binary (max 5 MB WebP, JPEG, PNG, or GIF).',
+      };
+    }
+
+    const hash = sha256Hex(buffer);
+    const fileName = `${hash}.${detected.ext}`;
+
+    const r2Cfg = getR2Config();
+    if (r2Cfg) {
+      const objectKey = `products/${fileName}`;
+      const url = await putObjectToR2(r2Cfg, objectKey, buffer, detected.mime);
+      return { ok: true, url, storage: 'r2', bytes: buffer.length };
+    }
+
+    const targetPath = path.resolve(this.productsDir, fileName);
+    if (!targetPath.startsWith(this.productsDir + path.sep)) {
+      return { ok: false, error: 'Invalid storage path.' };
+    }
+    if (!fs.existsSync(targetPath)) {
+      await fs.promises.writeFile(targetPath, buffer, { mode: 0o644 });
+    }
+    return {
+      ok: true,
+      url: `/uploads/products/${fileName}`,
+      storage: 'disk',
+      bytes: buffer.length,
+    };
+  }
+
+  public async externalizeImageRef(rawRef: string): Promise<string> {
+    const trimmed = rawRef.trim();
+    if (!trimmed.startsWith('data:image/')) {
+      return trimmed;
+    }
+    try {
+      const stored = await this.storeDataUrl(trimmed);
+      return stored.ok ? stored.url : trimmed;
+    } catch {
+      return trimmed;
+    }
+  }
+}

@@ -39,15 +39,71 @@ export interface StaffDepartmentModuleProps {
   onStaffChanged?: () => void;
 }
 
-const PERMISSION_LABELS: Array<{ key: StaffPermissionKey; label: string; hint: string }> = [
-  { key: 'approve_products', label: 'Approve Products', hint: 'Publish & verify branch drops' },
-  { key: 'verify_payments', label: 'Verify Transfers', hint: 'Review BOA / CBE / Telebirr slips' },
-  { key: 'manage_orders', label: 'Manage Orders', hint: 'Confirm, assign rider & complete' },
-  { key: 'adjust_stock', label: 'Adjust Stock', hint: 'Edit sizes, colors & restock counts' },
-  { key: 'manage_promos', label: 'Manage Promos', hint: 'Create & toggle discount codes' },
-  { key: 'reply_support', label: 'Reply Support', hint: 'Resolve customer order chats' },
-  { key: 'manage_staff', label: 'Manage Staff', hint: 'Invite or suspend branch staff' },
+const PERMISSION_LABELS: Array<{
+  key: StaffPermissionKey;
+  label: string;
+  labelAm: string;
+  hint: string;
+  hintAm: string;
+}> = [
+  {
+    key: 'approve_products',
+    label: 'Approve Products',
+    labelAm: 'ምርቶችን አጽድቅ',
+    hint: 'Publish & verify branch drops',
+    hintAm: 'አዲስ ምርቶችን አረጋግጥ እና አትም',
+  },
+  {
+    key: 'verify_payments',
+    label: 'Verify Transfers',
+    labelAm: 'ክፍያዎችን አረጋግጥ',
+    hint: 'Review BOA / CBE / Telebirr slips',
+    hintAm: 'የባንክ እና የቴሌብር ደረሰኞችን አረጋግጥ',
+  },
+  {
+    key: 'manage_orders',
+    label: 'Manage Orders',
+    labelAm: 'ትዕዛዞችን አስተዳድር',
+    hint: 'Confirm, assign rider & complete',
+    hintAm: 'ትዕዛዝ አረጋግጥ፣ መላላኪያ መድብ እና አጠናቅቅ',
+  },
+  {
+    key: 'adjust_stock',
+    label: 'Adjust Stock',
+    labelAm: 'ክምችት አስተካክል',
+    hint: 'Edit sizes, colors & restock counts',
+    hintAm: 'መጠን፣ ቀለም እና የክምችት ብዛት አስተካክል',
+  },
+  {
+    key: 'manage_promos',
+    label: 'Manage Promos',
+    labelAm: 'ቅናሾችን አስተዳድር',
+    hint: 'Create & toggle discount codes',
+    hintAm: 'የቅናሽ ኮዶችን ፍጠር እና አንቃ',
+  },
+  {
+    key: 'reply_support',
+    label: 'Reply Support',
+    labelAm: 'ድጋፍ መልስ',
+    hint: 'Resolve customer order chats',
+    hintAm: 'የደንበኛ መልዕክቶችን መልስ',
+  },
+  {
+    key: 'manage_staff',
+    label: 'Manage Staff',
+    labelAm: 'ሰራተኞችን አስተዳድር',
+    hint: 'Invite or suspend branch staff',
+    hintAm: 'የቅርንጫፍ ሰራተኞችን ጋብዝ ወይም አግድ',
+  },
 ];
+
+const STAFF_DEPT_AM: Record<StaffDepartment, string> = {
+  Operations: 'ኦፕሬሽን',
+  Support: 'ድጋፍ',
+  Inventory: 'ክምችት',
+  Finance: 'ፋይናንስ',
+  Marketing: 'ማርኬቲንግ',
+};
 
 function isRecentlyOnline(lastSeenAt?: string, active = true): boolean {
   if (!active || !lastSeenAt) return false;
@@ -71,6 +127,8 @@ export function StaffDepartmentModule({
   onStaffChanged,
 }: StaffDepartmentModuleProps) {
   const isOwner = currentUser.role === 'owner';
+  const isEn = language === 'en';
+  const deptLabel = (dept: StaffDepartment) => (isEn ? dept : STAFF_DEPT_AM[dept] ?? dept);
 
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState<AuthUser[]>([]);
@@ -465,31 +523,38 @@ export function StaffDepartmentModule({
     );
   };
 
+  const totalActiveStaff = useMemo(() => staffList.filter((m) => m.active).length, [staffList]);
+  const coveredDeptCount = useMemo(
+    () => departmentSummaries.filter((d) => d.covered).length,
+    [departmentSummaries],
+  );
+  const totalOpenTasks = useMemo(
+    () => departmentSummaries.reduce((sum, d) => sum + d.openTasks, 0),
+    [departmentSummaries],
+  );
+
   return (
-    <div className="min-h-screen bg-background pb-16 text-charcoal">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
+    <div className="min-h-screen overflow-x-hidden bg-background pb-24 text-charcoal">
+      {/* Compact Single-Row Header */}
+      <header className="border-b border-border bg-[#FFFFFF] px-4 py-3 sm:px-6">
         <div className="mx-auto max-w-6xl">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
-                  {language === 'en' ? 'Staff & Departments' : 'ሰራተኞች እና ክፍሎች'}
-                </span>
-              </div>
-              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
-                {language === 'en' ? 'Directory & Access Matrix' : 'የሰራተኞች ማውጫ እና ፍቃዶች'}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-[11px] font-bold uppercase tracking-[0.1em] text-accent-strong">
+                {isEn ? 'Staff & Departments' : 'ሰራተኞች እና ክፍሎች'}
+              </span>
+              <h1 className="truncate text-base font-bold tracking-tight text-charcoal sm:text-xl">
+                {isEn ? 'Team & Permissions' : 'የቡድን እና ፍቃዶች'}
               </h1>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => void loadData()}
                 disabled={loading}
-                aria-label="Refresh staff directory"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-charcoal disabled:opacity-50"
+                aria-label={isEn ? 'Refresh staff directory' : 'ዝርዝሩን አድስ'}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-charcoal transition-colors hover:border-charcoal disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -497,53 +562,82 @@ export function StaffDepartmentModule({
                 <button
                   type="button"
                   onClick={() => setInviteOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
                 >
-                  <UserPlus className="h-4 w-4" />
-                  <span>Invite Staff</span>
+                  <UserPlus className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>{isEn ? 'Invite Staff' : 'ሰራተኛ ጋብዝ'}</span>
                 </button>
               )}
             </div>
           </div>
-
-          {/* Horizontal Department Filter Pills */}
-          <div className="scrollbar-none -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:px-0">
-            {(['All', ...STAFF_DEPARTMENTS] as const).map((dept) => {
-              const active = selectedDept === dept;
-              const count =
-                dept === 'All'
-                  ? staffList.length
-                  : staffList.filter((m) => (m.department ?? 'Operations') === dept).length;
-              return (
-                <button
-                  key={dept}
-                  type="button"
-                  onClick={() => setSelectedDept(dept)}
-                  className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'border-charcoal bg-charcoal text-white'
-                      : 'border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
-                  }`}
-                >
-                  <span>{dept}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#E5E7EB] text-charcoal'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-4 sm:px-6">
+        {/* Signature Charcoal Team Snapshot */}
+        <section className="rounded-2xl bg-charcoal p-4 text-white sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
+                {isEn ? 'Team Overview' : 'የቡድን አጠቃላይ እይታ'}
+              </p>
+              <p className="mt-1 text-sm font-bold text-white sm:text-base">
+                {isEn
+                  ? `${totalActiveStaff} active · ${coveredDeptCount}/${STAFF_DEPARTMENTS.length} teams covered`
+                  : `${totalActiveStaff} ንቁ · ${coveredDeptCount}/${STAFF_DEPARTMENTS.length} ክፍሎች ተሸፍነዋል`}
+              </p>
+            </div>
+
+            <div className="grid w-full grid-cols-3 divide-x divide-white/10 rounded-xl bg-white/5 py-2 text-center sm:w-auto sm:min-w-[260px]">
+              <div className="px-2">
+                <p className="text-[10px] font-medium text-white/65">
+                  {isEn ? 'Active' : 'ንቁ'}
+                </p>
+                <p className="mt-0.5 font-mono text-base font-bold text-white tabular-nums">
+                  {totalActiveStaff}
+                  <span className="text-xs font-normal text-white/55">/{staffList.length}</span>
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-[10px] font-medium text-white/65">
+                  {isEn ? 'Teams' : 'ክፍሎች'}
+                </p>
+                <p className="mt-0.5 font-mono text-base font-bold text-accent tabular-nums">
+                  {coveredDeptCount}/{STAFF_DEPARTMENTS.length}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-[10px] font-medium text-white/65">
+                  {isEn ? 'Open Tasks' : 'ተግባራት'}
+                </p>
+                <p className="mt-0.5 font-mono text-base font-bold text-white tabular-nums">
+                  {totalOpenTasks}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Horizontal Swipeable Department Summary Cards */}
-        <section aria-label="Department summary cards">
-          <div className="scrollbar-none -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0">
+        <section aria-label="Department summary cards" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#52525B]">
+              {isEn ? `Departments (${STAFF_DEPARTMENTS.length})` : `ክፍሎች (${STAFF_DEPARTMENTS.length})`}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setSelectedDept('All')}
+              className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                selectedDept === 'All'
+                  ? 'border-charcoal bg-charcoal text-white'
+                  : 'border-border bg-white text-[#52525B] hover:text-charcoal'
+              }`}
+            >
+              <span>{isEn ? 'All Staff' : 'ሁሉም'}</span>
+              <span className="font-mono text-[11px] opacity-80 tabular-nums">{staffList.length}</span>
+            </button>
+          </div>
+          <div className="scrollbar-none -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0">
             {departmentSummaries.map((card) => {
               const selected = selectedDept === card.dept;
               return (
@@ -551,30 +645,38 @@ export function StaffDepartmentModule({
                   key={card.dept}
                   type="button"
                   onClick={() => setSelectedDept(selected ? 'All' : card.dept)}
-                  className={`w-[186px] shrink-0 snap-start rounded-2xl border p-3.5 text-left transition-colors sm:w-auto ${
+                  className={`w-[152px] shrink-0 snap-start rounded-2xl border p-3.5 text-left transition-colors sm:w-auto ${
                     selected
-                      ? 'border-accent-strong bg-accent-soft/70'
-                      : 'border-[#E5E7EB] bg-[#FFFFFF] hover:border-accent/60'
+                      ? 'border-charcoal bg-charcoal text-white'
+                      : 'border-border bg-[#FFFFFF] text-charcoal hover:border-accent-strong'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-charcoal">{card.dept}</span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-bold">{deptLabel(card.dept)}</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        card.covered
-                          ? 'bg-[#DCFCE7] text-success'
-                          : 'bg-[#FEF3C7] text-[#92400E]'
+                      className={`shrink-0 text-[10px] font-bold ${
+                        selected
+                          ? card.covered
+                            ? 'text-[#6EE7B7]'
+                            : 'text-accent'
+                          : card.covered
+                            ? 'text-success'
+                            : 'text-accent-strong'
                       }`}
                     >
-                      {card.covered ? 'Active' : 'Needs Staff'}
+                      {card.covered ? (isEn ? 'Active' : 'ንቁ') : isEn ? 'Needs' : 'ባዶ'}
                     </span>
                   </div>
-                  <p className="mt-2 font-mono text-xl font-bold text-charcoal tabular-nums">
+                  <p className="mt-2 font-mono text-xl font-bold tabular-nums">
                     {card.activeCount}
-                    <span className="text-xs font-medium text-[#71717A]">/{card.total} staff</span>
+                    <span className={`text-xs font-medium ${selected ? 'text-white/60' : 'text-[#71717A]'}`}>
+                      /{card.total}
+                    </span>
                   </p>
-                  <p className="mt-1 text-[11px] text-[#71717A] tabular-nums">
-                    {card.openTasks} open task{card.openTasks === 1 ? '' : 's'}
+                  <p className={`mt-1 truncate text-[11px] tabular-nums ${selected ? 'text-white/75' : 'text-[#71717A]'}`}>
+                    {isEn
+                      ? `${card.openTasks} open task${card.openTasks === 1 ? '' : 's'}`
+                      : `${card.openTasks} ክፍት ስራ`}
                   </p>
                 </button>
               );
@@ -585,12 +687,14 @@ export function StaffDepartmentModule({
         {/* Search Bar + Staff Directory */}
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-[0.1em] text-[#52525B]">
-              Staff Directory ({filteredStaff.length})
+            <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#52525B]">
+              {isEn
+                ? `Staff Directory (${filteredStaff.length})`
+                : `የሰራተኞች ማውጫ (${filteredStaff.length})`}
             </h2>
             {!isOwner && (
-              <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]">
-                Read-only view (Owner required to edit)
+              <span className="text-[11px] font-semibold text-accent-strong">
+                {isEn ? 'Read-only view (Owner only)' : 'ለማየት ብቻ (ባለቤት ብቻ ያስተካክላል)'}
               </span>
             )}
           </div>
@@ -600,15 +704,19 @@ export function StaffDepartmentModule({
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, phone/email, role, or branch…"
-              className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-charcoal shadow-[0_1px_2px_rgba(36,36,44,0.03)] focus:border-accent-strong focus:outline-none"
+              placeholder={
+                isEn
+                  ? 'Search by name, phone/email, role, or branch…'
+                  : 'በስም፣ ስልክ/ኢሜይል፣ ሚና ወይም ቅርንጫፍ ይፈልጉ…'
+              }
+              className="min-h-[44px] w-full rounded-xl border border-border bg-[#FFFFFF] py-2 pr-10 pl-10 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Clear staff search"
-                className="absolute top-1/2 right-3 -translate-y-1/2 text-[#71717A]"
+                aria-label={isEn ? 'Clear staff search' : 'ፍለጋን አጽዳ'}
+                className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center text-[#71717A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -616,16 +724,20 @@ export function StaffDepartmentModule({
           </div>
 
           {loading && staffList.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white py-12 text-xs text-[#71717A]">
+            <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-white py-12 text-xs text-[#71717A]">
               <Loader2 className="h-4 w-4 animate-spin text-accent-strong" />
-              <span>Loading staff roster…</span>
+              <span>{isEn ? 'Loading staff roster…' : 'የሰራተኞች ዝርዝር በመጫን ላይ…'}</span>
             </div>
           ) : filteredStaff.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-10 text-center">
+            <div className="rounded-2xl border border-border bg-white px-5 py-10 text-center">
               <Users className="mx-auto h-7 w-7 text-[#A1A1AA]" />
-              <p className="mt-2 text-sm font-bold text-charcoal">No matching staff accounts</p>
+              <p className="mt-2 text-sm font-bold text-charcoal">
+                {isEn ? 'No matching staff accounts' : 'ተመሳሳይ ሰራተኛ አልተገኘም'}
+              </p>
               <p className="mt-1 text-xs text-[#71717A]">
-                Adjust department filters or invite a new branch merchant.
+                {isEn
+                  ? 'Adjust department filters or invite a new branch merchant.'
+                  : 'የክፍል ማጣሪያውን ይቀይሩ ወይም አዲስ ሰራተኛ ይጋብዙ።'}
               </p>
             </div>
           ) : (
@@ -640,11 +752,11 @@ export function StaffDepartmentModule({
                 return (
                   <article
                     key={member.id}
-                    className="relative rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)]"
+                    className="relative rounded-2xl border border-border bg-[#FFFFFF] p-4"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3">
-                        {/* Avatar + Online Status Dot */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        {/* Avatar + Status Dot */}
                         <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-charcoal text-xs font-bold text-white">
                           {member.avatarUrl ? (
                             <img
@@ -658,12 +770,18 @@ export function StaffDepartmentModule({
                           <span
                             title={
                               !member.active
-                                ? 'Suspended'
+                                ? isEn
+                                  ? 'Suspended'
+                                  : 'ታግዷል'
                                 : online
-                                  ? 'Online'
-                                  : 'Offline'
+                                  ? isEn
+                                    ? 'Online'
+                                    : 'ኦንላይን'
+                                  : isEn
+                                    ? 'Offline'
+                                    : 'ከመስመር ውጭ'
                             }
-                            className={`absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${
+                            className={`absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white ${
                               !member.active
                                 ? 'bg-[#DC2626]'
                                 : online
@@ -673,33 +791,44 @@ export function StaffDepartmentModule({
                           />
                         </div>
 
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             <h3 className="truncate text-sm font-bold text-charcoal">
                               {member.name}
                             </h3>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                member.role === 'owner'
-                                  ? 'bg-accent-soft text-accent-strong'
-                                  : 'bg-charcoal text-white'
+                              className={`text-[11px] font-semibold ${
+                                !member.active
+                                  ? 'text-[#DC2626]'
+                                  : member.role === 'owner'
+                                    ? 'text-accent-strong'
+                                    : 'text-success'
                               }`}
                             >
-                              {member.role === 'owner' ? 'Owner' : 'Merchant'}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                member.active
-                                  ? 'bg-[#DCFCE7] text-success'
-                                  : 'bg-[#FEF2F2] text-[#DC2626]'
-                              }`}
-                            >
-                              {member.active ? (online ? 'Online' : 'Active') : 'Suspended'}
+                              · {member.role === 'owner' ? (isEn ? 'Owner' : 'ባለቤት') : isEn ? 'Merchant' : 'ነጋዴ'} ·{' '}
+                              {member.active
+                                ? online
+                                  ? isEn
+                                    ? 'Online'
+                                    : 'ኦንላይን'
+                                  : isEn
+                                    ? 'Active'
+                                    : 'ንቁ'
+                                : isEn
+                                  ? 'Suspended'
+                                  : 'ታግዷል'}
                             </span>
                           </div>
 
                           <p className="mt-0.5 truncate text-xs text-[#52525B]">
-                            {member.jobTitle || (member.role === 'owner' ? 'Store Owner' : 'Branch Merchant')}
+                            {member.jobTitle ||
+                              (member.role === 'owner'
+                                ? isEn
+                                  ? 'Store Owner'
+                                  : 'የመደብሩ ባለቤት'
+                                : isEn
+                                  ? 'Branch Merchant'
+                                  : 'የቅርንጫፍ ሰራተኛ')}
                           </p>
                           {member.identifier && (
                             <p className="mt-0.5 truncate font-mono text-[11px] text-[#71717A]">
@@ -707,14 +836,9 @@ export function StaffDepartmentModule({
                             </p>
                           )}
 
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-lg border border-[#E5E7EB] bg-background px-2 py-0.5 text-[11px] font-semibold text-charcoal">
-                              {dept}
-                            </span>
-                            <span className="rounded-lg border border-[#E5E7EB] bg-background px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
-                              Branch: {member.assignedBranch}
-                            </span>
-                          </div>
+                          <p className="mt-1.5 truncate text-[11px] font-medium text-[#52525B]">
+                            {deptLabel(dept)} · {isEn ? 'Branch' : 'ቅርንጫፍ'}: {member.assignedBranch}
+                          </p>
                         </div>
                       </div>
 
@@ -724,7 +848,7 @@ export function StaffDepartmentModule({
                           disabled={isBusy}
                           onClick={() => setOpenMenuId(menuOpen ? null : member.id)}
                           aria-label={`Quick actions for ${member.name}`}
-                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-background text-charcoal hover:border-accent-strong"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-charcoal transition-colors hover:border-accent-strong"
                         >
                           {isBusy ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
@@ -737,28 +861,28 @@ export function StaffDepartmentModule({
 
                     {/* Inline Quick-Action Strip when Menu Expanded */}
                     {isOwner && menuOpen && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-3">
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
                         <button
                           type="button"
                           onClick={() => openEditorForMember(member, 'role')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white"
                         >
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          <span>Edit Role</span>
+                          <ShieldCheck className="h-3.5 w-3.5 text-accent" />
+                          <span>{isEn ? 'Edit Role' : 'ሚና አስተካክል'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditorForMember(member, 'reassign')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal"
                         >
                           <ArrowRightLeft className="h-3.5 w-3.5 text-accent-strong" />
-                          <span>Reassign</span>
+                          <span>{isEn ? 'Reassign' : 'ክፍል ቀይር'}</span>
                         </button>
                         {!isSelf && (
                           <button
                             type="button"
                             onClick={() => void handleToggleSuspend(member)}
-                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold ${
                               member.active
                                 ? 'bg-[#FEF2F2] text-[#DC2626]'
                                 : 'bg-[#DCFCE7] text-success'
@@ -767,12 +891,12 @@ export function StaffDepartmentModule({
                             {member.active ? (
                               <>
                                 <UserX className="h-3.5 w-3.5" />
-                                <span>Suspend</span>
+                                <span>{isEn ? 'Suspend' : 'አግድ'}</span>
                               </>
                             ) : (
                               <>
                                 <UserCheck className="h-3.5 w-3.5" />
-                                <span>Reactivate</span>
+                                <span>{isEn ? 'Reactivate' : 'መልስ'}</span>
                               </>
                             )}
                           </button>
@@ -781,10 +905,10 @@ export function StaffDepartmentModule({
                           <button
                             type="button"
                             onClick={() => void handleDeleteStaff(member)}
-                            className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FECACA] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
+                            className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECACA] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
-                            <span>Remove</span>
+                            <span>{isEn ? 'Remove' : 'አስወግድ'}</span>
                           </button>
                         )}
                       </div>
@@ -797,26 +921,28 @@ export function StaffDepartmentModule({
         </section>
 
         {/* Expandable Role & Permission Toggle Matrix */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+        <section className="overflow-hidden rounded-2xl border border-border bg-[#FFFFFF]">
           <button
             type="button"
             onClick={() => setMatrixExpanded((v) => !v)}
-            className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-background/60"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
                 <ShieldCheck className="h-4 w-4" />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-charcoal">
-                  Permissions
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-bold text-charcoal">
+                  {isEn ? 'Permissions' : 'ፍቃዶች'}
                 </h2>
-                <p className="text-[11px] text-[#71717A]">
-                  Configure Permissions per department ({STAFF_DEPARTMENTS.length} teams)
+                <p className="truncate text-[11px] text-[#71717A]">
+                  {isEn
+                    ? `Configure permissions per department (${STAFF_DEPARTMENTS.length} teams)`
+                    : `በእያንዳንዱ ክፍል ፍቃዶችን ያስተካክሉ (${STAFF_DEPARTMENTS.length} ክፍሎች)`}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {savingMatrix && <Loader2 className="h-4 w-4 animate-spin text-accent-strong" />}
               {matrixExpanded ? (
                 <ChevronUp className="h-4 w-4 text-[#71717A]" />
@@ -827,7 +953,7 @@ export function StaffDepartmentModule({
           </button>
 
           {matrixExpanded && (
-            <div className="border-t border-[#E5E7EB] p-4">
+            <div className="border-t border-border p-4">
               {/* Mobile Department Switcher for Clean Touch Toggles */}
               <div className="scrollbar-none -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
                 {STAFF_DEPARTMENTS.map((dept) => {
@@ -837,21 +963,23 @@ export function StaffDepartmentModule({
                       key={`mx-${dept}`}
                       type="button"
                       onClick={() => setMatrixDept(dept)}
-                      className={`min-h-[38px] shrink-0 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border px-3.5 text-xs font-bold transition-colors ${
                         active
                           ? 'border-charcoal bg-charcoal text-white'
-                          : 'border-[#E5E7EB] bg-background text-[#52525B]'
+                          : 'border-border bg-background text-[#52525B]'
                       }`}
                     >
-                      {dept}
+                      {deptLabel(dept)}
                     </button>
                   );
                 })}
               </div>
 
               {/* Role Presets */}
-              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-background px-3 py-2.5">
-                <span className="text-[11px] font-bold text-[#52525B]">Role presets:</span>
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5">
+                <span className="text-[11px] font-bold text-[#52525B]">
+                  {isEn ? 'Role presets:' : 'ዝግጁ ሚናዎች:'}
+                </span>
                 {STAFF_ROLE_PRESETS.map((preset) => {
                   const isActivePreset =
                     matchActivePreset(
@@ -864,10 +992,10 @@ export function StaffDepartmentModule({
                       disabled={!isOwner || savingMatrix}
                       onClick={() => void handleApplyDeptPreset(matrixDept, preset.key)}
                       title={preset.description}
-                      className={`min-h-[32px] rounded-lg border px-2.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                      className={`min-h-[34px] whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                         isActivePreset
                           ? 'border-accent-strong bg-accent-soft text-accent-strong'
-                          : 'border-[#E5E7EB] bg-white text-charcoal hover:border-accent-strong'
+                          : 'border-border bg-white text-charcoal hover:border-accent-strong'
                       }`}
                     >
                       {preset.label}
@@ -875,11 +1003,13 @@ export function StaffDepartmentModule({
                   );
                 })}
                 <span className="text-[10px] text-[#71717A]">
-                  Applies preset toggles; adjust any switch below manually.
+                  {isEn
+                    ? 'Applies preset toggles; adjust any switch below manually.'
+                    : 'ዝግጁ ፍቃዶችን ይተገብራል፤ ከታች ማስተካከል ይችላሉ።'}
                 </span>
               </div>
 
-              <div className="divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB]">
+              <div className="divide-y divide-border rounded-xl border border-border">
                 {PERMISSION_LABELS.map((perm) => {
                   const enabled = Boolean(deptPerms[matrixDept]?.[perm.key]);
                   return (
@@ -888,8 +1018,12 @@ export function StaffDepartmentModule({
                       className="flex items-center justify-between gap-3 px-3.5 py-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-charcoal">{perm.label}</p>
-                        <p className="text-[11px] text-[#71717A]">{perm.hint}</p>
+                        <p className="text-xs font-bold text-charcoal">
+                          {isEn ? perm.label : perm.labelAm}
+                        </p>
+                        <p className="text-[11px] text-[#71717A]">
+                          {isEn ? perm.hint : perm.hintAm}
+                        </p>
                       </div>
                       <button
                         type="button"
@@ -931,14 +1065,18 @@ export function StaffDepartmentModule({
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E5E7EB] sm:hidden" />
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
-                <h3 className="text-base font-bold text-charcoal">Invite Staff / Merchant</h3>
-                <p className="text-xs text-[#71717A]">Provision branch studio access</p>
+                <h3 className="text-base font-bold text-charcoal">
+                  {isEn ? 'Invite Staff / Merchant' : 'አዲስ ሰራተኛ ጋብዝ'}
+                </h3>
+                <p className="text-xs text-[#71717A]">
+                  {isEn ? 'Provision branch studio access' : 'የቅርንጫፍ መግቢያ ፍቃድ ይስጡ'}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setInviteOpen(false)}
-                aria-label="Close invite modal"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B]"
+                aria-label={isEn ? 'Close invite modal' : 'ዝጋ'}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-[#52525B]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -946,30 +1084,34 @@ export function StaffDepartmentModule({
 
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
               <div>
-                <label className="mb-1 block text-xs font-bold text-charcoal">Full Name</label>
+                <label className="mb-1 block text-xs font-bold text-charcoal">
+                  {isEn ? 'Full Name' : 'ሙሉ ስም'}
+                </label>
                 <input
                   value={invName}
                   onChange={(e) => setInvName(e.target.value)}
                   placeholder="e.g., Selamawit Tadesse"
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-charcoal">
-                  Login Phone or Email
+                  {isEn ? 'Login Phone or Email' : 'የመግቢያ ስልክ ወይም ኢሜይል'}
                 </label>
                 <input
                   value={invIdentifier}
                   onChange={(e) => setInvIdentifier(e.target.value)}
                   placeholder="09... or staff@belika.et"
                   required
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-charcoal">Temporary PIN (6+ chars)</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
+                    {isEn ? 'Temporary PIN (6+)' : 'ጊዜያዊ PIN (6+)'}
+                  </label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
                     <input
@@ -979,22 +1121,28 @@ export function StaffDepartmentModule({
                       minLength={6}
                       placeholder="••••••"
                       required
-                      className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background py-2 pr-3 pl-8 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                      className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2 pr-3 pl-8 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     />
                   </div>
-                  <p className="mt-1 text-[10px] text-[#71717A]">Must be changed at first login.</p>
+                  <p className="mt-1 text-[10px] text-[#71717A]">
+                    {isEn ? 'Changed at first login.' : 'በመጀመሪያ መግቢያ ይቀየራል።'}
+                  </p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-charcoal">Job Title</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
+                    {isEn ? 'Job Title' : 'የስራ መደብ'}
+                  </label>
                   <input
                     value={invJobTitle}
                     onChange={(e) => setInvJobTitle(e.target.value)}
                     placeholder="Branch Merchant"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-charcoal">Department</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
+                    {isEn ? 'Department' : 'ክፍል'}
+                  </label>
                   <select
                     value={invDept}
                     onChange={(e) => {
@@ -1002,36 +1150,38 @@ export function StaffDepartmentModule({
                       setInvDept(nextDept);
                       setInvPerms({ ...(deptPerms[nextDept] ?? DEFAULT_DEPARTMENT_PERMISSIONS[nextDept]) });
                     }}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     {STAFF_DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {deptLabel(d)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold text-charcoal">
-                    Assigned Branch
+                    {isEn ? 'Assigned Branch' : 'ቅርንጫፍ'}
                   </label>
                   <select
                     value={invBranch}
                     onChange={(e) => setInvBranch(e.target.value as Department)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     <option value="Women">Belika Women</option>
                     <option value="Men">Belika Men</option>
                     <option value="Kids">Belika Kids</option>
-                    <option value="All">All Shops</option>
+                    <option value="All">{isEn ? 'All Shops' : 'ሁሉም ሱቆች'}</option>
                   </select>
                 </div>
               </div>
 
               {/* Permissions & Role Presets */}
-              <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-background p-3">
+              <div className="space-y-2 rounded-xl border border-border bg-background p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-charcoal">Permissions</span>
+                  <span className="text-xs font-bold text-charcoal">
+                    {isEn ? 'Permissions' : 'ፍቃዶች'}
+                  </span>
                   <div className="flex flex-wrap gap-1.5">
                     {STAFF_ROLE_PRESETS.map((preset) => {
                       const active = matchActivePreset(invPerms) === preset.key;
@@ -1047,7 +1197,7 @@ export function StaffDepartmentModule({
                           className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                             active
                               ? 'border-accent-strong bg-accent-soft text-accent-strong'
-                              : 'border-[#E5E7EB] bg-white text-charcoal hover:border-accent-strong'
+                              : 'border-border bg-white text-charcoal hover:border-accent-strong'
                           }`}
                         >
                           {preset.label}
@@ -1056,12 +1206,14 @@ export function StaffDepartmentModule({
                     })}
                   </div>
                 </div>
-                <div className="divide-y divide-[#E5E7EB] rounded-lg border border-[#E5E7EB] bg-white">
+                <div className="divide-y divide-border rounded-lg border border-border bg-white">
                   {PERMISSION_LABELS.map((perm) => {
                     const enabled = Boolean(invPerms[perm.key]);
                     return (
                       <div key={`inv-${perm.key}`} className="flex items-center justify-between gap-2 px-3 py-2">
-                        <span className="text-[11px] font-semibold text-charcoal">{perm.label}</span>
+                        <span className="text-[11px] font-semibold text-charcoal">
+                          {isEn ? perm.label : perm.labelAm}
+                        </span>
                         <button
                           type="button"
                           role="switch"
@@ -1087,13 +1239,13 @@ export function StaffDepartmentModule({
               </div>
             </div>
 
-            <div className="flex gap-2 border-t border-[#E5E7EB] p-4">
+            <div className="flex gap-2 border-t border-border p-4">
               <button
                 type="button"
                 onClick={() => setInviteOpen(false)}
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] px-4 text-xs font-semibold text-[#52525B]"
+                className="min-h-[44px] rounded-xl border border-border px-4 text-xs font-semibold text-[#52525B]"
               >
-                Cancel
+                {isEn ? 'Cancel' : 'ተው'}
               </button>
               <button
                 type="submit"
@@ -1101,7 +1253,7 @@ export function StaffDepartmentModule({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
               >
                 {inviteSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>Send Invite & Activate</span>
+                <span>{isEn ? 'Send Invite & Activate' : 'ጋብዝ እና አንቃ'}</span>
               </button>
             </div>
           </form>
@@ -1123,15 +1275,21 @@ export function StaffDepartmentModule({
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
                 <h3 className="text-base font-bold text-charcoal">
-                  {editMode === 'reassign' ? 'Reassign Department & Branch' : 'Edit Staff Role'}
+                  {editMode === 'reassign'
+                    ? isEn
+                      ? 'Reassign Department & Branch'
+                      : 'ክፍል እና ቅርንጫፍ ቀይር'
+                    : isEn
+                      ? 'Edit Staff Role'
+                      : 'የሰራተኛ ሚና አስተካክል'}
                 </h3>
                 <p className="text-xs text-[#71717A]">{editingMember.identifier}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
-                aria-label="Close edit modal"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#52525B]"
+                aria-label={isEn ? 'Close edit modal' : 'ዝጋ'}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-[#52525B]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1142,38 +1300,46 @@ export function StaffDepartmentModule({
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-charcoal">Full Name</label>
+                      <label className="mb-1 block text-xs font-bold text-charcoal">
+                        {isEn ? 'Full Name' : 'ሙሉ ስም'}
+                      </label>
                       <input
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-charcoal">Job Title</label>
+                      <label className="mb-1 block text-xs font-bold text-charcoal">
+                        {isEn ? 'Job Title' : 'የስራ መደብ'}
+                      </label>
                       <input
                         value={editJobTitle}
                         onChange={(e) => setEditJobTitle(e.target.value)}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-charcoal">Email</label>
+                      <label className="mb-1 block text-xs font-bold text-charcoal">
+                        {isEn ? 'Email' : 'ኢሜይል'}
+                      </label>
                       <input
                         type="email"
                         value={editEmail}
                         onChange={(e) => setEditEmail(e.target.value)}
                         placeholder="staff@belika.et"
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-bold text-charcoal">Phone</label>
+                      <label className="mb-1 block text-xs font-bold text-charcoal">
+                        {isEn ? 'Phone' : 'ስልክ'}
+                      </label>
                       <input
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         placeholder="+251 9..."
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1182,38 +1348,44 @@ export function StaffDepartmentModule({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-charcoal">Department</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
+                    {isEn ? 'Department' : 'ክፍል'}
+                  </label>
                   <select
                     value={editDept}
                     onChange={(e) => setEditDept(e.target.value as StaffDepartment)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     {STAFF_DEPARTMENTS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {deptLabel(d)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-charcoal">Branch Scope</label>
+                  <label className="mb-1 block text-xs font-bold text-charcoal">
+                    {isEn ? 'Branch Scope' : 'ቅርንጫፍ'}
+                  </label>
                   <select
                     value={editBranch}
                     onChange={(e) => setEditBranch(e.target.value as Department)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal focus:border-accent-strong focus:outline-none"
                   >
                     <option value="Women">Belika Women</option>
                     <option value="Men">Belika Men</option>
                     <option value="Kids">Belika Kids</option>
-                    <option value="All">All Shops</option>
+                    <option value="All">{isEn ? 'All Shops' : 'ሁሉም ሱቆች'}</option>
                   </select>
                 </div>
               </div>
 
               {editMode === 'role' && editingMember.role !== 'owner' && (
-                <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-background p-3">
+                <div className="space-y-2 rounded-xl border border-border bg-background p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-charcoal">Permissions</span>
+                    <span className="text-xs font-bold text-charcoal">
+                      {isEn ? 'Permissions' : 'ፍቃዶች'}
+                    </span>
                     <div className="flex flex-wrap gap-1.5">
                       {STAFF_ROLE_PRESETS.map((preset) => {
                         const active = matchActivePreset(editPerms) === preset.key;
@@ -1225,7 +1397,7 @@ export function StaffDepartmentModule({
                             className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                               active
                                 ? 'border-accent-strong bg-accent-soft text-accent-strong'
-                                : 'border-[#E5E7EB] bg-white text-charcoal hover:border-accent-strong'
+                                : 'border-border bg-white text-charcoal hover:border-accent-strong'
                             }`}
                           >
                             {preset.label}
@@ -1234,12 +1406,14 @@ export function StaffDepartmentModule({
                       })}
                     </div>
                   </div>
-                  <div className="divide-y divide-[#E5E7EB] rounded-lg border border-[#E5E7EB] bg-white">
+                  <div className="divide-y divide-border rounded-lg border border-border bg-white">
                     {PERMISSION_LABELS.map((perm) => {
                       const enabled = Boolean(editPerms[perm.key]);
                       return (
                         <div key={`edit-${perm.key}`} className="flex items-center justify-between gap-2 px-3 py-2">
-                          <span className="text-[11px] font-semibold text-charcoal">{perm.label}</span>
+                          <span className="text-[11px] font-semibold text-charcoal">
+                            {isEn ? perm.label : perm.labelAm}
+                          </span>
                           <button
                             type="button"
                             role="switch"
@@ -1269,32 +1443,38 @@ export function StaffDepartmentModule({
                 <div>
                   <label className="mb-1 block text-xs font-bold text-charcoal">
                     {editingMember.role === 'owner'
-                      ? 'Reset Password (optional, 10+ chars)'
-                      : 'Reset Temporary PIN (optional, 6+ chars)'}
+                      ? isEn
+                        ? 'Reset Password (optional, 10+ chars)'
+                        : 'የይለፍ ቃል ቀይር (አማራጭ፣ 10+)'
+                      : isEn
+                        ? 'Reset Temporary PIN (optional, 6+ chars)'
+                        : 'ጊዜያዊ PIN ቀይር (አማራጭ፣ 6+)'}
                   </label>
                   <input
                     type="password"
                     value={editPin}
                     onChange={(e) => setEditPin(e.target.value)}
-                    placeholder="Leave blank to keep existing"
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                    placeholder={isEn ? 'Leave blank to keep existing' : 'ባለበት ለመተው ባዶ ይተዉ'}
+                    className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                   {editingMember.role !== 'owner' && (
                     <p className="mt-1 text-[10px] text-[#71717A]">
-                      Resetting requires the staff member to choose a new PIN on next login.
+                      {isEn
+                        ? 'Resetting requires the staff member to choose a new PIN on next login.'
+                        : 'ሲቀየር ሰራተኛው በሚቀጥለው መግቢያ አዲስ PIN ይመርጣል።'}
                     </p>
                   )}
                 </div>
               )}
             </div>
 
-            <div className="flex gap-2 border-t border-[#E5E7EB] p-4">
+            <div className="flex gap-2 border-t border-border p-4">
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
-                className="min-h-[44px] rounded-xl border border-[#E5E7EB] px-4 text-xs font-semibold text-[#52525B]"
+                className="min-h-[44px] rounded-xl border border-border px-4 text-xs font-semibold text-[#52525B]"
               >
-                Cancel
+                {isEn ? 'Cancel' : 'ተው'}
               </button>
               <button
                 type="submit"
@@ -1302,7 +1482,7 @@ export function StaffDepartmentModule({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
               >
                 {editSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>Save Assignment</span>
+                <span>{isEn ? 'Save Assignment' : 'ምደባን አስቀምጥ'}</span>
               </button>
             </div>
           </form>

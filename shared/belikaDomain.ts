@@ -256,6 +256,7 @@ export type StorefrontAnnouncementConfig = {
   promoCode: string;
   startDate?: string;
   endDate?: string;
+  hideDemoProducts?: boolean;
 };
 
 export type StorefrontPromoCardId = 'sale' | 'free-delivery' | 'promo-code';
@@ -283,6 +284,7 @@ export const DEFAULT_STOREFRONT_ANNOUNCEMENT: StorefrontAnnouncementConfig = {
   promoCode: 'BELIKA10',
   startDate: '',
   endDate: '',
+  hideDemoProducts: false,
 };
 
 export const DEFAULT_HERO_PROMO_CARDS: StorefrontPromoCardConfig[] = [
@@ -380,6 +382,7 @@ export function normalizeStorefrontAnnouncement(
     promoCode,
     startDate: sanitizeScheduleDate(src.startDate),
     endDate: sanitizeScheduleDate(src.endDate),
+    hideDemoProducts: src.hideDemoProducts === true,
   };
 }
 
@@ -1115,6 +1118,29 @@ export function isProductPubliclyApproved(
   return product.status !== 'draft' && (product.approvalStatus ?? 'approved') === 'approved';
 }
 
+export const SEED_PRODUCT_IDS: ReadonlySet<string> = new Set([
+  'kemis',
+  'womens-linen-jumpsuit',
+  'comfort-flats',
+  'polo',
+  'mens-tailored-suit',
+  'diplomat-jacket',
+  'cotton-tee',
+  'cargo',
+  'jeans-shirt',
+  'kids-sneakers-sample',
+  'womens-ribbed-coord',
+  'womens-pleated-skirt',
+  'kids-tracksuit-set',
+]);
+
+export function isMockupProduct(productOrId: { id?: string; isSample?: boolean } | string | null | undefined): boolean {
+  if (!productOrId) return false;
+  if (typeof productOrId === 'object' && productOrId.isSample === true) return true;
+  const id = typeof productOrId === 'string' ? productOrId : String(productOrId.id ?? '');
+  return SEED_PRODUCT_IDS.has(id);
+}
+
 export type CartItem = {
   id: string;
   productId: string;
@@ -1252,6 +1278,26 @@ export type AiSourceInfo = {
   switchedFrom?: string[];
 };
 
+export type AiProductGroup = {
+  photoIndices: number[];
+  name: string;
+  nameAm: string;
+  brand: string;
+  department: Exclude<Department, 'All'>;
+  category: string;
+  subcategory: string;
+  colors: Array<{ name: string; nameAm: string; hex: string }>;
+  perImageColors: string[];
+  pattern: string;
+  fabric: string;
+  recommendedSizes: string[];
+  sizeGuidance: string;
+  sizeGuidanceAm: string;
+  styleTags: string[];
+  customizable: boolean;
+  description: string;
+};
+
 export type AiGarmentAnalysis = {
   name: string;
   nameAm: string;
@@ -1270,6 +1316,7 @@ export type AiGarmentAnalysis = {
   styleTags: string[];
   customizable: boolean;
   description: string;
+  productGroups?: AiProductGroup[];
   aiSource?: AiSourceInfo;
   onlineMatches?: Array<{ title: string; uri: string }>;
 };
@@ -1588,17 +1635,123 @@ export const SIZE_PRESETS = {
   free: ['Free size'],
 };
 
+const CATEGORY_ALIAS_MAP: Record<string, string> = {
+  'tops & crops': 'tops & blouses',
+  'skirts & tights': 'skirts & shorts',
+  'jumpsuits & sets': 'jumpsuits & co-ord sets',
+  'outerwear & jackets': 'outerwear & knitwear',
+  'tops & polos': 'tops, polos & shirts',
+  'trousers & denim': 'trousers & jeans',
+  'suits & sets': 'suits & traditional sets',
+  'kids dresses & sets': 'girls & dresses',
+  'kids tops & bottoms': 'boys tops & bottoms',
+  'kids outerwear': 'kids outerwear & hoodies',
+};
+
 export function normalizeCategoryKey(category: string): string {
   const clean = category.trim().toLowerCase();
-  if (clean === 'outerwear & jackets' || clean === 'jackets & outerwear') {
-    return 'outerwear & jackets';
-  }
-  return clean;
+  return CATEGORY_ALIAS_MAP[clean] ?? clean;
 }
 
 export function matchesCategoryFilter(productCategory: string, selectedCategory: string): boolean {
   if (!selectedCategory || selectedCategory === 'All') return true;
   return normalizeCategoryKey(productCategory) === normalizeCategoryKey(selectedCategory);
+}
+
+export function getPopulatedCategories(
+  categories: StoreCategory[],
+  products: Product[],
+  department: Department,
+  options?: { includeEmpty?: boolean; searchQuery?: string },
+): Array<StoreCategory & { productCount: number }> {
+  const q = (options?.searchQuery ?? '').trim().toLowerCase();
+  const visibleProducts = products.filter(
+    (p) =>
+      p.status !== 'draft' &&
+      isProductPubliclyApproved(p) &&
+      (department === 'All' || p.department === department),
+  );
+
+  const deptMatched = categories.filter(
+    (cat) => department === 'All' || cat.department === 'All' || cat.department === department,
+  );
+
+  let mergedCats: StoreCategory[];
+  if (department === 'All') {
+    const byKey = new Map<string, StoreCategory>();
+    for (const cat of deptMatched) {
+      const key = normalizeCategoryKey(cat.name);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          ...cat,
+          department: 'All',
+          subcategories: [...cat.subcategories],
+        });
+      } else {
+        const subs = new Set([...existing.subcategories, ...cat.subcategories]);
+        existing.subcategories = Array.from(subs);
+      }
+    }
+    mergedCats = Array.from(byKey.values());
+  } else {
+    mergedCats = deptMatched;
+  }
+
+  return mergedCats
+    .map((cat) => {
+      const matchingProducts = visibleProducts.filter((p) =>
+        matchesCategoryFilter(p.category, cat.name),
+      );
+      return { ...cat, productCount: matchingProducts.length };
+    })
+    .filter((cat) => {
+      if (!options?.includeEmpty && cat.productCount === 0) return false;
+      if (!q) return true;
+      return (
+        cat.name.toLowerCase().includes(q) ||
+        cat.nameAm.toLowerCase().includes(q) ||
+        cat.subcategories.some((sub) => sub.toLowerCase().includes(q))
+      );
+    });
+}
+
+export function getPopulatedSubcategories(
+  category: StoreCategory | undefined,
+  products: Product[],
+  department: Department,
+): string[] {
+  if (!category) return [];
+  const matchingProducts = products.filter(
+    (p) =>
+      p.status !== 'draft' &&
+      isProductPubliclyApproved(p) &&
+      (department === 'All' || p.department === department) &&
+      matchesCategoryFilter(p.category, category.name),
+  );
+  const subCounts = new Map<string, string>();
+  for (const p of matchingProducts) {
+    const sub = (p.subcategory ?? '').trim();
+    if (!sub) continue;
+    const key = sub.toLowerCase();
+    if (!subCounts.has(key)) subCounts.set(key, sub);
+  }
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  for (const configured of category.subcategories) {
+    const key = configured.trim().toLowerCase();
+    if (subCounts.has(key) && !seen.has(key)) {
+      ordered.push(configured);
+      seen.add(key);
+    }
+  }
+  for (const [key, rawLabel] of subCounts.entries()) {
+    if (!seen.has(key)) {
+      ordered.push(rawLabel);
+      seen.add(key);
+    }
+  }
+  return ordered;
 }
 
 export function getContextualSizes(
@@ -1712,125 +1865,186 @@ export const SIZE_GUIDE_CHARTS = {
 };
 
 export const DEFAULT_CATEGORIES: StoreCategory[] = [
+  // Belika Women (9 categories)
   {
     id: 'cat-w-kemis',
     name: 'Dresses & Kemis',
     nameAm: 'ቀሚሶች እና ባህላዊ',
     department: 'Women',
-    subcategories: ['Kemis Dress', 'Evening', 'Casual Dresses', 'Two-Piece Sets'],
-    accentColor: '#F97316',
-  },
-  {
-    id: 'cat-w-jumpsuits',
-    name: 'Jumpsuits & Sets',
-    nameAm: 'ጃምፕሱት እና ሰቶች',
-    department: 'Women',
-    subcategories: ['Jumpsuits', 'Rompers', 'Co-ord Sets'],
-    accentColor: '#EA580C',
+    subcategories: ['Kemis Dress', 'Evening & Party', 'Casual Dresses', 'Two-Piece Sets', 'Modest & Maxi Dresses'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-w-tops',
-    name: 'Tops & Crops',
-    nameAm: 'ቲሸርቶች እና ክሮፕ',
+    name: 'Tops & Blouses',
+    nameAm: 'ቲሸርቶች እና ብላውዝ',
     department: 'Women',
-    subcategories: ['Crop Tops', 'Blouses', 'Tees', 'Tank Tops'],
-    accentColor: '#F97316',
+    subcategories: ['Crop Tops', 'Blouses & Shirts', 'Cotton Tees', 'Tank Tops', 'Bodysuits'],
+    accentColor: '#F5A25A',
+  },
+  {
+    id: 'cat-w-trousers',
+    name: 'Trousers & Jeans',
+    nameAm: 'ሱሪዎች እና ጂንስ',
+    department: 'Women',
+    subcategories: ['Jeans & Denim', 'Wide-Leg & Sweatpants', 'Tailored Trousers', 'Cargo Pants', 'Leggings & Tights'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-w-bottoms',
-    name: 'Skirts & Tights',
-    nameAm: 'ቀሚሶች እና ታይት',
+    name: 'Skirts & Shorts',
+    nameAm: 'ቀሚስ እና ቁምጣ',
     department: 'Women',
-    subcategories: ['Skirts', 'Tights & Leggings', 'Jeans', 'Trousers'],
-    accentColor: '#111111',
+    subcategories: ['Midi & Maxi Skirts', 'Mini Skirts', 'Denim Shorts', 'Tailored Shorts'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-w-jumpsuits',
+    name: 'Jumpsuits & Co-ord Sets',
+    nameAm: 'ጃምፕሱት እና ሰቶች',
+    department: 'Women',
+    subcategories: ['Jumpsuits', 'Rompers', 'Linen & Matching Sets'],
+    accentColor: '#D9741F',
+  },
+  {
+    id: 'cat-w-active',
+    name: 'Activewear & Loungewear',
+    nameAm: 'የስፖርት እና ቤት ልብስ',
+    department: 'Women',
+    subcategories: ['Gym & Yoga Sets', 'Hoodies & Sweatshirts', 'Tracksuits', 'Pajamas & Loungewear'],
+    accentColor: '#1F7A4D',
+  },
+  {
+    id: 'cat-w-outerwear',
+    name: 'Outerwear & Knitwear',
+    nameAm: 'ጃኬቶች እና ሹራብ',
+    department: 'Women',
+    subcategories: ['Blazers', 'Cardigans & Sweaters', 'Leather & Denim Jackets', 'Coats & Trench'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-w-shoes',
     name: 'Women Shoes',
     nameAm: 'የሴቶች ጫማዎች',
     department: 'Women',
-    subcategories: ['Flats', 'Heels', 'Sneakers', 'Sandals'],
+    subcategories: ['Sneakers', 'Heels & Pumps', 'Flats & Loafers', 'Sandals & Slides', 'Boots'],
     accentColor: '#27272A',
   },
   {
-    id: 'cat-w-outerwear',
-    name: 'Outerwear & Jackets',
-    nameAm: 'ጃኬቶች እና ኮቶች',
+    id: 'cat-w-bags',
+    name: 'Women Bags & Accessories',
+    nameAm: 'ቦርሳዎች እና ጌጣጌጥ',
     department: 'Women',
-    subcategories: ['Leather Jackets', 'Cardigans', 'Blazers', 'Overshirts'],
-    accentColor: '#111111',
+    subcategories: ['Handbags & Crossbody', 'Tote & Shoulder Bags', 'Clutches & Evening Bags', 'Jewelry & Watches', 'Scarves & Netela', 'Sunglasses & Belts'],
+    accentColor: '#D9741F',
   },
+
+  // Belika Men (7 categories)
   {
     id: 'cat-m-polos',
-    name: 'Tops & Polos',
-    nameAm: 'ፖሎ እና ቲሸርት',
+    name: 'Tops, Polos & Shirts',
+    nameAm: 'ፖሎ፣ ሸሚዝ እና ቲሸርት',
     department: 'Men',
-    subcategories: ['Pique Polo', 'Cotton Tees', 'Shemiz Shirts', 'Tank Tops'],
-    accentColor: '#F97316',
-  },
-  {
-    id: 'cat-m-suits',
-    name: 'Suits & Sets',
-    nameAm: 'ሱት እና ሰቶች',
-    department: 'Men',
-    subcategories: ['Complete Suits', 'Two-Piece Sets', 'Traditional Sets'],
-    accentColor: '#111111',
+    subcategories: ['Pique Polo', 'Cotton Tees', 'Dress & Shemiz Shirts', 'Casual Overshirts', 'Tank Tops'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-m-trousers',
-    name: 'Trousers & Denim',
+    name: 'Trousers & Jeans',
     nameAm: 'ሱሪዎች እና ጂንስ',
     department: 'Men',
-    subcategories: ['Cargo Pants', 'Jeans', 'Chinos', 'Cherki Suri'],
-    accentColor: '#27272A',
+    subcategories: ['Jeans & Denim', 'Cargo Pants', 'Chinos', 'Dress Trousers', 'Cherki Suri', 'Sweatpants & Shorts'],
+    accentColor: '#24242C',
   },
   {
-    id: 'cat-m-shoes',
-    name: 'Men Shoes',
-    nameAm: 'የወንዶች ጫማዎች',
+    id: 'cat-m-suits',
+    name: 'Suits & Traditional Sets',
+    nameAm: 'ሱት እና ባህላዊ ሰቶች',
     department: 'Men',
-    subcategories: ['Sneakers', 'Flats & Loafers', 'Dress Shoes', 'Boots'],
-    accentColor: '#3F3F46',
+    subcategories: ['Complete Suits', 'Blazers & Tuxedos', 'Traditional Sets', 'Two-Piece Matching Sets'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-m-active',
+    name: 'Activewear & Hoodies',
+    nameAm: 'የስፖርት ልብስ እና ሆዲ',
+    department: 'Men',
+    subcategories: ['Hoodies & Sweatshirts', 'Tracksuits & Joggers', 'Gym Tees & Shorts'],
+    accentColor: '#1F7A4D',
   },
   {
     id: 'cat-m-outerwear',
     name: 'Jackets & Outerwear',
     nameAm: 'ጃኬቶች እና ኮቶች',
     department: 'Men',
-    subcategories: ['Diplomat Jacket', 'Denim Overshirt', 'Leather Jackets', 'Hoodies'],
-    accentColor: '#111111',
+    subcategories: ['Diplomat Jacket', 'Denim & Bomber Jackets', 'Leather Jackets', 'Knitwear & Sweaters'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-m-shoes',
+    name: 'Men Shoes',
+    nameAm: 'የወንዶች ጫማዎች',
+    department: 'Men',
+    subcategories: ['Sneakers', 'Formal & Dress Shoes', 'Loafers & Moccasins', 'Boots', 'Sandals & Slides'],
+    accentColor: '#3F3F46',
+  },
+  {
+    id: 'cat-m-bags',
+    name: 'Men Bags & Accessories',
+    nameAm: 'ቦርሳዎች እና መለዋወጫዎች',
+    department: 'Men',
+    subcategories: ['Backpacks & Messenger Bags', 'Wallets & Cardholders', 'Belts', 'Caps & Beanies', 'Watches & Sunglasses', 'Socks'],
+    accentColor: '#D9741F',
+  },
+
+  // Belika Kids (6 categories)
+  {
+    id: 'cat-k-baby',
+    name: 'Baby & Toddler (0–24M)',
+    nameAm: 'ሕፃናት (0–24 ወር)',
+    department: 'Kids',
+    subcategories: ['Bodysuits & Onesies', 'Baby Sets & Rompers', 'Soft Booties & Hats'],
+    accentColor: '#F5A25A',
   },
   {
     id: 'cat-k-dresses',
-    name: 'Kids Dresses & Sets',
-    nameAm: 'የልጆች ቀሚስ እና ሰቶች',
+    name: 'Girls & Dresses',
+    nameAm: 'የሴት ልጆች እና ቀሚስ',
     department: 'Kids',
-    subcategories: ['Dresses', 'Jumpsuits & Rompers', 'Two-Piece Sets'],
-    accentColor: '#F97316',
+    subcategories: ['Party & Traditional Dresses', 'Casual Dresses', 'Jumpsuits & Rompers', 'Skirts & Leggings'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-k-playwear',
-    name: 'Kids Tops & Bottoms',
-    nameAm: 'የልጆች ቲሸርት እና ሱሪ',
+    name: 'Boys Tops & Bottoms',
+    nameAm: 'የወንድ ልጆች ቲሸርት እና ሱሪ',
     department: 'Kids',
-    subcategories: ['Tees & Tops', 'Skirts & Tights', 'Trousers & Shorts'],
-    accentColor: '#EA580C',
+    subcategories: ['Tees & Polos', 'Shirts', 'Jeans & Trousers', 'Shorts & Sweatpants', 'Two-Piece Sets'],
+    accentColor: '#D9741F',
+  },
+  {
+    id: 'cat-k-outerwear',
+    name: 'Kids Outerwear & Hoodies',
+    nameAm: 'የልጆች ጃኬቶች እና ሆዲ',
+    department: 'Kids',
+    subcategories: ['Hoodies & Sweatshirts', 'Light Jackets', 'Sweaters & Cardigans'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-k-shoes',
     name: 'Kids Shoes',
     nameAm: 'የልጆች ጫማዎች',
     department: 'Kids',
-    subcategories: ['Sneakers', 'Flats', 'Heels & Party', 'Sandals'],
-    accentColor: '#111111',
+    subcategories: ['Sneakers', 'School Shoes', 'Flats & Party Shoes', 'Sandals & Crocs', 'Boots'],
+    accentColor: '#24242C',
   },
   {
-    id: 'cat-k-outerwear',
-    name: 'Kids Outerwear',
-    nameAm: 'የልጆች ጃኬቶች',
+    id: 'cat-k-bags',
+    name: 'Kids Bags & Accessories',
+    nameAm: 'የልጆች ቦርሳ እና መለዋወጫዎች',
     department: 'Kids',
-    subcategories: ['Hoodies', 'Light Jackets', 'Sweaters'],
-    accentColor: '#52525B',
+    subcategories: ['School Backpacks', 'Lunch & Mini Bags', 'Hair Accessories', 'Caps, Socks & Belts'],
+    accentColor: '#1F7A4D',
   },
 ];
 

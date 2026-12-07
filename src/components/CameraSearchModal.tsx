@@ -111,29 +111,13 @@ export function CameraSearchModal({
         return;
       }
 
-      const catalog = products
-        .filter((p) => p.status !== 'draft')
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          nameAm: p.nameAm,
-          department: p.department,
-          category: p.category,
-          subcategory: p.subcategory ?? '',
-          colors: (p.colorSwatches ?? []).map((c) => c.name).concat(p.imageLabels ?? []),
-          styleTags: p.styleTags ?? [],
-          price: p.price,
-        }));
-
       const serverReason =
-        parsed.data?.error || parsed.errorText || `Server AI unavailable (HTTP ${parsed.status})`;
-      const { runBrowserVisualSearch } = await import('../utils/browserVisionAi');
-      const localResult = await runBrowserVisualSearch({
-        imageBase64: aiImage,
-        catalog,
-        switchedFromReason: serverReason,
-      });
-      setResult(localResult);
+        parsed.data?.error ||
+        parsed.errorText ||
+        (language === 'en'
+          ? `Visual search unavailable (${parsed.status}).`
+          : `የፎቶ ፍለጋ አልተሳካም (${parsed.status})።`);
+      setError(serverReason);
     } catch (err) {
       setError(
         err instanceof Error

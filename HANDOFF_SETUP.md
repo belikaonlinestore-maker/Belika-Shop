@@ -33,10 +33,11 @@ Use this guide to run **Belika Shop** (Web Storefront + Express API + Expo Mobil
 
 ## 2. Environment Variables (`.env.example`)
 Configure secrets in your runtime environment (never commit `.env` files):
-- `GEMINI_API_KEY` — Server-side Gemini AI key
-- `GOOGLE_MAPS_API_KEY` / `VITE_GOOGLE_MAPS_API_KEY` — Google Maps Platform keys
-- `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` / `VERIFY_ET_API_KEY` — Payment & receipt verification
-- `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` / `GMAIL_SMTP_USER` / `GMAIL_SMTP_APP_PASSWORD` — Notifications
+- `GEMINI_API_KEY` — Server-side Gemini AI key (AI auto-fill & camera search)
+- `GOOGLE_MAPS_API_KEY` — Google Maps Platform key (optional interactive map pin)
+- `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` — Optional Chapa online payments
+- `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` / `GMAIL_SMTP_USER` / `GMAIL_SMTP_APP_PASSWORD` — Optional notifications & email codes
+- `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_URL` — Optional Cloudflare R2 media storage
 
 ---
 

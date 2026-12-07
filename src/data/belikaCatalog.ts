@@ -34,21 +34,40 @@ export {
 export const HERO_IMAGE = heroEditorialImg;
 
 export const CATEGORY_THUMBNAILS: Record<string, string> = {
+  // Women
   'Dresses & Kemis': womensKemisImg,
-  'Jumpsuits & Sets': womensCoordImg,
+  'Tops & Blouses': cottonTeeImg,
   'Tops & Crops': cottonTeeImg,
+  'Trousers & Jeans': cargoTrousersImg,
+  'Skirts & Shorts': womensMidiSkirtImg,
   'Skirts & Tights': womensMidiSkirtImg,
-  'Women Shoes': womensFlatsImg,
+  'Jumpsuits & Co-ord Sets': womensCoordImg,
+  'Jumpsuits & Sets': womensCoordImg,
+  'Activewear & Loungewear': womensCoordImg,
+  'Outerwear & Knitwear': mensJacketImg,
   'Outerwear & Jackets': mensJacketImg,
+  'Women Shoes': womensFlatsImg,
+  'Women Bags & Accessories': womensKemisImg,
+  // Men
+  'Tops, Polos & Shirts': poloTrioImg,
   'Tops & Polos': poloTrioImg,
+  'Suits & Traditional Sets': mensSuitImg,
   'Suits & Sets': mensSuitImg,
   'Trousers & Denim': cargoTrousersImg,
+  'Activewear & Hoodies': cottonTeeImg,
   'Men Shoes': kidsSneakersImg,
   'Jackets & Outerwear': mensJacketImg,
+  'Men Bags & Accessories': mensSuitImg,
+  // Kids
+  'Baby & Toddler (0–24M)': kidsCoordSetImg,
+  'Girls & Dresses': kidsCoordSetImg,
   'Kids Dresses & Sets': kidsCoordSetImg,
+  'Boys Tops & Bottoms': kidsCoordSetImg,
   'Kids Tops & Bottoms': kidsCoordSetImg,
   'Kids Shoes': kidsSneakersImg,
+  'Kids Outerwear & Hoodies': kidsCoordSetImg,
   'Kids Outerwear': kidsCoordSetImg,
+  'Kids Bags & Accessories': kidsCoordSetImg,
 };
 
 export type HeroPromoSlide = {

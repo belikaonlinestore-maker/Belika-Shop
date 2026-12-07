@@ -1169,9 +1169,7 @@ function getContextualSizes(
   const contextMatches = products.filter((product) => {
     if (product.status === 'draft') return false;
     const inDept = department === 'All' || product.department === department;
-    const inCat =
-      selectedCategory === 'All' ||
-      product.category.toLowerCase() === selectedCategory.toLowerCase();
+    const inCat = matchesCategoryFilter(product.category, selectedCategory);
     const inSub =
       selectedSubcategory === 'All' ||
       (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
@@ -1217,131 +1215,306 @@ function resolveImageIndexForColor(product: Product, colorName: string): number 
   return 0;
 }
 
+const CATEGORY_ALIAS_MAP: Record<string, string> = {
+  'tops & crops': 'tops & blouses',
+  'skirts & tights': 'skirts & shorts',
+  'jumpsuits & sets': 'jumpsuits & co-ord sets',
+  'outerwear & jackets': 'outerwear & knitwear',
+  'tops & polos': 'tops, polos & shirts',
+  'trousers & denim': 'trousers & jeans',
+  'suits & sets': 'suits & traditional sets',
+  'kids dresses & sets': 'girls & dresses',
+  'kids tops & bottoms': 'boys tops & bottoms',
+  'kids outerwear': 'kids outerwear & hoodies',
+};
+
+function normalizeCategoryKey(category: string): string {
+  const clean = category.trim().toLowerCase();
+  return CATEGORY_ALIAS_MAP[clean] ?? clean;
+}
+
+function matchesCategoryFilter(productCategory: string, selectedCategory: string): boolean {
+  if (!selectedCategory || selectedCategory === 'All') return true;
+  return normalizeCategoryKey(productCategory) === normalizeCategoryKey(selectedCategory);
+}
+
+function getPopulatedCategories(
+  categories: StoreCategory[],
+  products: Product[],
+  department: Department,
+  options?: { includeEmpty?: boolean; searchQuery?: string },
+): Array<StoreCategory & { productCount: number }> {
+  const q = (options?.searchQuery ?? '').trim().toLowerCase();
+  const visibleProducts = products.filter(
+    (p) =>
+      p.status !== 'draft' &&
+      isProductPubliclyApproved(p) &&
+      (department === 'All' || p.department === department),
+  );
+
+  const deptMatched = categories.filter(
+    (cat) => department === 'All' || cat.department === 'All' || cat.department === department,
+  );
+
+  let mergedCats: StoreCategory[];
+  if (department === 'All') {
+    const byKey = new Map<string, StoreCategory>();
+    for (const cat of deptMatched) {
+      const key = normalizeCategoryKey(cat.name);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          ...cat,
+          department: 'All',
+          subcategories: [...cat.subcategories],
+        });
+      } else {
+        const subs = new Set([...existing.subcategories, ...cat.subcategories]);
+        existing.subcategories = Array.from(subs);
+      }
+    }
+    mergedCats = Array.from(byKey.values());
+  } else {
+    mergedCats = deptMatched;
+  }
+
+  return mergedCats
+    .map((cat) => {
+      const matchingProducts = visibleProducts.filter((p) =>
+        matchesCategoryFilter(p.category, cat.name),
+      );
+      return { ...cat, productCount: matchingProducts.length };
+    })
+    .filter((cat) => {
+      if (!options?.includeEmpty && cat.productCount === 0) return false;
+      if (!q) return true;
+      return (
+        cat.name.toLowerCase().includes(q) ||
+        cat.nameAm.toLowerCase().includes(q) ||
+        cat.subcategories.some((sub) => sub.toLowerCase().includes(q))
+      );
+    });
+}
+
+function getPopulatedSubcategories(
+  category: StoreCategory | undefined,
+  products: Product[],
+  department: Department,
+): string[] {
+  if (!category) return [];
+  const matchingProducts = products.filter(
+    (p) =>
+      p.status !== 'draft' &&
+      isProductPubliclyApproved(p) &&
+      (department === 'All' || p.department === department) &&
+      matchesCategoryFilter(p.category, category.name),
+  );
+  const subCounts = new Map<string, string>();
+  for (const p of matchingProducts) {
+    const sub = (p.subcategory ?? '').trim();
+    if (!sub) continue;
+    const key = sub.toLowerCase();
+    if (!subCounts.has(key)) subCounts.set(key, sub);
+  }
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  for (const configured of category.subcategories) {
+    const key = configured.trim().toLowerCase();
+    if (subCounts.has(key) && !seen.has(key)) {
+      ordered.push(configured);
+      seen.add(key);
+    }
+  }
+  for (const [key, rawLabel] of subCounts.entries()) {
+    if (!seen.has(key)) {
+      ordered.push(rawLabel);
+      seen.add(key);
+    }
+  }
+  return ordered;
+}
+
 const DEFAULT_CATEGORIES: StoreCategory[] = [
-  // Belika Women Categories
+  // Belika Women (9 categories)
   {
     id: 'cat-w-kemis',
     name: 'Dresses & Kemis',
     nameAm: 'ቀሚሶች እና ባህላዊ',
     department: 'Women',
-    subcategories: ['Kemis Dress', 'Evening', 'Casual Dresses', 'Two-Piece Sets'],
-    accentColor: '#C06C3E',
-  },
-  {
-    id: 'cat-w-jumpsuits',
-    name: 'Jumpsuits & Sets',
-    nameAm: 'ጃምፕሱት እና ሰቶች',
-    department: 'Women',
-    subcategories: ['Jumpsuits', 'Rompers', 'Co-ord Sets'],
-    accentColor: '#B55D38',
+    subcategories: ['Kemis Dress', 'Evening & Party', 'Casual Dresses', 'Two-Piece Sets', 'Modest & Maxi Dresses'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-w-tops',
-    name: 'Tops & Crops',
-    nameAm: 'ቲሸርቶች እና ክሮፕ',
+    name: 'Tops & Blouses',
+    nameAm: 'ቲሸርቶች እና ብላውዝ',
     department: 'Women',
-    subcategories: ['Crop Tops', 'Blouses', 'Tees', 'Tank Tops'],
-    accentColor: '#D8705C',
+    subcategories: ['Crop Tops', 'Blouses & Shirts', 'Cotton Tees', 'Tank Tops', 'Bodysuits'],
+    accentColor: '#F5A25A',
+  },
+  {
+    id: 'cat-w-trousers',
+    name: 'Trousers & Jeans',
+    nameAm: 'ሱሪዎች እና ጂንስ',
+    department: 'Women',
+    subcategories: ['Jeans & Denim', 'Wide-Leg & Sweatpants', 'Tailored Trousers', 'Cargo Pants', 'Leggings & Tights'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-w-bottoms',
-    name: 'Skirts & Tights',
-    nameAm: 'ቀሚሶች እና ታይት',
+    name: 'Skirts & Shorts',
+    nameAm: 'ቀሚስ እና ቁምጣ',
     department: 'Women',
-    subcategories: ['Skirts', 'Tights & Leggings', 'Jeans', 'Trousers'],
-    accentColor: '#9E5434',
+    subcategories: ['Midi & Maxi Skirts', 'Mini Skirts', 'Denim Shorts', 'Tailored Shorts'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-w-jumpsuits',
+    name: 'Jumpsuits & Co-ord Sets',
+    nameAm: 'ጃምፕሱት እና ሰቶች',
+    department: 'Women',
+    subcategories: ['Jumpsuits', 'Rompers', 'Linen & Matching Sets'],
+    accentColor: '#D9741F',
+  },
+  {
+    id: 'cat-w-active',
+    name: 'Activewear & Loungewear',
+    nameAm: 'የስፖርት እና ቤት ልብስ',
+    department: 'Women',
+    subcategories: ['Gym & Yoga Sets', 'Hoodies & Sweatshirts', 'Tracksuits', 'Pajamas & Loungewear'],
+    accentColor: '#1F7A4D',
+  },
+  {
+    id: 'cat-w-outerwear',
+    name: 'Outerwear & Knitwear',
+    nameAm: 'ጃኬቶች እና ሹራብ',
+    department: 'Women',
+    subcategories: ['Blazers', 'Cardigans & Sweaters', 'Leather & Denim Jackets', 'Coats & Trench'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-w-shoes',
     name: 'Women Shoes',
     nameAm: 'የሴቶች ጫማዎች',
     department: 'Women',
-    subcategories: ['Flats', 'Heels', 'Sneakers', 'Sandals'],
-    accentColor: '#8B5E3C',
+    subcategories: ['Sneakers', 'Heels & Pumps', 'Flats & Loafers', 'Sandals & Slides', 'Boots'],
+    accentColor: '#27272A',
   },
   {
-    id: 'cat-w-outerwear',
-    name: 'Outerwear & Jackets',
-    nameAm: 'ጃኬቶች እና ኮቶች',
+    id: 'cat-w-bags',
+    name: 'Women Bags & Accessories',
+    nameAm: 'ቦርሳዎች እና ጌጣጌጥ',
     department: 'Women',
-    subcategories: ['Leather Jackets', 'Cardigans', 'Blazers', 'Overshirts'],
-    accentColor: '#5B4636',
+    subcategories: ['Handbags & Crossbody', 'Tote & Shoulder Bags', 'Clutches & Evening Bags', 'Jewelry & Watches', 'Scarves & Netela', 'Sunglasses & Belts'],
+    accentColor: '#D9741F',
   },
 
-  // Belika Man Categories
+  // Belika Men (7 categories)
   {
     id: 'cat-m-polos',
-    name: 'Tops & Polos',
-    nameAm: 'ፖሎ እና ቲሸርት',
+    name: 'Tops, Polos & Shirts',
+    nameAm: 'ፖሎ፣ ሸሚዝ እና ቲሸርት',
     department: 'Men',
-    subcategories: ['Pique Polo', 'Cotton Tees', 'Shemiz Shirts', 'Tank Tops'],
-    accentColor: '#1A332A',
-  },
-  {
-    id: 'cat-m-suits',
-    name: 'Suits & Sets',
-    nameAm: 'ሱት እና ሰቶች',
-    department: 'Men',
-    subcategories: ['Complete Suits', 'Two-Piece Sets', 'Traditional Sets'],
-    accentColor: '#244035',
+    subcategories: ['Pique Polo', 'Cotton Tees', 'Dress & Shemiz Shirts', 'Casual Overshirts', 'Tank Tops'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-m-trousers',
-    name: 'Trousers & Denim',
+    name: 'Trousers & Jeans',
     nameAm: 'ሱሪዎች እና ጂንስ',
     department: 'Men',
-    subcategories: ['Cargo Pants', 'Jeans', 'Chinos', 'Cherki Suri'],
-    accentColor: '#2D4A3E',
+    subcategories: ['Jeans & Denim', 'Cargo Pants', 'Chinos', 'Dress Trousers', 'Cherki Suri', 'Sweatpants & Shorts'],
+    accentColor: '#24242C',
   },
   {
-    id: 'cat-m-shoes',
-    name: 'Men Shoes',
-    nameAm: 'የወንዶች ጫማዎች',
+    id: 'cat-m-suits',
+    name: 'Suits & Traditional Sets',
+    nameAm: 'ሱት እና ባህላዊ ሰቶች',
     department: 'Men',
-    subcategories: ['Sneakers', 'Flats & Loafers', 'Dress Shoes', 'Boots'],
-    accentColor: '#3A5248',
+    subcategories: ['Complete Suits', 'Blazers & Tuxedos', 'Traditional Sets', 'Two-Piece Matching Sets'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-m-active',
+    name: 'Activewear & Hoodies',
+    nameAm: 'የስፖርት ልብስ እና ሆዲ',
+    department: 'Men',
+    subcategories: ['Hoodies & Sweatshirts', 'Tracksuits & Joggers', 'Gym Tees & Shorts'],
+    accentColor: '#1F7A4D',
   },
   {
     id: 'cat-m-outerwear',
     name: 'Jackets & Outerwear',
     nameAm: 'ጃኬቶች እና ኮቶች',
     department: 'Men',
-    subcategories: ['Diplomat Jacket', 'Denim Overshirt', 'Leather Jackets', 'Hoodies'],
-    accentColor: '#435B50',
+    subcategories: ['Diplomat Jacket', 'Denim & Bomber Jackets', 'Leather Jackets', 'Knitwear & Sweaters'],
+    accentColor: '#24242C',
+  },
+  {
+    id: 'cat-m-shoes',
+    name: 'Men Shoes',
+    nameAm: 'የወንዶች ጫማዎች',
+    department: 'Men',
+    subcategories: ['Sneakers', 'Formal & Dress Shoes', 'Loafers & Moccasins', 'Boots', 'Sandals & Slides'],
+    accentColor: '#3F3F46',
+  },
+  {
+    id: 'cat-m-bags',
+    name: 'Men Bags & Accessories',
+    nameAm: 'ቦርሳዎች እና መለዋወጫዎች',
+    department: 'Men',
+    subcategories: ['Backpacks & Messenger Bags', 'Wallets & Cardholders', 'Belts', 'Caps & Beanies', 'Watches & Sunglasses', 'Socks'],
+    accentColor: '#D9741F',
   },
 
-  // Belika Kids Categories
+  // Belika Kids (6 categories)
+  {
+    id: 'cat-k-baby',
+    name: 'Baby & Toddler (0–24M)',
+    nameAm: 'ሕፃናት (0–24 ወር)',
+    department: 'Kids',
+    subcategories: ['Bodysuits & Onesies', 'Baby Sets & Rompers', 'Soft Booties & Hats'],
+    accentColor: '#F5A25A',
+  },
   {
     id: 'cat-k-dresses',
-    name: 'Kids Dresses & Sets',
-    nameAm: 'የልጆች ቀሚስ እና ሰቶች',
+    name: 'Girls & Dresses',
+    nameAm: 'የሴት ልጆች እና ቀሚስ',
     department: 'Kids',
-    subcategories: ['Dresses', 'Jumpsuits & Rompers', 'Two-Piece Sets'],
-    accentColor: '#275E52',
+    subcategories: ['Party & Traditional Dresses', 'Casual Dresses', 'Jumpsuits & Rompers', 'Skirts & Leggings'],
+    accentColor: '#D9741F',
   },
   {
     id: 'cat-k-playwear',
-    name: 'Kids Tops & Bottoms',
-    nameAm: 'የልጆች ቲሸርት እና ሱሪ',
+    name: 'Boys Tops & Bottoms',
+    nameAm: 'የወንድ ልጆች ቲሸርት እና ሱሪ',
     department: 'Kids',
-    subcategories: ['Tees & Tops', 'Skirts & Tights', 'Trousers & Shorts'],
-    accentColor: '#2E6B5E',
+    subcategories: ['Tees & Polos', 'Shirts', 'Jeans & Trousers', 'Shorts & Sweatpants', 'Two-Piece Sets'],
+    accentColor: '#D9741F',
+  },
+  {
+    id: 'cat-k-outerwear',
+    name: 'Kids Outerwear & Hoodies',
+    nameAm: 'የልጆች ጃኬቶች እና ሆዲ',
+    department: 'Kids',
+    subcategories: ['Hoodies & Sweatshirts', 'Light Jackets', 'Sweaters & Cardigans'],
+    accentColor: '#24242C',
   },
   {
     id: 'cat-k-shoes',
     name: 'Kids Shoes',
     nameAm: 'የልጆች ጫማዎች',
     department: 'Kids',
-    subcategories: ['Sneakers', 'Flats', 'Heels & Party', 'Sandals'],
-    accentColor: '#3C8274',
+    subcategories: ['Sneakers', 'School Shoes', 'Flats & Party Shoes', 'Sandals & Crocs', 'Boots'],
+    accentColor: '#24242C',
   },
   {
-    id: 'cat-k-outerwear',
-    name: 'Kids Outerwear',
-    nameAm: 'የልጆች ጃኬቶች',
+    id: 'cat-k-bags',
+    name: 'Kids Bags & Accessories',
+    nameAm: 'የልጆች ቦርሳ እና መለዋወጫዎች',
     department: 'Kids',
-    subcategories: ['Hoodies', 'Light Jackets', 'Sweaters'],
-    accentColor: '#499889',
+    subcategories: ['School Backpacks', 'Lunch & Mini Bags', 'Hair Accessories', 'Caps, Socks & Belts'],
+    accentColor: '#1F7A4D',
   },
 ];
 
@@ -2144,21 +2317,40 @@ const BELIKA_LOGO_SPLASH = require('./assets/belika_logo_splash.jpg');
 const BELIKA_LOGO_TRANSPARENT = require('./assets/belika_logo_transparent.png');
 
 const CATEGORY_THUMBNAILS: Record<string, any> = {
+  // Women
   'Dresses & Kemis': require('./assets/womens_kemis.jpg'),
-  'Jumpsuits & Sets': require('./assets/womens_coord_set.jpg'),
+  'Tops & Blouses': require('./assets/cotton_tee.jpg'),
   'Tops & Crops': require('./assets/cotton_tee.jpg'),
+  'Trousers & Jeans': require('./assets/cargo_trousers.jpg'),
+  'Skirts & Shorts': require('./assets/womens_midi_skirt.jpg'),
   'Skirts & Tights': require('./assets/womens_midi_skirt.jpg'),
-  'Women Shoes': require('./assets/womens_flats.jpg'),
+  'Jumpsuits & Co-ord Sets': require('./assets/womens_coord_set.jpg'),
+  'Jumpsuits & Sets': require('./assets/womens_coord_set.jpg'),
+  'Activewear & Loungewear': require('./assets/womens_coord_set.jpg'),
+  'Outerwear & Knitwear': require('./assets/mens_jacket.jpg'),
   'Outerwear & Jackets': require('./assets/mens_jacket.jpg'),
+  'Women Shoes': require('./assets/womens_flats.jpg'),
+  'Women Bags & Accessories': require('./assets/womens_kemis.jpg'),
+  // Men
+  'Tops, Polos & Shirts': require('./assets/polo_trio.jpg'),
   'Tops & Polos': require('./assets/polo_trio.jpg'),
+  'Suits & Traditional Sets': require('./assets/mens_suit.jpg'),
   'Suits & Sets': require('./assets/mens_suit.jpg'),
   'Trousers & Denim': require('./assets/cargo_trousers.jpg'),
+  'Activewear & Hoodies': require('./assets/cotton_tee.jpg'),
   'Men Shoes': require('./assets/kids_sneakers.jpg'),
   'Jackets & Outerwear': require('./assets/mens_jacket.jpg'),
+  'Men Bags & Accessories': require('./assets/mens_suit.jpg'),
+  // Kids
+  'Baby & Toddler (0–24M)': require('./assets/kids_coord_set.jpg'),
+  'Girls & Dresses': require('./assets/kids_coord_set.jpg'),
   'Kids Dresses & Sets': require('./assets/kids_coord_set.jpg'),
+  'Boys Tops & Bottoms': require('./assets/kids_coord_set.jpg'),
   'Kids Tops & Bottoms': require('./assets/kids_coord_set.jpg'),
   'Kids Shoes': require('./assets/kids_sneakers.jpg'),
+  'Kids Outerwear & Hoodies': require('./assets/kids_coord_set.jpg'),
   'Kids Outerwear': require('./assets/kids_coord_set.jpg'),
+  'Kids Bags & Accessories': require('./assets/kids_coord_set.jpg'),
 };
 
 const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
@@ -3694,7 +3886,6 @@ export default function App() {
   const [visualResult, setVisualResult] = useState<VisualSearchResult | null>(null);
 
   // Staff Upload & AI State
-  const [aiPreferredProvider, setAiPreferredProvider] = useState<'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github'>('auto');
   const [uploadedPhotoUris, setUploadedPhotoUris] = useState<string[]>([]);
   const [uploadedBase64Images, setUploadedBase64Images] = useState<string[]>([]);
   const [perImageColors, setPerImageColors] = useState<string[]>([]);
@@ -4529,17 +4720,31 @@ export default function App() {
   );
 
   const visibleCategories = useMemo(
-    () =>
-      categories.filter(
-        (cat) => department === 'All' || cat.department === 'All' || cat.department === department,
-      ),
-    [categories, department],
+    () => getPopulatedCategories(categories, products, department),
+    [categories, products, department],
   );
 
   const activeCategoryObj = useMemo(
-    () => categories.find((c) => c.name === selectedCategory),
-    [categories, selectedCategory],
+    () =>
+      selectedCategory === 'All'
+        ? undefined
+        : visibleCategories.find((c) => matchesCategoryFilter(c.name, selectedCategory)),
+    [visibleCategories, selectedCategory],
   );
+
+  const activeSubcategories = useMemo(
+    () => getPopulatedSubcategories(activeCategoryObj, products, department),
+    [activeCategoryObj, products, department],
+  );
+
+  useEffect(() => {
+    if (selectedCategory !== 'All' && !activeCategoryObj) {
+      setSelectedCategory('All');
+      setSelectedSubcategory('All');
+    } else if (selectedSubcategory !== 'All' && !activeSubcategories.includes(selectedSubcategory)) {
+      setSelectedSubcategory('All');
+    }
+  }, [selectedCategory, activeCategoryObj, selectedSubcategory, activeSubcategories]);
 
   const availableColors = useMemo(() => {
     const seen: Record<string, string> = {};
@@ -4589,9 +4794,7 @@ export default function App() {
     const search = query.trim().toLowerCase();
     const filtered = publishedProducts.filter((product) => {
       const inDepartment = department === 'All' || product.department === department;
-      const inCategory =
-        selectedCategory === 'All' ||
-        product.category.toLowerCase() === selectedCategory.toLowerCase();
+      const inCategory = matchesCategoryFilter(product.category, selectedCategory);
       const inSubcategory =
         selectedSubcategory === 'All' ||
         (product.subcategory ?? '').toLowerCase() === selectedSubcategory.toLowerCase();
@@ -4818,7 +5021,6 @@ export default function App() {
         body: JSON.stringify({
           imageBase64: asset.base64,
           mimeType: asset.mimeType || 'image/jpeg',
-          preferredProvider: aiPreferredProvider,
           catalog: publishedProducts.map((p) => ({
             id: p.id,
             name: p.name,
@@ -4923,57 +5125,137 @@ export default function App() {
         body: JSON.stringify({
           images: targetImages,
           existingCategories: categories.map((c) => c.name),
-          preferredProvider: aiPreferredProvider,
         }),
       });
 
-      setNewName(data.name || '');
-      setNewNameAm(data.nameAm || '');
-      setNewBrand(data.brand || '');
+      const validGroups: any[] = Array.isArray(data.productGroups)
+        ? data.productGroups.filter((g: any) => Array.isArray(g?.photoIndices) && g.photoIndices.length > 0)
+        : [];
+      const primaryGroup = validGroups.length > 1 ? validGroups[0] : null;
+      const formSource = primaryGroup || data;
+
+      if (validGroups.length > 1) {
+        const currentUris = overrideImages ?? uploadedPhotoUris;
+        const currentB64 = overrideImages ?? uploadedBase64Images;
+        const firstIdx: number[] = primaryGroup.photoIndices;
+        setUploadedPhotoUris(firstIdx.map((idx) => currentUris[idx]).filter(Boolean));
+        setUploadedBase64Images(firstIdx.map((idx) => currentB64[idx]).filter(Boolean));
+
+        const extraDrafts: Product[] = validGroups.slice(1).map((grp: any, gIdx: number) => {
+          const grpId = `item-${Date.now()}-${gIdx + 1}`;
+          const grpIndices: number[] = grp.photoIndices || [];
+          const grpColors: ColorSwatch[] = Array.isArray(grp.colors) ? grp.colors : [];
+          const grpColorNames = grpColors.length
+            ? grpColors.map((c) => c.name)
+            : Array.isArray(grp.perImageColors) && grp.perImageColors.length
+              ? grp.perImageColors
+              : ['Classic'];
+          const grpSizes: string[] =
+            Array.isArray(grp.recommendedSizes) && grp.recommendedSizes.length
+              ? grp.recommendedSizes
+              : ['Free size'];
+          return {
+            id: grpId,
+            department:
+              scopedBranch ??
+              (grp.department === 'Men' || grp.department === 'Women' || grp.department === 'Kids'
+                ? grp.department
+                : 'Women'),
+            category: grp.category || 'Apparel',
+            subcategory: grp.subcategory || undefined,
+            name: grp.name || `Draft ${gIdx + 2}`,
+            nameAm: grp.nameAm || grp.name || `ረቂቅ ${gIdx + 2}`,
+            brand: grp.brand || undefined,
+            price: 0,
+            badge: 'New',
+            sizes: grpSizes.join(', '),
+            sizeGuidance: grp.sizeGuidance || undefined,
+            sizeGuidanceAm: grp.sizeGuidanceAm || undefined,
+            fabric: grp.fabric || undefined,
+            colorSwatches: grpColors,
+            customizable: Boolean(grp.customizable),
+            rating: 5.0,
+            reviewCount: 0,
+            emoji: '🛍️',
+            tint: grpColors[0]?.hex ? `${grpColors[0].hex}22` : '#EFEAE1',
+            images: grpIndices.map((idx) => currentUris[idx] || currentB64[idx]).filter(Boolean),
+            imageLabels: Array.isArray(grp.perImageColors) ? grp.perImageColors : [],
+            variants: grpSizes.flatMap((size, sIdx) =>
+              grpColorNames.map((color, cIdx) => ({
+                id: `${grpId}-v${sIdx}-${cIdx}`,
+                size,
+                color,
+                stock: 0,
+              })),
+            ),
+            status: 'draft',
+            approvalStatus: isOwnerUser ? 'approved' : 'pending_approval',
+            submittedBy: currentUser?.name,
+          };
+        });
+
+        if (extraDrafts.length > 0) {
+          setProducts((prev) => {
+            const next = [...extraDrafts, ...prev];
+            syncProductsToServer(next);
+            return next;
+          });
+        }
+      }
+
+      setNewName(formSource.name || '');
+      setNewNameAm(formSource.nameAm || '');
+      setNewBrand(formSource.brand || '');
       if (scopedBranch) {
         setNewDepartment(scopedBranch);
-      } else if (data.department === 'Men' || data.department === 'Women' || data.department === 'Kids') {
-        setNewDepartment(data.department);
+      } else if (formSource.department === 'Men' || formSource.department === 'Women' || formSource.department === 'Kids') {
+        setNewDepartment(formSource.department);
       }
-      if (data.category) {
+      if (formSource.category) {
         const matchedCat = categories.find(
-          (c) => c.name.toLowerCase() === String(data.category).toLowerCase(),
+          (c) => matchesCategoryFilter(c.name, String(formSource.category)),
         );
         if (matchedCat) {
           setNewCategory(matchedCat.name);
         } else {
-          setNewCategory(String(data.category));
+          setNewCategory(String(formSource.category));
           setCategories((prev) => [
             ...prev,
             {
               id: `cat-${Date.now()}`,
-              name: String(data.category),
-              nameAm: String(data.category),
-              department: data.department || 'All',
-              subcategories: data.subcategory ? [String(data.subcategory)] : [],
+              name: String(formSource.category),
+              nameAm: String(formSource.category),
+              department: formSource.department || 'All',
+              subcategories: formSource.subcategory ? [String(formSource.subcategory)] : [],
               accentColor: COLORS.forest,
               isCustom: true,
             },
           ]);
         }
       }
-      setNewSubcategory(data.subcategory || '');
-      if (Array.isArray(data.colors) && data.colors.length) {
-        setDetectedSwatches(data.colors);
-        setNewColors(data.colors.map((c: ColorSwatch) => c.name).join(', '));
+      setNewSubcategory(formSource.subcategory || '');
+      if (Array.isArray(formSource.colors) && formSource.colors.length) {
+        setDetectedSwatches(formSource.colors);
+        setNewColors(formSource.colors.map((c: ColorSwatch) => c.name).join(', '));
       }
-      if (Array.isArray(data.perImageColors) && data.perImageColors.length) {
-        setPerImageColors(data.perImageColors);
+      if (Array.isArray(formSource.perImageColors) && formSource.perImageColors.length) {
+        setPerImageColors(formSource.perImageColors);
       }
-      setNewFabric(data.fabric || '');
-      setNewSizeGuidance(data.sizeGuidance || '');
-      setNewSizeGuidanceAm(data.sizeGuidanceAm || '');
+      setNewFabric(formSource.fabric || '');
+      setNewSizeGuidance(formSource.sizeGuidance || '');
+      setNewSizeGuidanceAm(formSource.sizeGuidanceAm || '');
 
       const sourceTag = data.aiSource?.label ? ` [${data.aiSource.label}]` : '';
+      const splitNote =
+        validGroups.length > 1
+          ? language === 'en'
+            ? ` Separated into ${validGroups.length} products (${validGroups.length - 1} saved as Drafts).`
+            : ` ወደ ${validGroups.length} ምርቶች ተከፋፍሏል (${validGroups.length - 1} በረቂቅ ተቀምጠዋል)።`
+          : '';
       const summary =
         language === 'en'
-          ? `AI detected "${data.name}"${data.brand ? ` (${data.brand})` : ''} · ${data.fabric || 'Material'} · ${data.department} → ${data.category}${sourceTag}. Now enter Price, Sizes & Quantity manually.`
-          : `AI "${data.nameAm || data.name}"${data.brand ? ` (${data.brand})` : ''} እና ${data.fabric || ''} ለይቷል${sourceTag}። አሁን ዋጋ፣ መጠንና ብዛት ያስገቡ።`;
+          ? `AI detected "${formSource.name}"${formSource.brand ? ` (${formSource.brand})` : ''} · ${formSource.fabric || 'Material'} · ${formSource.department} → ${formSource.category}${sourceTag}.${splitNote} Enter Price, Sizes & Quantity manually.`
+          : `AI "${formSource.nameAm || formSource.name}"${formSource.brand ? ` (${formSource.brand})` : ''} እና ${formSource.fabric || ''} ለይቷል${sourceTag}።${splitNote} አሁን ዋጋ፣ መጠንና ብዛት ያስገቡ።`;
       setAiStatusMsg(summary);
       if (!silentErrors) {
         Alert.alert('AI Recognized', summary);
@@ -5005,7 +5287,6 @@ export default function App() {
           body: JSON.stringify({
             images: [uploadedBase64Images[i]],
             existingCategories: categories.map((c) => c.name),
-            preferredProvider: aiPreferredProvider,
           }),
         });
         const sizeList: string[] =
@@ -6774,10 +7055,13 @@ export default function App() {
       });
       if (result.canceled || !result.assets?.[0]?.base64) return;
       const asset = result.assets[0];
-      const mime = asset.mimeType && /^image\/(png|jpe?g|webp)$/i.test(asset.mimeType)
-        ? asset.mimeType
-        : 'image/jpeg';
-      const dataUrl = `data:${mime};base64,${asset.base64}`;
+      const uri = asset.uri;
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const img = document.createElement ? document.createElement('img') : ({} as any);
+        // On React Native, we can use the uri directly or resize via ImageManipulator if needed; here we ensure safe base64
+        const raw = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : uri;
+        resolve(raw);
+      });
       if (dataUrl.length > 440_000) {
         setProfileFeedback(
           language === 'en'
@@ -9323,8 +9607,17 @@ export default function App() {
                         </TouchableOpacity>
 
                         {visibleCategories.map((cat) => {
-                          const isActive = selectedCategory === cat.name;
-                          const thumb = CATEGORY_THUMBNAILS[cat.name];
+                          const isActive = matchesCategoryFilter(cat.name, selectedCategory);
+                          const liveSample = publishedProducts.find(
+                            (p) =>
+                              (department === 'All' || p.department === department) &&
+                              matchesCategoryFilter(p.category, cat.name) &&
+                              (p.thumbnail || p.images?.[0]),
+                          );
+                          const liveThumbUri = liveSample?.thumbnail || liveSample?.images?.[0];
+                          const thumb =
+                            CATEGORY_THUMBNAILS[cat.name] ??
+                            (liveThumbUri ? { uri: liveThumbUri } : undefined);
                           return (
                             <TouchableOpacity
                               key={cat.id}
@@ -9363,7 +9656,7 @@ export default function App() {
                         })}
                       </ScrollView>
 
-                      {activeCategoryObj && activeCategoryObj.subcategories.length > 0 && (
+                      {activeCategoryObj && activeSubcategories.length > 0 && (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
                           <TouchableOpacity
                             onPress={() => setSelectedSubcategory('All')}
@@ -9378,7 +9671,7 @@ export default function App() {
                               {t.all}
                             </Text>
                           </TouchableOpacity>
-                          {activeCategoryObj.subcategories.map((sub) => (
+                          {activeSubcategories.map((sub) => (
                             <TouchableOpacity
                               key={sub}
                               onPress={() =>
@@ -10665,37 +10958,26 @@ export default function App() {
                 {(() => {
                   const dq = drawerCatQuery.trim().toLowerCase();
                   const depCount = publishedProducts.filter(
-                    (p) => drawerBrowseDep === 'All' || p.department === drawerBrowseDep,
+                    (p) => p.status !== 'draft' && (drawerBrowseDep === 'All' || p.department === drawerBrowseDep),
                   ).length;
-                  const visibleCats = [...categories]
-                    .filter((cat) => {
-                      const matchesDep =
-                        drawerBrowseDep === 'All' ||
-                        cat.department === 'All' ||
-                        cat.department === drawerBrowseDep;
-                      if (!matchesDep) return false;
-                      if (!dq) return true;
-                      return (
-                        cat.name.toLowerCase().includes(dq) ||
-                        cat.nameAm.toLowerCase().includes(dq) ||
-                        cat.subcategories.some((sub) => sub.toLowerCase().includes(dq))
-                      );
-                    })
-                    .sort((a, b) => {
-                      const countA = publishedProducts.filter(
-                        (p) =>
-                          (drawerBrowseDep === 'All' || p.department === drawerBrowseDep) &&
-                          p.category.toLowerCase() === a.name.toLowerCase(),
-                      ).length;
-                      const countB = publishedProducts.filter(
-                        (p) =>
-                          (drawerBrowseDep === 'All' || p.department === drawerBrowseDep) &&
-                          p.category.toLowerCase() === b.name.toLowerCase(),
-                      ).length;
-                      if (countA === 0 && countB > 0) return 1;
-                      if (countB === 0 && countA > 0) return -1;
-                      return countB - countA;
-                    });
+                  const visibleCats = getPopulatedCategories(categories, products, drawerBrowseDep, {
+                    searchQuery: dq,
+                  }).sort((a, b) => b.productCount - a.productCount);
+
+                  const getExpoThumb = (cat: StoreCategory) => {
+                    const liveSample = publishedProducts.find(
+                      (p) =>
+                        p.status !== 'draft' &&
+                        (drawerBrowseDep === 'All' || p.department === drawerBrowseDep) &&
+                        matchesCategoryFilter(p.category, cat.name) &&
+                        (p.thumbnail || p.images?.[0]),
+                    );
+                    const liveUri = liveSample?.thumbnail || liveSample?.images?.[0];
+                    return (
+                      CATEGORY_THUMBNAILS[cat.name] ??
+                      (liveUri ? { uri: liveUri } : undefined)
+                    );
+                  };
 
                   return (
                     <>
@@ -10761,29 +11043,31 @@ export default function App() {
                       {visibleCats.length === 0 ? (
                         <View style={styles.emptyBox}>
                           <Text style={styles.emptyText}>
-                            {language === 'en'
-                              ? `No categories match "${drawerCatQuery}".`
-                              : `"${drawerCatQuery}" የሚመሳሰል ምድብ አልተገኘም።`}
+                            {dq
+                              ? language === 'en'
+                                ? `No active categories match "${drawerCatQuery}".`
+                                : `"${drawerCatQuery}" የሚመሳሰል ምድብ አልተገኘም።`
+                              : language === 'en'
+                                ? 'No stocked categories in this department yet.'
+                                : 'በዚህ ክፍል ውስጥ ገና የተጫነ ምድብ የለም።'}
                           </Text>
-                          <TouchableOpacity
-                            style={[styles.secondarySmallButton, { marginTop: 10 }]}
-                            onPress={() => setDrawerCatQuery('')}
-                          >
-                            <Text style={styles.secondarySmallButtonText}>
-                              {language === 'en' ? 'Reset Search' : 'ዳግም ጀምር'}
-                            </Text>
-                          </TouchableOpacity>
+                          {Boolean(dq) && (
+                            <TouchableOpacity
+                              style={[styles.secondarySmallButton, { marginTop: 10 }]}
+                              onPress={() => setDrawerCatQuery('')}
+                            >
+                              <Text style={styles.secondarySmallButtonText}>
+                                {language === 'en' ? 'Reset Search' : 'ዳግም ጀምር'}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                       ) : drawerViewMode === 'grid' ? (
                         <View style={styles.catGridWrap}>
                           {visibleCats.map((cat) => {
-                            const thumb = CATEGORY_THUMBNAILS[cat.name];
-                            const count = publishedProducts.filter(
-                              (p) =>
-                                (drawerBrowseDep === 'All' || p.department === drawerBrowseDep) &&
-                                p.category.toLowerCase() === cat.name.toLowerCase(),
-                            ).length;
-                            const activeCat = selectedCategory === cat.name;
+                            const thumb = getExpoThumb(cat);
+                            const count = cat.productCount;
+                            const activeCat = matchesCategoryFilter(cat.name, selectedCategory);
                             return (
                               <TouchableOpacity
                                 key={`cat-grid-${cat.id}`}
@@ -10827,13 +11111,10 @@ export default function App() {
                       ) : (
                         <View style={{ gap: 10, marginTop: 8 }}>
                           {visibleCats.map((cat) => {
-                            const thumb = CATEGORY_THUMBNAILS[cat.name];
-                            const count = publishedProducts.filter(
-                              (p) =>
-                                (drawerBrowseDep === 'All' || p.department === drawerBrowseDep) &&
-                                p.category.toLowerCase() === cat.name.toLowerCase(),
-                            ).length;
-                            const activeCat = selectedCategory === cat.name;
+                            const thumb = getExpoThumb(cat);
+                            const count = cat.productCount;
+                            const activeCat = matchesCategoryFilter(cat.name, selectedCategory);
+                            const populatedSubs = getPopulatedSubcategories(cat, products, drawerBrowseDep);
                             return (
                               <View key={`cat-exp-${cat.id}`} style={styles.catExpandedCard}>
                                 <TouchableOpacity
@@ -10866,9 +11147,9 @@ export default function App() {
                                     {language === 'en' ? 'View all ›' : 'ሁሉንም ›'}
                                   </Text>
                                 </TouchableOpacity>
-                                {cat.subcategories.length > 0 && (
+                                {populatedSubs.length > 0 && (
                                   <View style={[styles.sizeRow, { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.line }]}>
-                                    {cat.subcategories.map((sub) => (
+                                    {populatedSubs.map((sub) => (
                                       <TouchableOpacity
                                         key={`exp-sub-${cat.id}-${sub}`}
                                         style={styles.catSubChip}
@@ -10892,20 +11173,24 @@ export default function App() {
                         </View>
                       )}
 
-                      {/* Hairline Subcategory Directory */}
+                      {/* Hairline Subcategory Directory (only populated subcategories) */}
                       {visibleCats.length > 0 && (
                         <View style={styles.catHairlineSection}>
                           {visibleCats
-                            .filter((cat) => cat.subcategories.length > 0)
-                            .map((cat) => {
+                            .map((cat) => ({
+                              cat,
+                              populatedSubs: getPopulatedSubcategories(cat, products, drawerBrowseDep),
+                            }))
+                            .filter(({ populatedSubs }) => populatedSubs.length > 0)
+                            .map(({ cat, populatedSubs }) => {
                               const subsToShow = dq
-                                ? cat.subcategories.filter(
+                                ? populatedSubs.filter(
                                     (sub) =>
                                       sub.toLowerCase().includes(dq) ||
                                       cat.name.toLowerCase().includes(dq) ||
                                       cat.nameAm.toLowerCase().includes(dq),
                                   )
-                                : cat.subcategories;
+                                : populatedSubs;
                               if (subsToShow.length === 0) return null;
                               return (
                                 <View
@@ -20277,40 +20562,6 @@ export default function App() {
                     </View>
                     <Text style={styles.staffMeta}>{t.addProductHelp}</Text>
 
-                    <Text style={[styles.filterSubLabel, { marginTop: 10 }]}>
-                      {language === 'en' ? 'AI Vision Engine' : 'የAI ሞተር ምርጫ'}
-                    </Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
-                      {(
-                        [
-                          { id: 'auto', label: 'Auto-Switch' },
-                          { id: 'gemini', label: 'Gemini 4' },
-                          { id: 'groq', label: 'Groq Llama 4' },
-                          { id: 'openrouter', label: 'OpenRouter' },
-                          { id: 'hf', label: 'HuggingFace' },
-                          { id: 'github', label: 'GitHub GPT-4o' },
-                        ] as const
-                      ).map((eng) => (
-                        <TouchableOpacity
-                          key={`ai-eng-${eng.id}`}
-                          onPress={() => setAiPreferredProvider(eng.id)}
-                          style={[
-                            styles.miniChip,
-                            aiPreferredProvider === eng.id && styles.miniChipActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.miniChipText,
-                              aiPreferredProvider === eng.id && styles.miniChipTextActive,
-                            ]}
-                          >
-                            {eng.label}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-
                     <View style={styles.studioUploadDashedZone}>
                       <TouchableOpacity
                         style={styles.studioOutlineBtn}
@@ -20491,7 +20742,14 @@ export default function App() {
                       {(['Men', 'Women', 'Kids'] as const).map((choice) => (
                         <TouchableOpacity
                           key={choice}
-                          onPress={() => setNewDepartment(choice)}
+                          onPress={() => {
+                            setNewDepartment(choice);
+                            const deptCats = categories.filter((c) => c.department === choice);
+                            if (deptCats.length > 0 && !deptCats.some((c) => c.name === newCategory)) {
+                              setNewCategory(deptCats[0].name);
+                            }
+                            setNewSubcategory('');
+                          }}
                           style={[styles.sizeChip, newDepartment === choice && styles.sizeChipActive]}
                         >
                           <Text
@@ -20509,28 +20767,74 @@ export default function App() {
 
                   <Text style={styles.formLabel}>{t.categories}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
-                    {categories.map((cat) => (
-                      <TouchableOpacity
-                        key={cat.id}
-                        onPress={() => setNewCategory(cat.name)}
-                        style={[styles.miniChip, newCategory === cat.name && styles.miniChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.miniChipText,
-                            newCategory === cat.name && styles.miniChipTextActive,
-                          ]}
+                    {categories
+                      .filter((c) => c.department === (scopedBranch ?? newDepartment))
+                      .map((cat) => (
+                        <TouchableOpacity
+                          key={cat.id}
+                          onPress={() => {
+                            setNewCategory(cat.name);
+                            if (
+                              newSubcategory &&
+                              !cat.subcategories.some(
+                                (s) => s.toLowerCase() === newSubcategory.trim().toLowerCase(),
+                              )
+                            ) {
+                              setNewSubcategory('');
+                            }
+                          }}
+                          style={[styles.miniChip, newCategory === cat.name && styles.miniChipActive]}
                         >
-                          {cat.name}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.miniChipText,
+                              newCategory === cat.name && styles.miniChipTextActive,
+                            ]}
+                          >
+                            {language === 'en' ? cat.name : cat.nameAm}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
                   </ScrollView>
+
+                  {(() => {
+                    const activeCatForUpload = categories.find(
+                      (c) =>
+                        c.department === (scopedBranch ?? newDepartment) &&
+                        matchesCategoryFilter(c.name, newCategory),
+                    );
+                    if (!activeCatForUpload || activeCatForUpload.subcategories.length === 0) {
+                      return null;
+                    }
+                    return (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.miniChipRow}>
+                        {activeCatForUpload.subcategories.map((sub) => (
+                          <TouchableOpacity
+                            key={`expo-up-sub-${sub}`}
+                            onPress={() => setNewSubcategory(newSubcategory === sub ? '' : sub)}
+                            style={[
+                              styles.miniChip,
+                              newSubcategory === sub && styles.miniChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.miniChipText,
+                                newSubcategory === sub && styles.miniChipTextActive,
+                              ]}
+                            >
+                              {sub}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    );
+                  })()}
 
                   <TextInput
                     value={newSubcategory}
                     onChangeText={setNewSubcategory}
-                    placeholder={language === 'en' ? 'Collection (AI detected, e.g. Casual Shirts)' : 'ስብስብ (Collection)'}
+                    placeholder={language === 'en' ? 'Subcategory / Collection (optional)' : 'ንዑስ ምድብ (አማራጭ)'}
                     placeholderTextColor={COLORS.muted}
                     style={styles.formInput}
                   />

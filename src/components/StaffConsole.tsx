@@ -31,6 +31,7 @@ import {
   StoreOrder,
   SupportMessage,
 } from '../data/belikaCatalog';
+import { DEFAULT_STOREFRONT_ANNOUNCEMENT } from '../../shared/belikaDomain';
 import { useWaitlist } from './WaitlistManager';
 import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 import { safeReadJsonResponse } from '../utils/imageHelper';
@@ -92,6 +93,8 @@ interface StaffConsoleProps {
     decision: 'approved' | 'rejected',
     note?: string,
   ) => Promise<{ ok: boolean; message?: string }>;
+  onDeleteProduct?: (productId: string) => Promise<{ ok: boolean; message?: string } | void>;
+  onClearUploadedProducts?: () => Promise<{ ok: boolean; count?: number; message?: string } | void>;
   onRecordShopSale?: (payload: {
     productId: string;
     variantId: string;
@@ -155,6 +158,8 @@ export function StaffConsole({
   notifications = [],
   onMarkNotificationsRead,
   onApproveProduct,
+  onDeleteProduct,
+  onClearUploadedProducts,
   onRecordShopSale,
   onVoidShopSale,
   newOrderAlertCount = 0,
@@ -196,7 +201,7 @@ export function StaffConsole({
   // Sub-tab coordination for deep linking from Dashboard / Notifications
   const [ordersSubTab, setOrdersSubTab] = useState<OrdersInboxSubTab>('orders');
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
-  const [inventorySubTab, setInventorySubTab] = useState<InventorySubTab>('catalog');
+  const [inventorySubTab, setInventorySubTab] = useState<InventorySubTab>('upload');
   const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending_approval' | 'rejected'>(
     'all',
   );
@@ -721,7 +726,7 @@ export function StaffConsole({
               }}
               onInspectProduct={(productId) => {
                 setInspectProductId(productId);
-                setInventorySubTab('catalog');
+                setInventorySubTab('stocks');
                 setStaffTab('inventory');
               }}
               onApproveProduct={onApproveProduct}
@@ -765,7 +770,7 @@ export function StaffConsole({
               onRefreshCustomers={loadCustomers}
               onInspectProduct={(productId) => {
                 setInspectProductId(productId);
-                setInventorySubTab('catalog');
+                setInventorySubTab('stocks');
                 setStaffTab('inventory');
               }}
               onVerifyOrderPayment={onVerifyOrderPayment}
@@ -807,6 +812,41 @@ export function StaffConsole({
               onCreateCategory={onCreateCategory}
               onDeleteCategory={onDeleteCategory}
               onApproveProduct={onApproveProduct}
+              onDeleteProduct={onDeleteProduct}
+              onClearUploadedProducts={onClearUploadedProducts}
+              onToggleHideDemoProducts={
+                isOwner
+                  ? async (nextHide: boolean) => {
+                      const updated: Record<BranchDepartment, BranchInfo> = {
+                        Women: {
+                          ...branches.Women,
+                          storefrontAnnouncement: {
+                            ...DEFAULT_STOREFRONT_ANNOUNCEMENT,
+                            ...(branches.Women?.storefrontAnnouncement ?? {}),
+                            hideDemoProducts: nextHide,
+                          },
+                        },
+                        Men: {
+                          ...branches.Men,
+                          storefrontAnnouncement: {
+                            ...DEFAULT_STOREFRONT_ANNOUNCEMENT,
+                            ...(branches.Men?.storefrontAnnouncement ?? {}),
+                            hideDemoProducts: nextHide,
+                          },
+                        },
+                        Kids: {
+                          ...branches.Kids,
+                          storefrontAnnouncement: {
+                            ...DEFAULT_STOREFRONT_ANNOUNCEMENT,
+                            ...(branches.Kids?.storefrontAnnouncement ?? {}),
+                            hideDemoProducts: nextHide,
+                          },
+                        },
+                      };
+                      return onSaveBranches(updated);
+                    }
+                  : undefined
+              }
               onAdjustStock={onAdjustStock}
               onRecordShopSale={onRecordShopSale}
               onVoidShopSale={onVoidShopSale}
@@ -854,6 +894,7 @@ export function StaffConsole({
               language={language}
               currentUser={currentUser}
               authToken={authToken}
+              onBackToStore={() => setStaffTab('store')}
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}

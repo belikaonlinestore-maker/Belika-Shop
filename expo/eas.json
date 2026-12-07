@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Belika Store",
+    "slug": "belika-store",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "belika",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/belika_logo_icon.jpg",
+    "splash": {
+      "image": "./assets/belika_logo_splash.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "bundleIdentifier": "com.belikashop.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Allow Belika Store to select payment receipts and catalog photos.",
+        "NSCameraUsageDescription": "Allow Belika Store to photograph garments for visual search and catalog uploads."
+      }
+    },
+    "android": {
+      "package": "com.belikashop.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/belika_logo_icon.jpg",
+        "backgroundColor": "#ffffff"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Belika Store to access your photos for visual search and payment receipts.",
+          "cameraPermission": "Allow Belika Store to use your camera for visual search."
+        }
+      ]
+    ]
+  },
+  "submit": {
+    "production": {}
+  },
+  "build": {
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "preview-web": {
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {}
+  }
+}

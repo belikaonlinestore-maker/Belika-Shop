@@ -10,7 +10,7 @@ import {
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
-import { LocateFixed, MapPin, Navigation, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react';
 import {
   BELIKA_SHOP_COORDS,
   computeDistanceKm,
@@ -54,6 +54,41 @@ const ADDIS_ZONES: Array<{
   { label: 'Sarbet / Old Airport', labelAm: 'ሳርቤት', coords: { lat: 8.9962, lng: 38.7385 } },
   { label: 'Megenagna', labelAm: 'መገናኛ', coords: { lat: 9.0205, lng: 38.8022 } },
   { label: 'CMC / Ayat', labelAm: 'ሲኤምሲ', coords: { lat: 9.0254, lng: 38.8421 } },
+];
+
+const ADDIS_NEIGHBORHOOD_SUGGESTIONS: Array<{
+  name: string;
+  nameAm: string;
+  subcity: string;
+  coords: DeliveryCoordinates;
+}> = [
+  { name: 'Megenagna · Genet Commercial Center', nameAm: 'መገናኛ · ጀነት የንግድ ማዕከል', subcity: 'Yeka', coords: { lat: 9.0205, lng: 38.8022 } },
+  { name: 'Megenagna · Shola Market', nameAm: 'መገናኛ · ሾላ ገበያ', subcity: 'Yeka', coords: { lat: 9.0238, lng: 38.7954 } },
+  { name: 'Megenagna · Zefmesh Grand Mall', nameAm: 'መገናኛ · ዘፍመሽ ሞል', subcity: 'Yeka', coords: { lat: 9.0210, lng: 38.8015 } },
+  { name: 'Bole Medhanialem · Edna Mall area', nameAm: 'ቦሌ መድኃኔዓለም · ኤድና ሞል', subcity: 'Bole', coords: { lat: 8.9974, lng: 38.7868 } },
+  { name: 'Bole Atlas · Commercial area', nameAm: 'ቦሌ አትላስ', subcity: 'Bole', coords: { lat: 9.0065, lng: 38.7842 } },
+  { name: 'Bole Rwanda · Residential & Embassy', nameAm: 'ቦሌ ሩዋንዳ', subcity: 'Bole', coords: { lat: 8.9912, lng: 38.7821 } },
+  { name: 'Bole Michael · Ring Road', nameAm: 'ቦሌ ሚካኤል', subcity: 'Bole', coords: { lat: 8.9802, lng: 38.7695 } },
+  { name: 'Bole Bulbula · Commercial area', nameAm: 'ቦሌ ቡልቡላ', subcity: 'Bole', coords: { lat: 8.9685, lng: 38.7954 } },
+  { name: 'Kazanchis · UNECA / Intercontinental', nameAm: 'ካዛንቺስ · የተመድ አዳራሽ', subcity: 'Kirkos', coords: { lat: 9.0175, lng: 38.7681 } },
+  { name: 'Kazanchis · Bambis Supermarket', nameAm: 'ካዛንቺስ · ባምቢስ', subcity: 'Kirkos', coords: { lat: 9.0135, lng: 38.7648 } },
+  { name: 'Piazza · De Gaulle Square / Churchill', nameAm: 'ፒያሳ · ደጎል አደባባይ', subcity: 'Arada', coords: { lat: 9.0331, lng: 38.7501 } },
+  { name: 'Arat Kilo (4 Kilo) · Parliament area', nameAm: 'አራት ኪሎ · ፓርላማ', subcity: 'Arada', coords: { lat: 9.0325, lng: 38.7628 } },
+  { name: 'Sidist Kilo (6 Kilo) · AAU Campus', nameAm: 'ስድስት ኪሎ · ዩኒቨርሲቲ', subcity: 'Gullele', coords: { lat: 9.0435, lng: 38.7618 } },
+  { name: 'Sarbet · Old Airport / ICS area', nameAm: 'ሳርቤት · የድሮ አየር መንገድ', subcity: 'Kirkos', coords: { lat: 8.9962, lng: 38.7385 } },
+  { name: 'Bisrate Gabriel · Laphto Mall area', nameAm: 'ብስራተ ገብርኤል · ላፍቶ', subcity: 'Nifas Silk', coords: { lat: 8.9845, lng: 38.7312 } },
+  { name: 'CMC · Michael Roundabout', nameAm: 'ሲኤምሲ · ሚካኤል አደባባይ', subcity: 'Yeka', coords: { lat: 9.0254, lng: 38.8421 } },
+  { name: 'Ayat · Residential zone & Square', nameAm: 'አያት · የመኖሪያ ሰፈር', subcity: 'Yeka', coords: { lat: 9.0321, lng: 38.8685 } },
+  { name: 'Summit · Condominium & Safari', nameAm: 'ሰሚት · ኮንዶሚኒየም', subcity: 'Bole', coords: { lat: 9.0185, lng: 38.8552 } },
+  { name: 'Gerji · Imperial Hotel / Sunshine', nameAm: 'ገርጂ · ኢምፔሪያል ሆቴል', subcity: 'Bole', coords: { lat: 9.0012, lng: 38.8125 } },
+  { name: 'Gerji · Mebrat Hayl area', nameAm: 'ገርጂ · መብራት ኃይል', subcity: 'Bole', coords: { lat: 8.9942, lng: 38.8185 } },
+  { name: 'Mexico Square · Kera / Tegbareid', nameAm: 'ሜክሲኮ አደባባይ', subcity: 'Lideta', coords: { lat: 9.0102, lng: 38.7455 } },
+  { name: 'Torhailoch · Total area / Ring Road', nameAm: 'ጦር ኃይሎች · ቶታል', subcity: 'Kolfe', coords: { lat: 9.0095, lng: 38.7245 } },
+  { name: 'Lebu · Mebrat Hayl & Commercial center', nameAm: 'ሌቡ · መብራት ኃይል', subcity: 'Nifas Silk', coords: { lat: 8.9565, lng: 38.7215 } },
+  { name: 'Jomo · Condominium commercial area', nameAm: 'ጆሞ · ኮንዶሚኒየም', subcity: 'Nifas Silk', coords: { lat: 8.9485, lng: 38.7052 } },
+  { name: '22 Mazoria · Golagol Tower area', nameAm: '22 ማዞሪያ · ጎላጎል ታወር', subcity: 'Bole', coords: { lat: 9.0152, lng: 38.7885 } },
+  { name: 'Gotera · Interchange / Pepsi area', nameAm: 'ጎተራ · ፔፕሲ', subcity: 'Kirkos', coords: { lat: 8.9875, lng: 38.7562 } },
+  { name: 'Kotebe · College / 02 area', nameAm: 'ኮተቤ · ኮሌጅ', subcity: 'Yeka', coords: { lat: 9.0385, lng: 38.8315 } },
 ];
 
 
@@ -267,6 +302,7 @@ function InteractiveDeliveryMapInner({
   const [branchActivated, setBranchActivated] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
   const lastFocusedRef = useRef<string>('');
 
   useEffect(() => {
@@ -406,17 +442,32 @@ function InteractiveDeliveryMapInner({
       (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setPinCoords(coords);
+        setIsMapExpanded(true);
         map?.panTo(coords);
         map?.setZoom(15);
         void reverseGeocodeCoords(coords);
       },
-      () => {
+      (err) => {
         setResolvingAddress(false);
-        setMapNotice(
-          language === 'en'
-            ? 'Could not access GPS permission. Search or tap the map instead.'
-            : 'የGPS ፈቃድ አልተገኘም። ቦታውን ይፈልጉ ወይም በካርታው ላይ ይንኩ።',
-        );
+        if (err.code === 1) {
+          setMapNotice(
+            language === 'en'
+              ? 'GPS permission blocked. Tap the lock/tune icon in Chrome address bar to allow location, or choose a neighborhood above.'
+              : 'የአካባቢ ፈቃድ ተከልክሏል። በአድራሻ አሞሌው ላይ 🔒 በመጫን ፈቃድ ይስጡ ወይም ከላይ ሰፈር ይምረጡ።',
+          );
+        } else if (err.code === 2) {
+          setMapNotice(
+            language === 'en'
+              ? 'Phone GPS is turned off. Please turn on "Location" in Android swipe-down settings, or pick a neighborhood above.'
+              : 'የስልክዎ GPS ጠፍቷል። በስልክዎ ፈጣን ቅንብሮች ውስጥ Location ያብሩ ወይም ከላይ ሰፈር ይምረጡ።',
+          );
+        } else {
+          setMapNotice(
+            language === 'en'
+              ? 'GPS request timed out. Search your neighborhood or tap a zone chip above.'
+              : 'የGPS ጥያቄ ጊዜው አልቋል። እባክዎ ከላይ ሰፈር ይምረጡ።',
+          );
+        }
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
@@ -442,6 +493,80 @@ function InteractiveDeliveryMapInner({
     );
   }
 
+  const query = searchText.trim().toLowerCase();
+  const localMatches =
+    query.length >= 1
+      ? ADDIS_NEIGHBORHOOD_SUGGESTIONS.filter(
+          (item) =>
+            item.name.toLowerCase().includes(query) ||
+            item.nameAm.includes(query) ||
+            item.subcity.toLowerCase().includes(query),
+        ).slice(0, 6)
+      : [];
+
+  const handleSelectLocalMatch = (
+    item: (typeof ADDIS_NEIGHBORHOOD_SUGGESTIONS)[number],
+  ) => {
+    const chosenName = language === 'am' ? item.nameAm : item.name;
+    const fullAddress = `${chosenName}, ${item.subcity}, Addis Ababa`;
+    setPinCoords(item.coords);
+    if (map) {
+      map.panTo(item.coords);
+      map.setZoom(15);
+    }
+    setZoneName(chosenName);
+    emitLocation(fullAddress, item.coords, chosenName);
+    setSearchText('');
+    resetSession();
+  };
+
+  const handleSearchSubmit = () => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return;
+
+    if (localMatches.length > 0) {
+      handleSelectLocalMatch(localMatches[0]);
+      return;
+    }
+
+    // Check if there is an active Places suggestion
+    if (suggestions.length > 0) {
+      void handleSelectSuggestion(suggestions[0]);
+      return;
+    }
+
+    // Match against Addis Ababa zones & hubs
+    const matchedZone = ADDIS_ZONES.find(
+      (z) =>
+        z.label.toLowerCase().includes(q) ||
+        z.labelAm.toLowerCase().includes(q) ||
+        q.includes(z.label.toLowerCase()) ||
+        q.includes(z.label.toLowerCase().slice(0, 5)),
+    );
+
+    if (matchedZone) {
+      const label = language === 'en' ? matchedZone.label : matchedZone.labelAm;
+      setPinCoords(matchedZone.coords);
+      map?.panTo(matchedZone.coords);
+      map?.setZoom(15);
+      void reverseGeocodeCoords(matchedZone.coords, label);
+      setSearchText('');
+      resetSession();
+      return;
+    }
+
+    // Search via server geocoding endpoint
+    fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(searchText.trim())}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.predictions?.[0]?.description) {
+          const zoneDesc = data.predictions[0].description;
+          setZoneName(zoneDesc);
+        }
+      })
+      .catch(() => {});
+  };
+
   return (
     <div className="space-y-2.5">
       {/* Search Box */}
@@ -451,36 +576,91 @@ function InteractiveDeliveryMapInner({
           type="text"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSearchSubmit();
+            }
+          }}
           placeholder={
             mode === 'branch'
               ? language === 'en'
-                ? 'Search & pin exact shop address on Google Maps…'
-                : 'የሱቁን ትክክለኛ አድራሻ በGoogle Maps ይፈልጉ…'
+                ? 'Search & pin exact shop address on Google Maps (press Enter)…'
+                : 'የሱቁን ትክክለኛ አድራሻ በGoogle Maps ይፈልጉ (Enter ይጫኑ)…'
               : language === 'en'
                 ? 'Search Addis neighborhood, building, or street…'
                 : 'በአዲስ አበባ ሰፈር፣ ሕንፃ ወይም መንገድ ይፈልጉ…'
           }
-          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-3 pl-9 text-xs text-charcoal placeholder:text-[#71717A] focus:border-charcoal focus:outline-none"
+          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-9 pl-9 text-xs text-charcoal placeholder:text-[#71717A] focus:border-charcoal focus:outline-none"
         />
 
-        {(isLoading || suggestions.length > 0) && (
-          <div className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-lg">
-            {isLoading && suggestions.length === 0 ? (
+        {searchText && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchText('');
+              resetSession();
+            }}
+            className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1 text-[#71717A] hover:text-charcoal"
+            aria-label={language === 'en' ? 'Clear search' : 'ፍለጋውን አጽዳ'}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {(localMatches.length > 0 || isLoading || suggestions.length > 0) && searchText.trim().length >= 1 && (
+          <div className="absolute right-0 left-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-xl">
+            {/* Instant Addis Ababa Neighborhood & Landmark Matches */}
+            {localMatches.length > 0 && (
+              <div>
+                <div className="border-b border-[#F4F4F5] bg-[#FAF8F5] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                  {language === 'en' ? 'Addis Ababa Neighborhoods & Landmarks' : 'የአዲስ አበባ ሰፈሮች እና ማዕከላት'}
+                </div>
+                {localMatches.map((item) => (
+                  <button
+                    key={`${item.name}-${item.subcity}`}
+                    type="button"
+                    onClick={() => handleSelectLocalMatch(item)}
+                    className="flex w-full items-center justify-between border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-charcoal transition-colors hover:bg-accent-soft/30"
+                  >
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-accent-strong" />
+                      <span className="font-medium">
+                        {language === 'am' ? item.nameAm : item.name}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-[10px] text-[#52525B]">
+                      {item.subcity}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Google Places Live Predictions */}
+            {suggestions.length > 0 && (
+              <div>
+                <div className="border-b border-[#F4F4F5] bg-[#FAF8F5] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                  {language === 'en' ? 'Google Maps Addresses' : 'የGoogle Maps አድራሻዎች'}
+                </div>
+                {suggestions.map((suggestion, idx) => (
+                  <button
+                    key={`${suggestion.placePrediction?.placeId ?? idx}`}
+                    type="button"
+                    onClick={() => void handleSelectSuggestion(suggestion)}
+                    className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-charcoal last:border-b-0 hover:bg-background"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
+                    <span>{suggestion.placePrediction?.text.text}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isLoading && suggestions.length === 0 && localMatches.length === 0 && (
               <div className="px-3.5 py-2.5 text-xs text-[#52525B]">
                 {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
               </div>
-            ) : (
-              suggestions.map((suggestion, idx) => (
-                <button
-                  key={`${suggestion.placePrediction?.placeId ?? idx}`}
-                  type="button"
-                  onClick={() => void handleSelectSuggestion(suggestion)}
-                  className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-charcoal last:border-b-0 hover:bg-background"
-                >
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
-                  <span>{suggestion.placePrediction?.text.text}</span>
-                </button>
-              ))
             )}
           </div>
         )}
@@ -517,49 +697,84 @@ function InteractiveDeliveryMapInner({
         ))}
       </div>
 
-      {/* Interactive Map */}
-      <div className="relative h-[240px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
-        <GoogleMap
-          mapId="DEMO_MAP_ID"
-          defaultCenter={BELIKA_SHOP_COORDS}
-          defaultZoom={13}
-          gestureHandling="greedy"
-          disableDefaultUI={false}
-          internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-          onClick={handleMapClick}
-          style={{ width: '100%', height: '100%' }}
-        >
-          {/* Belika Boutique Marker */}
-          <AdvancedMarker
-            position={BELIKA_SHOP_COORDS}
-            title="Belika Boutique (Megenagna · Genet Center)"
-          >
-            <Pin background="#24242C" borderColor="#FFFFFF" glyphColor="#F5A25A" />
-          </AdvancedMarker>
+      {/* Map Expand / Collapse Toggle (Hidden by default unless clicked) */}
+      <button
+        type="button"
+        onClick={() => setIsMapExpanded((prev) => !prev)}
+        className="flex w-full items-center justify-between rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-charcoal transition-colors hover:border-accent-strong"
+      >
+        <span className="flex items-center gap-2">
+          <MapPin className="h-4 w-4 text-accent-strong" />
+          <span>
+            {isMapExpanded
+              ? language === 'en'
+                ? 'Hide Interactive Map'
+                : 'ካርታውን ደብቅ'
+              : language === 'en'
+                ? 'Expand Map & Satellite View (Pin & Fine-tune)'
+                : 'ካርታ እና ሳተላይት ዘርጋ (ቦታውን በካርታ ለማስተካከል)'}
+          </span>
+        </span>
+        <span className="flex items-center gap-1 text-[11px] font-semibold text-accent-strong">
+          {isMapExpanded ? (
+            <>
+              <span>{language === 'en' ? 'Collapse' : 'አሳንስ'}</span>
+              <ChevronUp className="h-4 w-4" />
+            </>
+          ) : (
+            <>
+              <span>{language === 'en' ? 'Expand Map' : 'ካርታ ክፈት'}</span>
+              <ChevronDown className="h-4 w-4" />
+            </>
+          )}
+        </span>
+      </button>
 
-          {/* Draggable Delivery / Branch Marker */}
-          <AdvancedMarker
-            position={pinCoords}
-            draggable
-            title={mode === 'branch' ? 'Shop Branch Pin' : 'Delivery Pin'}
-            onDragEnd={(event) => {
-              if (event.latLng) {
-                const next = { lat: event.latLng.lat(), lng: event.latLng.lng() };
-                setPinCoords(next);
-                void reverseGeocodeCoords(next);
-              }
-            }}
+      {/* Interactive Map (Shown only when expanded) */}
+      {isMapExpanded && (
+        <div className="relative h-[240px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
+          <GoogleMap
+            mapId="DEMO_MAP_ID"
+            defaultCenter={BELIKA_SHOP_COORDS}
+            defaultZoom={13}
+            gestureHandling="greedy"
+            disableDefaultUI={false}
+            internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+            onClick={handleMapClick}
+            style={{ width: '100%', height: '100%' }}
           >
-            <Pin background="#D9741F" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-          </AdvancedMarker>
-        </GoogleMap>
+            {/* Belika Boutique Marker */}
+            <AdvancedMarker
+              position={BELIKA_SHOP_COORDS}
+              title="Belika Boutique (Megenagna · Genet Center)"
+            >
+              <Pin background="#24242C" borderColor="#FFFFFF" glyphColor="#F5A25A" />
+            </AdvancedMarker>
 
-        {resolvingAddress && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-charcoal shadow-sm">
-            {language === 'en' ? 'Resolving pin address…' : 'አድራሻውን በመለየት ላይ…'}
-          </div>
-        )}
-      </div>
+            {/* Draggable Delivery / Branch Marker */}
+            <AdvancedMarker
+              position={pinCoords}
+              draggable
+              title={mode === 'branch' ? 'Shop Branch Pin' : 'Delivery Pin'}
+              onDragEnd={(event) => {
+                if (event.latLng) {
+                  const next = { lat: event.latLng.lat(), lng: event.latLng.lng() };
+                  setPinCoords(next);
+                  void reverseGeocodeCoords(next);
+                }
+              }}
+            >
+              <Pin background="#D9741F" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+            </AdvancedMarker>
+          </GoogleMap>
+
+          {resolvingAddress && (
+            <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-[2px] border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-charcoal shadow-sm">
+              {language === 'en' ? 'Resolving pin address…' : 'አድራሻውን በመለየት ላይ…'}
+            </div>
+          )}
+        </div>
+      )}
 
       {mapNotice && (
         <p className="rounded-[2px] border border-accent-border bg-accent-soft px-2.5 py-1.5 text-[11px] text-accent-strong">
@@ -568,7 +783,7 @@ function InteractiveDeliveryMapInner({
       )}
 
       {mode === 'branch' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-2.5 text-xs">
+        <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-background p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="font-semibold text-charcoal">
               {stagedAddress || address || 'Megenagna · Genet Commercial Center, 2nd Floor'}
@@ -592,7 +807,7 @@ function InteractiveDeliveryMapInner({
                 });
                 setBranchActivated(true);
               }}
-              className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-[2px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-colors ${
+              className={`min-h-[40px] w-full shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold text-white transition-colors sm:w-auto ${
                 branchActivated
                   ? 'bg-success hover:bg-[#14532D]'
                   : 'bg-charcoal hover:bg-accent-strong'
@@ -642,14 +857,10 @@ export function DeliveryAddressMap({
   onLocationChange,
   onActivateBranchLocation,
 }: DeliveryAddressMapProps) {
-  const envKey = isUsableGoogleMapsKey(
-    import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined,
-  );
-  const [apiKey, setApiKey] = useState(envKey);
-  const [loadingKey, setLoadingKey] = useState(!envKey);
+  const [apiKey, setApiKey] = useState('');
+  const [loadingKey, setLoadingKey] = useState(true);
 
   useEffect(() => {
-    if (envKey) return;
     let active = true;
     fetch('/api/maps/config')
       .then((res) => res.json())
@@ -666,7 +877,7 @@ export function DeliveryAddressMap({
     return () => {
       active = false;
     };
-  }, [envKey]);
+  }, []);
 
   if (loadingKey) {
     return (

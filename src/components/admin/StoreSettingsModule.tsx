@@ -6,6 +6,7 @@ import {
   CreditCard,
   Database,
   Download,
+  EyeOff,
   ImagePlus,
   MapPin,
   Phone,
@@ -29,6 +30,7 @@ import {
   formatFooterBranchLines,
   getPaymentAccountName,
   getPaymentAccountNumber,
+  isMockupProduct,
   isPaymentMethodActive,
   isProductPubliclyApproved,
   Language,
@@ -99,6 +101,7 @@ export function StoreSettingsModule({
   onToast,
 }: StoreSettingsModuleProps) {
   const isOwner = currentUser.role === 'owner';
+  const isEn = language === 'en';
 
   const [subTab, setSubTab] = useState<StoreControlSubTab>(initialSubTab);
   const [editingBranchTab, setEditingBranchTab] = useState<BranchDepartment>('Women');
@@ -107,6 +110,7 @@ export function StoreSettingsModule({
   const [expandedBranchIdx, setExpandedBranchIdx] = useState<number | null>(null);
   const [activatedMapDraft, setActivatedMapDraft] = useState<StoreBranchLocation | null>(null);
   const [showLegacyDeptDetails, setShowLegacyDeptDetails] = useState(false);
+  const [expandedPaymentId, setExpandedPaymentId] = useState<PaymentMethod | null>(null);
 
   // Promo form
   const [promoCodeInput, setPromoCodeInput] = useState('');
@@ -512,6 +516,47 @@ export function StoreSettingsModule({
     }
   };
 
+  const handleToggleHideDemoProducts = async (nextHide: boolean) => {
+    setSavingBranches(true);
+    try {
+      const cleanedLocations = normalizeStoreLocations(storeLocationsDraft);
+      const nextDrafts = { ...branchDrafts };
+      (['Women', 'Men', 'Kids'] as BranchDepartment[]).forEach((dep) => {
+        const currentAnn: StorefrontAnnouncementConfig = {
+          ...DEFAULT_STOREFRONT_ANNOUNCEMENT,
+          ...(nextDrafts[dep]?.storefrontAnnouncement ?? {}),
+        };
+        nextDrafts[dep] = {
+          ...nextDrafts[dep],
+          supportPhone: '',
+          storeLocations: cleanedLocations,
+          storefrontAnnouncement: {
+            ...currentAnn,
+            hideDemoProducts: nextHide,
+          },
+        };
+      });
+      setBranchDrafts(nextDrafts);
+      const res = await onSaveBranches(nextDrafts);
+      if (res.ok) {
+        onToast(
+          'info',
+          nextHide
+            ? isEn
+              ? 'Demo products hidden from storefront. Only real uploaded products are visible.'
+              : 'የሙከራ ናሙና እቃዎች ተደብቀዋል። የተጫኑ እውነተኛ እቃዎች ብቻ ይታያሉ።'
+            : isEn
+              ? 'Demo products shown on storefront again.'
+              : 'የሙከራ ናሙና እቃዎች በመደብሩ ላይ እንደገና ይታያሉ።',
+        );
+      } else {
+        onToast('error', res.error || (isEn ? 'Could not update catalog visibility.' : 'ማስተካከል አልተቻለም።'));
+      }
+    } finally {
+      setSavingBranches(false);
+    }
+  };
+
   const handleSaveActivatedMapBranch = async (targetMode: 'add' | 'update') => {
     if (!activatedMapDraft) return;
     let nextLocations: StoreBranchLocation[];
@@ -579,34 +624,63 @@ export function StoreSettingsModule({
   const subTabs: Array<{ id: StoreControlSubTab; label: string; icon: React.ReactNode }> = [
     ...(isOwner
       ? [
-          { id: 'location' as const, label: 'Locations & Map', icon: <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" /> },
-          { id: 'delivery' as const, label: 'Delivery Pricing', icon: <Truck className="h-3.5 w-3.5 text-success" /> },
-          { id: 'payments' as const, label: 'Banks & Payments', icon: <CreditCard className="h-3.5 w-3.5 text-[#2563EB]" /> },
-          { id: 'social' as const, label: 'Call & Channels', icon: <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" /> },
-          { id: 'hero' as const, label: 'Hero & Pairings', icon: <Sparkles className="h-3.5 w-3.5 text-accent-strong" /> },
+          {
+            id: 'location' as const,
+            label: isEn ? 'Locations & Map' : 'ቦታ እና ካርታ',
+            icon: <GoogleMapsIcon className="h-3.5 w-3.5 text-[#EA4335]" />,
+          },
+          {
+            id: 'delivery' as const,
+            label: isEn ? 'Delivery Pricing' : 'የማድረሻ ዋጋ',
+            icon: <Truck className="h-3.5 w-3.5 text-success" />,
+          },
+          {
+            id: 'payments' as const,
+            label: isEn ? 'Banks & Payments' : 'ባንክ እና ክፍያ',
+            icon: <CreditCard className="h-3.5 w-3.5 text-[#2563EB]" />,
+          },
+          {
+            id: 'social' as const,
+            label: isEn ? 'Call & Channels' : 'ስልክ እና ቻናል',
+            icon: <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />,
+          },
+          {
+            id: 'hero' as const,
+            label: isEn ? 'Hero & Pairings' : 'ፊት ገጽ እና ጥምረት',
+            icon: <Sparkles className="h-3.5 w-3.5 text-accent-strong" />,
+          },
         ]
       : []),
-    { id: 'promos', label: `Promos (${promos.length})`, icon: <Tag className="h-3.5 w-3.5" /> },
-    ...(isOwner ? [{ id: 'system' as const, label: 'System & Exports', icon: <Database className="h-3.5 w-3.5" /> }] : []),
+    {
+      id: 'promos',
+      label: isEn ? `Promos (${promos.length})` : `ቅናሾች (${promos.length})`,
+      icon: <Tag className="h-3.5 w-3.5" />,
+    },
+    ...(isOwner
+      ? [
+          {
+            id: 'system' as const,
+            label: isEn ? 'System & Exports' : 'ሲስተም እና ሪፖርት',
+            icon: <Database className="h-3.5 w-3.5" />,
+          },
+        ]
+      : []),
   ];
 
   const isBranchEditorTab =
     subTab === 'location' || subTab === 'delivery' || subTab === 'payments' || subTab === 'social' || subTab === 'hero';
 
   return (
-    <div className="min-h-screen bg-background pb-24 text-charcoal">
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
+    <div className="min-h-screen overflow-x-hidden bg-background pb-24 text-charcoal">
+      <header className="border-b border-border bg-[#FFFFFF] px-4 py-3 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
-                  {language === 'en' ? 'Store & Promotions' : 'መደብር እና ቅናሾች'}
-                </span>
-              </div>
-              <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
-                {language === 'en' ? 'Store Control, Banks & Vouchers' : 'የመደብር፣ ባንክ እና ቅናሽ መቆጣጠሪያ'}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-[11px] font-bold uppercase tracking-[0.1em] text-accent-strong">
+                {isEn ? 'Store & Promotions' : 'መደብር እና ቅናሾች'}
+              </span>
+              <h1 className="truncate text-base font-bold tracking-tight text-charcoal sm:text-xl">
+                {isEn ? 'Store Control & Branches' : 'የመደብር እና ቅርንጫፍ መቆጣጠሪያ'}
               </h1>
             </div>
 
@@ -615,10 +689,18 @@ export function StoreSettingsModule({
                 type="button"
                 disabled={savingBranches}
                 onClick={() => void handleCommitBranches()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
-                <Shield className="h-3.5 w-3.5" />
-                <span>{savingBranches ? 'Saving…' : 'Save Store Settings'}</span>
+                <Shield className="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span>
+                  {savingBranches
+                    ? isEn
+                      ? 'Saving…'
+                      : 'በማስቀመጥ ላይ…'
+                    : isEn
+                      ? 'Save Settings'
+                      : 'ቅንብር አስቀምጥ'}
+                </span>
               </button>
             )}
           </div>
@@ -631,10 +713,10 @@ export function StoreSettingsModule({
                   key={item.id}
                   type="button"
                   onClick={() => setSubTab(item.id)}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-charcoal text-white'
-                      : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
+                      : 'border border-border bg-background text-[#52525B] hover:text-charcoal'
                   }`}
                 >
                   {item.icon}
@@ -646,48 +728,54 @@ export function StoreSettingsModule({
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 pt-4 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-4 sm:px-6">
         {isOwner && isBranchEditorTab && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
-            <span className="text-xs font-semibold text-[#52525B]">Editing Branch:</span>
-            <div className="scrollbar-none flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#E5E7EB] bg-background p-1">
-              {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => (
-                <button
-                  key={dep}
-                  type="button"
-                  onClick={() => setEditingBranchTab(dep)}
-                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-xs font-bold transition-colors ${
-                    editingBranchTab === dep
-                      ? 'bg-charcoal text-white'
-                      : 'text-[#52525B] hover:text-charcoal'
-                  }`}
-                >
-                  Belika {dep}
-                </button>
-              ))}
+          <div className="flex flex-col gap-2 rounded-2xl border border-border bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-xs font-semibold text-[#52525B]">
+              {isEn ? 'Editing Branch' : 'የሚስተካከለው ቅርንጫፍ'}
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1 sm:inline-flex">
+              {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => {
+                const labelAm = dep === 'Women' ? 'ሴት' : dep === 'Men' ? 'ወንድ' : 'ልጆች';
+                return (
+                  <button
+                    key={dep}
+                    type="button"
+                    onClick={() => setEditingBranchTab(dep)}
+                    className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-bold transition-colors sm:px-3.5 ${
+                      editingBranchTab === dep
+                        ? 'bg-charcoal text-white'
+                        : 'text-[#52525B] hover:text-charcoal'
+                    }`}
+                  >
+                    <span className="sm:hidden">{isEn ? dep : labelAm}</span>
+                    <span className="hidden sm:inline">{isEn ? `Belika ${dep}` : `ቤሊካ ${labelAm}`}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
         {/* TAB 1: Locations & Map (Map-First Branch Setup + Compact Collapsed Saved Branches) */}
         {isOwner && subTab === 'location' && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {/* 1. TOP: Google Map Search & Location Activation */}
-            <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold text-charcoal">
-                      1. Search &amp; Activate Store Location on Map
-                    </h2>
-                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-accent-strong">
-                      Map-First Setup
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-[#71717A]">
-                    Search or tap any pin on the map, then click &ldquo;Activate this location&rdquo; to auto-fill branch address and map link.
-                  </p>
+            <section className="space-y-4 rounded-2xl border border-border bg-white p-4 sm:p-5">
+              <div className="border-b border-border pb-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <h2 className="text-sm font-bold text-charcoal">
+                    {isEn ? '1. Search & Activate Location' : '1. ቦታ ፈልግ እና አግብር'}
+                  </h2>
+                  <span className="text-[11px] font-semibold text-accent-strong">
+                    · {isEn ? 'Map-First Setup' : 'ካርታ-መጀመሪያ'}
+                  </span>
                 </div>
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  {isEn
+                    ? 'Search or tap a pin on the map, then tap Activate to fill branch address & map link.'
+                    : 'በካርታው ላይ ቦታ ይፈልጉ ወይም ይንኩ፣ ከዚያ አግብር የሚለውን ይጫኑ።'}
+                </p>
               </div>
 
               <DeliveryAddressMap
@@ -852,31 +940,37 @@ export function StoreSettingsModule({
             </section>
 
             {/* 2. SAVED BRANCHES LIST: Compact Collapsed Rows (Click to Expand & Edit) */}
-            <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3.5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
+            <section className="space-y-3 rounded-2xl border border-border bg-white p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-2.5 border-b border-border pb-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <h2 className="text-sm font-bold text-charcoal">
-                      2. Saved Store Branches
+                      {isEn ? '2. Saved Store Branches' : '2. የተመዘገቡ ቅርንጫፎች'}
                     </h2>
-                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-strong">
-                      {storeLocationsDraft.length === 1
-                        ? '1 Branch Active'
-                        : `${storeLocationsDraft.length} Branches Active`}
+                    <span className="text-[11px] font-semibold text-accent-strong tabular-nums">
+                      · {storeLocationsDraft.length === 1
+                        ? isEn
+                          ? '1 active'
+                          : '1 ንቁ'
+                        : isEn
+                          ? `${storeLocationsDraft.length} active`
+                          : `${storeLocationsDraft.length} ንቁ`}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#71717A]">
-                    Tap any branch row to inspect or edit full details. Empty optional fields are never shown on the storefront.
+                    {isEn
+                      ? 'Tap a branch row to inspect or edit full details.'
+                      : 'ዝርዝሮችን ለማስተካከል የቅርንጫፉን ረድፍ ይንኩ።'}
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={addStoreBranchLocation}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal transition hover:border-accent-strong"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal transition hover:border-accent-strong"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Add Blank Branch</span>
+                  <span>{isEn ? 'Add Branch' : 'ቅርንጫፍ ጨምር'}</span>
                 </button>
               </div>
 
@@ -1108,18 +1202,18 @@ export function StoreSettingsModule({
             </section>
 
             {/* 3. Department Hours & Pickup Settings (Collapsible below Saved Branches) */}
-            <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+            <section className="overflow-hidden rounded-2xl border border-border bg-white">
               <button
                 type="button"
                 onClick={() => setShowLegacyDeptDetails((prev) => !prev)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-background"
+                className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-background sm:px-5"
               >
-                <div>
-                  <h2 className="text-sm font-bold text-charcoal">
-                    {editingBranchTab} · Opening Hours &amp; Pickup Header Settings
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-bold text-charcoal">
+                    {editingBranchTab} · {isEn ? 'Hours & Pickup Settings' : 'የስራ ሰዓት እና መውሰጃ ቅንብር'}
                   </h2>
-                  <p className="text-xs text-[#71717A]">
-                    Hours: {b.hours || 'Mon–Sun · 9 AM–9 PM'}
+                  <p className="truncate text-xs text-[#71717A]">
+                    {isEn ? 'Hours' : 'ሰዓት'}: {b.hours || 'Mon–Sun · 9 AM–9 PM'}
                   </p>
                 </div>
                 {showLegacyDeptDetails ? (
@@ -1130,12 +1224,12 @@ export function StoreSettingsModule({
               </button>
 
               {showLegacyDeptDetails && (
-                <div className="space-y-4 border-t border-[#E5E7EB] p-5">
+                <div className="space-y-4 border-t border-border p-5">
                   <div className="flex justify-end">
                     <button
                       type="button"
                       onClick={() => handleApplySharedToAll('location')}
-                      className="min-h-[36px] rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                      className="min-h-[36px] rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                     >
                       Apply to All 3 Branches
                     </button>
@@ -1146,7 +1240,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.title}
                         onChange={(e) => patchBranch({ title: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1154,7 +1248,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.address}
                         onChange={(e) => patchBranch({ address: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1162,7 +1256,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.landmark}
                         onChange={(e) => patchBranch({ landmark: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1170,7 +1264,7 @@ export function StoreSettingsModule({
                       <input
                         value={b.hours}
                         onChange={(e) => patchBranch({ hours: e.target.value })}
-                        className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1182,24 +1276,26 @@ export function StoreSettingsModule({
 
         {/* TAB 2: Delivery Pricing & Area Rates */}
         {isOwner && subTab === 'delivery' && (
-          <div className="space-y-5">
-            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-success">
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-border bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DCFCE7] text-success">
                     <Truck className="h-5 w-5" />
                   </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <h2 className="text-sm font-bold text-charcoal sm:text-base">
-                        Belika {editingBranchTab} · Delivery Pricing &amp; Area Rates
+                        Belika {editingBranchTab} · {isEn ? 'Delivery Pricing' : 'የማድረሻ ዋጋ'}
                       </h2>
-                      <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[10px] font-bold text-success">
-                        Exact Fee Pricing
+                      <span className="text-[11px] font-semibold text-success">
+                        · {isEn ? 'Exact Fee Pricing' : 'ትክክለኛ ዋጋ'}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-[#71717A]">
-                      Configure exact delivery rates for Addis Ababa areas. Matching areas show the exact fee with no &ldquo;Est.&rdquo; prefix at checkout.
+                      {isEn
+                        ? 'Configure Addis Ababa area rates for exact checkout fees.'
+                        : 'ለአዲስ አበባ አካባቢዎች ትክክለኛ የማድረሻ ዋጋ ያስተካክሉ።'}
                     </p>
                   </div>
                 </div>
@@ -1207,9 +1303,9 @@ export function StoreSettingsModule({
                 <button
                   type="button"
                   onClick={() => handleApplySharedToAll('delivery')}
-                  className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-success"
+                  className="min-h-[38px] whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-success"
                 >
-                  Copy Delivery Pricing to All 3 Branches
+                  {isEn ? 'Copy to All 3 Branches' : 'ለ3ቱም ቅርንጫፎች ቅዳ'}
                 </button>
               </div>
 
@@ -1271,8 +1367,8 @@ export function StoreSettingsModule({
                       When customers choose these presets or search matching locations, checkout displays the exact fee with no &ldquo;Est.&rdquo; prefix.
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#F4F4F5] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#52525B]">
-                    {Object.keys(currentDeliveryPricing.areaRates ?? {}).length} Configured Areas
+                  <span className="font-mono text-[11px] font-semibold text-[#52525B] tabular-nums">
+                    {Object.keys(currentDeliveryPricing.areaRates ?? {}).length} {isEn ? 'areas' : 'አካባቢዎች'}
                   </span>
                 </div>
 
@@ -1309,12 +1405,12 @@ export function StoreSettingsModule({
                 </div>
 
                 {/* Add New Area Rate Form */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-background p-3">
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background p-3">
                   <input
                     value={newAreaName}
                     onChange={(e) => setNewAreaName(e.target.value)}
                     placeholder="Area / Condominium (e.g. Bole Atlas, Summit, Goro)"
-                    className="min-h-[38px] flex-1 min-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-success focus:outline-none"
+                    className="min-h-[38px] flex-1 min-w-[180px] rounded-lg border border-border bg-white px-3 text-xs text-charcoal focus:border-success focus:outline-none"
                   />
                   <div className="relative w-28">
                     <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A]">
@@ -1325,7 +1421,7 @@ export function StoreSettingsModule({
                       value={newAreaRate}
                       onChange={(e) => setNewAreaRate(e.target.value)}
                       placeholder="180"
-                      className="min-h-[38px] w-full rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-2 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
+                      className="min-h-[38px] w-full rounded-lg border border-border bg-white pl-9 pr-2 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
                   </div>
                   <button
@@ -1342,29 +1438,29 @@ export function StoreSettingsModule({
           </div>
         )}
 
-        {/* TAB 3: Banks & Payments (Active-Only Configuration for All 8 Approved Methods) */}
+        {/* TAB 3: Banks & Payments (Compact 1-Line Accordion Rows for All 8 Approved Methods) */}
         {isOwner && subTab === 'payments' && (() => {
           const activeCount = PAYMENT_CATALOG.filter((p) => getMethodActive(p.id)).length;
 
           return (
             <section className="space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-border bg-white">
                 <div className="flex w-full flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background text-charcoal">
                       <CreditCard className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <h2 className="text-sm font-bold text-charcoal sm:text-base">
-                          Banks &amp; Payment Accounts
+                          {isEn ? 'Banks & Payment Accounts' : 'ባንኮች እና የክፍያ መለያዎች'}
                         </h2>
-                        <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] font-bold text-success tabular-nums">
-                          {activeCount} Active at Checkout
+                        <span className="font-mono text-[11px] font-bold text-success tabular-nums">
+                          · {activeCount} {isEn ? 'Active' : 'ንቁ'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[#71717A]">
-                        Belika {editingBranchTab} · Toggle Active/Inactive and configure account details. Customer checkout displays ONLY active methods with valid accounts.
+                        Belika {editingBranchTab} · {isEn ? 'Tap any method to edit account # or logo.' : 'ቁጥር ወይም ሎጎ ለማስተካከል ይንኩ።'}
                       </p>
                     </div>
                   </div>
@@ -1372,177 +1468,198 @@ export function StoreSettingsModule({
                   <button
                     type="button"
                     onClick={() => handleApplySharedToAll('payments')}
-                    className="min-h-[36px] whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-[#2563EB]"
+                    className="min-h-[38px] whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                   >
-                    Copy Accounts &amp; Logos to All 3 Branches
+                    {isEn ? 'Copy to All 3 Branches' : 'ለ3ቱም ቅርንጫፎች ቅዳ'}
                   </button>
                 </div>
 
-                <div className="space-y-3.5 border-t border-[#E5E7EB] p-4 sm:p-6">
-                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                    {PAYMENT_CATALOG.map((entry) => {
-                      const id = entry.id;
-                      const account = getMethodAccount(id);
-                      const accountName = getMethodAccountName(id);
-                      const customLogo = b.paymentLogos?.[id];
-                      const isCod = id === 'cod';
-                      const isChapa = id === 'chapa';
-                      const needsAccount = !isCod && !account.trim();
-                      const active = !needsAccount && getMethodActive(id);
+                <div className="divide-y divide-border border-t border-border">
+                  {PAYMENT_CATALOG.map((entry) => {
+                    const id = entry.id;
+                    const account = getMethodAccount(id);
+                    const accountName = getMethodAccountName(id);
+                    const customLogo = b.paymentLogos?.[id];
+                    const isCod = id === 'cod';
+                    const isChapa = id === 'chapa';
+                    const needsAccount = !isCod && !account.trim();
+                    const active = !needsAccount && getMethodActive(id);
+                    const isExpanded = expandedPaymentId === id;
 
-                      return (
-                        <div
-                          key={id}
-                          className={`rounded-2xl border p-4 transition-colors ${
-                            active
-                              ? 'border-[#BBF7D0] bg-[#F0FDF4]/40'
-                              : needsAccount
-                                ? 'border-[#E5E7EB] bg-background'
-                                : 'border-[#E5E7EB] bg-background'
-                          }`}
-                        >
-                          {/* Top Row: Official Logo on White Rounded Chip + Status / Toggle */}
-                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                    return (
+                      <div key={id} className="bg-white">
+                        {/* Compact 1-Line Accordion Row */}
+                        <div className="flex items-center justify-between gap-2.5 px-4 py-3 transition-colors hover:bg-background/60 sm:px-5">
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedPaymentId(isExpanded ? null : id)}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          >
                             <PaymentLogoBadge
                               method={id}
                               customLogoUrl={customLogo}
                               variant="chip"
-                              size="lg"
-                              className="h-12 min-w-[96px] max-w-[168px] rounded-lg px-3 py-1.5"
-                              imgClassName="max-h-[32px]"
+                              size="sm"
+                              className="h-9 w-14 shrink-0 rounded-lg px-2 py-1"
+                              imgClassName="max-h-[22px]"
                             />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-bold text-charcoal sm:text-sm">
+                                {entry.name}
+                              </p>
+                              <p
+                                className={`truncate text-[11px] ${
+                                  needsAccount
+                                    ? 'font-semibold text-accent-strong'
+                                    : 'font-mono text-[#71717A]'
+                                }`}
+                              >
+                                {isCod
+                                  ? 'Pay on delivery / pickup'
+                                  : account.trim()
+                                    ? account
+                                    : 'Tap to add account #'}
+                              </p>
+                            </div>
+                          </button>
 
-                            <div className="flex flex-col items-end gap-1">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={needsAccount}
-                                  onClick={() => toggleMethodActive(id)}
-                                  aria-disabled={needsAccount}
-                                  className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition ${
-                                    needsAccount
-                                      ? 'cursor-not-allowed border border-[#E2E8F0] bg-[#F1F5F9] text-[#94A3B8]'
-                                      : active
-                                        ? 'bg-success text-white hover:bg-[#15803D]'
-                                        : 'border border-[#CBD5E1] bg-white text-[#64748B] hover:border-charcoal'
-                                  }`}
-                                >
-                                  {active ? 'Active' : 'Inactive'}
-                                </button>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={needsAccount}
+                              onClick={() => toggleMethodActive(id)}
+                              aria-disabled={needsAccount}
+                              className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition ${
+                                needsAccount
+                                  ? 'cursor-not-allowed border border-border bg-background text-[#A1A1AA]'
+                                  : active
+                                    ? 'bg-success text-white hover:bg-[#15803D]'
+                                    : 'border border-border bg-white text-[#52525B] hover:border-charcoal'
+                              }`}
+                            >
+                              {active ? 'Active' : 'Inactive'}
+                            </button>
 
-                                <span
-                                  className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
-                                    active
-                                      ? 'bg-[#DCFCE7] text-success'
-                                      : needsAccount
-                                        ? 'bg-[#FEF3C7] text-[#B45309]'
-                                        : 'bg-[#F1F5F9] text-[#64748B]'
-                                  }`}
-                                >
-                                  {active
-                                    ? 'Active in Checkout'
-                                    : needsAccount
-                                      ? 'NEEDS ACCOUNT #'
-                                      : 'Hidden'}
-                                </span>
-                              </div>
-                              {needsAccount && (
-                                <p className="text-[10.5px] font-medium text-[#B45309]">
-                                  Add an account number to activate
-                                </p>
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              aria-label={isExpanded ? `Collapse ${entry.name}` : `Expand ${entry.name}`}
+                              onClick={() => setExpandedPaymentId(isExpanded ? null : id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#52525B] hover:bg-background hover:text-charcoal"
+                            >
+                              {isExpanded ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
                               )}
-                            </div>
-                          </div>
-
-                          {/* Method Title */}
-                          <div className="mt-2.5 min-w-0">
-                            <p className="truncate text-xs font-bold text-charcoal">{entry.name}</p>
-                            <p className="mt-0.5 truncate text-[10.5px] text-[#71717A]">
-                              {entry.nameAm}
-                            </p>
-                          </div>
-
-                          {/* Inputs: Account/Merchant Number and Account Name */}
-                          {!isCod ? (
-                            <div className="mt-3 space-y-2.5">
-                              <div>
-                                <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                                  Account / Merchant Number
-                                </label>
-                                <input
-                                  value={account}
-                                  onChange={(e) => setMethodAccount(id, e.target.value)}
-                                  placeholder={
-                                    id === 'telebirr'
-                                      ? '+251 9... / Telebirr account'
-                                      : id === 'cbe'
-                                        ? '1000... CBE account'
-                                        : isChapa
-                                          ? 'Chapa merchant / account number'
-                                          : `${entry.shortName} account number`
-                                  }
-                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-charcoal focus:border-[#2563EB] focus:outline-none"
-                                />
-                              </div>
-
-                              <div>
-                                <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                                  Account Holder / Business Name
-                                </label>
-                                <input
-                                  value={accountName}
-                                  onChange={(e) => setMethodAccountName(id, e.target.value)}
-                                  placeholder="Belika Online Store PLC"
-                                  className="min-h-[38px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-[#2563EB] focus:outline-none"
-                                />
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-white p-2.5 text-[11px] text-[#52525B]">
-                              Cash on Delivery is available directly for Addis Ababa couriers &amp; store pickup when toggled Active.
-                            </div>
-                          )}
-
-                          {/* Optional Custom Logo Upload Override */}
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB]/70 pt-2.5">
-                            {customLogo ? (
-                              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[#52525B]">
-                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success" />
-                                Custom logo active
-                              </span>
-                            ) : (
-                              <span />
-                            )}
-
-                            <div className="flex items-center gap-1.5">
-                              <label className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[10px] font-semibold text-charcoal hover:border-[#2563EB]">
-                                <ImagePlus className="h-3 w-3 text-[#2563EB]" />
-                                <span>{customLogo ? 'Change Custom Logo' : 'Upload Custom File (Optional)'}</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => void handleUploadPaymentLogo(id, e)}
-                                  className="sr-only"
-                                />
-                              </label>
-
-                              {customLogo && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetPaymentLogo(id)}
-                                  className="inline-flex min-h-[28px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2 text-[10px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                                  title="Revert to official logo"
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                  <span>Use Official Logo</span>
-                                </button>
-                              )}
-                            </div>
+                            </button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        {/* Expanded Account & Logo Editor */}
+                        {isExpanded && (
+                          <div className="space-y-3 border-t border-border bg-background p-4 sm:px-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span className="text-[#71717A]">{entry.nameAm}</span>
+                              <span
+                                className={`font-semibold ${
+                                  active
+                                    ? 'text-success'
+                                    : needsAccount
+                                      ? 'text-accent-strong'
+                                      : 'text-[#71717A]'
+                                }`}
+                              >
+                                {active
+                                  ? 'Active in Checkout'
+                                  : needsAccount
+                                    ? 'Add an account number to activate'
+                                    : 'Hidden at Checkout'}
+                              </span>
+                            </div>
+
+                            {!isCod ? (
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                                    Account / Merchant Number
+                                  </label>
+                                  <input
+                                    value={account}
+                                    onChange={(e) => setMethodAccount(id, e.target.value)}
+                                    placeholder={
+                                      id === 'telebirr'
+                                        ? '+251 9... / Telebirr account'
+                                        : id === 'cbe'
+                                          ? '1000... CBE account'
+                                          : isChapa
+                                            ? 'Chapa merchant / account number'
+                                            : `${entry.shortName} account number`
+                                    }
+                                    className="min-h-[38px] w-full rounded-xl border border-border bg-white px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                                    Account Holder / Business Name
+                                  </label>
+                                  <input
+                                    value={accountName}
+                                    onChange={(e) => setMethodAccountName(id, e.target.value)}
+                                    placeholder="Belika Online Store PLC"
+                                    className="min-h-[38px] w-full rounded-xl border border-border bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="rounded-xl border border-border bg-white p-3 text-xs text-[#52525B]">
+                                Cash on Delivery is available directly for Addis Ababa couriers &amp; store pickup when toggled Active.
+                              </p>
+                            )}
+
+                            {/* Optional Custom Logo Upload Override */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              {customLogo ? (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-success">
+                                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-success" />
+                                  Custom logo active
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-[#71717A]">Official logo active</span>
+                              )}
+
+                              <div className="flex items-center gap-1.5">
+                                <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-white px-3 text-[11px] font-semibold text-charcoal hover:border-accent-strong">
+                                  <ImagePlus className="h-3.5 w-3.5 text-accent-strong" />
+                                  <span>{customLogo ? 'Change Custom Logo' : 'Upload Custom Logo'}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => void handleUploadPaymentLogo(id, e)}
+                                    className="sr-only"
+                                  />
+                                </label>
+
+                                {customLogo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetPaymentLogo(id)}
+                                    className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-[11px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
+                                    title="Revert to official logo"
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                    <span>Use Official Logo</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>
@@ -1551,8 +1668,8 @@ export function StoreSettingsModule({
 
         {/* TAB 3: Channels & Store Call Number */}
         {isOwner && subTab === 'social' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
+          <section className="space-y-4 rounded-2xl border border-border bg-white p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
               <div>
                 <h2 className="text-sm font-bold text-charcoal">
                   {editingBranchTab} · Store Call Number, Telegram & TikTok
@@ -1696,11 +1813,71 @@ export function StoreSettingsModule({
             announcementDraft.endDate,
           );
 
+          const realUploadedCount = products.filter((p) => !isMockupProduct(p.id)).length;
+          const demoMockupCount = products.filter((p) => isMockupProduct(p.id)).length;
+          const hideDemoActive = Boolean(announcementDraft.hideDemoProducts);
+
           return (
             <div className="space-y-5">
+            {/* Storefront Catalog Visibility: Hide Demo Products */}
+            <section className="rounded-2xl border border-border bg-white p-4 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent-strong">
+                      <EyeOff className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-sm font-bold text-charcoal">
+                      {isEn ? 'Storefront Catalog Mode' : 'የመደብር እቃዎች ማሳያ ሁኔታ'}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-bold ${
+                        hideDemoActive ? 'text-success' : 'text-accent-strong'
+                      }`}
+                    >
+                      · {hideDemoActive
+                        ? isEn
+                          ? 'Real Products Only'
+                          : 'እውነተኛ እቃዎች ብቻ'
+                        : isEn
+                          ? 'Showing Demo + Real'
+                          : 'ናሙና እና እውነተኛ እየታዩ ነው'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#52525B]">
+                    {isEn
+                      ? `Hide all ${demoMockupCount} built-in demo items so shoppers only see your ${realUploadedCount} real uploaded products.`
+                      : `ደንበኞች የእርስዎን ${realUploadedCount} እውነተኛ እቃዎች ብቻ እንዲያዩ ${demoMockupCount} የሙከራ ናሙና እቃዎችን ይደብቁ።`}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={savingBranches}
+                  onClick={() => void handleToggleHideDemoProducts(!hideDemoActive)}
+                  className={`inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-bold transition-colors disabled:opacity-50 ${
+                    hideDemoActive
+                      ? 'border border-success/30 bg-[#ECFDF5] text-success hover:bg-[#D1FAE5]'
+                      : 'bg-accent-strong text-white hover:bg-accent-strong-hover'
+                  }`}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>
+                    {hideDemoActive
+                      ? isEn
+                        ? 'Demo Hidden (Tap to Show)'
+                        : 'ናሙና ተደብቋል (ለማሳየት ይንኩ)'
+                      : isEn
+                        ? 'Hide Demo Products'
+                        : 'የሙከራ እቃዎችን ደብቅ'}
+                  </span>
+                </button>
+              </div>
+            </section>
+
             {/* Top Announcement Bar & Mini Promo Cards Editor (Global Storefront) */}
-            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
+            <section className="space-y-5 rounded-2xl border border-border bg-white p-4 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
                 <div className="min-w-0">
                   <h2 className="text-sm font-bold text-charcoal">
                     Top Announcement Bar &amp; Promo Cards
@@ -1727,10 +1904,18 @@ export function StoreSettingsModule({
               {/* A. Top Announcement Bar */}
               <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-xs font-bold text-charcoal">Top Announcement Bar</h3>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${annBadge.cls}`}>
-                      {annBadge.label}
+                    <span
+                      className={`text-[11px] font-bold ${
+                        !announcementDraft.enabled
+                          ? 'text-[#71717A]'
+                          : isWithinScheduleWindow(announcementDraft.startDate, announcementDraft.endDate)
+                            ? 'text-success'
+                            : 'text-accent-strong'
+                      }`}
+                    >
+                      · {annBadge.label}
                     </span>
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-charcoal">
@@ -1862,16 +2047,22 @@ export function StoreSettingsModule({
                         className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-background p-3.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <span
                               className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${cardMeta.swatch}`}
                             >
                               {cardMeta.slot}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cardBadge.cls}`}
+                              className={`text-[11px] font-bold ${
+                                !card.enabled
+                                  ? 'text-[#71717A]'
+                                  : isWithinScheduleWindow(card.startDate, card.endDate)
+                                    ? 'text-success'
+                                    : 'text-accent-strong'
+                              }`}
                             >
-                              {cardBadge.label}
+                              · {cardBadge.label}
                             </span>
                           </div>
                           <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-charcoal">
@@ -2000,8 +2191,8 @@ export function StoreSettingsModule({
               </div>
             </section>
 
-            <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3.5">
+            <section className="space-y-5 rounded-2xl border border-border bg-white p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
                 <div>
                   <h2 className="text-sm font-bold text-charcoal">
                     Belika {editingBranchTab} · Hero Banner, Trending & “Pair This With”
@@ -2166,8 +2357,8 @@ export function StoreSettingsModule({
 
         {/* TAB 4: Promos & Vouchers */}
         {subTab === 'promos' && (
-          <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-            <div className="border-b border-[#E5E7EB] pb-3.5">
+          <section className="space-y-4 rounded-2xl border border-border bg-white p-5 sm:p-6">
+            <div className="border-b border-border pb-3.5">
               <h2 className="text-sm font-bold text-charcoal">Promo & Voucher Code Manager</h2>
               <p className="text-xs text-[#71717A]">
                 Create percentage or ETB checkout vouchers synced live to storefront & mobile app.
@@ -2223,17 +2414,17 @@ export function StoreSettingsModule({
                     className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-background"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-mono text-xs font-bold text-charcoal">{p.code}</span>
-                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
-                          {p.type === 'percent' ? `${p.value}% Off` : `ETB ${p.value} Off`}
+                        <span className="text-[11px] font-bold text-accent-strong tabular-nums">
+                          · {p.type === 'percent' ? `${p.value}% Off` : `ETB ${p.value} Off`}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            p.active ? 'bg-[#DCFCE7] text-success' : 'bg-[#F4F4F5] text-[#71717A]'
+                          className={`text-[11px] font-bold ${
+                            p.active ? 'text-success' : 'text-[#71717A]'
                           }`}
                         >
-                          {p.active ? 'Active' : 'Paused'}
+                          · {p.active ? (isEn ? 'Active' : 'ንቁ') : isEn ? 'Paused' : 'ቆሟል'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-[#71717A]">
@@ -2269,8 +2460,8 @@ export function StoreSettingsModule({
         {/* TAB 5: System Capacity & Downloads */}
         {isOwner && subTab === 'system' && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div className="rounded-2xl border border-border bg-white p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <h2 className="text-sm font-bold text-charcoal">Reports & Mobile Export</h2>
                   <p className="text-xs text-[#71717A]">
@@ -2325,8 +2516,8 @@ export function StoreSettingsModule({
                     <span className="text-xs font-semibold text-[#71717A]">
                       {systemCapacity.freeResources?.database || 'SQLite Persistent Store'}
                     </span>
-                    <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-success">
-                      {Math.max(1, Math.round(systemCapacity.sqliteBytes / 1024))} KB used
+                    <span className="font-mono text-[11px] font-bold text-success tabular-nums">
+                      {Math.max(1, Math.round(systemCapacity.sqliteBytes / 1024))} KB {isEn ? 'used' : 'ጥቅም ላይ የዋለ'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">

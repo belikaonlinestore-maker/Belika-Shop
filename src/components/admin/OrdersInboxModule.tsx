@@ -385,18 +385,15 @@ export function OrdersInboxModule({
   );
 
   return (
-    <div className="min-h-screen bg-background pb-24 text-charcoal">
-      {/* Sticky Header & 4 Unified CRM/Dispatch Sub-Tabs */}
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#FFFFFF]/95 px-4 py-3 backdrop-blur sm:px-6">
+    <div className="min-h-screen overflow-x-hidden bg-background pb-24 text-charcoal">
+      {/* Header & 4 Unified CRM/Dispatch Sub-Tabs */}
+      <header className="border-b border-border bg-[#FFFFFF] px-4 py-3.5 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-2 w-2 rounded-full bg-charcoal" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
-                  {language === 'en' ? 'Fulfillment & CRM Hub' : 'ትዕዛዝ እና ደንበኛ ማዕከል'}
-                </span>
-              </div>
+            <div className="min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent-strong">
+                {language === 'en' ? 'Fulfillment & CRM Hub' : 'ትዕዛዝ እና ደንበኛ ማዕከል'}
+              </span>
               <h1 className="text-lg font-bold tracking-tight text-charcoal sm:text-xl">
                 {subTab === 'orders'
                   ? language === 'en'
@@ -536,7 +533,7 @@ export function OrdersInboxModule({
                       ? 'Search support inquiries by customer, topic, or message…'
                       : 'Search customers by name, phone (+2519…), or email…'
                 }
-                className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-white py-2 pr-9 pl-10 text-xs text-charcoal shadow-[0_1px_2px_rgba(36,36,44,0.03)] focus:border-accent-strong focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-border bg-white py-2 pr-9 pl-10 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -550,9 +547,9 @@ export function OrdersInboxModule({
             </div>
 
             {subTab === 'orders' && newOrderAlertCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5A25A] bg-[#FFF7ED] px-3.5 py-2.5 text-xs text-charcoal">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-border bg-accent-soft px-3.5 py-2.5 text-xs text-charcoal">
                 <div className="flex items-center gap-2 font-semibold">
-                  <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-[#DC2626]" />
+                  <span className="inline-flex h-2 w-2 rounded-full bg-accent-strong" />
                   <span>
                     {language === 'en'
                       ? `${newOrderAlertCount} new ${newOrderAlertCount === 1 ? 'order' : 'orders'} received`
@@ -630,7 +627,7 @@ export function OrdersInboxModule({
         {subTab === 'orders' && (
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredOrders.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-12 text-center lg:col-span-2">
+              <div className="rounded-2xl border border-border bg-white px-5 py-12 text-center lg:col-span-2">
                 <ShoppingBag className="mx-auto h-8 w-8 text-[#A1A1AA]" />
                 <p className="mt-2 text-sm font-bold text-charcoal">
                   {t.noOrders}
@@ -643,14 +640,20 @@ export function OrdersInboxModule({
               filteredOrders.map((order) => {
                 const isBusy = busyOrderId === order.id;
                 const isFocused = focusedOrderId === order.id;
+                const statusLeftBorder =
+                  order.status === 'completed'
+                    ? 'border-l-[3px] border-l-success'
+                    : order.status === 'cancelled'
+                      ? 'border-l-[3px] border-l-[#DC2626]'
+                      : 'border-l-[3px] border-l-accent-strong';
                 return (
                   <article
                     key={order.id}
                     id={`staff-order-${order.id}`}
-                    className={`rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5 ${
+                    className={`min-w-0 overflow-hidden rounded-2xl border bg-white p-3.5 sm:p-5 ${statusLeftBorder} ${
                       isFocused
                         ? 'border-accent-strong ring-2 ring-accent-strong/20'
-                        : 'border-[#E5E7EB]'
+                        : 'border-border'
                     }`}
                   >
                     <div
@@ -663,15 +666,15 @@ export function OrdersInboxModule({
                           setDetailOrderId(order.id);
                         }
                       }}
-                      className="flex cursor-pointer flex-wrap items-start justify-between gap-3 rounded-xl border-b border-[#E5E7EB] pb-3 transition-colors hover:bg-background/70"
+                      className="flex cursor-pointer items-start justify-between gap-2.5 border-b border-border pb-3 transition-colors hover:bg-background/60"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-charcoal">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="truncate font-mono text-xs font-bold text-charcoal">
                             #{order.id}
                           </span>
-                          <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold uppercase text-accent-strong">
-                            {order.fulfillment === 'pickup' ? t.pickup : t.delivery}
+                          <span className="text-[11px] font-semibold text-accent-strong">
+                            · {order.fulfillment === 'pickup' ? t.pickup : t.delivery}
                           </span>
                           <span
                             className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -685,7 +688,7 @@ export function OrdersInboxModule({
                             {order.status}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs font-bold text-charcoal">
+                        <p className="mt-1 truncate text-xs font-bold text-charcoal">
                           {order.customerName} ·{' '}
                           <span className="font-mono font-medium text-[#52525B]">
                             {order.customerPhone}
@@ -702,21 +705,22 @@ export function OrdersInboxModule({
                               {formatPaymentMethodLabel(order.paymentMethod, language)}
                             </span>
                             {order.paymentReference && (
-                              <span className="font-mono text-[11px] text-[#52525B]">
+                              <span className="break-all font-mono text-[11px] text-[#52525B]">
                                 · Ref: {order.paymentReference}
                               </span>
                             )}
                             {order.paymentMethod !== 'cod' && (
                               <span
-                                className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                className={`font-semibold ${
                                   order.paymentStatus === 'merchant_verified' ||
                                   order.paymentStatus === 'gateway_verified'
-                                    ? 'bg-[#DCFCE7] text-success'
+                                    ? 'text-success'
                                     : order.paymentStatus === 'rejected'
-                                      ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                      : 'bg-[#FEF3C7] text-[#92400E]'
+                                      ? 'text-[#DC2626]'
+                                      : 'text-[#92400E]'
                                 }`}
                               >
+                                ·{' '}
                                 {order.paymentStatus === 'merchant_verified' ||
                                 order.paymentStatus === 'gateway_verified'
                                   ? 'Verified'
@@ -729,16 +733,16 @@ export function OrdersInboxModule({
                         )}
                       </div>
 
-                      <div className="shrink-0 text-right tabular-nums">
+                      <div className="max-w-[44%] shrink-0 text-right tabular-nums">
                         <p className="font-mono text-sm font-bold text-charcoal">
                           ETB {order.total.toLocaleString('en-US')}
                         </p>
                         <p className="text-[10px] text-[#71717A]">
-                          {new Date(order.createdAt).toLocaleString()}
+                          {new Date(order.createdAt).toLocaleDateString()}
                         </p>
-                        <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-accent-strong">
-                          <Eye className="h-3 w-3" />
-                          <span>Tap for dispatch details</span>
+                        <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-accent-strong">
+                          <Eye className="h-3 w-3 shrink-0" />
+                          <span>Details</span>
                         </span>
                       </div>
                     </div>
@@ -746,7 +750,7 @@ export function OrdersInboxModule({
                     {/* Delivery Address & GPS Pin */}
                     {order.fulfillment === 'delivery' &&
                       (order.deliveryAddress || order.deliveryCity || order.deliverySubcity) && (
-                        <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
+                        <div className="mt-3 rounded-lg bg-background px-3 py-2 text-xs text-[#52525B]">
                           <p>
                             {order.deliveryProvider ? `[${order.deliveryProvider.toUpperCase()}] ` : ''}
                             {order.deliveryCity ? `${order.deliveryCity} · ` : ''}
@@ -772,7 +776,7 @@ export function OrdersInboxModule({
                       )}
 
                     {/* Clickable Line Items with Full Product Preview */}
-                    <div className="mt-3 space-y-2">
+                    <div className="mt-3 divide-y divide-border border-t border-border">
                       {order.items.map((line) => {
                         const product = products.find((p) => p.id === line.productId);
                         const thumb = getProductThumbnail(product, 0);
@@ -794,17 +798,17 @@ export function OrdersInboxModule({
                                 });
                               }
                             }}
-                            className={`flex items-center gap-3 rounded-xl border border-[#E5E7EB] bg-background p-2.5 transition-colors ${
-                              product ? 'cursor-pointer hover:border-accent-strong hover:bg-white' : ''
+                            className={`flex min-w-0 items-center gap-2.5 py-2.5 transition-colors ${
+                              product ? 'cursor-pointer hover:bg-background/60' : ''
                             }`}
                           >
-                            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
+                            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
                               {thumb ? (
                                 <img
                                   src={thumb}
                                   alt={product?.name ?? 'Item'}
-                                  width={48}
-                                  height={48}
+                                  width={44}
+                                  height={44}
                                   loading="lazy"
                                   decoding="async"
                                   referrerPolicy="no-referrer"
@@ -818,7 +822,7 @@ export function OrdersInboxModule({
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="text-xs font-bold text-charcoal">
+                                <p className="truncate text-xs font-bold text-charcoal">
                                   {product
                                     ? language === 'en'
                                       ? product.name
@@ -826,8 +830,8 @@ export function OrdersInboxModule({
                                     : line.productId}
                                 </p>
                                 {product && (
-                                  <span className="whitespace-nowrap rounded bg-accent-soft px-1.5 py-0.5 text-[9px] font-bold text-accent-strong">
-                                    {product.department}
+                                  <span className="text-[10px] font-semibold text-accent-strong">
+                                    · {product.department}
                                   </span>
                                 )}
                               </div>
@@ -868,7 +872,7 @@ export function OrdersInboxModule({
                                     })
                                   }
                                   aria-label={`Preview ${product.name}`}
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                                 >
                                   <Eye className="h-3 w-3 text-accent-strong" />
                                   <span>View</span>
@@ -878,7 +882,7 @@ export function OrdersInboxModule({
                                     type="button"
                                     onClick={() => onInspectProduct(product.id)}
                                     aria-label={`Edit ${product.name}`}
-                                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
+                                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                                   >
                                     <Pencil className="h-3 w-3" />
                                     <span className="hidden sm:inline">Edit</span>
@@ -893,7 +897,7 @@ export function OrdersInboxModule({
 
                     {/* Transfer Proof */}
                     {order.paymentProofImage && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-accent-soft/50 p-3">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
                         <div className="flex items-center gap-2">
                           <PaymentLogoBadge
                             method={order.paymentMethod}
@@ -908,7 +912,7 @@ export function OrdersInboxModule({
                         <button
                           type="button"
                           onClick={() => setProofModalOrder(order)}
-                          className="min-h-[36px] shrink-0 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
+                          className="min-h-[34px] shrink-0 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                         >
                           Inspect Slip
                         </button>
@@ -917,7 +921,7 @@ export function OrdersInboxModule({
 
                     {/* Assigned Rider */}
                     {order.deliveryRiderName && (
-                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#DCFCE7] bg-[#DCFCE7]/50 px-3 py-2 text-xs text-success">
+                      <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs text-success">
                         <Truck className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           Rider: <strong>{order.deliveryRiderName}</strong> (
@@ -928,7 +932,7 @@ export function OrdersInboxModule({
 
                     {/* Rider Inputs for Confirmed Orders */}
                     {order.status === 'confirmed' && (
-                      <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E5E7EB] bg-background p-3 sm:grid-cols-2">
+                      <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg bg-background p-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-[10px] font-bold uppercase text-[#71717A]">
                             Assign Delivery Rider
@@ -1096,7 +1100,7 @@ export function OrdersInboxModule({
         {subTab === 'messages' && (
           <div className="grid gap-3 md:grid-cols-2">
             {filteredMessages.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white px-5 py-12 text-center md:col-span-2">
+              <div className="rounded-2xl border border-border bg-white px-5 py-12 text-center md:col-span-2">
                 <MessageSquare className="mx-auto h-8 w-8 text-[#A1A1AA]" />
                 <p className="mt-2 text-sm font-bold text-charcoal">
                   No customer inquiries recorded
@@ -1109,9 +1113,9 @@ export function OrdersInboxModule({
               filteredMessages.map((msg) => (
                 <article
                   key={msg.id}
-                  className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5"
+                  className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-border bg-white p-4 sm:p-5"
                 >
-                  <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+                  <div className="flex items-start justify-between gap-2 border-b border-border pb-2.5">
                     <div>
                       <h3 className="text-xs font-bold text-charcoal">
                         {msg.customerName} ·{' '}
@@ -1145,12 +1149,12 @@ export function OrdersInboxModule({
                     </span>
                   </div>
 
-                  <p className="rounded-xl border border-[#E5E7EB] bg-background p-3 text-xs text-charcoal">
+                  <p className="rounded-lg bg-background px-3 py-2.5 text-xs text-charcoal">
                     {msg.message}
                   </p>
 
                   {msg.reply && (
-                    <div className="rounded-xl bg-accent-soft p-3 text-xs text-accent-strong">
+                    <div className="rounded-lg bg-accent-soft px-3 py-2.5 text-xs text-accent-strong">
                       <strong>Staff Reply:</strong> {msg.reply}
                     </div>
                   )}
@@ -1162,7 +1166,7 @@ export function OrdersInboxModule({
                         setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
                       }
                       placeholder="Write customer reply…"
-                      className="min-h-[40px] flex-1 rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                      className="min-h-[40px] flex-1 rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1195,19 +1199,19 @@ export function OrdersInboxModule({
         {subTab === 'customers' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
+              <div className="rounded-2xl border border-border bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Total Customers</p>
                 <p className="mt-1 font-mono text-xl font-bold text-charcoal tabular-nums">
                   {registeredCustomers.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
+              <div className="rounded-2xl border border-border bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Active Accounts</p>
                 <p className="mt-1 font-mono text-xl font-bold text-success tabular-nums">
                   {registeredCustomers.filter((c) => c.active !== false).length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
+              <div className="rounded-2xl border border-border bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Repeat Buyers</p>
                 <p className="mt-1 font-mono text-xl font-bold text-accent-strong tabular-nums">
                   {
@@ -1217,7 +1221,7 @@ export function OrdersInboxModule({
                   }
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
+              <div className="rounded-2xl border border-border bg-white p-4">
                 <p className="text-[11px] font-semibold text-[#71717A]">Customer Gross LTV</p>
                 <p className="mt-1 font-mono text-xl font-bold text-charcoal tabular-nums">
                   ETB {totalCustomerLtv.toLocaleString('en-US')}
@@ -1226,7 +1230,7 @@ export function OrdersInboxModule({
             </div>
 
             {filteredCustomers.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white p-12 text-center">
+              <div className="rounded-2xl border border-border bg-white p-12 text-center">
                 <Users className="mx-auto h-8 w-8 text-[#A1A1AA]" />
                 <p className="mt-2 text-sm font-bold text-charcoal">
                   {searchQuery ? 'No matching customer accounts' : 'No registered customers yet'}
@@ -1236,10 +1240,10 @@ export function OrdersInboxModule({
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-border bg-white">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E5E7EB] bg-background text-[11px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
+                    <thead className="border-b border-border bg-background text-[11px] font-bold uppercase tracking-[0.06em] text-[#71717A]">
                       <tr>
                         <th className="px-4 py-3 sm:px-5">Customer</th>
                         <th className="px-4 py-3 sm:px-5">Contact</th>
@@ -1332,7 +1336,7 @@ export function OrdersInboxModule({
 
         {/* ================= RESTOCK WAITLIST ================= */}
         {subTab === 'waitlist' && (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-5">
+          <div className="rounded-2xl border border-border bg-white p-4 sm:p-5">
             <WaitlistManager
               mode="staff"
               language={language}

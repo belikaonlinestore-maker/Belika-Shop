@@ -1641,11 +1641,44 @@ export class BelikaStoreDatabase {
 
   // Categories
   private seedCategoriesIfEmpty() {
-    const row = this.db.prepare('SELECT COUNT(1) as cnt FROM categories').get() as
-      | { cnt?: number }
-      | undefined;
-    if (Number(row?.cnt ?? 0) === 0) {
+    const existing = this.getCategories();
+    if (existing.length === 0) {
       this.saveCategories(DEFAULT_CATEGORIES);
+      return;
+    }
+
+    const existingById = new Map(existing.map((c) => [c.id, c]));
+    let changed = false;
+
+    const mergedBuiltins: StoreCategory[] = DEFAULT_CATEGORIES.map((def) => {
+      const cur = existingById.get(def.id);
+      if (!cur) {
+        changed = true;
+        return def;
+      }
+      const curSubs = Array.isArray(cur.subcategories) ? cur.subcategories : [];
+      const combinedSubs = Array.from(new Set([...def.subcategories, ...curSubs]));
+      if (
+        !cur.isCustom &&
+        (cur.name !== def.name ||
+          cur.nameAm !== def.nameAm ||
+          cur.department !== def.department ||
+          combinedSubs.length !== curSubs.length)
+      ) {
+        changed = true;
+        return {
+          ...def,
+          subcategories: combinedSubs,
+        };
+      }
+      return cur;
+    });
+
+    const builtinIds = new Set(DEFAULT_CATEGORIES.map((d) => d.id));
+    const extras = existing.filter((c) => !builtinIds.has(c.id));
+
+    if (changed) {
+      this.saveCategories([...mergedBuiltins, ...extras]);
     }
   }
 
@@ -2320,7 +2353,7 @@ export class BelikaStoreDatabase {
     const rows = this.db
       .prepare(
         `SELECT email, identifier FROM accounts
-         WHERE role = 'owner' AND COALESCE(status, 'active') = 'active'`,
+         WHERE role = 'owner' AND active = 1`,
       )
       .all() as Array<{ email?: string | null; identifier?: string | null }>;
     const emails = new Set<string>();

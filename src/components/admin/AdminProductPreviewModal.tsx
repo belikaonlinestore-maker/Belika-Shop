@@ -9,12 +9,15 @@ import {
   ShieldAlert,
   Store,
   Tag,
+  Trash2,
+  Upload,
   X,
   XCircle,
 } from 'lucide-react';
 import {
   colorSwatchHex,
   Department,
+  isMockupProduct,
   Language,
   Product,
 } from '../../data/belikaCatalog';
@@ -32,6 +35,8 @@ export interface AdminProductPreviewModalProps {
   } | null;
   onClose: () => void;
   onEdit?: (product: Product) => void;
+  onDeleteProduct?: (productId: string) => Promise<{ ok: boolean; message?: string } | void>;
+  onLoadIntoStudio?: (product: Product) => void;
   onApproveProduct?: (
     productId: string,
     decision: 'approved' | 'rejected',
@@ -47,6 +52,8 @@ export function AdminProductPreviewModal({
   focusVariant = null,
   onClose,
   onEdit,
+  onDeleteProduct,
+  onLoadIntoStudio,
   onApproveProduct,
   onToast,
 }: AdminProductPreviewModalProps) {
@@ -55,6 +62,8 @@ export function AdminProductPreviewModal({
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [busyDecision, setBusyDecision] = useState<'approved' | 'rejected' | null>(null);
+  const [confirmDeleteProduct, setConfirmDeleteProduct] = useState(false);
+  const [deletingProduct, setDeletingProduct] = useState(false);
 
   const variants = product?.variants ?? [];
   const totalStock = useMemo(
@@ -489,6 +498,20 @@ export function AdminProductPreviewModal({
             </>
           )}
 
+          {onLoadIntoStudio && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLoadIntoStudio(product);
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-background px-3.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
+            >
+              <Upload className="h-3.5 w-3.5 text-accent-strong" />
+              <span>{language === 'en' ? 'Load into Studio' : 'ወደ ማዘጋጃ ቅጽ'}</span>
+            </button>
+          )}
+
           {onEdit && (
             <button
               type="button"
@@ -499,8 +522,54 @@ export function AdminProductPreviewModal({
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-4 text-xs font-semibold text-charcoal hover:border-accent-strong"
             >
               <Pencil className="h-3.5 w-3.5 text-accent-strong" />
-              <span>Edit Item</span>
+              <span>{language === 'en' ? 'Edit Item' : 'አርም'}</span>
             </button>
+          )}
+
+          {!isMockupProduct(product.id) && onDeleteProduct && (
+            <>
+              {!confirmDeleteProduct ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteProduct(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{language === 'en' ? 'Delete' : 'ሰርዝ'}</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={deletingProduct}
+                    onClick={async () => {
+                      setDeletingProduct(true);
+                      await onDeleteProduct(product.id);
+                      setDeletingProduct(false);
+                      onClose();
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#DC2626] px-3 text-xs font-bold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                  >
+                    <span>
+                      {deletingProduct
+                        ? language === 'en'
+                          ? 'Deleting…'
+                          : 'በመሰረዝ ላይ…'
+                        : language === 'en'
+                          ? 'Confirm Delete?'
+                          : 'እርግጠኛ ነዎት?'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteProduct(false)}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B]"
+                  >
+                    {language === 'en' ? 'Cancel' : 'ተው'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <button
@@ -508,7 +577,7 @@ export function AdminProductPreviewModal({
             onClick={onClose}
             className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-[#52525B] hover:border-charcoal hover:text-charcoal"
           >
-            Close
+            {language === 'en' ? 'Close' : 'ዝጋ'}
           </button>
         </div>
       </div>

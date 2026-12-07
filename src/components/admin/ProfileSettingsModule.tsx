@@ -5,6 +5,8 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   KeyRound,
@@ -113,6 +115,8 @@ export function ProfileSettingsModule({
   const [verifyCode, setVerifyCode] = useState('');
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [verifyDevCode, setVerifyDevCode] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   useEffect(() => {
     setName(currentUser.name);
@@ -402,7 +406,7 @@ export function ProfileSettingsModule({
             <div className="min-w-0">
               <p className="text-xs font-medium text-accent-strong">
                 {isEn ? 'Executive Account' : 'የአስተዳዳሪ መለያ'}
-                <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
+                <span className="mx-1.5 text-[#A1A1AA]" aria-hidden="true">·</span>
                 <span className="text-[#52525B]">{branchLabel}</span>
               </p>
               <h1 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-charcoal [text-wrap:balance] sm:text-[1.85rem]">
@@ -438,13 +442,12 @@ export function ProfileSettingsModule({
           </div>
         )}
 
-        {/* Executive Identity Sheet (Single Elevation, Zero Pills) */}
-        <section className="overflow-hidden rounded-xl border border-accent-border bg-[#FFFFFF]">
-          <div className="h-1.5 w-full bg-charcoal" />
-          <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        {/* Executive Identity Hero Card (Dark Charcoal Anchor) */}
+        <section className="overflow-hidden rounded-2xl bg-charcoal p-4 text-white sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
-              <div className="relative h-[72px] w-[72px] shrink-0 sm:h-20 sm:w-20">
-                <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-xl border border-accent-border bg-charcoal font-display text-2xl font-bold text-white">
+              <div className="relative h-[68px] w-[68px] shrink-0 sm:h-[76px] sm:w-[76px]">
+                <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-white/10 font-display text-2xl font-bold text-white ring-2 ring-accent/80">
                   {avatarUrl ? (
                     <img
                       src={avatarUrl}
@@ -458,7 +461,7 @@ export function ProfileSettingsModule({
                 </div>
                 <label
                   htmlFor={avatarInputId}
-                  className={`absolute -right-1.5 -bottom-1.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-2 border-[#FFFFFF] bg-charcoal text-white transition-colors hover:bg-charcoal ${
+                  className={`absolute -right-1.5 -bottom-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border-2 border-charcoal bg-accent text-charcoal transition-colors hover:bg-white ${
                     savingAvatar ? 'pointer-events-none opacity-60' : ''
                   }`}
                   title={isEn ? 'Upload profile photo' : 'ፎቶ ይጫኑ'}
@@ -475,34 +478,17 @@ export function ProfileSettingsModule({
               </div>
 
               <div className="min-w-0 flex-1">
-                <h2 className="truncate font-display text-2xl font-bold leading-tight text-charcoal">
+                <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+                  {jobTitle || (isOwner ? 'Store Owner' : 'Branch Merchant')}
+                  <span className="mx-1.5 text-white/40" aria-hidden="true">·</span>
+                  <span className="text-white/80">{branchLabel}</span>
+                </p>
+                <h2 className="mt-0.5 truncate font-display text-xl font-bold leading-tight text-white sm:text-2xl">
                   {name || currentUser.name}
                 </h2>
-                <p className="mt-1 truncate text-xs font-medium text-accent-strong">
-                  {jobTitle || (isOwner ? 'Store Owner' : 'Branch Merchant')}
-                  <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
-                  <span className="text-[#52525B]">{branchLabel}</span>
-                </p>
-                <p className="mt-0.5 truncate font-mono text-[11px] text-[#52525B] tabular-nums">
+                <p className="mt-1 truncate font-mono text-[11px] text-white/75 tabular-nums">
                   {currentUser.email || currentUser.identifier}
                   {currentUser.phone ? ` · ${currentUser.phone}` : ''}
-                </p>
-                <p className="mt-1 text-[11px] text-[#71717A] tabular-nums">
-                  {currentUser.emailVerified === true ? (
-                    <span className="font-medium text-[#16A34A]">
-                      {isEn ? 'Verified email' : 'የተረጋገጠ ኢሜይል'}
-                    </span>
-                  ) : (
-                    <span>{isEn ? 'Email unverified' : 'ያልተረጋገጠ ኢሜይል'}</span>
-                  )}
-                  {lastLoginLabel && (
-                    <>
-                      <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
-                      <span>
-                        {isEn ? 'Last sign-in' : 'የመጨረሻ መግቢያ'} {lastLoginLabel}
-                      </span>
-                    </>
-                  )}
                 </p>
               </div>
             </div>
@@ -512,7 +498,7 @@ export function ProfileSettingsModule({
                 <button
                   type="button"
                   onClick={onGoToStaff}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-charcoal px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-strong sm:flex-none"
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-4 text-xs font-bold text-charcoal transition-colors hover:bg-white sm:flex-none"
                 >
                   <span>{isEn ? 'Open Admin Studio' : 'ስቱዲዮ ክፈት'}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -523,7 +509,7 @@ export function ProfileSettingsModule({
                   type="button"
                   disabled={savingAvatar}
                   onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-medium text-[#DC2626] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] disabled:opacity-50"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{isEn ? 'Remove photo' : 'ፎቶ አስወግድ'}</span>
@@ -531,26 +517,58 @@ export function ProfileSettingsModule({
               )}
             </div>
           </div>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-white/70 tabular-nums">
+            <span className={currentUser.emailVerified === true ? 'font-medium text-[#6EE7B7]' : ''}>
+              {currentUser.emailVerified === true
+                ? isEn
+                  ? 'Verified account'
+                  : 'የተረጋገጠ መለያ'
+                : isEn
+                  ? 'Email unverified'
+                  : 'ኢሜይል አልተረጋገጠም'}
+            </span>
+            {lastLoginLabel && (
+              <span>
+                {isEn ? 'Last sign-in' : 'የመጨረሻ መግቢያ'} {lastLoginLabel}
+              </span>
+            )}
+          </div>
         </section>
 
-        {/* Main 2-Column Desktop Grid / Clean Mobile Stack */}
+        {/* Main 2-Column Desktop Grid / Clean Collapsible Mobile Stack */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-          {/* Left Column (7/12): Identity & Security Forms */}
-          <div className="space-y-4 lg:col-span-7">
-            {/* Personal & Contact Details */}
-            <section className="rounded-xl border border-border bg-[#FFFFFF] p-4 sm:p-5">
-              <div className="border-b border-border pb-3">
-                <h3 className="text-sm font-semibold text-charcoal">
-                  {isEn ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
-                </h3>
-                <p className="mt-0.5 text-xs text-[#71717A]">
-                  {isEn
-                    ? 'Displayed on order verifications, staff handoffs, and audit history.'
-                    : 'በትዕዛዝ ማረጋገጫዎች እና በሰራተኞች ማውጫ ላይ የሚታይ።'}
-                </p>
-              </div>
+          {/* Left Column (7/12): Collapsible Identity & Security Settings */}
+          <div className="space-y-3 lg:col-span-7">
+            {/* Personal & Contact Details (Collapsible Row) */}
+            <section className="overflow-hidden rounded-xl border border-border bg-[#FFFFFF]">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((prev) => !prev)}
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-background sm:px-5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background text-charcoal">
+                    <User className="h-4 w-4 text-accent-strong" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-semibold text-charcoal">
+                      {isEn ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
+                    </h3>
+                    <p className="truncate text-xs text-[#71717A]">
+                      {name || currentUser.name} · {email || phone || currentUser.identifier}
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-strong">
+                  <span>{detailsOpen ? (isEn ? 'Close' : 'ዝጋ') : isEn ? 'Edit' : 'አስተካክል'}</span>
+                  {detailsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </span>
+              </button>
 
-              <form onSubmit={(e) => void handleSaveProfile(e)} className="mt-4 space-y-3.5">
+              {detailsOpen && (
+                <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-3.5 border-t border-border p-4 sm:p-5">
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label
@@ -658,29 +676,44 @@ export function ProfileSettingsModule({
                   </button>
                 </div>
               </form>
+              )}
             </section>
 
-            {/* Security & Password / PIN */}
-            <section className="rounded-xl border border-border bg-[#FFFFFF] p-4 sm:p-5">
-              <div className="flex items-center gap-2.5 border-b border-border pb-3">
-                <KeyRound className="h-4 w-4 shrink-0 text-accent-strong" />
-                <div>
-                  <h3 className="text-sm font-semibold text-charcoal">
-                    {isEn ? 'Password & Security' : 'የይለፍ ቃል እና ደህንነት'}
-                  </h3>
-                  <p className="text-xs text-[#71717A]">
-                    {isOwner
-                      ? isEn
-                        ? 'Minimum 10 characters required for new Owner passwords.'
-                        : 'ለአዲስ የባለቤት የይለፍ ቃል ቢያንስ 10 ቁምፊ ያስፈልጋል።'
-                      : isEn
-                        ? 'Update your branch merchant password or quick PIN (6+ chars).'
-                        : 'የይለፍ ቃል ወይም ፈጣን PIN ይቀይሩ (6+ ቁምፊ)።'}
-                  </p>
+            {/* Security & Password / PIN (Collapsible Row) */}
+            <section className="overflow-hidden rounded-xl border border-border bg-[#FFFFFF]">
+              <button
+                type="button"
+                aria-expanded={securityOpen}
+                onClick={() => setSecurityOpen((prev) => !prev)}
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-background sm:px-5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background text-charcoal">
+                    <KeyRound className="h-4 w-4 text-accent-strong" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-semibold text-charcoal">
+                      {isEn ? 'Password & Security' : 'የይለፍ ቃል እና ደህንነት'}
+                    </h3>
+                    <p className="truncate text-xs text-[#71717A]">
+                      {isOwner
+                        ? isEn
+                          ? 'Update Owner password (10+ characters)'
+                          : 'የባለቤት የይለፍ ቃል ይቀይሩ (10+ ቁምፊ)'
+                        : isEn
+                          ? 'Update merchant password or quick PIN (6+ chars)'
+                          : 'የይለፍ ቃል ወይም PIN ይቀይሩ (6+ ቁምፊ)'}
+                    </p>
+                  </div>
                 </div>
-              </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-strong">
+                  <span>{securityOpen ? (isEn ? 'Close' : 'ዝጋ') : isEn ? 'Update' : 'ቀይር'}</span>
+                  {securityOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </span>
+              </button>
 
-              <form onSubmit={(e) => void handleSavePassword(e)} className="mt-4 space-y-3.5">
+              {securityOpen && (
+              <form onSubmit={(e) => void handleSavePassword(e)} className="space-y-3.5 border-t border-border p-4 sm:p-5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label
@@ -781,6 +814,7 @@ export function ProfileSettingsModule({
                   </button>
                 </div>
               </form>
+              )}
             </section>
           </div>
 
@@ -819,12 +853,12 @@ export function ProfileSettingsModule({
                     <dt className="text-[#71717A]">{isEn ? 'Email Status' : 'የኢሜይል ሁኔታ'}</dt>
                     <dd
                       className={`inline-flex items-center gap-1 font-semibold ${
-                        currentUser.emailVerified === true ? 'text-[#16A34A]' : 'text-[#52525B]'
+                        currentUser.emailVerified === true ? 'text-success' : 'text-[#52525B]'
                       }`}
                     >
                       {currentUser.emailVerified === true ? (
                         <>
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                           <span>{isEn ? 'Verified' : 'ተረጋግጧል'}</span>
                         </>
                       ) : (
@@ -941,7 +975,7 @@ export function ProfileSettingsModule({
                 {isOwner ? (
                   OWNER_CAPABILITIES.map((cap) => (
                     <li key={cap.key} className="flex items-center gap-2.5 py-2 text-charcoal">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-success" />
                       <span>{isEn ? cap.en : cap.am}</span>
                     </li>
                   ))

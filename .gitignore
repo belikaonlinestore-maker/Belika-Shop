@@ -19,6 +19,7 @@ belika-backups/
 .belika-keys/
 backup-audit.log
 .expo/
+uploads/
 *.zip
 
 

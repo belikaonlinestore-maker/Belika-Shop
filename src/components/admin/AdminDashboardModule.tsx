@@ -24,7 +24,6 @@ import {
   Sparkles,
   Store,
   Tag,
-  TrendingUp,
   Truck,
   Users,
   X,
@@ -85,7 +84,7 @@ export interface AdminDashboardModuleProps {
     tab: AdminModuleTab,
     options?: {
       ordersSubTab?: 'orders' | 'messages' | 'customers' | 'waitlist';
-      inventorySubTab?: 'catalog' | 'pos' | 'categories';
+      inventorySubTab?: 'upload' | 'stocks' | 'pos';
       storeSubTab?: 'location' | 'payments' | 'social' | 'hero' | 'promos' | 'system';
       approvalFilter?: 'all' | 'pending_approval' | 'rejected';
       lowStockOnly?: boolean;
@@ -311,6 +310,36 @@ export function AdminDashboardModule({
         ? Math.min(100, Math.round((uniqueBuyerContacts.size / baseAudience) * 100))
         : 0;
 
+    // Real 7-day daily revenue bars grounded in scopedOrders + scopedShopSales (for hero sparkline)
+    const nowDay = new Date();
+    nowDay.setHours(0, 0, 0, 0);
+    const todayStart = nowDay.getTime();
+    const dayBuckets = Array.from({ length: 7 }, (_, idx) => {
+      const dStart = todayStart - (6 - idx) * 86400000;
+      const dEnd = dStart + 86400000;
+      const dayLabel = new Date(dStart).toLocaleDateString('en-US', { weekday: 'narrow' });
+      const ordSum = scopedOrders
+        .filter((o) => {
+          if (o.status === 'cancelled') return false;
+          const ts = Date.parse(o.createdAt);
+          return Number.isFinite(ts) && ts >= dStart && ts < dEnd;
+        })
+        .reduce((sum, o) => sum + o.total, 0);
+      const posSum = scopedShopSales
+        .filter((s) => {
+          if (s.voided) return false;
+          const ts = Date.parse(s.createdAt);
+          return Number.isFinite(ts) && ts >= dStart && ts < dEnd;
+        })
+        .reduce((sum, s) => sum + s.totalAmount, 0);
+      return { dayLabel, total: ordSum + posSum };
+    });
+    const maxDayRev = Math.max(...dayBuckets.map((b) => b.total), 1);
+    const dailyRevenueBars = dayBuckets.map((b) => ({
+      ...b,
+      pct: b.total > 0 ? Math.max(18, Math.round((b.total / maxDayRev) * 100)) : 10,
+    }));
+
     return {
       totalRevenue,
       onlineRevenue,
@@ -327,8 +356,9 @@ export function AdminDashboardModule({
       fulfillmentRate,
       conversionRate,
       uniqueBuyerCount: uniqueBuyerContacts.size,
+      dailyRevenueBars,
     };
-  }, [dateFilteredOrders, dateFilteredShopSales, registeredCustomers.length]);
+  }, [dateFilteredOrders, dateFilteredShopSales, registeredCustomers.length, scopedOrders, scopedShopSales]);
 
   // Action-Required Queue Items
   const pendingApprovalProducts = useMemo(
@@ -511,13 +541,13 @@ export function AdminDashboardModule({
       onNavigateTab('orders', { ordersSubTab: 'messages', focusedOrderId: alert.orderId });
     } else if (alert.kind === 'approval') {
       onNavigateTab('inventory', {
-        inventorySubTab: 'catalog',
+        inventorySubTab: 'stocks',
         approvalFilter: 'pending_approval',
       });
     } else if (alert.kind === 'sale') {
       onNavigateTab('inventory', { inventorySubTab: 'pos' });
     } else if (alert.kind === 'stock') {
-      onNavigateTab('inventory', { inventorySubTab: 'catalog', lowStockOnly: true });
+      onNavigateTab('inventory', { inventorySubTab: 'stocks', lowStockOnly: true });
     } else if (alert.kind === 'waitlist') {
       onNavigateTab('orders', { ordersSubTab: 'waitlist' });
     } else {
@@ -548,7 +578,7 @@ export function AdminDashboardModule({
                   : language === 'en'
                     ? 'Branch Merchant'
                     : 'ነጋዴ'}
-                <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
+                <span className="mx-1.5 text-[#A1A1AA]" aria-hidden="true">·</span>
                 <span className="text-[#52525B]">
                   {scopedBranch
                     ? `Belika ${scopedBranch}`
@@ -680,143 +710,142 @@ export function AdminDashboardModule({
             </div>
           </div>
         </section>
-        </div>
 
-        {/* 1. Full-Bleed Hairline-Ruled 2x2 KPI Grid (4x1 on Desktop) — Zero Clipping */}
+        {/* 1. Signature Charcoal Hero Card + Crisp 3-Column Metrics Strip */}
         <section
           aria-label={language === 'en' ? 'Key Performance Indicators' : 'ዋና አመልካቾች'}
-          className="overflow-hidden rounded-xl border border-border bg-[#FFFFFF]"
+          className="space-y-3"
         >
-          <div className="grid grid-cols-2 divide-border lg:grid-cols-4">
-            {/* KPI 1: Gross Revenue */}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-              className="group flex min-h-[106px] flex-col justify-between border-r border-b border-border p-3.5 text-left transition-colors hover:bg-background sm:p-4 lg:border-b-0"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-[11px] font-medium text-[#52525B]">
-                  {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-[#16A34A]">
-                  <TrendingUp className="h-3 w-3" />
-                  <span>{language === 'en' ? 'Live' : 'ቀጥታ'}</span>
-                </span>
+          {/* Signature Charcoal Revenue Showcase Card */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
+            className="group w-full rounded-2xl bg-charcoal p-4 text-left text-white transition-colors hover:bg-[#2C2C36] sm:p-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
+                    {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
+                  </span>
+                  <span className="text-[11px] text-white/60">
+                    · {scopedBranch ? `Belika ${scopedBranch}` : language === 'en' ? 'All Shops' : 'ሁሉም'}
+                  </span>
+                </div>
+                <p className="mt-1.5 font-mono text-[1.75rem] font-bold leading-none tracking-tight text-white tabular-nums sm:text-[2.15rem]">
+                  <span className="mr-1.5 text-sm font-semibold text-white/65 sm:text-base">ETB</span>
+                  {metrics.totalRevenue.toLocaleString('en-US')}
+                </p>
+                <p className="mt-2 truncate text-[11px] text-white/75 tabular-nums">
+                  {language === 'en' ? 'Online' : 'ኦንላይን'} {metrics.onlineRevenue.toLocaleString('en-US')}
+                  <span className="mx-1.5 text-white/35">·</span>
+                  POS {metrics.walkInRevenue.toLocaleString('en-US')}
+                </p>
               </div>
-              <p className="mt-1.5 truncate font-mono text-[1.15rem] font-bold tracking-tight text-charcoal tabular-nums sm:text-2xl">
-                <span className="mr-1 text-[11px] font-semibold text-[#71717A] sm:text-xs">ETB</span>
-                {metrics.totalRevenue.toLocaleString('en-US')}
-              </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
-                {language === 'en' ? 'Onl' : 'ኦንላይን'} {metrics.onlineRevenue.toLocaleString('en-US')}
-                <span className="mx-1 text-accent" aria-hidden="true">·</span>
-                POS {metrics.walkInRevenue.toLocaleString('en-US')}
-              </p>
-            </button>
 
-            {/* KPI 2: Active Orders */}
+              {/* 7-Day Real Revenue Bars */}
+              <div className="flex shrink-0 flex-col items-end justify-between self-stretch">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/75 group-hover:text-accent">
+                  <span>{hubDateRange === 'today' ? (language === 'en' ? 'Today' : 'ዛሬ') : hubDateRange === '7d' ? '7d' : '30d'}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-accent" />
+                </span>
+                <div
+                  aria-label={language === 'en' ? '7-day revenue trend' : 'የ7 ቀናት ሽያጭ'}
+                  className="mt-2 flex h-11 items-end gap-1.5"
+                >
+                  {metrics.dailyRevenueBars.map((bar, idx) => (
+                    <div key={`rev-bar-${idx}`} className="flex flex-col items-center gap-1">
+                      <div className="flex h-8 w-2.5 items-end rounded-sm bg-white/10 overflow-hidden">
+                        <div
+                          style={{ height: `${bar.pct}%` }}
+                          title={`ETB ${bar.total.toLocaleString('en-US')}`}
+                          className={`w-full rounded-sm transition-all ${
+                            bar.total > 0 ? 'bg-accent' : 'bg-white/20'
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[9px] font-medium text-white/50">{bar.dayLabel}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </button>
+
+          {/* Crisp 3-Metric Hairline Strip */}
+          <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border border-border bg-[#FFFFFF]">
+            {/* Active Orders */}
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-              className="group flex min-h-[106px] flex-col justify-between border-b border-border p-3.5 text-left transition-colors hover:bg-background sm:p-4 lg:border-r lg:border-b-0"
+              className="flex min-w-0 flex-col justify-between p-3 text-left transition-colors hover:bg-background sm:p-4"
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-[11px] font-medium text-[#52525B]">
-                  {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
-                </span>
-                <span
-                  className={`shrink-0 whitespace-nowrap text-[10px] font-semibold tabular-nums ${
-                    metrics.requestedCount > 0 ? 'text-[#D97706]' : 'text-[#16A34A]'
-                  }`}
-                >
-                  {metrics.requestedCount > 0
-                    ? `${metrics.requestedCount} ${language === 'en' ? 'new' : 'አዲስ'}`
-                    : language === 'en'
-                      ? 'On track'
-                      : 'በጥሩ'}
-                </span>
-              </div>
-              <p className="mt-1.5 font-mono text-[1.15rem] font-bold tracking-tight text-charcoal tabular-nums sm:text-2xl">
+              <span className="truncate text-[11px] font-medium text-[#71717A]">
+                {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
+              </span>
+              <p className="mt-1 font-mono text-lg font-bold tracking-tight text-charcoal tabular-nums sm:text-xl">
                 {metrics.activeOrdersCount}
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
-                {metrics.confirmedCount} {language === 'en' ? 'pack' : 'ዝግጅት'}
-                <span className="mx-1 text-accent" aria-hidden="true">·</span>
-                {metrics.outForDeliveryCount} {language === 'en' ? 'transit' : 'በመንገድ'}
+              <p
+                className={`mt-1 truncate text-[10.5px] tabular-nums sm:text-[11px] ${
+                  metrics.requestedCount > 0 ? 'font-semibold text-accent-strong' : 'text-[#71717A]'
+                }`}
+              >
+                {metrics.requestedCount > 0
+                  ? `${metrics.requestedCount} ${language === 'en' ? 'new' : 'አዲስ'}`
+                  : `${metrics.confirmedCount + metrics.outForDeliveryCount} ${language === 'en' ? 'active' : 'ንቁ'}`}
               </p>
             </button>
 
-            {/* KPI 3: Pending Payouts & Stock Conflicts */}
+            {/* Pending Payouts */}
             <button
               type="button"
               onClick={() => {
                 setQueueFilter('payments');
                 setQueueOpen(true);
               }}
-              className="group flex min-h-[106px] flex-col justify-between border-r border-border p-3.5 text-left transition-colors hover:bg-background sm:p-4"
+              className="flex min-w-0 flex-col justify-between p-3 text-left transition-colors hover:bg-background sm:p-4"
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-[11px] font-medium text-[#52525B]">
-                  {language === 'en' ? 'Pending Payouts' : 'ክፍያ ማጣሪያ'}
-                </span>
-                <span
-                  className={`shrink-0 whitespace-nowrap text-[10px] font-semibold tabular-nums ${
-                    stockConflictOrders.length > 0
-                      ? 'text-[#DC2626]'
-                      : metrics.pendingVerificationOrders.length > 0
-                        ? 'text-[#D97706]'
-                        : 'text-[#16A34A]'
-                  }`}
-                >
-                  {stockConflictOrders.length > 0
-                    ? `${stockConflictOrders.length} ${language === 'en' ? 'conflict' : 'ግጭት'}`
-                    : metrics.pendingVerificationOrders.length > 0
-                      ? `${metrics.pendingVerificationOrders.length} ${language === 'en' ? 'checks' : 'ማጣሪያ'}`
-                      : language === 'en'
-                        ? 'Clear'
-                        : 'ንጹህ'}
-                </span>
-              </div>
-              <p className="mt-1.5 truncate font-mono text-[1.15rem] font-bold tracking-tight text-charcoal tabular-nums sm:text-2xl">
-                <span className="mr-1 text-[11px] font-semibold text-[#71717A] sm:text-xs">ETB</span>
+              <span className="truncate text-[11px] font-medium text-[#71717A]">
+                {language === 'en' ? 'Pending' : 'ክፍያ ማጣሪያ'}
+              </span>
+              <p className="mt-1 truncate font-mono text-lg font-bold tracking-tight text-charcoal tabular-nums sm:text-xl">
+                <span className="mr-0.5 text-[10px] font-semibold text-[#71717A] sm:text-xs">ETB </span>
                 {metrics.pendingPayoutAmount.toLocaleString('en-US')}
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#71717A]">
+              <p
+                className={`mt-1 truncate text-[10.5px] tabular-nums sm:text-[11px] ${
+                  stockConflictOrders.length > 0
+                    ? 'font-semibold text-[#DC2626]'
+                    : metrics.pendingVerificationOrders.length > 0
+                      ? 'font-semibold text-accent-strong'
+                      : 'text-success'
+                }`}
+              >
                 {stockConflictOrders.length > 0
-                  ? language === 'en'
-                    ? 'Paid Chapa stock check'
-                    : 'የቻፓ ክምችት ማጣሪያ'
+                  ? `${stockConflictOrders.length} ${language === 'en' ? 'conflict' : 'ግጭት'}`
                   : metrics.pendingVerificationOrders.length > 0
-                    ? language === 'en'
-                      ? 'Transfers awaiting review'
-                      : 'ማረጋገጫ የሚጠብቁ'
+                    ? `${metrics.pendingVerificationOrders.length} ${language === 'en' ? 'to verify' : 'ማረጋገጫ'}`
                     : language === 'en'
-                      ? 'All transfers reconciled'
-                      : 'ሁሉም ተረጋግጠዋል'}
+                      ? 'Reconciled'
+                      : 'ተረጋግጧል'}
               </p>
             </button>
 
-            {/* KPI 4: Fulfillment & Conversion */}
+            {/* Fulfillment */}
             <button
               type="button"
               onClick={() => onNavigateTab('orders', { ordersSubTab: 'customers' })}
-              className="group flex min-h-[106px] flex-col justify-between p-3.5 text-left transition-colors hover:bg-background sm:p-4"
+              className="flex min-w-0 flex-col justify-between p-3 text-left transition-colors hover:bg-background sm:p-4"
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="truncate text-[11px] font-medium text-[#52525B]">
-                  {language === 'en' ? 'Fulfillment' : 'የማድረስ ምጣኔ'}
-                </span>
-                <span className="shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold text-accent-strong tabular-nums">
-                  {metrics.conversionRate}% {language === 'en' ? 'conv' : 'ግዢ'}
-                </span>
-              </div>
-              <p className="mt-1.5 font-mono text-[1.15rem] font-bold tracking-tight text-charcoal tabular-nums sm:text-2xl">
+              <span className="truncate text-[11px] font-medium text-[#71717A]">
+                {language === 'en' ? 'Fulfillment' : 'ማድረስ'}
+              </span>
+              <p className="mt-1 font-mono text-lg font-bold tracking-tight text-charcoal tabular-nums sm:text-xl">
                 {metrics.fulfillmentRate}%
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#71717A] tabular-nums">
-                {metrics.uniqueBuyerCount} {language === 'en' ? 'buyers' : 'ገዢ'}
-                <span className="mx-1 text-accent" aria-hidden="true">·</span>
-                {registeredCustomers.length} {language === 'en' ? 'accounts' : 'መለያ'}
+              <p className="mt-1 truncate text-[10.5px] text-[#71717A] tabular-nums sm:text-[11px]">
+                {metrics.uniqueBuyerCount} {language === 'en' ? 'buyers' : 'ገዢ'} · {metrics.conversionRate}%
               </p>
             </button>
           </div>
@@ -856,23 +885,23 @@ export function AdminDashboardModule({
           </button>
 
           {fulfillmentOpen && (
-            <div className="border-t border-[#E5E7EB] px-4 py-4 sm:px-5">
+            <div className="border-t border-border px-4 py-4 sm:px-5">
               {/* Segmented Horizontal Progress Bar */}
               <div
-                className="flex h-3 w-full overflow-hidden rounded-full bg-[#F4F4F5]"
+                className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#F4F4F5]"
                 role="progressbar"
                 aria-valuenow={metrics.fulfillmentRate}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 {metrics.totalNonCancelled === 0 ? (
-                  <div className="h-full w-full bg-[#E5E7EB]" />
+                  <div className="h-full w-full bg-border" />
                 ) : (
                   <>
                     {completedPct > 0 && (
                       <div
                         style={{ width: `${completedPct}%` }}
-                        className="h-full bg-[#16A34A] transition-all"
+                        className="h-full bg-success transition-all"
                         title={`Completed: ${metrics.completedCount}`}
                       />
                     )}
@@ -886,7 +915,7 @@ export function AdminDashboardModule({
                     {confirmedPct > 0 && (
                       <div
                         style={{ width: `${confirmedPct}%` }}
-                        className="h-full bg-charcoal transition-all"
+                        className="h-full bg-accent transition-all"
                         title={`Confirmed / Packing: ${metrics.confirmedCount}`}
                       />
                     )}
@@ -902,15 +931,15 @@ export function AdminDashboardModule({
               </div>
 
               {/* Stage Legend & Quick Jump */}
-              <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-background px-3 py-2 text-left hover:border-accent-strong"
+                  className="flex items-center justify-between rounded-lg bg-background px-2.5 py-2 text-left transition-colors hover:bg-accent-soft"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-                    Requested
+                    {language === 'en' ? 'Requested' : 'የተጠየቁ'}
                   </span>
                   <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
                     {metrics.requestedCount}
@@ -919,11 +948,11 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-background px-3 py-2 text-left hover:border-accent-strong"
+                  className="flex items-center justify-between rounded-lg bg-background px-2.5 py-2 text-left transition-colors hover:bg-accent-soft"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
-                    <span className="h-2 w-2 rounded-full bg-charcoal" />
-                    Packing
+                    <span className="h-2 w-2 rounded-full bg-accent" />
+                    {language === 'en' ? 'Packing' : 'ዝግጅት'}
                   </span>
                   <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
                     {metrics.confirmedCount}
@@ -932,11 +961,11 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-background px-3 py-2 text-left hover:border-accent-strong"
+                  className="flex items-center justify-between rounded-lg bg-background px-2.5 py-2 text-left transition-colors hover:bg-accent-soft"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
                     <span className="h-2 w-2 rounded-full bg-charcoal" />
-                    In Transit
+                    {language === 'en' ? 'Transit' : 'በመንገድ'}
                   </span>
                   <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
                     {metrics.outForDeliveryCount}
@@ -945,11 +974,11 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-background px-3 py-2 text-left hover:border-accent-strong"
+                  className="flex items-center justify-between rounded-lg bg-background px-2.5 py-2 text-left transition-colors hover:bg-accent-soft"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
-                    <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
-                    Delivered
+                    <span className="h-2 w-2 rounded-full bg-success" />
+                    {language === 'en' ? 'Done' : 'ደርሷል'}
                   </span>
                   <span className="font-mono text-xs font-bold text-charcoal tabular-nums">
                     {metrics.completedCount}
@@ -960,42 +989,38 @@ export function AdminDashboardModule({
           )}
         </section>
 
-        {/* Left Operations Column: Low-Stock Alert Card + Action-Required Queue */}
+        {/* Left Operations Column: Low-Stock Card + Action-Required Queue */}
         <div className="space-y-4 lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          {/* 2b. Low-Stock Alert Card (items at or below Low Stock limit) */}
+          {/* 2b. Low-Stock Card — Single-Elevation White Hairline Card */}
           <section
             aria-label={language === 'en' ? 'Low stock alerts' : 'ዝቅተኛ ክምችት ማንቂያ'}
-            className={`rounded-xl border p-3.5 sm:p-4 ${
-              lowStockItems.length > 0
-                ? 'border-[#FDE68A] bg-[#FFFBEB]'
-                : 'border-[#BBF7D0] bg-[#F0FDF4]'
-            }`}
+            className="rounded-xl border border-border bg-[#FFFFFF]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-2.5">
                 {lowStockItems.length > 0 ? (
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706]" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-accent-strong" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
                 )}
                 <div className="min-w-0">
-                  <h2 className="text-sm font-semibold text-charcoal">
+                  <h2 className="truncate text-sm font-semibold text-charcoal">
                     {lowStockItems.length > 0
                       ? language === 'en'
-                        ? `Low Stock Alert · ${lowStockItems.length}`
+                        ? `Low Stock · ${lowStockItems.length}`
                         : `ዝቅተኛ ክምችት · ${lowStockItems.length}`
                       : language === 'en'
                         ? 'Stock healthy'
                         : 'ክምችት በቂ ነው'}
                   </h2>
-                  <p className="text-xs text-[#52525B]">
+                  <p className="truncate text-xs text-[#71717A]">
                     {lowStockItems.length > 0
                       ? language === 'en'
-                        ? `Variants at or below limit (${DEFAULT_LOW_STOCK_LIMIT} left)`
+                        ? `Variants at or below ${DEFAULT_LOW_STOCK_LIMIT} left`
                         : `ከ${DEFAULT_LOW_STOCK_LIMIT} ወይም በታች የቀሩ እቃዎች`
                       : language === 'en'
-                        ? `No variants at or below ${DEFAULT_LOW_STOCK_LIMIT} units`
-                        : `ከ${DEFAULT_LOW_STOCK_LIMIT} በታች የሆነ እቃ የለም`}
+                        ? `All variants above ${DEFAULT_LOW_STOCK_LIMIT} units`
+                        : `ሁሉም ከ${DEFAULT_LOW_STOCK_LIMIT} በላይ ናቸው`}
                   </p>
                 </div>
               </div>
@@ -1004,31 +1029,31 @@ export function AdminDashboardModule({
                   type="button"
                   onClick={() =>
                     onNavigateTab('inventory', {
-                      inventorySubTab: 'catalog',
+                      inventorySubTab: 'stocks',
                       lowStockOnly: true,
                     })
                   }
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#F59E0B]/40 bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                 >
-                  <span>{language === 'en' ? 'View all' : 'ሁሉንም እይ'}</span>
+                  <span>{language === 'en' ? 'View all' : 'ሁሉንም'}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
 
             {lowStockItems.length > 0 && (
-              <div className="mt-3 space-y-2">
+              <div className="divide-y divide-border border-t border-border">
                 {lowStockItems.slice(0, 3).map((item) => (
                   <div
                     key={`low-alert-${item.product.id}-${item.variantId}`}
-                    className="flex items-center justify-between gap-2.5 rounded-lg border border-[#FDE68A]/80 bg-white px-3 py-2"
+                    className="flex items-center justify-between gap-2.5 px-4 py-2.5 sm:px-5"
                   >
                     <button
                       type="button"
                       onClick={() => setPreviewProduct(item.product)}
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
-                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#E5E7EB] bg-background">
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
                         {item.product.images?.[0] ? (
                           <img
                             src={getProductThumbnail(item.product, 0)}
@@ -1050,18 +1075,16 @@ export function AdminDashboardModule({
                         <p className="truncate text-xs font-semibold text-charcoal">
                           {item.product.name}
                         </p>
-                        <p className="truncate text-[11px] text-[#52525B]">
+                        <p className="truncate text-[11px] text-[#71717A]">
                           {item.color} · {item.size}
                         </p>
                       </div>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       <span
-                        className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          item.stock === 0
-                            ? 'bg-[#FEF2F2] text-[#DC2626]'
-                            : 'bg-[#FEF3C7] text-[#92400E]'
+                        className={`whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums ${
+                          item.stock === 0 ? 'text-[#DC2626]' : 'text-accent-strong'
                         }`}
                       >
                         {item.stock === 0
@@ -1108,7 +1131,7 @@ export function AdminDashboardModule({
                 <div className="min-w-0">
                   <h2 className="truncate text-sm font-semibold text-charcoal">
                     {language === 'en' ? 'Action Queue' : 'አፋጣኝ ተግባራት'}
-                    <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
+                    <span className="mx-1.5 text-[#A1A1AA]" aria-hidden="true">·</span>
                     <span
                       className={`font-mono text-xs font-bold tabular-nums ${
                         queueCounts.all > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
@@ -1206,9 +1229,9 @@ export function AdminDashboardModule({
               </div>
 
               {queueCounts.all === 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background px-3.5 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#16A34A]" />
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-charcoal">
                         {language === 'en' ? 'All clear' : 'ሁሉም ንጹህ ነው'}
@@ -1230,31 +1253,31 @@ export function AdminDashboardModule({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-border">
                   {/* 0. Urgent Captured Chapa Payments with Insufficient Stock */}
                   {(queueFilter === 'all' || queueFilter === 'payments') &&
                     stockConflictOrders.map((order) => (
                       <div
                         key={`queue-conflict-${order.id}`}
-                        className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5"
+                        className="py-3 first:pt-1 last:pb-1"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <p className="text-[11px] font-semibold text-[#DC2626]">
                               {language === 'en'
-                                ? 'Paid · Stock conflict · Review required'
-                                : 'ተከፍሏል · የክምችት ግጭት · ማጣሪያ ያስፈልጋል'}
+                                ? 'Stock conflict · Paid order'
+                                : 'የክምችት ግጭት · የተከፈለ'}
                               <span className="mx-1.5 text-[#DC2626]/50" aria-hidden="true">·</span>
                               <span className="font-mono text-charcoal">#{order.id}</span>
                             </p>
-                            <p className="mt-1 text-sm font-semibold text-charcoal">
+                            <p className="mt-0.5 text-sm font-semibold text-charcoal">
                               {order.customerName}
-                              <span className="mx-1.5 text-accent" aria-hidden="true">·</span>
+                              <span className="mx-1.5 text-[#A1A1AA]" aria-hidden="true">·</span>
                               <span className="font-mono text-accent-strong tabular-nums">
                                 ETB {order.total.toLocaleString('en-US')}
                               </span>
                             </p>
-                            <p className="mt-1 text-xs text-[#52525B]">{order.note}</p>
+                            <p className="mt-0.5 text-xs text-[#71717A]">{order.note}</p>
                           </div>
                           <button
                             type="button"
@@ -1266,13 +1289,14 @@ export function AdminDashboardModule({
                             }
                             className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
                           >
-                            <span>{language === 'en' ? 'Review Order' : 'ትዕዛዝ እይ'}</span>
+                            <span>{language === 'en' ? 'Review' : 'እይ'}</span>
                             <ArrowUpRight className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                     ))}
-                  {/* A. Pending Merchant Product Approvals (Clickable Product Card + Preview Modal) */}
+
+                  {/* A. Pending Merchant Product Approvals */}
                   {(queueFilter === 'all' || queueFilter === 'approvals') &&
                     pendingApprovalProducts.map((prod) => {
                       const sizesList = [...new Set((prod.variants ?? []).map((v) => v.size))];
@@ -1280,14 +1304,14 @@ export function AdminDashboardModule({
                       return (
                         <div
                           key={`queue-app-${prod.id}`}
-                          className="rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                          className="py-3 first:pt-1 last:pb-1"
                         >
                           <button
                             type="button"
                             onClick={() => setPreviewProduct(prod)}
-                            className="group flex w-full items-start gap-3 rounded-xl p-1 text-left transition-colors hover:bg-white"
+                            className="group flex w-full items-start gap-3 text-left"
                           >
-                            <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                            <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
                               {prod.images?.[0] ? (
                                 <img
                                   src={getProductThumbnail(prod, 0)}
@@ -1306,34 +1330,24 @@ export function AdminDashboardModule({
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
-                                  Vendor Approval
-                                </span>
-                                <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-charcoal">
-                                  Belika {prod.department}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
+                              <p className="text-[11px] font-semibold text-accent-strong">
+                                {language === 'en' ? 'Approval' : 'ማረጋገጫ'} · Belika {prod.department}
+                              </p>
+                              <p className="mt-0.5 truncate text-sm font-semibold text-charcoal group-hover:text-accent-strong">
                                 {prod.name}
                               </p>
-                              <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
+                              <p className="mt-0.5 truncate text-xs text-[#71717A] tabular-nums">
                                 <strong className="font-mono text-charcoal">
                                   ETB {prod.price.toLocaleString('en-US')}
                                 </strong>
-                                {sizesList.length > 0 ? ` · Sizes: ${sizesList.slice(0, 4).join(', ')}` : ''}
-                                {colorsList.length > 0 ? ` · ${colorsList.slice(0, 3).join(', ')}` : ''}
+                                {sizesList.length > 0 ? ` · ${sizesList.slice(0, 4).join(', ')}` : ''}
+                                {colorsList.length > 0 ? ` · ${colorsList.slice(0, 2).join(', ')}` : ''}
                               </p>
-                              {prod.submittedBy && (
-                                <p className="mt-0.5 text-[11px] text-[#71717A]">
-                                  Submitted by {prod.submittedBy} · Tap card to inspect full details
-                                </p>
-                              )}
                             </div>
                           </button>
 
                           {rejectPromptProductId === prod.id && (
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <div className="mt-2.5 flex flex-wrap gap-2">
                               <input
                                 value={rejectDrafts[prod.id] ?? ''}
                                 onChange={(e) =>
@@ -1342,8 +1356,8 @@ export function AdminDashboardModule({
                                     [prod.id]: e.target.value,
                                   }))
                                 }
-                                placeholder="Reason for revision (optional)…"
-                                className="min-h-[40px] min-w-[180px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                                placeholder={language === 'en' ? 'Reason for revision (optional)…' : 'ምክንያት (አማራጭ)…'}
+                                className="min-h-[38px] min-w-[180px] flex-1 rounded-lg border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                               />
                               <button
                                 type="button"
@@ -1355,21 +1369,21 @@ export function AdminDashboardModule({
                                     rejectDrafts[prod.id],
                                   )
                                 }
-                                className="min-h-[40px] shrink-0 whitespace-nowrap rounded-xl bg-[#DC2626] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
+                                className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg bg-[#DC2626] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
                               >
-                                Send Reject
+                                {language === 'en' ? 'Send Reject' : 'መልስ'}
                               </button>
                             </div>
                           )}
 
-                          <div className="mt-3 flex flex-wrap gap-2">
+                          <div className="mt-2.5 flex flex-wrap gap-2">
                             <button
                               type="button"
                               onClick={() => setPreviewProduct(prod)}
-                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                             >
                               <Eye className="h-3.5 w-3.5 text-accent-strong" />
-                              <span>Preview</span>
+                              <span>{language === 'en' ? 'Preview' : 'ቅድመ እይታ'}</span>
                             </button>
 
                             {isOwner && onApproveProduct ? (
@@ -1378,10 +1392,10 @@ export function AdminDashboardModule({
                                   type="button"
                                   disabled={busyActionId === `prod-${prod.id}`}
                                   onClick={() => void handleOneTapApproveProduct(prod.id, 'approved')}
-                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
+                                  className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
-                                  <span>Approve & Publish</span>
+                                  <span>{language === 'en' ? 'Approve' : 'አጽድቅ'}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1390,10 +1404,10 @@ export function AdminDashboardModule({
                                       prev === prod.id ? null : prod.id,
                                     )
                                   }
-                                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+                                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
                                 >
                                   <XCircle className="h-3.5 w-3.5" />
-                                  <span>Reject</span>
+                                  <span>{language === 'en' ? 'Reject' : 'ውድቅ'}</span>
                                 </button>
                               </>
                             ) : (
@@ -1402,9 +1416,9 @@ export function AdminDashboardModule({
                                 onClick={() =>
                                   onNavigateTab('inventory', { approvalFilter: 'pending_approval' })
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal"
                               >
-                                <span>Inspect in Catalog</span>
+                                <span>{language === 'en' ? 'Inspect' : 'መርምር'}</span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </button>
                             )}
@@ -1418,7 +1432,7 @@ export function AdminDashboardModule({
                     allPendingVerificationOrders.map((order) => (
                       <div
                         key={`queue-pay-${order.id}`}
-                        className="rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                        className="py-3 first:pt-1 last:pb-1"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex min-w-0 items-start gap-2.5">
@@ -1428,21 +1442,17 @@ export function AdminDashboardModule({
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="whitespace-nowrap rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
-                                  Payment Review
-                                </span>
-                                <span className="font-mono text-xs font-bold text-charcoal">
-                                  #{order.id}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-sm font-bold text-charcoal">
+                              <p className="text-[11px] font-semibold text-accent-strong">
+                                {language === 'en' ? 'Payment Review' : 'የክፍያ ማጣሪያ'} ·{' '}
+                                <span className="font-mono text-charcoal">#{order.id}</span>
+                              </p>
+                              <p className="mt-0.5 text-sm font-semibold text-charcoal">
                                 {order.customerName} ·{' '}
                                 <span className="font-mono tabular-nums text-accent-strong">
                                   ETB {order.total.toLocaleString('en-US')}
                                 </span>
                               </p>
-                              <p className="mt-0.5 text-xs text-[#52525B]">
+                              <p className="mt-0.5 truncate text-xs text-[#71717A]">
                                 {formatPaymentMethodLabel(order.paymentMethod, language)}
                                 {order.paymentReference ? ` · Ref: ${order.paymentReference}` : ''}
                               </p>
@@ -1453,25 +1463,25 @@ export function AdminDashboardModule({
                             <button
                               type="button"
                               onClick={() => setProofPreviewOrder(order)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-accent-strong hover:border-accent-strong"
+                              className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-accent-strong hover:border-accent-strong"
                             >
                               <CreditCard className="h-3.5 w-3.5" />
-                              <span>View Slip</span>
+                              <span>{language === 'en' ? 'Slip' : 'ደረሰኝ'}</span>
                             </button>
                           )}
                         </div>
 
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="mt-2.5 flex flex-wrap gap-2">
                           {onVerifyOrderPayment && (
                             <>
                               <button
                                 type="button"
                                 disabled={busyActionId === `pay-${order.id}`}
                                 onClick={() => void handleOneTapPaymentDecision(order.id, 'verified')}
-                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
+                                className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                               >
                                 <ShieldCheck className="h-3.5 w-3.5 text-[#4ADE80]" />
-                                <span>Verify Transfer</span>
+                                <span>{language === 'en' ? 'Verify' : 'አረጋግጥ'}</span>
                               </button>
                               {order.paymentStatus !== 'rejected' && (
                                 <button
@@ -1480,9 +1490,9 @@ export function AdminDashboardModule({
                                   onClick={() =>
                                     void handleOneTapPaymentDecision(order.id, 'rejected')
                                   }
-                                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+                                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
                                 >
-                                  <span>Reject</span>
+                                  <span>{language === 'en' ? 'Reject' : 'ውድቅ'}</span>
                                 </button>
                               )}
                             </>
@@ -1492,9 +1502,9 @@ export function AdminDashboardModule({
                               type="button"
                               disabled={busyActionId === `ord-${order.id}`}
                               onClick={() => void handleOneTapConfirmOrder(order.id)}
-                              className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                              className="inline-flex min-h-[36px] items-center justify-center whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                             >
-                              Confirm Order
+                              {language === 'en' ? 'Confirm Order' : 'አረጋግጥ'}
                             </button>
                           )}
                         </div>
@@ -1506,15 +1516,14 @@ export function AdminDashboardModule({
                     openDisputes.map((msg) => (
                       <div
                         key={`queue-sup-${msg.id}`}
-                        className="rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                        className="py-3 first:pt-1 last:pb-1"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#DC2626]">
-                                Open Dispute / Inquiry
-                              </span>
-                              {msg.orderId && (
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#DC2626]">
+                            {language === 'en' ? 'Inquiry' : 'ጥያቄ'}
+                            {msg.orderId && (
+                              <>
+                                <span className="mx-1.5 text-border" aria-hidden="true">·</span>
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1523,21 +1532,21 @@ export function AdminDashboardModule({
                                       focusedOrderId: msg.orderId,
                                     })
                                   }
-                                  className="font-mono text-[11px] font-bold text-accent-strong underline"
+                                  className="font-mono text-accent-strong underline"
                                 >
                                   #{msg.orderId}
                                 </button>
-                              )}
-                            </div>
-                            <p className="mt-1 text-sm font-bold text-charcoal">
-                              {msg.customerName} · {msg.topic}
-                            </p>
-                            <p className="mt-1 line-clamp-2 text-xs text-[#52525B]">{msg.message}</p>
-                          </div>
+                              </>
+                            )}
+                          </p>
+                          <p className="mt-0.5 text-sm font-semibold text-charcoal">
+                            {msg.customerName} · {msg.topic}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-[#71717A]">{msg.message}</p>
                         </div>
 
                         {replyOpenMsgId === msg.id && (
-                          <div className="mt-3 flex gap-2">
+                          <div className="mt-2.5 flex gap-2">
                             <input
                               value={quickReplyDrafts[msg.id] ?? ''}
                               onChange={(e) =>
@@ -1546,39 +1555,39 @@ export function AdminDashboardModule({
                                   [msg.id]: e.target.value,
                                 }))
                               }
-                              placeholder="Write customer resolution note…"
-                              className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                              placeholder={language === 'en' ? 'Resolution note…' : 'መልስ ይጻፉ…'}
+                              className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={busyActionId === `sup-${msg.id}`}
                               onClick={() => void handleOneTapResolveSupport(msg)}
-                              className="min-h-[40px] shrink-0 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
+                              className="min-h-[38px] shrink-0 rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                             >
-                              Send & Close
+                              {language === 'en' ? 'Send' : 'ላክ'}
                             </button>
                           </div>
                         )}
 
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="mt-2.5 flex flex-wrap gap-2">
                           <button
                             type="button"
                             disabled={busyActionId === `sup-${msg.id}`}
                             onClick={() => void handleOneTapResolveSupport(msg)}
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
+                            className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-charcoal px-3 text-xs font-semibold text-white transition-colors hover:bg-accent-strong"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-[#4ADE80]" />
-                            <span>Quick Resolve</span>
+                            <span>{language === 'en' ? 'Resolve' : 'ፍታ'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               setReplyOpenMsgId((prev) => (prev === msg.id ? null : msg.id))
                             }
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                           >
                             <MessageSquare className="h-3.5 w-3.5" />
-                            <span>Reply</span>
+                            <span>{language === 'en' ? 'Reply' : 'መልስ'}</span>
                           </button>
                         </div>
                       </div>
@@ -1590,22 +1599,22 @@ export function AdminDashboardModule({
                       {rejectedOrFlaggedProducts.map((prod) => (
                         <div
                           key={`queue-rej-${prod.id}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                         >
                           <button
                             type="button"
                             onClick={() => setPreviewProduct(prod)}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#DC2626]">
-                              Flagged / Rejected
-                            </span>
-                            <p className="mt-1 text-sm font-bold text-charcoal hover:text-accent-strong-hover">
+                            <p className="text-[11px] font-semibold text-[#DC2626]">
+                              {language === 'en' ? 'Flagged / Rejected' : 'ተመልሷል'}
+                            </p>
+                            <p className="mt-0.5 truncate text-sm font-semibold text-charcoal hover:text-accent-strong">
                               {prod.name}
                             </p>
                             {prod.approvalNote && (
-                              <p className="mt-0.5 text-xs text-[#DC2626]">
-                                Note: {prod.approvalNote}
+                              <p className="mt-0.5 truncate text-xs text-[#DC2626]">
+                                {prod.approvalNote}
                               </p>
                             )}
                           </button>
@@ -1614,9 +1623,9 @@ export function AdminDashboardModule({
                             onClick={() =>
                               onNavigateTab('inventory', { approvalFilter: 'rejected' })
                             }
-                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                           >
-                            <span>Review Item</span>
+                            <span>{language === 'en' ? 'Review' : 'እይ'}</span>
                             <ChevronRight className="h-3.5 w-3.5" />
                           </button>
                         </div>
@@ -1625,14 +1634,14 @@ export function AdminDashboardModule({
                       {lowStockItems.slice(0, queueFilter === 'stock' ? 12 : 4).map((item) => (
                         <div
                           key={`queue-stk-${item.product.id}-${item.variantId}`}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-background p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1"
                         >
                           <button
                             type="button"
                             onClick={() => setPreviewProduct(item.product)}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                           >
-                            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
+                            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
                               {item.product.images?.[0] ? (
                                 <img
                                   src={getProductThumbnail(item.product, 0)}
@@ -1651,33 +1660,35 @@ export function AdminDashboardModule({
                               )}
                             </div>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                    item.stock === 0
-                                      ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                      : 'bg-[#FEF3C7] text-[#92400E]'
-                                  }`}
-                                >
-                                  {item.stock === 0 ? 'Out of Stock' : `Low Stock (${item.stock})`}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-xs font-bold text-charcoal hover:text-accent-strong-hover">
+                              <p
+                                className={`text-[11px] font-semibold tabular-nums ${
+                                  item.stock === 0 ? 'text-[#DC2626]' : 'text-accent-strong'
+                                }`}
+                              >
+                                {item.stock === 0
+                                  ? language === 'en'
+                                    ? 'Out of stock'
+                                    : 'አልቋል'
+                                  : language === 'en'
+                                    ? `Low stock · ${item.stock} left`
+                                    : `ዝቅተኛ ክምችት · ${item.stock} ቀሪ`}
+                              </p>
+                              <p className="truncate text-xs font-semibold text-charcoal hover:text-accent-strong">
                                 {item.product.name}
                               </p>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#52525B]">
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#71717A]">
                                 <span
                                   className="h-2.5 w-2.5 rounded-full border border-black/15"
                                   style={{ backgroundColor: colorSwatchHex(item.color) }}
                                 />
                                 <span>
-                                  {item.color} · Size {item.size}
+                                  {item.color} · {item.size}
                                 </span>
                               </div>
                             </div>
                           </button>
 
-                          <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -1687,17 +1698,17 @@ export function AdminDashboardModule({
                                   `${item.product.name} (${item.size})`,
                                 )
                               }
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-charcoal px-2.5 text-xs font-semibold text-white hover:bg-accent-strong"
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              <span>+5 Stock</span>
+                              <span>5</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => onNavigateTab('inventory', { lowStockOnly: true })}
-                              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E5E7EB] bg-white px-2.5 text-xs font-semibold text-[#52525B] hover:border-accent-strong"
+                              className="inline-flex min-h-[36px] items-center rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-[#52525B] hover:border-accent-strong"
                             >
-                              All
+                              {language === 'en' ? 'All' : 'ሁሉም'}
                             </button>
                           </div>
                         </div>
@@ -1709,6 +1720,7 @@ export function AdminDashboardModule({
             </div>
           )}
         </section>
+        </div>
 
         {/* 4. Compact Management & CSV Tools Drawer */}
         <section
@@ -1732,9 +1744,9 @@ export function AdminDashboardModule({
                 </h2>
                 <p className="truncate text-xs text-[#71717A] tabular-nums">
                   {publishedProductsCount} {language === 'en' ? 'live' : 'ንቁ'}
-                  <span className="mx-1 text-accent" aria-hidden="true">·</span>
+                  <span className="mx-1 text-[#A1A1AA]" aria-hidden="true">·</span>
                   {scopedShopSales.length} POS
-                  <span className="mx-1 text-accent" aria-hidden="true">·</span>
+                  <span className="mx-1 text-[#A1A1AA]" aria-hidden="true">·</span>
                   {activePromosCount} {language === 'en' ? 'promos' : 'ቅናሾች'}
                 </p>
               </div>
@@ -1758,17 +1770,17 @@ export function AdminDashboardModule({
           </button>
 
           {quickToolsOpen && (
-            <div className="space-y-4 border-t border-[#E5E7EB] p-4 sm:p-5">
+            <div className="space-y-3 border-t border-border p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#71717A]">
-                  {language === 'en' ? 'Workspace Shortcuts & Reports' : 'አቋራጮች እና CSV ሪፖርቶች'}
+                <span className="text-xs font-medium text-[#71717A]">
+                  {language === 'en' ? 'Shortcuts & CSV Exports' : 'አቋራጮች እና CSV ሪፖርቶች'}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('sales')}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'sales' ? 'Exporting…' : 'Sales CSV'}</span>
@@ -1777,7 +1789,7 @@ export function AdminDashboardModule({
                     type="button"
                     disabled={exportingCsvType !== null}
                     onClick={() => void onDownloadCsvReport('inventory')}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{exportingCsvType === 'inventory' ? 'Exporting…' : 'Stock CSV'}</span>
@@ -1785,27 +1797,25 @@ export function AdminDashboardModule({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {/* Tile 1: Catalog & AI Studio */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {/* Tile 1: Catalog */}
                 <button
                   type="button"
                   onClick={() => onNavigateTab('inventory')}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
-                      <Package className="h-5 w-5" />
-                    </div>
-                    <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-success tabular-nums">
-                      {publishedProductsCount} Live
+                    <Package className="h-4 w-4 text-accent-strong" />
+                    <span className="font-mono text-[10px] font-semibold text-success tabular-nums">
+                      {publishedProductsCount} {language === 'en' ? 'live' : 'ንቁ'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      Catalog & AI Upload
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {language === 'en' ? 'Catalog & Upload' : 'ካታሎግ እና መጫኛ'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      {movements.length} stock events
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                      {movements.length} {language === 'en' ? 'events' : 'እንቅስቃሴ'}
                     </p>
                   </div>
                 </button>
@@ -1814,28 +1824,24 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'orders' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] text-charcoal">
-                      <ShoppingBag className="h-5 w-5" />
-                    </div>
+                    <ShoppingBag className="h-4 w-4 text-charcoal" />
                     <span
-                      className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                        metrics.activeOrdersCount > 0
-                          ? 'bg-[#FEF3C7] text-[#92400E]'
-                          : 'bg-[#DCFCE7] text-success'
+                      className={`font-mono text-[10px] font-semibold tabular-nums ${
+                        metrics.activeOrdersCount > 0 ? 'text-accent-strong' : 'text-success'
                       }`}
                     >
-                      {metrics.activeOrdersCount} Active
+                      {metrics.activeOrdersCount} {language === 'en' ? 'active' : 'ንቁ'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      Orders & Dispatch
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {language === 'en' ? 'Orders & Chats' : 'ትዕዛዞች'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      {openDisputes.length} open customer chats
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                      {openDisputes.length} {language === 'en' ? 'open chats' : 'ክፍት'}
                     </p>
                   </div>
                 </button>
@@ -1844,100 +1850,102 @@ export function AdminDashboardModule({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('inventory', { inventorySubTab: 'pos' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DCFCE7] text-success">
-                      <Store className="h-5 w-5" />
-                    </div>
-                    <span className="whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-charcoal tabular-nums">
-                      {scopedShopSales.length} Sales
+                    <Store className="h-4 w-4 text-success" />
+                    <span className="font-mono text-[10px] font-semibold text-[#52525B] tabular-nums">
+                      {scopedShopSales.length} {language === 'en' ? 'sales' : 'ሽያጭ'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      Walk-In POS
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {language === 'en' ? 'Walk-In POS' : 'የሱቅ ሽያጭ'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      ETB {metrics.walkInRevenue.toLocaleString('en-US')} recorded
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                      ETB {metrics.walkInRevenue.toLocaleString('en-US')}
                     </p>
                   </div>
                 </button>
 
-                {/* Tile 4: Waitlist & Restock */}
+                {/* Tile 4: Waitlist */}
                 <button
                   type="button"
                   onClick={() => onNavigateTab('orders', { ordersSubTab: 'waitlist' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
-                      <Layers className="h-5 w-5" />
-                    </div>
+                    <Layers className="h-4 w-4 text-accent-strong" />
                     <span
-                      className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                        waitlistPendingCount > 0
-                          ? 'bg-[#FEF2F2] text-[#DC2626]'
-                          : 'border border-[#E5E7EB] bg-white text-[#52525B]'
+                      className={`font-mono text-[10px] font-semibold tabular-nums ${
+                        waitlistPendingCount > 0 ? 'text-[#DC2626]' : 'text-[#71717A]'
                       }`}
                     >
-                      {waitlistPendingCount} Waiting
+                      {waitlistPendingCount} {language === 'en' ? 'waiting' : 'ተጠባባቂ'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      Restock Waitlist
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {language === 'en' ? 'Waitlist' : 'ተጠባባቂ'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      {lowStockItems.length} low-stock SKUs
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A] tabular-nums">
+                      {lowStockItems.length} {language === 'en' ? 'low SKUs' : 'ዝቅተኛ'}
                     </p>
                   </div>
                 </button>
 
-                {/* Tile 5: Promos & Store Control */}
+                {/* Tile 5: Store & Promos */}
                 <button
                   type="button"
                   onClick={() => onNavigateTab('store', { storeSubTab: 'hero' })}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
-                      <Tag className="h-5 w-5" />
-                    </div>
-                    <span className="whitespace-nowrap rounded-full bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-success tabular-nums">
-                      {activePromosCount} Active
+                    <Tag className="h-4 w-4 text-accent-strong" />
+                    <span className="font-mono text-[10px] font-semibold text-success tabular-nums">
+                      {activePromosCount} {language === 'en' ? 'promos' : 'ቅናሽ'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      Hero, Banks & Store Control
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {language === 'en' ? 'Store Setup' : 'መደብር'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A] tabular-nums">
-                      Pairings, channels, banks & map
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
+                      {language === 'en' ? 'Banks, hero & map' : 'ባንኮች እና ካርታ'}
                     </p>
                   </div>
                 </button>
 
-                {/* Tile 6: Staff & Departments / Workspace Hub */}
+                {/* Tile 6: Staff / Workspace */}
                 <button
                   type="button"
                   onClick={() => onNavigateTab(isOwner ? 'staff' : 'workspace')}
-                  className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-background p-4 text-left transition-all hover:border-accent-strong hover:bg-white"
+                  className="group flex min-h-[92px] flex-col justify-between rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-accent-strong hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-charcoal text-white">
-                      {isOwner ? <Users className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
-                    </div>
-                    <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent-strong tabular-nums">
-                      {isOwner ? '5 Depts' : 'Tasks'}
+                    {isOwner ? <Users className="h-4 w-4 text-charcoal" /> : <Briefcase className="h-4 w-4 text-charcoal" />}
+                    <span className="font-mono text-[10px] font-semibold text-accent-strong tabular-nums">
+                      {isOwner ? '5 depts' : 'Tasks'}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-charcoal group-hover:text-accent-strong-hover">
-                      {isOwner ? 'Staff & Departments' : 'Workspace Hub'}
+                  <div className="mt-2">
+                    <p className="truncate text-xs font-semibold text-charcoal">
+                      {isOwner
+                        ? language === 'en'
+                          ? 'Staff & Depts'
+                          : 'ሰራተኞች'
+                        : language === 'en'
+                          ? 'Workspace'
+                          : 'የስራ ቦታ'}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#71717A]">
-                      {isOwner ? 'Roles, matrix & invites' : 'Tasks, activity & handoffs'}
+                    <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
+                      {isOwner
+                        ? language === 'en'
+                          ? 'Roles & permissions'
+                          : 'ሚና እና ፈቃድ'
+                        : language === 'en'
+                          ? 'Tasks & handoffs'
+                          : 'ተግባራት'}
                     </p>
                   </div>
                 </button>
@@ -2067,7 +2075,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('inventory', { inventorySubTab: 'catalog', focusUpload: true });
+                  onNavigateTab('inventory', { inventorySubTab: 'upload', focusUpload: true });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-background px-3.5 py-2.5 text-left hover:border-accent-strong"
               >
@@ -2127,7 +2135,7 @@ export function AdminDashboardModule({
                 type="button"
                 onClick={() => {
                   setShowQuickActionSheet(false);
-                  onNavigateTab('inventory', { inventorySubTab: 'categories' });
+                  onNavigateTab('inventory', { inventorySubTab: 'stocks' });
                 }}
                 className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[#E5E7EB] bg-background px-3.5 py-2.5 text-left hover:border-accent-strong"
               >

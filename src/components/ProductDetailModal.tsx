@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -67,6 +68,13 @@ interface ProductDetailModalProps {
   language: Language;
   isFavorite: boolean;
   similarProducts: Product[];
+  bundlePartner?: Product | null;
+  bundlePromo?: {
+    code: string;
+    type: 'percent' | 'fixed';
+    value: number;
+    minSubtotal?: number;
+  } | null;
   initialColor: string | null;
   initialSize: string | null;
   departmentLabel: (dep: Department) => string;
@@ -82,6 +90,7 @@ interface ProductDetailModalProps {
     qty: number,
     customNote: string,
   ) => boolean;
+  onApplyBundlePromo?: (code: string) => void;
   onOpenBagDrawer: () => void;
   onGoToCheckout: () => void;
   onAddReview: (
@@ -99,6 +108,8 @@ export function ProductDetailModal({
   language,
   isFavorite,
   similarProducts,
+  bundlePartner: bundlePartnerProp,
+  bundlePromo,
   initialColor,
   initialSize,
   departmentLabel,
@@ -108,6 +119,7 @@ export function ProductDetailModal({
   onSelectSimilar,
   onFindSimilarCategory,
   onAddToCart,
+  onApplyBundlePromo,
   onOpenBagDrawer,
   onGoToCheckout,
   onAddReview,
@@ -178,15 +190,34 @@ export function ProductDetailModal({
   const [showStickyMiniHeader, setShowStickyMiniHeader] = useState(false);
 
   // Frequently Bought Together Bundle state
-  const bundlePartner = similarProducts[0] ?? null;
+  const activeBundlePartner =
+    bundlePartnerProp !== undefined ? bundlePartnerProp : (similarProducts[0] ?? null);
   const [includePartner, setIncludePartner] = useState(true);
   const [bundleSuccessMessage, setBundleSuccessMessage] = useState<string | null>(null);
 
-  // Quantity, Tabs, and Error states
+  // Quantity, Accordions, and Error states
   const [detailQty, setDetailQty] = useState(1);
-  const [detailTab, setDetailTab] = useState<'overview' | 'size-guide' | 'reviews'>('overview');
+  const [openAccordions, setOpenAccordions] = useState<{
+    overview: boolean;
+    sizeGuide: boolean;
+    reviews: boolean;
+  }>({
+    overview: true,
+    sizeGuide: false,
+    reviews: false,
+  });
+  const sizeGuideRef = useRef<HTMLDivElement | null>(null);
+  const reviewsRef = useRef<HTMLDivElement | null>(null);
   const [sizeUnit, setSizeUnit] = useState<'cm' | 'in'>('cm');
   const [detailError, setDetailError] = useState<string | null>(null);
+
+  const openAndScrollSection = useCallback((section: 'sizeGuide' | 'reviews') => {
+    setOpenAccordions((prev) => ({ ...prev, [section]: true }));
+    window.setTimeout(() => {
+      const target = section === 'sizeGuide' ? sizeGuideRef.current : reviewsRef.current;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  }, []);
 
   // Interactive Size & Fit Estimator (Height cm + Weight kg + Preference)
   const [calcHeightCm, setCalcHeightCm] = useState('170');
@@ -540,19 +571,44 @@ export function ProductDetailModal({
     }
   };
 
+  const rawBundleTotal =
+    product.price + (includePartner && activeBundlePartner ? activeBundlePartner.price : 0);
+  const bundlePromoQualified = Boolean(
+    includePartner &&
+      activeBundlePartner &&
+      bundlePromo &&
+      (!bundlePromo.minSubtotal || rawBundleTotal >= bundlePromo.minSubtotal),
+  );
+  const bundleSavings =
+    bundlePromoQualified && bundlePromo
+      ? bundlePromo.type === 'percent'
+        ? Math.round((rawBundleTotal * bundlePromo.value) / 100)
+        : Math.min(rawBundleTotal, bundlePromo.value)
+      : 0;
+  const finalBundleTotal = Math.max(0, rawBundleTotal - bundleSavings);
+
   const handleAddBundle = () => {
     const mainSuccess = onAddToCart(product, selectedSize, selectedColor, 1, '');
     let partnerSuccess = true;
-    if (includePartner && bundlePartner) {
-      const partnerSize = bundlePartner.variants?.[0]?.size ?? 'Free size';
-      const partnerColor = bundlePartner.variants?.[0]?.color ?? null;
-      partnerSuccess = onAddToCart(bundlePartner, partnerSize, partnerColor, 1, '');
+    if (includePartner && activeBundlePartner) {
+      const firstAvailable =
+        activeBundlePartner.variants?.find((v) => v.stock > 0) ?? activeBundlePartner.variants?.[0];
+      const partnerSize = firstAvailable?.size ?? 'Free size';
+      const partnerColor = firstAvailable?.color ?? null;
+      partnerSuccess = onAddToCart(activeBundlePartner, partnerSize, partnerColor, 1, '');
     }
     if (mainSuccess && partnerSuccess) {
+      if (bundlePromoQualified && bundlePromo) {
+        onApplyBundlePromo?.(bundlePromo.code);
+      }
       setBundleSuccessMessage(
-        language === 'en'
-          ? 'Bundle added to bag with instant discount!'
-          : 'ጥምር እቃዎቹ በቅናሽ ዋጋ ወደ ቅርጫቱ ተጨምረዋል!',
+        bundlePromoQualified && bundlePromo
+          ? language === 'en'
+            ? `Added to bag · ${bundlePromo.code} discount applied!`
+            : `ወደ ቅርጫት ተጨምሯል · የ${bundlePromo.code} ቅናሽ ተተግብሯል!`
+          : language === 'en'
+            ? 'Look added to your bag!'
+            : 'እቃዎቹ ወደ ቅርጫቱ ተጨምረዋል!',
       );
       setTimeout(() => setBundleSuccessMessage(null), 3500);
       onOpenBagDrawer();
@@ -572,118 +628,110 @@ export function ProductDetailModal({
         onClick={(e) => e.stopPropagation()}
         className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto overflow-x-hidden rounded-[3px] border border-[#E5E7EB] bg-white shadow-2xl md:max-h-[92vh]"
       >
-        {/* Floating Mini Buy Header on Scroll */}
-        <div
-          className={`sticky top-0 z-30 flex items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-4 py-2.5 backdrop-blur-md transition-all duration-200 ${
-            showStickyMiniHeader ? 'translate-y-0 opacity-100 shadow-sm' : 'pointer-events-none -translate-y-2 opacity-0'
-          }`}
-          style={{ position: 'sticky', top: 0 }}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="h-10 w-9 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background">
-              {product.images?.[selectedImageIndex] ? (
-                <img
-                  src={getProductThumbnail(product, selectedImageIndex)}
-                  alt={product.name}
-                  width={48}
-                  height={64}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">
-                  <Store className="h-4 w-4 text-[#71717A]" />
+        {/* Single Sticky Top Header (zero top blank gap; swaps cleanly to mini buy bar on scroll) */}
+        <div className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
+          {showStickyMiniHeader ? (
+            <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-6">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="h-10 w-8 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background">
+                  {product.images?.[selectedImageIndex] ? (
+                    <img
+                      src={getProductThumbnail(product, selectedImageIndex)}
+                      alt={product.name}
+                      width={48}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Store className="h-4 w-4 text-[#71717A]" />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-charcoal">
-                {language === 'en' ? product.name : product.nameAm}
-              </p>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-charcoal tabular-nums">
-                  ETB {product.price.toLocaleString('en-US')}
-                </span>
-                {selectedSize && (
-                  <span className="text-[10px] text-[#52525B]">
-                    · {language === 'en' ? 'Size' : 'መጠን'} {getLocalizedSize(selectedSize, language)}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs leading-tight font-semibold text-charcoal">
+                    {language === 'en' ? product.name : product.nameAm}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] leading-tight text-[#52525B] tabular-nums">
+                    <span className="font-bold text-charcoal">
+                      ETB {product.price.toLocaleString('en-US')}
+                    </span>
+                    {selectedSize ? ` · ${getLocalizedSize(selectedSize, language)}` : ''}
+                    {selectedColor ? ` · ${getLocalizedColor(product, selectedColor, language)}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {!isOutOfStock ? (
+                  <button
+                    type="button"
+                    onClick={() => validateAndAddToCart(true, false)}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] bg-charcoal px-3 text-[11px] font-bold text-white transition hover:bg-accent-strong"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                    <span>{language === 'en' ? 'Add to Bag' : 'ወደ ቅርጫት'}</span>
+                  </button>
+                ) : (
+                  <span className="shrink-0 whitespace-nowrap rounded-[2px] bg-[#FEF2F2] px-2 py-1 text-[11px] font-semibold text-[#DC2626]">
+                    {t.outOfStock}
                   </span>
                 )}
-                {selectedColor && (
-                  <span className="text-[10px] text-[#52525B]">
-                    · {getLocalizedColor(product, selectedColor, language)}
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close product details"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal hover:text-charcoal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!isOutOfStock ? (
-              <button
-                type="button"
-                onClick={() => validateAndAddToCart(true, false)}
-                className="flex items-center gap-1.5 rounded-[2px] bg-charcoal px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-strong hover:text-white"
-              >
-                <ShoppingBag className="h-3.5 w-3.5" />
-                <span>{language === 'en' ? 'Add to Bag' : 'ወደ ቅርጫት'}</span>
-              </button>
-            ) : (
-              <span className="rounded-[2px] bg-[#FEF2F2] px-2 py-1 text-xs font-semibold text-[#DC2626]">
-                {t.outOfStock}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal hover:text-charcoal"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Regular Top Navigation Bar */}
-        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] leading-snug text-[#52525B] sm:text-xs">
-            <span className="shrink-0">{departmentLabel(product.department)}</span>
-            <span aria-hidden="true">/</span>
-            <span className="break-words">{getLocalizedCategory(product.category, language)}</span>
-            {product.subcategory && (
-              <>
-                <span aria-hidden="true" className="hidden sm:inline">/</span>
-                <span className="hidden break-words font-medium text-charcoal sm:inline">{product.subcategory}</span>
-              </>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onFindSimilarCategory(product.category, product.department)}
-              className="hidden items-center gap-1.5 rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-1.5 text-[11px] font-semibold text-charcoal hover:border-charcoal sm:inline-flex"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
-              <span>{language === 'en' ? 'Find Similar' : 'ተመሳሳይ እይ'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onShare(product)}
-              aria-label="Share product"
-              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
-            >
-              <Share2 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close product details"
-              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          ) : (
+            <div className="flex min-h-13 items-center justify-between gap-2 px-3 py-2 sm:px-6">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] leading-snug text-[#52525B] sm:text-xs">
+                <span className="shrink-0">{departmentLabel(product.department)}</span>
+                <span aria-hidden="true">/</span>
+                <span className="break-words">{getLocalizedCategory(product.category, language)}</span>
+                {product.subcategory && (
+                  <>
+                    <span aria-hidden="true" className="hidden sm:inline">/</span>
+                    <span className="hidden break-words font-medium text-charcoal sm:inline">
+                      {product.subcategory}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onFindSimilarCategory(product.category, product.department)}
+                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-1.5 text-[11px] font-semibold text-charcoal hover:border-charcoal sm:inline-flex"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
+                  <span>{language === 'en' ? 'Find Similar' : 'ተመሳሳይ እይ'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onShare(product)}
+                  aria-label="Share product"
+                  className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
+                >
+                  <Share2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close product details"
+                  className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-4 p-3 sm:gap-6 sm:p-6 lg:grid-cols-12 lg:gap-8">
@@ -890,7 +938,7 @@ export function ProductDetailModal({
 
               {/* Thumbnail Strip */}
               {product.images && product.images.length > 1 && (
-                <div className="mt-2.5 flex w-full gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <div className="mt-2.5 flex w-full gap-2 overflow-x-auto pb-1 scrollbar-none">
                   {product.images.map((image, index) => (
                     <button
                       key={index}
@@ -937,22 +985,38 @@ export function ProductDetailModal({
           <div className="flex flex-col lg:col-span-6">
             <div>
               {/* Brand & Rating Summary */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
-                  {product.brand || 'Belika Atelier'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setDetailTab('reviews')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-charcoal tabular-nums hover:underline"
-                >
-                  <Star className="h-3.5 w-3.5 fill-accent text-accent" />
-                  <span>{product.rating ?? '5.0'}</span>
-                  <span className="text-[#52525B]">
-                    ({product.reviewCount ?? product.reviews?.length ?? 0} {language === 'en' ? 'reviews' : 'አስተያየቶች'})
-                  </span>
-                </button>
-              </div>
+              {(() => {
+                const revCount = product.reviewCount ?? product.reviews?.length ?? 0;
+                return (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
+                      {product.brand || 'Belika Atelier'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openAndScrollSection('reviews')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-charcoal tabular-nums hover:underline"
+                    >
+                      {revCount > 0 ? (
+                        <>
+                          <Star className="h-3.5 w-3.5 fill-accent text-accent" />
+                          <span>{Number(product.rating || 5).toFixed(1)}</span>
+                          <span className="text-[#52525B]">
+                            ({revCount} {language === 'en' ? 'reviews' : 'አስተያየቶች'})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Star className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                          <span className="text-[#52525B]">
+                            {language === 'en' ? 'No reviews yet' : 'ገና አስተያየት የለም'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* Product Title */}
               <h1 className="mt-1.5 font-display text-2xl font-semibold text-charcoal sm:text-3xl">
@@ -1005,7 +1069,7 @@ export function ProductDetailModal({
                     {language === 'en' ? 'colors available' : 'ቀለሞች'}
                   </span>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   {colorOptionsForSize(selectedSize).map((color) => {
                     const hex =
                       product.colorSwatches?.find(
@@ -1027,7 +1091,7 @@ export function ProductDetailModal({
                           setZoomOffset({ x: 0, y: 0 });
                           setSelectedImageIndex(imgIndex);
                         }}
-                        className={`group relative flex items-center gap-2 rounded-[2px] border p-1.5 transition-all ${
+                        className={`group flex min-w-0 items-center gap-2 rounded-[2px] border px-2 py-1.5 transition-all sm:max-w-[200px] ${
                           active
                             ? 'border-charcoal bg-background ring-1 ring-charcoal'
                             : 'border-[#E5E7EB] bg-white hover:border-charcoal'
@@ -1037,25 +1101,26 @@ export function ProductDetailModal({
                           <img
                             src={thumbImg}
                             alt={localizedColor}
-                            width={32}
-                            height={36}
+                            width={28}
+                            height={34}
                             loading="lazy"
                             decoding="async"
-                            className="h-9 w-8 rounded-[2px] border border-[#E5E7EB] object-cover"
+                            className="h-8 w-7 shrink-0 rounded-[2px] border border-[#E5E7EB] object-cover"
                           />
                         ) : (
                           <span
-                            className="h-7 w-7 rounded-full border border-black/20"
+                            className="h-6 w-6 shrink-0 rounded-full border border-black/20"
                             style={{ backgroundColor: hex }}
                           />
                         )}
-                        <div className="pr-1 text-left">
-                          <p className="text-xs font-semibold text-charcoal">{localizedColor}</p>
-                          <span
-                            className="inline-block h-2 w-2 rounded-full border border-black/15"
-                            style={{ backgroundColor: hex }}
-                          />
-                        </div>
+                        <span className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-charcoal">
+                          {localizedColor}
+                        </span>
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full border border-black/15"
+                          style={{ backgroundColor: hex }}
+                          aria-hidden="true"
+                        />
                       </button>
                     );
                   })}
@@ -1073,7 +1138,7 @@ export function ProductDetailModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setDetailTab('size-guide')}
+                    onClick={() => openAndScrollSection('sizeGuide')}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-charcoal underline hover:text-accent-strong-hover"
                   >
                     <Ruler className="h-3.5 w-3.5 text-accent-strong" />
@@ -1166,21 +1231,19 @@ export function ProductDetailModal({
                   </div>
                 </div>
 
-                <p className="text-xs font-medium text-[#52525B] tabular-nums">
+                <p className="text-xs font-semibold tabular-nums">
                   {selectedVariant ? (
-                    <span>
-                      <span className="font-mono text-[11px] text-[#71717A]">
-                        SKU: {selectedVariant.id.toUpperCase()}
-                      </span>
-                      <span className="mx-1.5 text-[#D4D4D8]">·</span>
-                      <span className={selectedVariant.stock > 0 ? 'font-semibold text-success' : 'font-semibold text-[#DC2626]'}>
-                        {selectedVariant.stock > 0
-                          ? `${selectedVariant.stock} ${t.remaining}`
-                          : t.outOfStock}
-                      </span>
+                    <span className={selectedVariant.stock > 0 ? 'text-success' : 'text-[#DC2626]'}>
+                      {selectedVariant.stock > 0
+                        ? selectedVariant.stock <= 3
+                          ? language === 'en'
+                            ? `Only ${selectedVariant.stock} left`
+                            : `${selectedVariant.stock} ብቻ ቀሪ`
+                          : `${selectedVariant.stock} ${t.remaining}`
+                        : t.outOfStock}
                     </span>
                   ) : (
-                    t.chooseVariant
+                    <span className="text-[#52525B]">{t.chooseVariant}</span>
                   )}
                 </p>
               </div>
@@ -1231,7 +1294,7 @@ export function ProductDetailModal({
                   <button
                     type="button"
                     onClick={() => validateAndAddToCart(false, true)}
-                    className="h-12 flex-1 rounded-[2px] bg-charcoal px-4 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-strong"
+                    className="h-12 flex-1 rounded-[2px] bg-accent-strong px-4 text-xs font-bold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-strong-hover"
                   >
                     {t.buyNow}
                   </button>
@@ -1260,20 +1323,28 @@ export function ProductDetailModal({
                 </div>
               </div>
 
-              {/* Frequently Bought Together Bundle */}
-              {bundlePartner && (
+              {/* Frequently Bought Together / Complete the Look */}
+              {activeBundlePartner && (
                 <div className="mt-6 rounded-[2px] border border-[#E5E7EB] bg-background p-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] text-charcoal">
                       <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
-                      {language === 'en' ? 'Frequently Bought Together' : 'አብረው የሚገዙ'}
+                      {language === 'en' ? 'Complete the Look' : 'አብረው የሚለበሱ'}
                     </span>
-                    <span className="rounded-[2px] bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
-                      Save ETB 100 on Bundle
-                    </span>
+                    {bundlePromoQualified && bundlePromo ? (
+                      <span className="rounded-[2px] bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
+                        {language === 'en'
+                          ? `Save ${bundlePromo.type === 'percent' ? `${bundlePromo.value}%` : `ETB ${bundlePromo.value.toLocaleString('en-US')}`} · ${bundlePromo.code}`
+                          : `በ${bundlePromo.code} ${bundlePromo.type === 'percent' ? `${bundlePromo.value}%` : `ETB ${bundlePromo.value}`} ቅናሽ`}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium text-[#71717A]">
+                        {language === 'en' ? '2-Piece Pairing' : 'ጥምር ምርጫ'}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="mt-3 flex items-center gap-3">
+                  <div className="mt-3 flex items-center gap-2.5 sm:gap-3">
                     <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white">
                       {product.images?.[0] && (
                         <img
@@ -1286,8 +1357,8 @@ export function ProductDetailModal({
                           className="h-full w-full object-cover"
                         />
                       )}
-                      <span className="absolute inset-x-0 bottom-0 bg-charcoal/85 text-center text-[9px] font-bold text-white">
-                        This Item
+                      <span className="absolute inset-x-0 bottom-0 bg-charcoal/85 py-0.5 text-center text-[9px] font-bold text-white">
+                        {language === 'en' ? 'This Item' : 'ይህ ዕቃ'}
                       </span>
                     </div>
 
@@ -1298,13 +1369,13 @@ export function ProductDetailModal({
                         type="checkbox"
                         checked={includePartner}
                         onChange={(e) => setIncludePartner(e.target.checked)}
-                        className="h-4 w-4 rounded-[2px] border-[#D1D5DB] text-charcoal focus:ring-charcoal"
+                        className="h-4 w-4 shrink-0 rounded-[2px] border-[#D1D5DB] text-charcoal focus:ring-charcoal"
                       />
                       <div className="h-16 w-14 shrink-0 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white">
-                        {bundlePartner.images?.[0] ? (
+                        {activeBundlePartner.images?.[0] ? (
                           <img
-                            src={getProductThumbnail(bundlePartner, 0)}
-                            alt={bundlePartner.name}
+                            src={getProductThumbnail(activeBundlePartner, 0)}
+                            alt={activeBundlePartner.name}
                             width={72}
                             height={96}
                             loading="lazy"
@@ -1318,31 +1389,36 @@ export function ProductDetailModal({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-snug text-charcoal">
-                          {language === 'en' ? bundlePartner.name : bundlePartner.nameAm}
+                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-charcoal">
+                          {language === 'en' ? activeBundlePartner.name : activeBundlePartner.nameAm}
                         </p>
-                        <p className="text-xs font-bold text-accent-strong tabular-nums">
-                          + ETB {bundlePartner.price.toLocaleString('en-US')}
+                        <p className="mt-0.5 text-xs font-bold text-accent-strong tabular-nums">
+                          + ETB {activeBundlePartner.price.toLocaleString('en-US')}
                         </p>
                       </div>
                     </label>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-[#E5E7EB] pt-3">
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
                     <div>
-                      <span className="text-[11px] text-[#52525B]">Bundle Price:</span>
-                      <p className="text-sm font-bold text-charcoal tabular-nums">
-                        ETB{' '}
-                        {(
-                          product.price +
-                          (includePartner ? bundlePartner.price - 100 : 0)
-                        ).toLocaleString('en-US')}
-                      </p>
+                      <span className="text-[11px] text-[#52525B]">
+                        {language === 'en' ? 'Look Total:' : 'ጠቅላላ ዋጋ:'}
+                      </span>
+                      <div className="flex items-baseline gap-1.5">
+                        <p className="text-sm font-bold text-charcoal tabular-nums">
+                          ETB {finalBundleTotal.toLocaleString('en-US')}
+                        </p>
+                        {bundleSavings > 0 && (
+                          <span className="text-[11px] text-[#71717A] line-through tabular-nums">
+                            ETB {rawBundleTotal.toLocaleString('en-US')}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleAddBundle}
-                      className="rounded-[2px] bg-charcoal px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong"
+                      className="shrink-0 whitespace-nowrap rounded-[2px] bg-charcoal px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong"
                     >
                       {includePartner
                         ? language === 'en'
@@ -1362,337 +1438,535 @@ export function ProductDetailModal({
                 </div>
               )}
 
-              {/* PDP Information Tabs (Specs & Care, Size Guide, Reviews) */}
-              <div className="mt-6 flex border-b border-[#E5E7EB]">
-                {(
-                  [
-                    { id: 'overview', label: language === 'en' ? 'Specs & Care' : 'ዝርዝር' },
-                    { id: 'size-guide', label: language === 'en' ? 'Size & Fit Finder' : 'መጠን እና ልክ' },
-                    {
-                      id: 'reviews',
-                      label: `${language === 'en' ? 'Reviews' : 'አስተያየት'} (${
-                        product.reviewCount ?? product.reviews?.length ?? 0
-                      })`,
-                    },
-                  ] as const
-                ).map((tab) => (
+              {/* Collapsible Details, Size & Fit Finder, and Reviews Accordions */}
+              <div className="mt-6 divide-y divide-[#E5E7EB] border-y border-[#E5E7EB]">
+                {/* 1. Specs & Care (Open by default) */}
+                <div>
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => setDetailTab(tab.id)}
-                    className={`flex-1 border-b-2 py-2.5 text-xs font-bold transition-colors ${
-                      detailTab === tab.id
-                        ? 'border-accent-strong text-charcoal'
-                        : 'border-transparent text-[#52525B] hover:text-charcoal'
-                    }`}
+                    aria-expanded={openAccordions.overview}
+                    onClick={() =>
+                      setOpenAccordions((prev) => ({ ...prev, overview: !prev.overview }))
+                    }
+                    className="flex w-full items-center justify-between gap-2 py-3 text-left"
                   >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {detailTab === 'overview' && (
-                <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#52525B]">
-                  <p className="font-bold text-charcoal">{t.sizeGuidanceTitle}</p>
-                  <p>{language === 'en' ? product.sizeGuidance : product.sizeGuidanceAm}</p>
-
-                  {product.fabric && (
-                    <p>
-                      <strong className="text-charcoal">
-                        {language === 'en' ? 'Fabric:' : 'ጨርቅ:'}
-                      </strong>{' '}
-                      {product.fabric}
-                    </p>
-                  )}
-                  {product.careInstructions && (
-                    <p>
-                      <strong className="text-charcoal">
-                        {language === 'en' ? 'Care Instructions:' : 'አጠባበቅ:'}
-                      </strong>{' '}
-                      {product.careInstructions}
-                    </p>
-                  )}
-                  <p className="text-[#71717A]">{t.photoHelp}</p>
-                </div>
-              )}
-
-              {detailTab === 'size-guide' && (
-                <div className="mt-4 space-y-4 text-xs">
-                  {/* Interactive Size Estimator */}
-                  <div className="rounded-[2px] border border-[#E5E7EB] bg-background p-3.5">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 font-bold text-charcoal">
-                        <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
-                        {language === 'en' ? 'Interactive Fit Finder' : 'የልክ አማካሪ'}
-                      </span>
-                      <span className="rounded-[2px] bg-charcoal px-2.5 py-0.5 text-[11px] font-bold text-accent-border tabular-nums">
-                        {language === 'en' ? `Recommended: ${recommendedSize}` : `የሚመከር: ${recommendedSize}`}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="text-[11px] font-medium text-[#52525B]">
-                        Height (cm)
-                        <input
-                          type="number"
-                          min={120}
-                          max={215}
-                          value={calcHeightCm}
-                          onChange={(e) => setCalcHeightCm(e.target.value)}
-                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal tabular-nums"
-                        />
-                      </label>
-                      <label className="text-[11px] font-medium text-[#52525B]">
-                        Weight (kg)
-                        <input
-                          type="number"
-                          min={30}
-                          max={150}
-                          value={calcWeightKg}
-                          onChange={(e) => setCalcWeightKg(e.target.value)}
-                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal tabular-nums"
-                        />
-                      </label>
-                      <label className="text-[11px] font-medium text-[#52525B]">
-                        Fit Type
-                        <select
-                          value={calcFitPref}
-                          onChange={(e) =>
-                            setCalcFitPref(e.target.value as 'slim' | 'regular' | 'relaxed')
-                          }
-                          className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal"
-                        >
-                          <option value="slim">Slim Fit</option>
-                          <option value="regular">Regular</option>
-                          <option value="relaxed">Relaxed</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Community Fit Scale */}
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-charcoal">
-                      {language === 'en' ? 'Community Fit Scale' : 'የልክ ግምገማ'}
+                    <span className="text-xs font-bold uppercase tracking-[0.06em] text-charcoal">
+                      {language === 'en' ? 'Description & Care' : 'መግለጫ እና ዝርዝር'}
                     </span>
-                    <div className="inline-flex rounded-[2px] border border-[#E5E7EB] bg-background p-0.5 text-[11px] font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setSizeUnit('cm')}
-                        className={`rounded-[2px] px-2.5 py-0.5 transition ${
-                          sizeUnit === 'cm' ? 'bg-white text-charcoal' : 'text-[#52525B]'
-                        }`}
-                      >
-                        CM
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSizeUnit('in')}
-                        className={`rounded-[2px] px-2.5 py-0.5 transition ${
-                          sizeUnit === 'in' ? 'bg-white text-charcoal' : 'text-[#52525B]'
-                        }`}
-                      >
-                        IN
-                      </button>
-                    </div>
-                  </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#52525B] transition-transform duration-200 ${
+                        openAccordions.overview ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-                  {fitStats ? (
-                    <div className="space-y-1.5">
-                      <div className="flex h-2 w-full overflow-hidden rounded-[2px] bg-[#E5E7EB]">
-                        <div style={{ width: `${fitStats.smallPct}%` }} className="bg-charcoal" />
-                        <div style={{ width: `${fitStats.truePct}%` }} className="bg-charcoal" />
-                        <div style={{ width: `${fitStats.largePct}%` }} className="bg-[#DC2626]" />
+                  {openAccordions.overview && (
+                    <div className="space-y-2.5 pb-4 text-xs leading-relaxed text-[#52525B]">
+                      {product.careInstructions && (
+                        <p>
+                          <strong className="text-charcoal">
+                            {(() => {
+                              const looksLikeCare =
+                                product.careInstructions.length <= 60 &&
+                                /\b(wash|dry|iron|clean|bleach|steam|hand)\b/i.test(
+                                  product.careInstructions,
+                                );
+                              if (looksLikeCare) {
+                                return language === 'en' ? 'Care Instructions:' : 'አጠባበቅ:';
+                              }
+                              return language === 'en' ? 'Description:' : 'መግለጫ:';
+                            })()}
+                          </strong>{' '}
+                          {product.careInstructions}
+                        </p>
+                      )}
+
+                      <div>
+                        <p className="font-bold text-charcoal">{t.sizeGuidanceTitle}</p>
+                        <p className="mt-0.5">
+                          {language === 'en' ? product.sizeGuidance : product.sizeGuidanceAm}
+                        </p>
                       </div>
-                      <div className="flex justify-between text-[11px] font-medium text-[#52525B] tabular-nums">
-                        <span>Runs Small ({fitStats.smallPct}%)</span>
-                        <span className="font-bold text-charcoal">
-                          True to Size ({fitStats.truePct}%)
-                        </span>
-                        <span>Runs Large ({fitStats.largePct}%)</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-2 text-[11px] text-[#52525B]">
-                      {language === 'en'
-                        ? 'No shopper fit feedback yet — submit a review below to contribute.'
-                        : 'ገና የልክ ግምገማ የለም — አስተያየትዎን ከታች ያስገቡ።'}
-                    </p>
-                  )}
 
-                  {/* Measurement Chart */}
-                  {product.category.toLowerCase().includes('shoe') ? (
-                    <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-background">
-                          <tr className="border-b border-[#E5E7EB] text-[#52525B]">
-                            <th className="p-2">EU</th>
-                            <th className="p-2">Foot ({sizeUnit})</th>
-                            <th className="p-2">UK</th>
-                            <th className="p-2">US</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
-                          {SIZE_GUIDE_CHARTS.shoes.map((row) => (
-                            <tr key={row.eu}>
-                              <td className="p-2 font-bold text-charcoal">{row.eu}</td>
-                              <td className="p-2 text-[#52525B]">
-                                {sizeUnit === 'cm' ? row.cm : convertCmTextToInches(row.cm)}
-                              </td>
-                              <td className="p-2 text-[#52525B]">{row.uk}</td>
-                              <td className="p-2 text-[#52525B]">{row.usW}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-background">
-                          <tr className="border-b border-[#E5E7EB] text-[#52525B]">
-                            <th className="p-2">Size</th>
-                            <th className="p-2">Chest ({sizeUnit})</th>
-                            <th className="p-2">Waist ({sizeUnit})</th>
-                            <th className="p-2">Length ({sizeUnit})</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
-                          {SIZE_GUIDE_CHARTS.apparel.map((row) => (
-                            <tr key={row.size}>
-                              <td className="p-2 font-bold text-charcoal">{row.size}</td>
-                              <td className="p-2 text-[#52525B]">
-                                {sizeUnit === 'cm' ? row.chestCm : convertCmTextToInches(row.chestCm)}
-                              </td>
-                              <td className="p-2 text-[#52525B]">
-                                {sizeUnit === 'cm' ? row.waistCm : convertCmTextToInches(row.waistCm)}
-                              </td>
-                              <td className="p-2 text-[#52525B]">
-                                {sizeUnit === 'cm'
-                                  ? row.lengthCm
-                                  : convertCmTextToInches(row.lengthCm)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {detailTab === 'reviews' && (
-                <div className="mt-4 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold text-charcoal">
-                      {language === 'en' ? 'Shopper Reviews' : 'የደንበኞች አስተያየት'}
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {(['all', 'runs-small', 'true-to-size', 'runs-large'] as const).map(
-                        (tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => setReviewFilterFit(tag)}
-                            className={`rounded-[2px] px-2 py-1 text-[10px] font-bold ${
-                              reviewFilterFit === tag
-                                ? 'bg-charcoal text-white'
-                                : 'bg-background text-[#52525B] hover:text-charcoal'
-                            }`}
-                          >
-                            {tag === 'all' ? 'All' : tag.replace(/-/g, ' ')}
-                          </button>
-                        ),
+                      {product.fabric && (
+                        <p>
+                          <strong className="text-charcoal">
+                            {language === 'en' ? 'Fabric:' : 'ጨርቅ:'}
+                          </strong>{' '}
+                          {product.fabric}
+                        </p>
+                      )}
+                      {product.pattern && (
+                        <p>
+                          <strong className="text-charcoal">
+                            {language === 'en' ? 'Pattern:' : 'ንድፍ:'}
+                          </strong>{' '}
+                          {product.pattern}
+                        </p>
+                      )}
+                      {selectedVariant && (
+                        <p className="pt-0.5 text-[11px] text-[#71717A] tabular-nums">
+                          {language === 'en' ? 'Item Ref:' : 'መለያ:'}{' '}
+                          {selectedVariant.id.slice(-8).toUpperCase()}
+                        </p>
                       )}
                     </div>
-                  </div>
+                  )}
+                </div>
 
-                  {filteredProductReviews.length > 0 ? (
-                    <ul className="space-y-2 border-b border-[#E5E7EB] pb-3">
-                      {filteredProductReviews.slice(0, 6).map((rev) => (
-                        <li key={rev.id} className="rounded-[2px] border border-[#E5E7EB] bg-background p-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-charcoal">{rev.author}</span>
-                              {rev.verifiedPurchase && (
-                                <span className="rounded-[2px] bg-[#DCFCE7] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-success">
-                                  {language === 'en' ? 'Verified Buyer' : 'የተረጋገጠ ገዢ'}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] font-medium text-[#52525B] tabular-nums">
-                              ★ {rev.rating} · {rev.fit.replace(/-/g, ' ')}
+                {/* 2. Size & Fit Finder (Folded by default) */}
+                <div ref={sizeGuideRef}>
+                  <button
+                    type="button"
+                    aria-expanded={openAccordions.sizeGuide}
+                    onClick={() =>
+                      setOpenAccordions((prev) => ({ ...prev, sizeGuide: !prev.sizeGuide }))
+                    }
+                    className="flex w-full items-center justify-between gap-2 py-3 text-left"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-[0.06em] text-charcoal">
+                        {language === 'en' ? 'Size & Fit Finder' : 'መጠን እና ልክ'}
+                      </span>
+                      <span className="truncate text-[11px] font-medium text-[#71717A]">
+                        · {recommendedSize}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#52525B] transition-transform duration-200 ${
+                        openAccordions.sizeGuide ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openAccordions.sizeGuide && (
+                    <div className="space-y-4 pb-4 text-xs">
+                      {/* Interactive Size Estimator */}
+                      <div className="rounded-[2px] border border-[#E5E7EB] bg-background p-3.5">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 font-bold text-charcoal">
+                            <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
+                            {language === 'en' ? 'Interactive Fit Finder' : 'የልክ አማካሪ'}
+                          </span>
+                          <span className="rounded-[2px] bg-charcoal px-2.5 py-0.5 text-[11px] font-bold text-accent-border tabular-nums">
+                            {language === 'en'
+                              ? `Recommended: ${recommendedSize}`
+                              : `የሚመከር: ${recommendedSize}`}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="text-[11px] font-medium text-[#52525B]">
+                            {language === 'en' ? 'Height (cm)' : 'ቁመት (cm)'}
+                            <input
+                              type="number"
+                              min={120}
+                              max={215}
+                              value={calcHeightCm}
+                              onChange={(e) => setCalcHeightCm(e.target.value)}
+                              className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal tabular-nums"
+                            />
+                          </label>
+                          <label className="text-[11px] font-medium text-[#52525B]">
+                            {language === 'en' ? 'Weight (kg)' : 'ክብደት (kg)'}
+                            <input
+                              type="number"
+                              min={30}
+                              max={150}
+                              value={calcWeightKg}
+                              onChange={(e) => setCalcWeightKg(e.target.value)}
+                              className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal tabular-nums"
+                            />
+                          </label>
+                          <label className="text-[11px] font-medium text-[#52525B]">
+                            {language === 'en' ? 'Fit Type' : 'የልክ ምርጫ'}
+                            <select
+                              value={calcFitPref}
+                              onChange={(e) =>
+                                setCalcFitPref(e.target.value as 'slim' | 'regular' | 'relaxed')
+                              }
+                              className="mt-1 w-full rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-charcoal"
+                            >
+                              <option value="slim">
+                                {language === 'en' ? 'Slim Fit' : 'ጠበብ ያለ'}
+                              </option>
+                              <option value="regular">
+                                {language === 'en' ? 'Regular' : 'መደበኛ'}
+                              </option>
+                              <option value="relaxed">
+                                {language === 'en' ? 'Relaxed' : 'ሰፋ ያለ'}
+                              </option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Community Fit Scale */}
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-charcoal">
+                          {language === 'en' ? 'Community Fit Scale' : 'የልክ ግምገማ'}
+                        </span>
+                        <div className="inline-flex rounded-[2px] border border-[#E5E7EB] bg-background p-0.5 text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setSizeUnit('cm')}
+                            className={`rounded-[2px] px-2.5 py-0.5 transition ${
+                              sizeUnit === 'cm' ? 'bg-white text-charcoal' : 'text-[#52525B]'
+                            }`}
+                          >
+                            CM
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSizeUnit('in')}
+                            className={`rounded-[2px] px-2.5 py-0.5 transition ${
+                              sizeUnit === 'in' ? 'bg-white text-charcoal' : 'text-[#52525B]'
+                            }`}
+                          >
+                            IN
+                          </button>
+                        </div>
+                      </div>
+
+                      {fitStats ? (
+                        <div className="space-y-1.5">
+                          <div className="flex h-2 w-full overflow-hidden rounded-[2px] bg-[#E5E7EB]">
+                            <div style={{ width: `${fitStats.smallPct}%` }} className="bg-charcoal" />
+                            <div style={{ width: `${fitStats.truePct}%` }} className="bg-success" />
+                            <div
+                              style={{ width: `${fitStats.largePct}%` }}
+                              className="bg-[#DC2626]"
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] font-medium text-[#52525B] tabular-nums">
+                            <span>
+                              {language === 'en'
+                                ? `Runs Small (${fitStats.smallPct}%)`
+                                : `ጠበብ ይላል (${fitStats.smallPct}%)`}
+                            </span>
+                            <span className="font-bold text-charcoal">
+                              {language === 'en'
+                                ? `True to Size (${fitStats.truePct}%)`
+                                : `ትክክለኛ ልክ (${fitStats.truePct}%)`}
+                            </span>
+                            <span>
+                              {language === 'en'
+                                ? `Runs Large (${fitStats.largePct}%)`
+                                : `ሰፋ ይላል (${fitStats.largePct}%)`}
                             </span>
                           </div>
-                          <p className="mt-1 text-[#52525B]">{rev.comment}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="border-b border-[#E5E7EB] pb-3 text-[#71717A]">
-                      {language === 'en' ? 'No reviews in this filter yet.' : 'ገና አስተያየት የለም።'}
-                    </p>
-                  )}
+                        </div>
+                      ) : (
+                        <p className="rounded-[2px] border border-[#E5E7EB] bg-background px-3 py-2 text-[11px] text-[#52525B]">
+                          {language === 'en'
+                            ? 'No shopper fit feedback yet — submit a review below to contribute.'
+                            : 'ገና የልክ ግምገማ የለም — አስተያየትዎን ከታች ያስገቡ።'}
+                        </p>
+                      )}
 
-                  <form onSubmit={handleReviewSubmit} className="space-y-2">
-                    {reviewError && (
-                      <p className="rounded-[2px] border border-[#DC2626]/30 bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] font-medium text-[#DC2626]">
-                        {reviewError}
-                      </p>
-                    )}
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <input
-                        value={reviewAuthor}
-                        onChange={(e) => setReviewAuthor(e.target.value)}
-                        placeholder={language === 'en' ? 'Your name' : 'ስም'}
-                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-charcoal"
-                      />
-                      <select
-                        value={reviewRating}
-                        onChange={(e) => setReviewRating(Number(e.target.value))}
-                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-charcoal"
-                      >
-                        <option value={5}>★★★★★ (5)</option>
-                        <option value={4}>★★★★ (4)</option>
-                        <option value={3}>★★★ (3)</option>
-                        <option value={2}>★★ (2)</option>
-                        <option value={1}>★ (1)</option>
-                      </select>
-                      <select
-                        value={reviewFit}
-                        onChange={(e) => setReviewFit(e.target.value as ProductReview['fit'])}
-                        className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-charcoal"
-                      >
-                        <option value="true-to-size">True to size</option>
-                        <option value="runs-small">Runs small</option>
-                        <option value="runs-large">Runs large</option>
-                      </select>
+                      {/* Measurement Chart */}
+                      {product.category.toLowerCase().includes('shoe') ? (
+                        <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
+                          <table className="w-full text-left text-[11px]">
+                            <thead className="bg-background">
+                              <tr className="border-b border-[#E5E7EB] text-[#52525B]">
+                                <th className="p-2">EU</th>
+                                <th className="p-2">
+                                  {language === 'en' ? `Foot (${sizeUnit})` : `እግር (${sizeUnit})`}
+                                </th>
+                                <th className="p-2">UK</th>
+                                <th className="p-2">US</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
+                              {SIZE_GUIDE_CHARTS.shoes.map((row) => (
+                                <tr key={row.eu}>
+                                  <td className="p-2 font-bold text-charcoal">{row.eu}</td>
+                                  <td className="p-2 text-[#52525B]">
+                                    {sizeUnit === 'cm' ? row.cm : convertCmTextToInches(row.cm)}
+                                  </td>
+                                  <td className="p-2 text-[#52525B]">{row.uk}</td>
+                                  <td className="p-2 text-[#52525B]">{row.usW}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto rounded-[2px] border border-[#E5E7EB]">
+                          <table className="w-full text-left text-[11px]">
+                            <thead className="bg-background">
+                              <tr className="border-b border-[#E5E7EB] text-[#52525B]">
+                                <th className="p-2">{language === 'en' ? 'Size' : 'መጠን'}</th>
+                                <th className="p-2">
+                                  {language === 'en' ? `Chest (${sizeUnit})` : `ደረት (${sizeUnit})`}
+                                </th>
+                                <th className="p-2">
+                                  {language === 'en' ? `Waist (${sizeUnit})` : `ወገብ (${sizeUnit})`}
+                                </th>
+                                <th className="p-2">
+                                  {language === 'en' ? `Length (${sizeUnit})` : `ርዝመት (${sizeUnit})`}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#F4F4F5] tabular-nums">
+                              {SIZE_GUIDE_CHARTS.apparel.map((row) => (
+                                <tr key={row.size}>
+                                  <td className="p-2 font-bold text-charcoal">{row.size}</td>
+                                  <td className="p-2 text-[#52525B]">
+                                    {sizeUnit === 'cm'
+                                      ? row.chestCm
+                                      : convertCmTextToInches(row.chestCm)}
+                                  </td>
+                                  <td className="p-2 text-[#52525B]">
+                                    {sizeUnit === 'cm'
+                                      ? row.waistCm
+                                      : convertCmTextToInches(row.waistCm)}
+                                  </td>
+                                  <td className="p-2 text-[#52525B]">
+                                    {sizeUnit === 'cm'
+                                      ? row.lengthCm
+                                      : convertCmTextToInches(row.lengthCm)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex gap-2">
-                      <input
-                        value={reviewComment}
-                        onChange={(e) => setReviewComment(e.target.value)}
-                        placeholder={
-                          language === 'en'
-                            ? 'Share fit or fabric feedback…'
-                            : 'ስለ ልኩ ወይም ጨርቁ አስተያየት ይጻፉ…'
-                        }
-                        className="flex-1 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-charcoal"
-                      />
-                      <button
-                        type="submit"
-                        disabled={reviewSubmitting}
-                        className="rounded-[2px] bg-charcoal px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong disabled:opacity-50"
-                      >
-                        {reviewSubmitting
-                          ? language === 'en'
-                            ? 'Saving…'
-                            : 'በመላክ ላይ…'
-                          : language === 'en'
-                            ? 'Post Review'
-                            : 'ላክ'}
-                      </button>
+                  )}
+                </div>
+
+                {/* 3. Customer Reviews (Folded by default) */}
+                <div ref={reviewsRef}>
+                  <button
+                    type="button"
+                    aria-expanded={openAccordions.reviews}
+                    onClick={() =>
+                      setOpenAccordions((prev) => ({ ...prev, reviews: !prev.reviews }))
+                    }
+                    className="flex w-full items-center justify-between gap-2 py-3 text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-[0.06em] text-charcoal">
+                        {language === 'en' ? 'Reviews' : 'አስተያየቶች'} (
+                        {product.reviewCount ?? product.reviews?.length ?? 0})
+                      </span>
                     </div>
-                  </form>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#52525B] transition-transform duration-200 ${
+                        openAccordions.reviews ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {openAccordions.reviews && (
+                    <div className="space-y-3 pb-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-charcoal">
+                          {language === 'en' ? 'Shopper Reviews' : 'የደንበኞች አስተያየት'}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              { id: 'all', en: 'All', am: 'ሁሉም' },
+                              { id: 'runs-small', en: 'Runs small', am: 'ጠበብ ይላል' },
+                              { id: 'true-to-size', en: 'True to size', am: 'ትክክለኛ' },
+                              { id: 'runs-large', en: 'Runs large', am: 'ሰፋ ይላል' },
+                            ] as const
+                          ).map((tag) => (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              onClick={() => setReviewFilterFit(tag.id)}
+                              className={`rounded-[2px] px-2 py-1 text-[10px] font-bold ${
+                                reviewFilterFit === tag.id
+                                  ? 'bg-charcoal text-white'
+                                  : 'bg-background text-[#52525B] hover:text-charcoal'
+                              }`}
+                            >
+                              {language === 'en' ? tag.en : tag.am}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {filteredProductReviews.length > 0 ? (
+                        <ul className="space-y-2 border-b border-[#E5E7EB] pb-3">
+                          {filteredProductReviews.slice(0, 6).map((rev) => (
+                            <li
+                              key={rev.id}
+                              className="rounded-[2px] border border-[#E5E7EB] bg-background p-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-bold text-charcoal">{rev.author}</span>
+                                  {rev.verifiedPurchase && (
+                                    <span className="rounded-[2px] bg-[#DCFCE7] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-success">
+                                      {language === 'en' ? 'Verified Buyer' : 'የተረጋገጠ ገዢ'}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[11px] font-medium text-[#52525B] tabular-nums">
+                                  ★ {rev.rating} ·{' '}
+                                  {language === 'en'
+                                    ? rev.fit.replace(/-/g, ' ')
+                                    : rev.fit === 'true-to-size'
+                                      ? 'ትክክለኛ ልክ'
+                                      : rev.fit === 'runs-small'
+                                        ? 'ጠበብ ይላል'
+                                        : 'ሰፋ ይላል'}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[#52525B]">{rev.comment}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="border-b border-[#E5E7EB] pb-3 text-[#71717A]">
+                          {language === 'en'
+                            ? 'No reviews in this filter yet.'
+                            : 'ገና አስተያየት የለም።'}
+                        </p>
+                      )}
+
+                      <form onSubmit={handleReviewSubmit} className="space-y-2">
+                        {reviewError && (
+                          <p className="rounded-[2px] border border-[#DC2626]/30 bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] font-medium text-[#DC2626]">
+                            {reviewError}
+                          </p>
+                        )}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            value={reviewAuthor}
+                            onChange={(e) => setReviewAuthor(e.target.value)}
+                            placeholder={language === 'en' ? 'Your name' : 'ስም'}
+                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-charcoal"
+                          />
+                          <select
+                            value={reviewRating}
+                            onChange={(e) => setReviewRating(Number(e.target.value))}
+                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-charcoal"
+                          >
+                            <option value={5}>★★★★★ (5)</option>
+                            <option value={4}>★★★★ (4)</option>
+                            <option value={3}>★★★ (3)</option>
+                            <option value={2}>★★ (2)</option>
+                            <option value={1}>★ (1)</option>
+                          </select>
+                          <select
+                            value={reviewFit}
+                            onChange={(e) => setReviewFit(e.target.value as ProductReview['fit'])}
+                            className="rounded-[2px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-[11px] text-charcoal"
+                          >
+                            <option value="true-to-size">
+                              {language === 'en' ? 'True to size' : 'ትክክለኛ ልክ'}
+                            </option>
+                            <option value="runs-small">
+                              {language === 'en' ? 'Runs small' : 'ጠበብ ይላል'}
+                            </option>
+                            <option value="runs-large">
+                              {language === 'en' ? 'Runs large' : 'ሰፋ ይላል'}
+                            </option>
+                          </select>
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            value={reviewComment}
+                            onChange={(e) => setReviewComment(e.target.value)}
+                            placeholder={
+                              language === 'en'
+                                ? 'Share fit or fabric feedback…'
+                                : 'ስለ ልኩ ወይም ጨርቁ አስተያየት ይጻፉ…'
+                            }
+                            className="flex-1 rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] text-charcoal"
+                          />
+                          <button
+                            type="submit"
+                            disabled={reviewSubmitting}
+                            className="rounded-[2px] bg-charcoal px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong disabled:opacity-50"
+                          >
+                            {reviewSubmitting
+                              ? language === 'en'
+                                ? 'Saving…'
+                                : 'በመላክ ላይ…'
+                              : language === 'en'
+                                ? 'Post Review'
+                                : 'ላክ'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Similar Products / You Might Also Like Section */}
+              {similarProducts.filter((p) => p.id !== product.id).length > 0 && (
+                <div className="mt-8 border-t border-[#E5E7EB] pt-6 pb-6 sm:pb-2">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-[0.08em] text-charcoal">
+                      {language === 'en' ? 'You Might Also Like' : 'እርስዎ ሊወዷቸው የሚችሉ'}
+                    </span>
+                    <span className="text-[11px] text-[#71717A]">
+                      {departmentLabel(product.department)} · {getLocalizedCategory(product.category, language)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {similarProducts
+                      .filter((p) => p.id !== product.id)
+                      .slice(0, 4)
+                      .map((sim) => {
+                        const simThumb = sim.thumbnails?.[0] || sim.thumbnail || sim.images?.[0];
+                        const simHasDiscount = Boolean(
+                          sim.compareAtPrice && sim.compareAtPrice > sim.price,
+                        );
+                        return (
+                          <button
+                            key={`sim-card-${sim.id}`}
+                            type="button"
+                            onClick={() => onSelectSimilar(sim)}
+                            className="group flex flex-col overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white text-left transition hover:border-charcoal"
+                          >
+                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-background">
+                              {simThumb ? (
+                                <img
+                                  src={simThumb}
+                                  alt={sim.name}
+                                  width={160}
+                                  height={213}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <Store className="h-6 w-6 text-[#A1A1AA]" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-1 flex-col justify-between gap-1 p-2.5">
+                              <p className="line-clamp-2 min-h-[2.4em] text-xs leading-snug font-medium text-charcoal">
+                                {language === 'en' ? sim.name : sim.nameAm}
+                              </p>
+                              <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
+                                <span
+                                  className={`text-xs font-bold ${
+                                    simHasDiscount ? 'text-accent-strong' : 'text-charcoal'
+                                  }`}
+                                >
+                                  ETB {sim.price.toLocaleString('en-US')}
+                                </span>
+                                {simHasDiscount && sim.compareAtPrice && (
+                                  <span className="text-[10px] text-[#71717A] line-through">
+                                    {sim.compareAtPrice.toLocaleString('en-US')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                  </div>
                 </div>
               )}
             </div>
@@ -1739,11 +2013,11 @@ export function ProductDetailModal({
               <button
                 type="button"
                 onClick={() => validateAndAddToCart(false, true)}
-                className="h-11 flex-1 rounded-[2px] bg-charcoal text-xs font-bold uppercase tracking-[0.04em] text-white transition-colors hover:bg-accent-strong"
+                className="h-11 flex-1 rounded-[2px] bg-accent-strong px-2 text-xs font-bold uppercase tracking-[0.04em] text-white transition-colors hover:bg-accent-strong-hover"
               >
-                <span className="flex items-center justify-center gap-1.5">
+                <span className="flex items-center justify-center gap-1 whitespace-nowrap">
                   <span>{t.buyNow}</span>
-                  <span className="text-[10px] font-normal text-accent-border tabular-nums">
+                  <span className="text-[11px] font-semibold text-white/95 tabular-nums">
                     · ETB {product.price.toLocaleString('en-US')}
                   </span>
                 </span>
@@ -1926,7 +2200,7 @@ export function ProductDetailModal({
             }`}
           >
             {product.images.length > 1 && (
-              <div className="flex max-w-full gap-2 overflow-x-auto px-2 py-1">
+              <div className="flex max-w-full gap-2 overflow-x-auto px-2 py-1 scrollbar-none">
                 {product.images.map((img, idx) => (
                   <button
                     key={`fs-thumb-${idx}`}

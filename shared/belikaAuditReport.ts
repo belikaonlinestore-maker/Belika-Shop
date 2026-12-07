@@ -126,7 +126,7 @@ export type BelikaAuditReportData = {
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
   version: 'v1.0.0',
-  auditDate: '2026-12-04',
+  auditDate: '2026-12-07',
   maturityStage: 'Advanced MVP',
   overallScore: 67,
   executiveSummary:
@@ -245,7 +245,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       status: 'Critical Gap',
       evidence:
         '11 backend integration tests in tests/api.test.ts and strict tsc --noEmit pass, but zero frontend unit/component tests, zero Playwright/Detox E2E tests, and zero live provider tests for AI/Chapa/SMTP.',
-      unverifiedNotes: 'External Chapa, Verify.ET, Brevo/Resend/SMTP, Gemini/Groq live responses, and Google Maps browser key rendering require production credentials.',
+      unverifiedNotes: 'External Chapa, Gmail SMTP, Gemini live responses, and Google Maps browser key rendering require production credentials.',
     },
   ],
 
@@ -972,7 +972,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     ],
     unverifiableAreas: [
       'Physical Android / iOS Expo Go runtime execution (camera picker, native gestures, AsyncStorage, APNs/FCM push delivery) could not be executed in the headless Linux workspace.',
-      'Live external provider handshakes for Chapa, Verify.ET, Brevo/Resend/SMTP email, Telegram bot alerts, and paid Gemini/Groq/OpenRouter keys depend on live environment secrets not present in CI.',
+      'Live external provider handshakes for Chapa, Gmail SMTP email, Telegram bot alerts, and Gemini API keys depend on live environment secrets not present in CI.',
       'Production Workbox PWA service-worker offline caching and mobile browser install prompts were not exercised in a real browser instance.',
     ],
   },

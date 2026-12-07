@@ -7,7 +7,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import JSZip from 'jszip';
-import { getConfiguredAiSources, runAutoSwitchingAi } from './serverAiRouter.ts';
+import { getConfiguredAiSources, runGeminiVision } from './serverAiRouter.ts';
 import { DEFAULT_SERVER_CATALOG } from './serverCatalogSeed.ts';
 import {
   BelikaStoreDatabase,
@@ -21,6 +21,7 @@ import {
   type StoredSupport,
   type StoredWaitlist,
 } from './serverDb.ts';
+import { BelikaMediaStore } from './serverMedia.ts';
 import {
   buildBoutiqueEmailHtml,
   buildOtpEmailHtml,
@@ -62,6 +63,7 @@ import {
   type WorkspaceTask,
   type WorkspaceTaskPriority,
   type WorkspaceTaskStatus,
+  isMockupProduct,
 } from './shared/belikaDomain.ts';
 import {
   BELIKA_AUDIT_REPORT,
@@ -86,19 +88,14 @@ const ALLOWED_IMAGE_MIME = new Set([
 const MAX_BASE64_LENGTH = 9_500_000; // ~7MB binary image cap
 
 function getUsableMapsApiKey(): string {
-  const candidates = [
-    process.env.GOOGLE_MAPS_API_KEY?.trim(),
-    process.env.VITE_GOOGLE_MAPS_API_KEY?.trim(),
-  ];
-  for (const candidate of candidates) {
-    if (
-      candidate &&
-      candidate.length >= 25 &&
-      !/\s/.test(candidate) &&
-      !/^(MY_GOOGLE|YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(candidate)
-    ) {
-      return candidate;
-    }
+  const candidate = process.env.GOOGLE_MAPS_API_KEY?.trim();
+  if (
+    candidate &&
+    candidate.length >= 25 &&
+    !/\s/.test(candidate) &&
+    !/^(MY_GOOGLE|YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(candidate)
+  ) {
+    return candidate;
   }
   return '';
 }
@@ -188,6 +185,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
   const db = new BelikaStoreDatabase(__dirname, DEFAULT_SERVER_BRANCHES, STORE_DATA_FILE, resolvedDbPath);
+  const mediaStore = new BelikaMediaStore(__dirname);
 
   function checkRateLimit(bucketKey: string, maxRequests: number, windowMs: number): boolean {
     return db.checkRateLimit(bucketKey, maxRequests, windowMs);
@@ -592,105 +590,6 @@ export async function createApp(options: CreateAppOptions = {}) {
     return false;
   }
 
-  const VERIFY_ET_ENDPOINTS: Partial<Record<PaymentMethod, string>> = {
-    telebirr: 'https://verifyapi.leulzenebe.pro/verify-telebirr',
-    cbe: 'https://verifyapi.leulzenebe.pro/verify-cbe',
-    boa: 'https://verifyapi.leulzenebe.pro/verify-abyssinia',
-    apollo: 'https://verifyapi.leulzenebe.pro/verify-apollo',
-    awash: 'https://verifyapi.leulzenebe.pro/verify-awash',
-    dashen: 'https://verifyapi.leulzenebe.pro/verify-dashen',
-  };
-
-  async function verifyWithVerifyEt(
-    paymentMethod: PaymentMethod,
-    reference: string,
-    expectedAmount: number,
-  ): Promise<
-    | { ok: true; verified: true; paidAmount: number; txId: string }
-    | { ok: true; verified: false; reason: string; mismatch?: boolean }
-    | { ok: false; reason: string }
-  > {
-    const apiKey = process.env.VERIFY_ET_API_KEY?.trim();
-    const endpoint = VERIFY_ET_ENDPOINTS[paymentMethod];
-    if (!apiKey || !endpoint) {
-      return { ok: true, verified: false, reason: 'not_configured' };
-    }
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-        },
-        body: JSON.stringify({ reference }),
-        signal: AbortSignal.timeout(8000),
-      });
-      const payload = (await resp.json().catch(() => ({}))) as {
-        success?: boolean;
-        verified?: boolean;
-        status?: string;
-        message?: string;
-        amount?: number | string;
-        totalAmount?: number | string;
-        reference?: string;
-        transactionId?: string;
-        data?: {
-          status?: string;
-          amount?: number | string;
-          totalAmount?: number | string;
-          settledAmount?: number | string;
-          reference?: string;
-          transactionId?: string;
-        };
-      };
-      const statusStr = String(payload?.data?.status ?? payload?.status ?? '').toLowerCase();
-      const confirmed =
-        resp.ok &&
-        (payload?.success === true ||
-          payload?.verified === true ||
-          statusStr === 'success' ||
-          statusStr === 'completed' ||
-          statusStr === 'verified');
-      if (!confirmed) {
-        return {
-          ok: true,
-          verified: false,
-          reason: payload?.message || 'Transaction not confirmed yet by bank/wallet reference service.',
-        };
-      }
-      const rawPaid =
-        payload?.data?.amount ??
-        payload?.data?.totalAmount ??
-        payload?.data?.settledAmount ??
-        payload?.amount ??
-        payload?.totalAmount;
-      const numericPaid = rawPaid !== undefined ? Number(rawPaid) : expectedAmount;
-      if (Number.isFinite(numericPaid) && numericPaid > 0 && numericPaid < expectedAmount) {
-        return {
-          ok: true,
-          verified: false,
-          mismatch: true,
-          reason: `Verified transfer amount (ETB ${numericPaid}) is less than order total (ETB ${expectedAmount}).`,
-        };
-      }
-      return {
-        ok: true,
-        verified: true,
-        paidAmount: Number.isFinite(numericPaid) && numericPaid > 0 ? numericPaid : expectedAmount,
-        txId:
-          String(
-            payload?.data?.transactionId ||
-              payload?.data?.reference ||
-              payload?.transactionId ||
-              payload?.reference ||
-              reference,
-          ).trim() || reference,
-      };
-    } catch {
-      return { ok: false, reason: 'Could not reach reference verification service right now.' };
-    }
-  }
-
   const allowedOriginsSet = new Set(
     (process.env.ALLOWED_ORIGINS || '')
       .split(',')
@@ -1038,7 +937,6 @@ export async function createApp(options: CreateAppOptions = {}) {
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
-      verifyEtConfigured: Boolean(process.env.VERIFY_ET_API_KEY?.trim()),
       database: 'sqlite',
     });
   });
@@ -1067,7 +965,6 @@ export async function createApp(options: CreateAppOptions = {}) {
       passcodeRequired: Boolean(getAdminPasscode()),
       emailConfigured: hasFreeEmailProviderConfigured(),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
-      verifyEtConfigured: Boolean(process.env.VERIFY_ET_API_KEY?.trim()),
     });
   });
 
@@ -1314,7 +1211,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       demoMode: allowDemoOtp(),
       message: emailRes.sent
         ? 'Verification code sent to your email inbox.'
-        : 'Verification code ready (demo mode — add GMAIL_SMTP_APP_PASSWORD, BREVO_API_KEY, or RESEND_API_KEY for inbox delivery).',
+        : 'Verification code ready (demo mode — add GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD for inbox delivery).',
     };
     if (!IS_PRODUCTION && allowDemoOtp() && !emailRes.sent) {
       responseBody.devCode = code;
@@ -1718,7 +1615,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       demoMode: allowDemoOtp(),
       message: emailRes.sent
         ? `Verification code sent to ${targetEmail}.`
-        : 'Email mailer is not configured on this server yet (add GMAIL_SMTP_APP_PASSWORD, BREVO_API_KEY, or RESEND_API_KEY). Login remains unrestricted.',
+        : 'Email mailer is not configured on this server yet (add GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD). Login remains unrestricted.',
     };
     if (!IS_PRODUCTION && allowDemoOtp() && !emailRes.sent) {
       body.devCode = code;
@@ -2930,6 +2827,9 @@ export async function createApp(options: CreateAppOptions = {}) {
       waitlistCount: stats.counts.waitlist,
       freeResources: {
         database: 'Node 22 Built-in SQLite WAL (Free, persistent local disk)',
+        mediaStorage: mediaStore.isR2Enabled()
+          ? 'Cloudflare R2 Object Storage (10GB Free, Zero Egress)'
+          : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
         aiProviders: getConfiguredAiSources(),
         emailConfigured: hasFreeEmailProviderConfigured(),
         pushNotifications: 'Expo Push API (Free unlimited push delivery)',
@@ -3721,14 +3621,23 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, categories: db.getCategories() });
   });
 
-  app.get('/api/products', (_req, res) => {
+  app.get('/api/products', (req, res) => {
     const publicProducts = getCatalogForServer().filter((p) =>
       isProductPubliclyApproved({
         status: p.status === 'draft' ? 'draft' : 'published',
         approvalStatus: normalizeApprovalStatus(p.approvalStatus),
       }),
     );
-    res.json({ products: publicProducts });
+    if (req.query.page !== undefined || req.query.limit !== undefined) {
+      const { page, limit, offset } = parsePagination(req, 100, 500);
+      const paged = publicProducts.slice(offset, offset + limit);
+      res.json({
+        products: paged,
+        pagination: buildPaginationMeta(page, limit, publicProducts.length, paged.length),
+      });
+      return;
+    }
+    res.json({ products: publicProducts, total: publicProducts.length });
   });
 
   app.get('/api/admin/products', (req, res) => {
@@ -3746,7 +3655,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       acc.role === 'owner' || acc.assignedBranch === 'All'
         ? fullCatalog
         : fullCatalog.filter((p) => p.department === acc.assignedBranch);
-    const { page, limit, offset } = parsePagination(req, 50, 200);
+    const { page, limit, offset } = parsePagination(req, 50, 250);
     const paged = scoped.slice(offset, offset + limit);
     res.json({
       products: paged,
@@ -3754,7 +3663,244 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.put('/api/admin/products', (req, res) => {
+  app.post('/api/admin/media/upload', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to upload media.' });
+      return;
+    }
+    const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
+    if (rawItems.length === 0) {
+      res.status(400).json({ error: 'Provide at least one image payload.' });
+      return;
+    }
+    try {
+      const uploaded: Array<{ fullUrl: string; thumbnailUrl: string; storage: 'r2' | 'disk' }> = [];
+      for (const entry of rawItems) {
+        const fullRaw =
+          typeof entry === 'string'
+            ? entry
+            : entry && typeof entry === 'object' && typeof (entry as { full?: unknown }).full === 'string'
+              ? String((entry as { full: string }).full)
+              : '';
+        const thumbRaw =
+          entry && typeof entry === 'object' && typeof (entry as { thumbnail?: unknown }).thumbnail === 'string'
+            ? String((entry as { thumbnail: string }).thumbnail)
+            : '';
+
+        if (!isSafeProductImageRef(fullRaw)) {
+          res.status(400).json({ error: 'Invalid or unsupported image format.' });
+          return;
+        }
+        const storedFull = fullRaw.startsWith('data:image/')
+          ? await mediaStore.storeDataUrl(fullRaw)
+          : { ok: true as const, url: fullRaw.trim(), storage: (mediaStore.isR2Enabled() ? 'r2' : 'disk') as 'r2' | 'disk', bytes: 0 };
+        if (!storedFull.ok) {
+          res.status(400).json({ error: storedFull.error });
+          return;
+        }
+        let thumbnailUrl = storedFull.url;
+        if (thumbRaw && isSafeProductImageRef(thumbRaw)) {
+          if (thumbRaw.startsWith('data:image/')) {
+            const storedThumb = await mediaStore.storeDataUrl(thumbRaw);
+            if (storedThumb.ok) thumbnailUrl = storedThumb.url;
+          } else {
+            thumbnailUrl = thumbRaw.trim();
+          }
+        }
+        uploaded.push({
+          fullUrl: storedFull.url,
+          thumbnailUrl,
+          storage: storedFull.storage,
+        });
+      }
+      res.json({ ok: true, items: uploaded });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to store uploaded media.',
+      });
+    }
+  });
+
+  const normalizeAdminProductRecord = async (
+    item: Record<string, unknown>,
+    existing: Record<string, unknown> | undefined,
+    acc: StoredAccount,
+    isOwner: boolean,
+    isScopedMerchant: boolean,
+    nowIso: string,
+    newlySubmittedForApproval: Array<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> => {
+    const pid = String(item.id);
+    const rawDept =
+      item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
+        ? item.department
+        : existing?.department === 'Men' || existing?.department === 'Women' || existing?.department === 'Kids'
+          ? existing.department
+          : 'Women';
+    const effectiveDept: BranchDepartment = isScopedMerchant
+      ? (acc.assignedBranch as BranchDepartment)
+      : (rawDept as BranchDepartment);
+
+    let approvalStatus: ApprovalStatus;
+    const approvalNote =
+      typeof item.approvalNote === 'string'
+        ? item.approvalNote
+        : typeof existing?.approvalNote === 'string'
+          ? existing.approvalNote
+          : undefined;
+    let approvedBy =
+      typeof item.approvedBy === 'string'
+        ? item.approvedBy
+        : typeof existing?.approvedBy === 'string'
+          ? existing.approvedBy
+          : undefined;
+    let approvedAt =
+      typeof item.approvedAt === 'string'
+        ? item.approvedAt
+        : typeof existing?.approvedAt === 'string'
+          ? existing.approvedAt
+          : undefined;
+    const submittedBy =
+      typeof item.submittedBy === 'string'
+        ? item.submittedBy
+        : typeof existing?.submittedBy === 'string'
+          ? existing.submittedBy
+          : acc.name;
+
+    if (isOwner) {
+      approvalStatus =
+        item.approvalStatus === 'pending_approval' ||
+        item.approvalStatus === 'rejected' ||
+        item.approvalStatus === 'approved'
+          ? item.approvalStatus
+          : existing
+            ? normalizeApprovalStatus(existing.approvalStatus)
+            : 'approved';
+      if (approvalStatus === 'approved' && !approvedBy) {
+        approvedBy = acc.name;
+        approvedAt = approvedAt || nowIso;
+      }
+    } else {
+      const prevStatus = existing ? normalizeApprovalStatus(existing.approvalStatus) : null;
+      if (!existing || prevStatus !== 'approved' || item.approvalStatus === 'pending_approval') {
+        approvalStatus = 'pending_approval';
+        if (!existing || prevStatus !== 'pending_approval') {
+          newlySubmittedForApproval.push({
+            ...item,
+            department: effectiveDept,
+            approvalStatus,
+            submittedBy,
+          });
+        }
+      } else {
+        approvalStatus = 'approved';
+      }
+    }
+
+    const rawImages = Array.isArray(item.images) ? item.images.filter(isSafeProductImageRef).slice(0, 8) : undefined;
+    const cleanImages = rawImages
+      ? await Promise.all(rawImages.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
+      : undefined;
+
+    const rawThumbnails = Array.isArray(item.thumbnails)
+      ? item.thumbnails.filter(isSafeProductImageRef).slice(0, 8)
+      : undefined;
+    const cleanThumbnails = rawThumbnails
+      ? await Promise.all(rawThumbnails.map((imgRef) => mediaStore.externalizeImageRef(imgRef)))
+      : undefined;
+
+    const rawThumbnail = isSafeProductImageRef(item.thumbnail) ? item.thumbnail.trim() : undefined;
+    const cleanThumbnail = rawThumbnail
+      ? await mediaStore.externalizeImageRef(rawThumbnail)
+      : cleanThumbnails?.[0] ?? cleanImages?.[0];
+
+    const { thumbnail: _rawThumb, thumbnails: _rawThumbs, images: _rawImgs, ...restItem } = item;
+    return {
+      ...restItem,
+      id: pid,
+      ...(cleanImages && cleanImages.length > 0 ? { images: cleanImages } : {}),
+      ...(cleanThumbnails && cleanThumbnails.length > 0 ? { thumbnails: cleanThumbnails } : {}),
+      ...(cleanThumbnail ? { thumbnail: cleanThumbnail } : {}),
+      department: effectiveDept,
+      approvalStatus,
+      approvalNote,
+      approvedBy,
+      approvedAt,
+      submittedBy,
+    };
+  };
+
+  app.post('/api/admin/products/upsert', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to save product.' });
+      return;
+    }
+    const rawProduct = req.body?.product;
+    if (!rawProduct || typeof rawProduct !== 'object' || typeof (rawProduct as { id?: unknown }).id !== 'string') {
+      res.status(400).json({ error: 'Valid product object with id is required.' });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const pid = String((rawProduct as { id: string }).id);
+    const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
+    const existing = existingIdx >= 0 ? existingCatalog[existingIdx] : undefined;
+    const isOwner = acc.role === 'owner';
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const nowIso = new Date().toISOString();
+    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
+
+    const normalized = await normalizeAdminProductRecord(
+      rawProduct as Record<string, unknown>,
+      existing,
+      acc,
+      isOwner,
+      isScopedMerchant,
+      nowIso,
+      newlySubmittedForApproval,
+    );
+
+    const nextCatalog =
+      existingIdx >= 0
+        ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
+        : [normalized, ...existingCatalog];
+    db.saveProducts(nextCatalog);
+
+    for (const pendingItem of newlySubmittedForApproval) {
+      const dept = (pendingItem.department as Department) || acc.assignedBranch;
+      const pname = String(pendingItem.name ?? pid);
+      const price = Number(pendingItem.price ?? 0);
+      db.createNotification({
+        title: `Approval Needed: ${pname}`,
+        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+        kind: 'approval',
+        productId: pid,
+        department: dept,
+        targetRole: 'owner',
+        actionType: 'approval',
+        itemSummary: buildItemSummaryFromProduct(pendingItem, {
+          productName: pname,
+          price,
+        }),
+      });
+    }
+
+    res.json({ ok: true, product: normalized, count: nextCatalog.length });
+  });
+
+  app.put('/api/admin/products', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
@@ -3780,68 +3926,25 @@ export async function createApp(options: CreateAppOptions = {}) {
     const nowIso = new Date().toISOString();
     const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
 
-    const normalizedIncoming = incoming
-      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'))
-      .slice(0, 600)
-      .map((item) => {
-        const pid = String(item.id);
-        const existing = existingMap.get(pid);
-        const rawDept = item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
-          ? item.department
-          : existing?.department === 'Men' || existing?.department === 'Women' || existing?.department === 'Kids'
-            ? existing.department
-            : 'Women';
-        const effectiveDept: BranchDepartment = isScopedMerchant ? (acc.assignedBranch as BranchDepartment) : (rawDept as BranchDepartment);
+    const filteredIncoming = incoming
+      .filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'),
+      )
+      .slice(0, 10_000);
 
-        let approvalStatus: ApprovalStatus;
-        let approvalNote = typeof item.approvalNote === 'string' ? item.approvalNote : (typeof existing?.approvalNote === 'string' ? existing.approvalNote : undefined);
-        let approvedBy = typeof item.approvedBy === 'string' ? item.approvedBy : (typeof existing?.approvedBy === 'string' ? existing.approvedBy : undefined);
-        let approvedAt = typeof item.approvedAt === 'string' ? item.approvedAt : (typeof existing?.approvedAt === 'string' ? existing.approvedAt : undefined);
-        const submittedBy = typeof item.submittedBy === 'string' ? item.submittedBy : (typeof existing?.submittedBy === 'string' ? existing.submittedBy : acc.name);
-
-        if (isOwner) {
-          approvalStatus = item.approvalStatus === 'pending_approval' || item.approvalStatus === 'rejected' || item.approvalStatus === 'approved'
-            ? item.approvalStatus
-            : existing
-              ? normalizeApprovalStatus(existing.approvalStatus)
-              : 'approved';
-          if (approvalStatus === 'approved' && !approvedBy) {
-            approvedBy = acc.name;
-            approvedAt = approvedAt || nowIso;
-          }
-        } else {
-          // Merchants cannot self-approve new or rejected/pending items
-          const prevStatus = existing ? normalizeApprovalStatus(existing.approvalStatus) : null;
-          if (!existing || prevStatus !== 'approved' || item.approvalStatus === 'pending_approval') {
-            approvalStatus = 'pending_approval';
-            if (!existing || prevStatus !== 'pending_approval') {
-              newlySubmittedForApproval.push({ ...item, department: effectiveDept, approvalStatus, submittedBy });
-            }
-          } else {
-            approvalStatus = 'approved';
-          }
-        }
-
-        const cleanThumbnails = Array.isArray(item.thumbnails)
-          ? item.thumbnails.filter(isSafeProductImageRef).slice(0, 8)
-          : undefined;
-        const cleanThumbnail = isSafeProductImageRef(item.thumbnail)
-          ? item.thumbnail.trim()
-          : cleanThumbnails?.[0];
-
-        const { thumbnail: _rawThumb, thumbnails: _rawThumbs, ...restItem } = item;
-        return {
-          ...restItem,
-          ...(cleanThumbnails && cleanThumbnails.length > 0 ? { thumbnails: cleanThumbnails } : {}),
-          ...(cleanThumbnail ? { thumbnail: cleanThumbnail } : {}),
-          department: effectiveDept,
-          approvalStatus,
-          approvalNote,
-          approvedBy,
-          approvedAt,
-          submittedBy,
-        };
-      });
+    const normalizedIncoming = await Promise.all(
+      filteredIncoming.map((item) =>
+        normalizeAdminProductRecord(
+          item,
+          existingMap.get(String(item.id)),
+          acc,
+          isOwner,
+          isScopedMerchant,
+          nowIso,
+          newlySubmittedForApproval,
+        ),
+      ),
+    );
 
     let mergedCatalog: Array<Record<string, unknown>>;
     if (isScopedMerchant) {
@@ -3941,6 +4044,96 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
 
     res.json({ ok: true, product: updatedProduct, products: getCatalogForServer() });
+  });
+
+  app.delete('/api/admin/products/:id', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Permission required to delete catalog items.' });
+      return;
+    }
+    const productId = req.params.id;
+    if (isMockupProduct(productId)) {
+      res.status(400).json({
+        error: 'Demo mock-up products cannot be deleted. You can clear uploaded items or edit details instead.',
+        errorAm: 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።',
+      });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const target = existingCatalog.find((p) => p.id === productId);
+    if (!target) {
+      res.status(404).json({ error: 'Product not found in catalog.' });
+      return;
+    }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.department !== acc.assignedBranch) {
+      res.status(403).json({ error: 'You can only delete products in your assigned branch.' });
+      return;
+    }
+
+    const filtered = existingCatalog.filter((p) => p.id !== productId);
+    db.saveProducts(filtered);
+
+    const updatedCatalog = getCatalogForServer();
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+
+    res.json({
+      ok: true,
+      deletedId: productId,
+      products: scopedResponse,
+    });
+  });
+
+  app.post('/api/admin/products/clear-uploaded', (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Permission required to manage catalog.' });
+      return;
+    }
+
+    const existingCatalog = getCatalogForServer();
+    const isOwner = acc.role === 'owner' || acc.assignedBranch === 'All';
+    const merchantBranch = acc.assignedBranch;
+
+    let clearedCount = 0;
+    const nextCatalog = existingCatalog.filter((p) => {
+      // Keep demo mock-up samples intact at all times
+      if (isMockupProduct(String(p.id))) {
+        return true;
+      }
+      // If branch scoped merchant, only delete products in their assigned department
+      if (!isOwner && p.department !== merchantBranch) {
+        return true;
+      }
+      clearedCount += 1;
+      return false;
+    });
+
+    db.saveProducts(nextCatalog);
+
+    const updatedCatalog = getCatalogForServer();
+    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+    const scopedResponse = isScopedMerchant
+      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+      : updatedCatalog;
+
+    res.json({
+      ok: true,
+      clearedCount,
+      products: scopedResponse,
+    });
   });
 
   app.get('/api/admin/shop-sales', (req, res) => {
@@ -5424,48 +5617,18 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
 
-    const verifyEtResult = await verifyWithVerifyEt(paymentMethod, reference, expectedAmount);
-    if (verifyEtResult.ok && verifyEtResult.verified) {
-      const updatedOrder = finalizeVerifiedOrder('Verify.ET', verifyEtResult.txId, verifyEtResult.paidAmount);
-      res.json({
-        verified: true,
-        queuedForMerchantReview: false,
-        status: 'Verified',
-        provider: 'Verify.ET',
-        gatewayTransactionId: verifyEtResult.txId,
-        extractedAmount: verifyEtResult.paidAmount,
-        verifiedAmount: verifyEtResult.paidAmount,
-        timestamp: new Date().toISOString(),
-        accountName: 'Belika Store Official Merchant',
-        message: 'Verified live via Verify.ET reference service.',
-        ...(updatedOrder ? { order: updatedOrder } : {}),
-      });
-      return;
-    }
-
-    if (verifyEtResult.ok && verifyEtResult.mismatch) {
-      res.status(400).json({
-        verified: false,
-        canManualVerify: true,
-        provider: 'Verify.ET',
-        status: 'Mismatch',
-        error: verifyEtResult.reason,
-      });
-      return;
-    }
-
     res.json({
       verified: false,
       queuedForMerchantReview: true,
       referenceChecked: true,
       canManualVerify: true,
-      provider: process.env.VERIFY_ET_API_KEY?.trim() ? 'Verify.ET' : 'Manual',
+      provider: 'Manual',
       status: 'PendingReview',
       verifiedAmount: expectedAmount,
       timestamp: new Date().toISOString(),
       accountName: 'Belika Store Official Merchant',
       message:
-        'Reference is valid and waiting confirmation. If not confirmed automatically, tap Manual Verify to escalate directly to your order department.',
+        'Reference is valid and waiting confirmation. Tap Manual Verify to escalate directly to your order department.',
     });
   });
 
@@ -6520,6 +6683,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         'belika-backups',
         '.belika-backups',
         '.belika-keys',
+        'uploads',
       ]);
       const EXCLUDED_FILES = new Set([
         '.env',
@@ -6768,6 +6932,17 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.get('/api/export-expo/App.tsx.txt', serveExpoAppTsx);
 
   app.use('/catalog-images', express.static(path.resolve(__dirname, 'src/assets/images')));
+  app.use(
+    '/uploads',
+    express.static(mediaStore.uploadsDir, {
+      dotfiles: 'ignore',
+      index: false,
+      maxAge: '30d',
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    }),
+  );
 
   app.get('/api/maps/reverse-geocode', async (req, res) => {
     const lat = Number(req.query.lat);
@@ -6916,11 +7091,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const ip = getClientIp(req);
     if (
-      !checkRateLimit(`ai-garment-ip:${ip}`, 45, 15 * 60 * 1000) ||
-      !checkRateLimit(`ai-garment:${ip}:${acc.id}`, 30, 15 * 60 * 1000)
+      !checkRateLimit(`ai-garment-ip:${ip}`, 600, 15 * 60 * 1000) ||
+      !checkRateLimit(`ai-garment:${ip}:${acc.id}`, 400, 15 * 60 * 1000)
     ) {
       res.setHeader('Retry-After', '900');
-      res.status(429).json({ error: 'Too many AI catalog analysis requests. Please wait a few minutes.' });
+      res.status(429).json({ error: 'Too many AI catalog analysis requests. Please wait a minute and retry.' });
       return;
     }
     const rawImages: unknown[] = Array.isArray(req.body?.images) && req.body.images.length > 0
@@ -6954,40 +7129,226 @@ export async function createApp(options: CreateAppOptions = {}) {
       : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
 
     const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
-You are analyzing ${parsedImages.length} photo(s) representing one product (often multiple color variants of the same garment).
-Use visual inspection AND online product search knowledge to identify the exact real-world item accurately:
+You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
 ${categoryHint}
 ${note ? `Merchant note: ${note}` : ''}
-1. Study the silhouette, fit, cut, seams, zippers, collars, neckline, and mannequin/body styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or vice versa.
-2. Inspect tags, collars, chest logos, piping, embroidery, patches, prints, and hangtags closely to detect the real BRAND name and exact product style (use "Belika Select" only if unbranded).
-3. Identify the exact product name in clear English and natural Amharic (for example "Women's Sculpting Zip-Up Athletic Jumpsuit" or "Jeep Short-Sleeve Pocket Utility Shirt").
-4. Identify the exact material / fabric type (for example "Nylon Spandex Contour Knit", "Ribbed Seamless Activewear", "100% Cotton Twill", "Washed Denim").
-5. Select the exact department ("Men", "Women", or "Kids"), the best matching store "category", and the specific style line in "subcategory".
-6. Inspect ONLY the garment fabric (ignore studio background, wall, floor, or mannequin stand) in EVERY uploaded photo from 1 to ${parsedImages.length}, listing EVERY distinct garment color with accurate CSS hex codes (#RRGGBB), English names, and Amharic names in "colors", plus "perImageColors" of length ${parsedImages.length} in exact photo order (e.g. ["Chocolate Brown", "Ivory White", "Sand Beige", "Navy Blue"]).`;
+1. Decide which photos show the SAME product (same cut, style, seams, collar, design, and brand — just different colors or angles) versus DIFFERENT products (different garment type, silhouette, shoe, bag, or unrelated item).
+2. Fill "productGroups":
+   - Group matching photos together into one entry with their 1-based "photoNumbers" (for example [1, 3, 5]).
+   - Put different/non-matching products into SEPARATE entries in "productGroups".
+   - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.
+3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
+4. Inspect tags, collars, chest logos, embroidery, prints, and patches closely to detect the real BRAND name (use "Belika Select" only if unbranded).
+5. Identify clear English "name" and natural Amharic "nameAm", exact material/fabric ("fabric"), "department" ("Men", "Women", or "Kids"), best matching store "category", "subcategory", and realistic "recommendedSizes" (apparel XS-XXL, shoes 38-43, kids sizes, or ["Free size"] for one-size bags/accessories).
+6. Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}:
+   - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
+   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names.`;
 
-    const rawPref = typeof req.body?.preferredProvider === 'string' ? req.body.preferredProvider : 'auto';
-    const preferredProvider = (
-      ['auto', 'gemini', 'groq', 'openrouter', 'hf', 'github'].includes(rawPref) ? rawPref : 'auto'
-    ) as 'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github';
-
-    const result = await runAutoSwitchingAi({
+    const result = await runGeminiVision({
       mode: 'garment',
       images: parsedImages,
       prompt,
-      preferredProvider,
     });
 
     if (!result.ok) {
       res.status(result.status).json({
         error: result.error,
-        tried: result.tried,
-        fallbackAllowed: true,
       });
       return;
     }
 
-    const data = { ...result.data };
-    data.colors = normalizeColors(data.colors);
+    const data = { ...result.data } as Record<string, unknown>;
+    const topColors = normalizeColors(data.colors);
+    const rawTopPerImage = Array.isArray(data.perImageColors)
+      ? data.perImageColors.map((c) => String(c ?? '').trim())
+      : [];
+
+    const totalPhotos = parsedImages.length;
+    const rawGroups = Array.isArray(data.productGroups) ? data.productGroups : [];
+    const seenPhotoIdx = new Set<number>();
+
+    const normalizedGroups: Array<Record<string, unknown>> = [];
+    for (const rawGroup of rawGroups) {
+      if (!rawGroup || typeof rawGroup !== 'object') continue;
+      const g = rawGroup as Record<string, unknown>;
+      const rawNums = Array.isArray(g.photoNumbers) ? g.photoNumbers : [];
+      const photoIndices: number[] = [];
+      for (const n of rawNums) {
+        const idx = Number(n) - 1;
+        if (Number.isInteger(idx) && idx >= 0 && idx < totalPhotos && !seenPhotoIdx.has(idx)) {
+          seenPhotoIdx.add(idx);
+          photoIndices.push(idx);
+        }
+      }
+      if (photoIndices.length === 0) continue;
+
+      const groupColors = normalizeColors(g.colors);
+      const rawGroupPerImg = Array.isArray(g.perImageColors)
+        ? g.perImageColors.map((c) => String(c ?? '').trim())
+        : [];
+      const groupPerImageColors = photoIndices.map((photoIdx, pos) => {
+        return (
+          rawGroupPerImg[pos] ||
+          rawTopPerImage[photoIdx] ||
+          groupColors[pos]?.name ||
+          groupColors[0]?.name ||
+          topColors[0]?.name ||
+          'Standard'
+        );
+      });
+
+      const mergedGroupColors = [...groupColors];
+      groupPerImageColors.forEach((colorName) => {
+        if (
+          colorName &&
+          colorName !== 'Standard' &&
+          !mergedGroupColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
+        ) {
+          const matchingTop = topColors.find(
+            (c) => c.name.toLowerCase() === colorName.toLowerCase(),
+          );
+          mergedGroupColors.push(
+            matchingTop ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
+          );
+        }
+      });
+
+      const deptRaw = String(g.department ?? data.department ?? 'Women');
+      const dept = deptRaw === 'Men' || deptRaw === 'Women' || deptRaw === 'Kids' ? deptRaw : 'Women';
+
+      normalizedGroups.push({
+        photoIndices,
+        name: String(g.name ?? data.name ?? '').trim(),
+        nameAm: String(g.nameAm ?? data.nameAm ?? '').trim(),
+        brand: String(g.brand ?? data.brand ?? 'Belika Select').trim() || 'Belika Select',
+        department: dept,
+        category: String(g.category ?? data.category ?? '').trim(),
+        subcategory: String(g.subcategory ?? data.subcategory ?? '').trim(),
+        colors: mergedGroupColors,
+        perImageColors: groupPerImageColors,
+        pattern: String(g.pattern ?? data.pattern ?? '').trim(),
+        fabric: String(g.fabric ?? data.fabric ?? '').trim(),
+        recommendedSizes: Array.isArray(g.recommendedSizes)
+          ? g.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
+          : Array.isArray(data.recommendedSizes)
+            ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : [],
+        sizeGuidance: String(g.sizeGuidance ?? data.sizeGuidance ?? '').trim(),
+        sizeGuidanceAm: String(g.sizeGuidanceAm ?? data.sizeGuidanceAm ?? '').trim(),
+        styleTags: Array.isArray(g.styleTags)
+          ? g.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
+          : [],
+        customizable: Boolean(g.customizable ?? data.customizable),
+        description: String(g.description ?? data.description ?? '').trim(),
+      });
+    }
+
+    // Guarantee every uploaded photo 0..totalPhotos-1 is included in normalizedGroups
+    const missingIndices: number[] = [];
+    for (let idx = 0; idx < totalPhotos; idx += 1) {
+      if (!seenPhotoIdx.has(idx)) {
+        missingIndices.push(idx);
+      }
+    }
+    if (missingIndices.length > 0) {
+      if (normalizedGroups.length === 0) {
+        normalizedGroups.push({
+          photoIndices: missingIndices,
+          name: String(data.name ?? '').trim(),
+          nameAm: String(data.nameAm ?? '').trim(),
+          brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
+          department:
+            data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
+              ? data.department
+              : 'Women',
+          category: String(data.category ?? '').trim(),
+          subcategory: String(data.subcategory ?? '').trim(),
+          colors: topColors,
+          perImageColors: missingIndices.map(
+            (idx) => rawTopPerImage[idx] || topColors[idx]?.name || topColors[0]?.name || 'Standard',
+          ),
+          pattern: String(data.pattern ?? '').trim(),
+          fabric: String(data.fabric ?? '').trim(),
+          recommendedSizes: Array.isArray(data.recommendedSizes)
+            ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : [],
+          sizeGuidance: String(data.sizeGuidance ?? '').trim(),
+          sizeGuidanceAm: String(data.sizeGuidanceAm ?? '').trim(),
+          styleTags: Array.isArray(data.styleTags)
+            ? data.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : [],
+          customizable: Boolean(data.customizable),
+          description: String(data.description ?? '').trim(),
+        });
+      } else {
+        missingIndices.forEach((idx) => {
+          const colorName = rawTopPerImage[idx] || topColors[idx]?.name || 'Standard';
+          const matchedTop = topColors.find(
+            (c) => c.name.toLowerCase() === colorName.toLowerCase(),
+          );
+          normalizedGroups.push({
+            photoIndices: [idx],
+            name: String(data.name ?? `Product Photo ${idx + 1}`).trim(),
+            nameAm: String(data.nameAm ?? '').trim(),
+            brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
+            department:
+              data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
+                ? data.department
+                : 'Women',
+            category: String(data.category ?? '').trim(),
+            subcategory: String(data.subcategory ?? '').trim(),
+            colors: matchedTop
+              ? [matchedTop]
+              : colorName && colorName !== 'Standard'
+                ? [{ name: colorName, nameAm: colorName, hex: '#8C857B' }]
+                : topColors,
+            perImageColors: [colorName],
+            pattern: String(data.pattern ?? '').trim(),
+            fabric: String(data.fabric ?? '').trim(),
+            recommendedSizes: Array.isArray(data.recommendedSizes)
+              ? data.recommendedSizes.map((s) => String(s ?? '').trim()).filter(Boolean)
+              : [],
+            sizeGuidance: String(data.sizeGuidance ?? '').trim(),
+            sizeGuidanceAm: String(data.sizeGuidanceAm ?? '').trim(),
+            styleTags: Array.isArray(data.styleTags)
+              ? data.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
+              : [],
+            customizable: Boolean(data.customizable),
+            description: String(data.description ?? '').trim(),
+          });
+        });
+      }
+    }
+
+    // Build exact perImageColors of length totalPhotos using group + top-level detections
+    const finalPerImageColors = new Array<string>(totalPhotos).fill('');
+    normalizedGroups.forEach((grp) => {
+      const indices = grp.photoIndices as number[];
+      const grpPer = grp.perImageColors as string[];
+      indices.forEach((photoIdx, pos) => {
+        finalPerImageColors[photoIdx] = grpPer[pos] || rawTopPerImage[photoIdx] || 'Standard';
+      });
+    });
+
+    const mergedTopColors = [...topColors];
+    finalPerImageColors.forEach((colorName) => {
+      if (
+        colorName &&
+        colorName !== 'Standard' &&
+        !mergedTopColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
+      ) {
+        const fromGroup = normalizedGroups
+          .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
+          .find((c) => c.name.toLowerCase() === colorName.toLowerCase());
+        mergedTopColors.push(
+          fromGroup ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
+        );
+      }
+    });
+
+    data.colors = mergedTopColors;
+    data.perImageColors = finalPerImageColors;
+    data.productGroups = normalizedGroups;
     data.aiSource = result.aiSource;
     res.json(data);
   });
@@ -7036,23 +7397,15 @@ ${note ? `Merchant note: ${note}` : ''}
 Catalog:
 ${JSON.stringify(catalog)}`;
 
-    const rawPref = typeof req.body?.preferredProvider === 'string' ? req.body.preferredProvider : 'auto';
-    const preferredProvider = (
-      ['auto', 'gemini', 'groq', 'openrouter', 'hf', 'github'].includes(rawPref) ? rawPref : 'auto'
-    ) as 'auto' | 'gemini' | 'groq' | 'openrouter' | 'hf' | 'github';
-
-    const result = await runAutoSwitchingAi({
+    const result = await runGeminiVision({
       mode: 'visual-search',
       images: [{ data: parsedImage.data, mimeType: parsedImage.mimeType }],
       prompt,
-      preferredProvider,
     });
 
     if (!result.ok) {
       res.status(result.status).json({
         error: result.error,
-        tried: result.tried,
-        fallbackAllowed: true,
       });
       return;
     }

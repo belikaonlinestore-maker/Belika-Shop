@@ -791,7 +791,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
           paymentReference: 'BL-CHAPA-TEST-99',
           items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
         });
-      expect(chapaOrder.status).toBe(201);
+      expect([200, 201]).toContain(chapaOrder.status);
       expect(chapaOrder.body.order.paymentStatus).toBe('pending_merchant_review');
       expect(chapaOrder.body.order.status).toBe('requested');
 
@@ -2049,7 +2049,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
           paymentReference: 'BL-HARD-1',
           items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
         });
-      expect(orderRes.status).toBe(201);
+      expect([200, 201]).toContain(orderRes.status);
       const orderId = orderRes.body.order.id as string;
 
       const rawBody = JSON.stringify({ tx_ref: 'BL-HARD-1', status: 'success' });

@@ -2,7 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 
 export type EmailSendResult = {
   sent: boolean;
-  provider?: 'gmail' | 'brevo' | 'resend';
+  provider?: 'gmail';
   demoMode: boolean;
 };
 
@@ -10,7 +10,7 @@ let cachedGmailKey = '';
 let cachedGmailTransporter: Transporter | null = null;
 
 function getGmailTransporter(): { transporter: Transporter; user: string } | null {
-  const user = (process.env.GMAIL_SMTP_USER || process.env.BELIKA_FROM_EMAIL || '').trim();
+  const user = (process.env.GMAIL_SMTP_USER || '').trim();
   const appPassword = (process.env.GMAIL_SMTP_APP_PASSWORD || '').replace(/\s+/g, '').trim();
   if (!user || !user.includes('@') || !appPassword) {
     return null;
@@ -30,11 +30,7 @@ function getGmailTransporter(): { transporter: Transporter; user: string } | nul
 }
 
 export function hasFreeEmailProviderConfigured(): boolean {
-  return Boolean(
-    getGmailTransporter() ||
-      process.env.BREVO_API_KEY?.trim() ||
-      process.env.RESEND_API_KEY?.trim(),
-  );
+  return Boolean(getGmailTransporter());
 }
 
 export async function sendFreeTransactionalEmail(params: {
@@ -47,7 +43,7 @@ export async function sendFreeTransactionalEmail(params: {
     return { sent: false, demoMode: !hasFreeEmailProviderConfigured() };
   }
 
-  // 1. Direct Gmail SMTP
+  // Direct Gmail SMTP
   const gmail = getGmailTransporter();
   if (gmail) {
     try {
@@ -60,64 +56,6 @@ export async function sendFreeTransactionalEmail(params: {
       return { sent: true, provider: 'gmail', demoMode: false };
     } catch (err) {
       console.warn('Gmail SMTP error:', err);
-    }
-  }
-
-  const fromEmail =
-    process.env.BELIKA_FROM_EMAIL?.trim() || 'onboarding@resend.dev';
-
-  // 2. Fallback: Brevo
-  const brevoKey = process.env.BREVO_API_KEY?.trim();
-  if (brevoKey) {
-    try {
-      const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': brevoKey,
-        },
-        body: JSON.stringify({
-          sender: {
-            name: 'Belika Store',
-            email: process.env.BELIKA_FROM_EMAIL?.trim() || 'no-reply@belikastore.com',
-          },
-          to: [{ email: toEmail }],
-          subject: params.subject,
-          htmlContent: params.html,
-        }),
-      });
-      if (brevoRes.ok) {
-        return { sent: true, provider: 'brevo', demoMode: false };
-      }
-      console.warn('Brevo email failed with status:', brevoRes.status);
-    } catch (err) {
-      console.warn('Brevo email error:', err);
-    }
-  }
-
-  // 3. Fallback: Resend
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (resendKey) {
-    try {
-      const resendRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${resendKey}`,
-        },
-        body: JSON.stringify({
-          from: `Belika Store <${fromEmail}>`,
-          to: [toEmail],
-          subject: params.subject,
-          html: params.html,
-        }),
-      });
-      if (resendRes.ok) {
-        return { sent: true, provider: 'resend', demoMode: false };
-      }
-      console.warn('Resend email failed with status:', resendRes.status);
-    } catch (err) {
-      console.warn('Resend email error:', err);
     }
   }
 

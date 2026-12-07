@@ -185,6 +185,9 @@ export async function dataUrlToThumbnail(
 ): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
+    if (/^https?:\/\//i.test(dataUrl)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onerror = () => resolve(dataUrl);
     img.onload = () => {
       try {
@@ -204,10 +207,17 @@ export async function downscaleDataUrlForAi(
 ): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
+    if (/^https?:\/\//i.test(dataUrl)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onerror = () => resolve(dataUrl);
     img.onload = () => {
       const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-      if (scale >= 0.99 && dataUrl.length < 140_000) {
+      if (
+        scale >= 0.99 &&
+        dataUrl.startsWith('data:image/') &&
+        dataUrl.length < 140_000
+      ) {
         resolve(dataUrl);
         return;
       }
@@ -221,8 +231,12 @@ export async function downscaleDataUrlForAi(
         resolve(dataUrl);
         return;
       }
-      ctx.drawImage(img, 0, 0, width, height);
-      resolve(encodeCanvasImage(canvas, quality));
+      try {
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(encodeCanvasImage(canvas, quality));
+      } catch {
+        resolve(dataUrl);
+      }
     };
     img.src = dataUrl;
   });

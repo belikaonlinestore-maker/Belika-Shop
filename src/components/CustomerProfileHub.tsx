@@ -45,9 +45,9 @@ import {
   StoreOrder,
 } from '../data/belikaCatalog';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
-import { BelikaWordmark } from './BrandIcons';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
+import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 import belikaHeroEditorial from '../assets/images/belika_hero_editorial_1795607166084.jpg';
 
 export type HubSection =
@@ -748,30 +748,34 @@ export function CustomerProfileHub({
     subtitle: string;
     icon: React.ReactNode;
     badge?: number;
+    countLabel?: string;
   }> = [
     {
       id: 'orders',
       title: isEn ? 'Order History & Tracking' : 'የትዕዛዝ ታሪክ እና ክትትል',
       subtitle: isEn ? 'View your past and current orders' : 'ያለፉ እና የአሁን ትዕዛዞችዎን ይመልከቱ',
-      icon: <Package className="h-[19px] w-[19px]" strokeWidth={1.85} />,
+      icon: <Package className="h-[18px] w-[18px]" strokeWidth={1.85} />,
+      countLabel: displayOrders.length > 0 ? String(displayOrders.length) : undefined,
     },
     {
       id: 'addresses',
       title: isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች',
       subtitle: isEn ? 'Manage your delivery addresses' : 'የማድረስ አድራሻዎችዎን ያስተዳድሩ',
-      icon: <MapPin className="h-[19px] w-[19px]" strokeWidth={1.85} />,
+      icon: <MapPin className="h-[18px] w-[18px]" strokeWidth={1.85} />,
+      countLabel: sortedAddresses.length > 0 ? String(sortedAddresses.length) : undefined,
     },
     {
       id: 'wishlist',
       title: isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች',
       subtitle: isEn ? 'Your favorite products' : 'የወደዷቸው ምርቶች',
-      icon: <Heart className="h-[19px] w-[19px]" strokeWidth={1.85} />,
+      icon: <Heart className="h-[18px] w-[18px]" strokeWidth={1.85} />,
+      countLabel: wishlistProducts.length > 0 ? String(wishlistProducts.length) : undefined,
     },
     {
       id: 'security',
       title: isEn ? 'Account Security' : 'የመለያ ደህንነት',
       subtitle: isEn ? 'Change password and settings' : 'የይለፍ ቃል እና ቅንብሮችን ይቀይሩ',
-      icon: <Lock className="h-[19px] w-[19px]" strokeWidth={1.85} />,
+      icon: <Lock className="h-[18px] w-[18px]" strokeWidth={1.85} />,
     },
     {
       id: 'notifications',
@@ -784,7 +788,7 @@ export function CustomerProfileHub({
           : isEn
             ? 'View your notifications'
             : 'ማሳወቂያዎችዎን ይመልከቱ',
-      icon: <Bell className="h-[19px] w-[19px]" strokeWidth={1.85} />,
+      icon: <Bell className="h-[18px] w-[18px]" strokeWidth={1.85} />,
       badge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
     },
   ];
@@ -810,9 +814,20 @@ export function CustomerProfileHub({
       <header className="shrink-0 border-b-2 border-accent bg-charcoal px-4 py-3 text-white sm:px-6 sm:py-3.5">
         <div className="flex items-center justify-between gap-3">
           {section === 'overview' ? (
-            <div className="flex min-w-0 flex-col gap-1">
-              <BelikaWordmark variant="dark" size="sm" />
-              <span className="text-[11px] font-medium tracking-wide text-white/75">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <img
+                  src={belikaLogoWhiteText}
+                  alt="BELIKA"
+                  className="h-6 w-auto shrink-0 object-contain sm:h-7"
+                  draggable={false}
+                />
+                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-white/25" />
+                <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-white/80">
+                  {isEn ? 'Online Store' : 'ኦንላይን መደብር'}
+                </span>
+              </div>
+              <span className="text-[10.5px] font-medium tracking-wide text-white/65">
                 {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
               </span>
             </div>
@@ -978,9 +993,9 @@ export function CustomerProfileHub({
         <>
         {section === 'overview' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
-            {/* LEFT COLUMN: Identity, 4 Quick-Access Tiles, Quick Access List, Promo Banner */}
+            {/* LEFT COLUMN: Identity, Grouped Account Menu, Editorial Card */}
             <div className="space-y-4">
-              {/* Customer Identity Card (Warm BELIKA Apricot Tint) */}
+              {/* Customer Identity Card — Clean Single-Elevation White Sheet */}
               <div
                 role="button"
                 tabIndex={0}
@@ -991,19 +1006,19 @@ export function CustomerProfileHub({
                     setSection('profile');
                   }
                 }}
-                className={`group flex cursor-pointer items-center gap-4 rounded-xl border border-accent-border bg-accent-soft p-4 transition-colors duration-150 hover:border-accent-strong sm:p-5 ${FOCUS_RING}`}
+                className={`group flex cursor-pointer items-center gap-3.5 rounded-xl border border-border bg-[#FFFFFF] p-4 transition-colors duration-150 hover:border-accent-strong sm:p-5 ${FOCUS_RING}`}
               >
-                <div className="relative h-[76px] w-[76px] shrink-0 sm:h-[84px] sm:w-[84px]">
+                <div className="relative h-[68px] w-[68px] shrink-0 sm:h-[76px] sm:w-[76px]">
                   {canRenderImg(currentUser.avatarUrl) ? (
                     <img
                       src={currentUser.avatarUrl}
                       alt={currentUser.name}
                       referrerPolicy="no-referrer"
                       onError={() => markImageBroken(currentUser.avatarUrl)}
-                      className="h-full w-full rounded-full object-cover ring-2 ring-white shadow-xs"
+                      className="h-full w-full rounded-full object-cover ring-1 ring-border"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center rounded-full bg-charcoal font-display text-[28px] font-bold text-white ring-2 ring-white shadow-xs sm:text-[31px]">
+                    <div className="flex h-full w-full items-center justify-center rounded-full bg-charcoal font-display text-[24px] font-bold text-white sm:text-[28px]">
                       {getInitials(currentUser.name)}
                     </div>
                   )}
@@ -1015,29 +1030,29 @@ export function CustomerProfileHub({
                       avatarInputRef.current?.click();
                     }}
                     aria-label={isEn ? 'Update profile photo' : 'የመገለጫ ፎቶ ቀይር'}
-                    className={`absolute -right-0.5 -bottom-0.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-charcoal shadow-sm transition-colors duration-150 hover:border-charcoal hover:bg-charcoal hover:text-white disabled:opacity-55 ${FOCUS_RING}`}
+                    className={`absolute -right-0.5 -bottom-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-white text-charcoal shadow-xs transition-colors duration-150 hover:border-charcoal hover:bg-charcoal hover:text-white disabled:opacity-55 ${FOCUS_RING}`}
                   >
                     <Camera className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-display text-[24px] font-bold leading-tight text-charcoal sm:text-[26px]">
+                  <h3 className="truncate font-display text-[21px] font-bold leading-tight text-charcoal sm:text-[24px]">
                     {currentUser.name}
                   </h3>
 
-                  {/* Real Verification / Role Status — NEVER fabricated */}
+                  {/* Real Verification / Role Status */}
                   <div className="mt-1 flex items-center gap-1.5 text-[12px] font-semibold">
                     {currentUser.emailVerified ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" strokeWidth={2.2} />
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2.2} />
                         <span className="text-success">
                           {isEn ? 'Verified Customer' : 'የተረጋገጠ ደንበኛ'}
                         </span>
                       </>
                     ) : isStaffUser ? (
                       <>
-                        <ShieldCheck className="h-4 w-4 shrink-0 text-accent-strong" strokeWidth={2.1} />
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-accent-strong" strokeWidth={2.1} />
                         <span className="text-accent-strong">
                           {currentUser.role === 'owner'
                             ? isEn
@@ -1064,15 +1079,15 @@ export function CustomerProfileHub({
                     )}
                   </div>
 
-                  <div className="mt-2 space-y-1 text-[12.5px] text-[#52525B]">
+                  <div className="mt-1.5 space-y-0.5 text-[12px] text-[#52525B]">
                     <p className="flex items-center gap-2 truncate tabular-nums">
-                      <Phone className="h-3.5 w-3.5 shrink-0 text-accent-strong" strokeWidth={1.9} />
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.85} />
                       <span className={currentUser.phone ? 'text-charcoal' : 'text-[#71717A]'}>
                         {currentUser.phone || (isEn ? 'Add phone number' : 'ስልክ ቁጥር ያክሉ')}
                       </span>
                     </p>
                     <p className="flex items-center gap-2 truncate">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-accent-strong" strokeWidth={1.9} />
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.85} />
                       <span className={currentUser.email ? 'text-charcoal' : 'text-[#71717A]'}>
                         {currentUser.email || (isEn ? 'Add email address' : 'ኢሜይል ያክሉ')}
                       </span>
@@ -1080,7 +1095,7 @@ export function CustomerProfileHub({
                   </div>
                 </div>
 
-                <ChevronRight className="h-5 w-5 shrink-0 text-[#52525B] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal" />
+                <ChevronRight className="h-4.5 w-4.5 shrink-0 text-[#71717A] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal" />
               </div>
 
               {profFeedback && (
@@ -1095,75 +1110,17 @@ export function CustomerProfileHub({
                 </div>
               )}
 
-              {/* Four Quick-Access Summary Cards */}
-              <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
-                {[
-                  {
-                    id: 'orders' as HubSection,
-                    label: isEn ? 'Orders' : 'ትዕዛዞች',
-                    count: displayOrders.length,
-                    icon: <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.85} />,
-                  },
-                  {
-                    id: 'wishlist' as HubSection,
-                    label: isEn ? 'Wishlist' : 'ምወዳቸው',
-                    count: wishlistProducts.length,
-                    icon: <Heart className="h-[19px] w-[19px]" strokeWidth={1.85} />,
-                  },
-                  {
-                    id: 'addresses' as HubSection,
-                    label: isEn ? 'Addresses' : 'አድራሻዎች',
-                    count: sortedAddresses.length,
-                    icon: <MapPin className="h-[19px] w-[19px]" strokeWidth={1.85} />,
-                  },
-                  {
-                    id: 'security' as HubSection,
-                    label: isEn ? 'Security' : 'ደህንነት',
-                    count: null,
-                    icon: <ShieldCheck className="h-[19px] w-[19px]" strokeWidth={1.85} />,
-                  },
-                ].map((tile) => (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    onClick={() => setSection(tile.id)}
-                    className={`group flex min-h-[90px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-1.5 py-3 text-center transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent-strong transition-colors duration-150 group-hover:bg-charcoal group-hover:text-white">
-                      {tile.icon}
-                    </span>
-                    <span className="w-full truncate text-[11px] font-semibold leading-tight text-charcoal sm:text-[11.5px]">
-                      {tile.label}
-                    </span>
-                    {tile.count !== null ? (
-                      <span className="text-[11px] font-bold leading-none text-[#52525B] tabular-nums">
-                        ({tile.count})
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-medium leading-none text-[#71717A]">
-                        {isEn ? 'Active' : 'ንቁ'}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {/* Quick Access List Card with Warm BELIKA Header Band */}
-              <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-                <div className="border-b border-accent-border/80 bg-accent-soft px-4 py-2.5">
-                  <h4 className="text-[14px] font-bold tracking-tight text-charcoal">
-                    {isEn ? 'Quick Access' : 'ፈጣን መዳረሻ'}
-                  </h4>
-                </div>
-                <div className="divide-y divide-[#F4F4F5]">
+              {/* Grouped Account Menu Card — Clean Hairline Rows */}
+              <section className="overflow-hidden rounded-xl border border-border bg-[#FFFFFF]">
+                <div className="divide-y divide-border">
                   {quickAccessRows.map((row) => (
                     <button
                       key={row.id}
                       type="button"
                       onClick={() => setSection(row.id)}
-                      className={`group flex min-h-[58px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors duration-150 hover:bg-background ${FOCUS_RING}`}
+                      className={`group flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-background ${FOCUS_RING}`}
                     >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-strong transition-colors duration-150 group-hover:bg-charcoal group-hover:text-white">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background text-charcoal transition-colors duration-150 group-hover:bg-accent-soft group-hover:text-accent-strong">
                         {row.icon}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -1172,19 +1129,23 @@ export function CustomerProfileHub({
                         </p>
                         <p className="truncate text-[12px] text-[#71717A]">{row.subtitle}</p>
                       </div>
-                      {row.badge !== undefined && (
-                        <span className="mr-0.5 text-[11px] font-bold text-accent-strong tabular-nums">
+                      {row.badge !== undefined ? (
+                        <span className="mr-0.5 font-mono text-[11px] font-bold text-accent-strong tabular-nums">
                           {row.badge > 99 ? '99+' : row.badge}
                         </span>
-                      )}
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[#71717A] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal" />
+                      ) : row.countLabel ? (
+                        <span className="mr-0.5 font-mono text-[11px] font-semibold text-[#71717A] tabular-nums">
+                          {row.countLabel}
+                        </span>
+                      ) : null}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#A1A1AA] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal" />
                     </button>
                   ))}
                 </div>
               </section>
 
               {/* Editorial Promo Banner Card ("Shop Smart with BELIKA") */}
-              <div className="relative flex min-h-[144px] items-center overflow-hidden rounded-xl border border-accent-strong bg-charcoal text-white">
+              <div className="relative flex min-h-[132px] items-center overflow-hidden rounded-xl border border-border bg-charcoal text-white">
                 {canRenderImg(belikaHeroEditorial) && (
                   <img
                     src={belikaHeroEditorial}
@@ -1203,7 +1164,7 @@ export function CustomerProfileHub({
                     aria-hidden="true"
                     className="mb-2 block h-0.5 w-8 bg-accent"
                   />
-                  <h4 className="font-display text-[24px] font-bold leading-[1.08] tracking-tight text-white sm:text-[26px]">
+                  <h4 className="font-display text-[22px] font-bold leading-[1.08] tracking-tight text-white sm:text-[24px]">
                     {isEn ? (
                       <>
                         Shop Smart
@@ -1220,7 +1181,7 @@ export function CustomerProfileHub({
                   <button
                     type="button"
                     onClick={() => (onNavigateHome ? onNavigateHome() : onClose())}
-                    className={`mt-3.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white px-4 py-1.5 text-[12px] font-bold text-accent-strong whitespace-nowrap transition-colors duration-150 hover:bg-accent-soft ${FOCUS_RING}`}
+                    className={`mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-[12px] font-bold text-charcoal whitespace-nowrap transition-colors duration-150 hover:bg-accent-soft ${FOCUS_RING}`}
                   >
                     <span>{isEn ? 'Browse Store' : 'ሱቁን ይጎብኙ'}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1232,11 +1193,11 @@ export function CustomerProfileHub({
             {/* RIGHT COLUMN: Order History, Saved Addresses, My Wishlist, Security Panel */}
             <div className="space-y-4">
               {/* Order History Preview Card */}
-              <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+              <section className="rounded-xl border border-border bg-white p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShoppingBag className="h-[18px] w-[18px] text-accent-strong" strokeWidth={2} />
-                    <h4 className="text-[15.5px] font-bold tracking-tight text-charcoal">
+                    <h4 className="text-[15px] font-bold tracking-tight text-charcoal">
                       {isEn ? 'Order History' : 'የትዕዛዝ ታሪክ'}
                     </h4>
                   </div>
@@ -1259,7 +1220,7 @@ export function CustomerProfileHub({
                     const thumb = getProductThumbnail(matchedProd, 0);
                     return (
                       <div className="mt-3.5 flex items-center gap-3.5 sm:gap-4">
-                        <div className="h-[104px] w-[84px] shrink-0 overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F4F4F5]">
+                        <div className="h-[96px] w-[78px] shrink-0 overflow-hidden rounded-lg border border-border bg-background">
                           {canRenderImg(thumb) ? (
                             <img
                               src={thumb}
@@ -1299,7 +1260,7 @@ export function CustomerProfileHub({
                                 setSection('orders');
                               }
                             }}
-                            className={`mt-2.5 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-accent-strong bg-white px-4 py-1.5 text-[12px] font-semibold text-accent-strong whitespace-nowrap transition-colors duration-150 hover:bg-charcoal hover:text-white ${FOCUS_RING}`}
+                            className={`mt-2.5 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-border bg-background px-3.5 py-1.5 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
                           >
                             {isEn ? 'Track Order' : 'ትዕዛዝ ተከታተል'}
                           </button>
@@ -1308,7 +1269,7 @@ export function CustomerProfileHub({
                     );
                   })()
                 ) : (
-                  <div className="mt-3.5 rounded-lg border border-dashed border-[#D4D4D8] bg-background p-4 text-center">
+                  <div className="mt-3.5 rounded-lg bg-background p-4 text-center">
                     <p className="text-[13px] font-semibold text-charcoal">
                       {isEn
                         ? 'You have not placed any orders yet.'
@@ -1331,7 +1292,7 @@ export function CustomerProfileHub({
                         <button
                           type="button"
                           onClick={onOpenTrackOrder}
-                          className={`rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
+                          className={`rounded-lg border border-border bg-white px-3.5 py-2 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
                         >
                           {isEn ? 'Track by ID' : 'በመለያ ፈልግ'}
                         </button>
@@ -1342,11 +1303,11 @@ export function CustomerProfileHub({
               </section>
 
               {/* Saved Addresses Preview Card */}
-              <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+              <section className="rounded-xl border border-border bg-white p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <MapPin className="h-[18px] w-[18px] text-accent-strong" strokeWidth={2} />
-                    <h4 className="text-[15.5px] font-bold tracking-tight text-charcoal">
+                    <h4 className="text-[15px] font-bold tracking-tight text-charcoal">
                       {isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'}
                     </h4>
                   </div>
@@ -1361,21 +1322,19 @@ export function CustomerProfileHub({
                 </div>
 
                 {sortedAddresses.length > 0 ? (
-                  <div className="mt-3 divide-y divide-[#F4F4F5] border-y border-[#E5E7EB]">
+                  <div className="mt-3 divide-y divide-border border-t border-border">
                     {sortedAddresses.slice(0, 2).map((addr) => (
                       <div key={addr.id} className="flex items-start justify-between gap-3 py-3">
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-[13.5px] font-semibold text-charcoal">
                             {addr.isDefault && (
-                              <span className="inline-flex items-center rounded-[4px] bg-charcoal px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
-                                {isEn ? 'Default' : 'ዋና'}
+                              <span className="mr-1.5 text-[11px] font-semibold text-accent-strong">
+                                {isEn ? 'Default ·' : 'ዋና ·'}
                               </span>
                             )}
-                            <span className="truncate text-[13.5px] font-bold text-charcoal">
-                              {formatAddressHeadline(addr)}
-                            </span>
-                          </div>
-                          <p className="mt-1 truncate text-[12.5px] text-[#52525B]">
+                            {formatAddressHeadline(addr)}
+                          </p>
+                          <p className="mt-0.5 truncate text-[12.5px] text-[#52525B]">
                             {addr.address}
                             {addr.landmark ? `, ${addr.landmark}` : ''}
                           </p>
@@ -1389,7 +1348,7 @@ export function CustomerProfileHub({
                             type="button"
                             onClick={() => openEditAddress(addr)}
                             aria-label={`Edit ${addr.label}`}
-                            className={`flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-accent-soft hover:text-accent-strong-hover ${FOCUS_RING}`}
+                            className={`flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-accent-soft hover:text-accent-strong ${FOCUS_RING}`}
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -1407,7 +1366,7 @@ export function CustomerProfileHub({
                     ))}
                   </div>
                 ) : (
-                  <div className="mt-3.5 rounded-lg border border-dashed border-[#D4D4D8] bg-background p-4 text-center">
+                  <div className="mt-3.5 rounded-lg bg-background p-4 text-center">
                     <p className="text-[12.5px] text-[#52525B]">
                       {isEn
                         ? 'No saved addresses yet. Add your home or office address for faster checkout (GPS is optional).'
@@ -1427,11 +1386,11 @@ export function CustomerProfileHub({
               </section>
 
               {/* My Wishlist Product Grid Card */}
-              <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+              <section className="rounded-xl border border-border bg-white p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Heart className="h-[18px] w-[18px] text-accent-strong" strokeWidth={2} />
-                    <h4 className="text-[15.5px] font-bold tracking-tight text-charcoal">
+                    <h4 className="text-[15px] font-bold tracking-tight text-charcoal">
                       {isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች'}
                     </h4>
                   </div>
@@ -1458,7 +1417,7 @@ export function CustomerProfileHub({
                         const thumb = getProductThumbnail(prod, 0);
                         return (
                           <div key={prod.id} className="flex flex-col items-center">
-                            <div className="group relative aspect-[3/4] w-full overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F4F4F5]">
+                            <div className="group relative aspect-[3/4] w-full overflow-hidden rounded-lg border border-border bg-background">
                               <button
                                 type="button"
                                 onClick={() => onOpenProductById?.(prod.id)}
@@ -1509,7 +1468,7 @@ export function CustomerProfileHub({
                       <button
                         type="button"
                         onClick={handleAddAllToBag}
-                        className={`mt-3.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-accent-strong bg-white px-4 py-2 text-[12.5px] font-semibold text-accent-strong transition-colors duration-150 hover:bg-charcoal hover:text-white ${FOCUS_RING}`}
+                        className={`mt-3.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-[12.5px] font-semibold text-charcoal transition-colors duration-150 hover:border-charcoal hover:bg-charcoal hover:text-white ${FOCUS_RING}`}
                       >
                         <ShoppingBag className="h-4 w-4" strokeWidth={2} />
                         <span>{isEn ? 'Add All to Bag' : 'ሁሉንም ወደ ቦርሳ ጨምር'}</span>
@@ -1517,7 +1476,7 @@ export function CustomerProfileHub({
                     )}
                   </>
                 ) : (
-                  <div className="mt-3.5 rounded-lg border border-dashed border-[#D4D4D8] bg-background p-4 text-center">
+                  <div className="mt-3.5 rounded-lg bg-background p-4 text-center">
                     <p className="text-[12.5px] text-[#52525B]">
                       {isEn
                         ? 'Your wishlist is empty. Save products from the store to sync them across Web and mobile.'
@@ -1527,13 +1486,13 @@ export function CustomerProfileHub({
                 )}
               </section>
 
-              {/* Soft Mint Security Status Panel — Real Data Only */}
+              {/* Calm Security Status Row — Single-Elevation White Hairline Card */}
               <button
                 type="button"
                 onClick={() => setSection('security')}
-                className={`group flex w-full items-center gap-3.5 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-4 text-left transition-colors duration-150 hover:bg-[#DCFCE7] ${FOCUS_RING}`}
+                className={`group flex w-full items-center gap-3.5 rounded-xl border border-border bg-[#FFFFFF] p-4 text-left transition-colors duration-150 hover:border-accent-strong ${FOCUS_RING}`}
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#DCFCE7] text-success">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-success">
                   <ShieldCheck className="h-5 w-5" strokeWidth={2.2} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -1550,7 +1509,7 @@ export function CustomerProfileHub({
                     {securitySubtitle}
                   </p>
                 </div>
-                <ChevronRight className="h-4.5 w-4.5 shrink-0 text-success transition-transform duration-150 group-hover:translate-x-0.5" />
+                <ChevronRight className="h-4.5 w-4.5 shrink-0 text-[#A1A1AA] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal" />
               </button>
             </div>
           </div>
