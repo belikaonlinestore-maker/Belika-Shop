@@ -23,6 +23,7 @@ import {
   computeDistanceKm,
   COPY,
   CustomerAddress,
+  DEFAULT_MEGENAGNA_STORE_LOCATION,
   DELIVERY_PROVIDERS,
   DeliveryCoordinates,
   DeliveryProvider,
@@ -197,23 +198,21 @@ export function CheckoutView({
   const [checkoutStep, setCheckoutStep] = useState<1 | 2>(1);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showInternational, setShowInternational] = useState(false);
-  const KNOWN_PRESET_META: Record<string, { label: string; subcity: string; address: string }> = {
-    'jemo': { label: 'Jemo (??)', subcity: 'Nifas Silk-Lafto', address: 'Jemo Condominium, Addis Ababa' },
-    'moon star': { label: 'Moon Star (?? ???)', subcity: 'Bole', address: 'Moon Star Area, Bole, Addis Ababa' },
-    'bole': { label: 'Bole (??)', subcity: 'Bole', address: 'Bole Medhanealem, Addis Ababa' },
-    'cmc': { label: 'CMC (? ?? ?)', subcity: 'Yeka', address: 'CMC Residential Area, Addis Ababa' },
-    'ayat': { label: 'Ayat (???)', subcity: 'Yeka', address: 'Ayat Condominium, Addis Ababa' },
-    'piassa': { label: 'Piassa (???)', subcity: 'Arada', address: 'Piassa, Addis Ababa' },
-    'kazanchis': { label: 'Kazanchis (?????)', subcity: 'Kirkos', address: 'Kazanchis, Addis Ababa' },
-  };
-  const configuredAreas = Object.keys(activeBranchInfo?.deliveryPricing?.areaRates ?? {});
-  const ADDIS_PRESETS = (configuredAreas.length > 0
-    ? configuredAreas
-    : ['Jemo', 'Moon Star', 'Bole', 'CMC', 'Ayat', 'Kazanchis']
-  ).map((areaName) => {
-    const meta = KNOWN_PRESET_META[areaName.toLowerCase().trim()];
-    return meta ?? { label: areaName, subcity: 'Bole', address: `${areaName}, Addis Ababa` };
-  });
+  const areaRatesObj = activeBranchInfo.deliveryPricing?.areaRates || {};
+  const ADDIS_PRESETS = Object.keys(areaRatesObj).length > 0
+    ? Object.keys(areaRatesObj).map((areaKey) => ({
+        label: areaKey,
+        subcity: 'Addis Ababa',
+        address: `${areaKey}, Addis Ababa`,
+      }))
+    : [
+        { label: 'Jemo', subcity: 'Nifas Silk-Lafto', address: 'Jemo Condominium, Addis Ababa' },
+        { label: 'Moon Star', subcity: 'Bole', address: 'Moon Star Area, Bole, Addis Ababa' },
+        { label: 'Bole', subcity: 'Bole', address: 'Bole Medhanealem, Addis Ababa' },
+        { label: 'CMC', subcity: 'Yeka', address: 'CMC Residential Area, Addis Ababa' },
+        { label: 'Ayat', subcity: 'Yeka', address: 'Ayat Condominium, Addis Ababa' },
+        { label: 'Kazanchis', subcity: 'Kirkos', address: 'Kazanchis, Addis Ababa' },
+      ];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [initializingChapa, setInitializingChapa] = useState(false);
   const [chapaCheckoutUrl, setChapaCheckoutUrl] = useState<string | null>(null);
@@ -970,7 +969,7 @@ export function CheckoutView({
                       </div>
                       <div className="mt-2.5 border-t border-[#E5E7EB] pt-2 flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-[#52525B]">Branch Contact / Order Phone:</span>
-                        <span className="font-mono font-bold text-charcoal">{activeBranchInfo.salesPhone || activeBranchInfo.supportPhone || '0917229698'}</span>
+                        <span className="font-mono font-bold text-charcoal">{activeBranchInfo.salesPhone || activeBranchInfo.supportPhone || DEFAULT_MEGENAGNA_STORE_LOCATION.phone}</span>
                       </div>
                     </div>
                   </div>

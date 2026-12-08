@@ -1926,37 +1926,47 @@ export class BelikaStoreDatabase {
     const phoneExpr =
       "substr(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), -9)";
 
-    const query = `
-      SELECT
-        COUNT(1) as total_uses,
-        SUM(
-          CASE
-            WHEN (? != '' AND user_id = ?)
-              OR (? != '' AND length(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')) >= 9 AND ${phoneExpr} = ?)
-              OR (? != '' AND lower(json_extract(data_json, '$.customerEmail')) = ?)
-            THEN 1
-            ELSE 0
-          END
-        ) as customer_uses
-      FROM orders
-      WHERE status != 'cancelled'
-        AND json_extract(data_json, '$.promoCode') IS NOT NULL
-        AND upper(trim(json_extract(data_json, '$.promoCode'))) = ?
-    `;
+    const query = phoneTail
+      ? `
+        SELECT
+          COUNT(1) as total_uses,
+          SUM(
+            CASE
+              WHEN (? != '' AND user_id = ?)
+                OR (${phoneExpr} = ?)
+                OR (? != '' AND lower(json_extract(data_json, '$.customerEmail')) = ?)
+              THEN 1
+              ELSE 0
+            END
+          ) as customer_uses
+        FROM orders
+        WHERE status != 'cancelled'
+          AND json_extract(data_json, '$.promoCode') IS NOT NULL
+          AND upper(trim(json_extract(data_json, '$.promoCode'))) = ?
+      `
+      : `
+        SELECT
+          COUNT(1) as total_uses,
+          SUM(
+            CASE
+              WHEN (? != '' AND user_id = ?)
+                OR (? != '' AND lower(json_extract(data_json, '$.customerEmail')) = ?)
+              THEN 1
+              ELSE 0
+            END
+          ) as customer_uses
+        FROM orders
+        WHERE status != 'cancelled'
+          AND json_extract(data_json, '$.promoCode') IS NOT NULL
+          AND upper(trim(json_extract(data_json, '$.promoCode'))) = ?
+      `;
 
     const userIdParam = userId || '';
-    const phoneParam = phoneTail || '';
     const emailParam = emailLower || '';
 
-    const params = [
-      userIdParam,
-      userIdParam,
-      phoneParam,
-      ...(phoneTail ? [phoneTail] : []),
-      emailParam,
-      emailParam,
-      codeKey,
-    ];
+    const params = phoneTail
+      ? [userIdParam, userIdParam, phoneTail, emailParam, emailParam, codeKey]
+      : [userIdParam, userIdParam, emailParam, emailParam, codeKey];
 
     try {
       const row = this.db.prepare(query).get(...params) as
@@ -1969,6 +1979,26 @@ export class BelikaStoreDatabase {
     } catch {
       return { totalUses: 0, customerUses: 0 };
     }
+  }
+
+  getPromoUsageCounts(): Map<string, number> {
+    const map = new Map<string, number>();
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT upper(trim(json_extract(data_json, '$.promoCode'))) as pcode, COUNT(1) as cnt
+           FROM orders
+           WHERE status != 'cancelled' AND json_extract(data_json, '$.promoCode') IS NOT NULL
+           GROUP BY upper(trim(json_extract(data_json, '$.promoCode')))`,
+        )
+        .all() as Array<{ pcode: string; cnt: number }>;
+      for (const r of rows) {
+        if (r.pcode) map.set(r.pcode, Number(r.cnt ?? 0));
+      }
+    } catch {
+      // fallback
+    }
+    return map;
   }
 
   // Categories

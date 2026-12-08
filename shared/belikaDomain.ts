@@ -1531,8 +1531,11 @@ export function calculateDeliveryFeeDetail(params: {
       'piassa': 100,
     };
 
-    for (const [area, rate] of Object.entries(areaRates)) {
-      if (query && query.includes(area.toLowerCase())) {
+    const sortedAreaRates = Object.entries(areaRates).sort(
+      ([a], [b]) => b.length - a.length,
+    );
+    for (const [area, rate] of sortedAreaRates) {
+      if (query && query.includes(area.toLowerCase().trim())) {
         return { fee: rate, isExact: true };
       }
     }

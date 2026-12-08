@@ -604,7 +604,7 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
   const buildLoyaltySummary = (userId: string) => {
     const state = db.getAccountLoyaltyState(userId);
     const tierCalc = computeLoyaltyTier(state.lifetimePoints);
-    const usage = computePromoUsageCounts(db.getOrders(2000));
+    const usage = db.getPromoUsageCounts();
     const personalVouchers = db
       .getPromos()
       .filter((p) => {

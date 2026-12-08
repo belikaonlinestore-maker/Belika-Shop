@@ -748,7 +748,7 @@ export function registerPosAndCatalogExtrasRoutes(ctx: ServerRouteContext): void
   app.get('/api/promos', (req, res) => {
     const acc = getAuthAccount(req);
     const isStaff = acc?.role === 'owner' || acc?.role === 'merchant';
-    const usage = computePromoUsageCounts(db.getOrders(2000));
+    const usage = db.getPromoUsageCounts();
     const promos = db
       .getPromos()
       .filter((p) => {
@@ -844,7 +844,7 @@ export function registerPosAndCatalogExtrasRoutes(ctx: ServerRouteContext): void
       })
       .filter((p) => p.code.length > 0);
     db.savePromos(sanitized);
-    const usage = computePromoUsageCounts(db.getOrders(2000));
+    const usage = db.getPromoUsageCounts();
     res.json({
       promos: sanitized.map((p) => ({
         ...p,
