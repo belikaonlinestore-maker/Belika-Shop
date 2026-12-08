@@ -86,4 +86,16 @@ export type ServerRouteContext = {
     rawMimeType?: unknown,
   ) => { ok: true; data: string; mimeType: string } | { ok: false; error: string };
   normalizeColors: (colors: unknown) => Array<{ name: string; nameAm: string; hex: string }>;
+  sendCachedPublicJson: (
+    req: express.Request,
+    res: express.Response,
+    cacheKey: string,
+    versionTag: string,
+    buildPayload: () => unknown,
+    options?: {
+      cacheControl?: string;
+      vary?: string;
+      skipMemoryCache?: boolean;
+    },
+  ) => void;
 };

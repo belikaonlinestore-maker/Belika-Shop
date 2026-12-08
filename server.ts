@@ -565,15 +565,16 @@ export async function createApp(options: CreateAppOptions = {}) {
       const origin = String(req.headers.origin ?? '').trim();
       const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
       const hasCustomHeader = Boolean(req.headers['x-requested-with']);
+      let hasMatchingOrigin = false;
       if (origin && expectedHost) {
         try {
-          const originHost = new URL(origin).host;
-          if (originHost !== expectedHost && !hasCustomHeader) {
-            return null;
-          }
+          hasMatchingOrigin = new URL(origin).host === expectedHost;
         } catch {
           return null;
         }
+      }
+      if (!hasMatchingOrigin && !hasCustomHeader) {
+        return null;
       }
     }
     const acc = db.getAccountBySessionToken(cookieToken);
@@ -588,14 +589,20 @@ export async function createApp(options: CreateAppOptions = {}) {
     return 'approved';
   }
 
+  let cachedCatalogVersion = -1;
+  let cachedCatalogRows: Array<Record<string, unknown>> | null = null;
+
   function getCatalogForServer(): Array<Record<string, unknown>> {
+    if (cachedCatalogRows && cachedCatalogVersion === db.catalogVersion) {
+      return cachedCatalogRows;
+    }
     let saved = db.getProducts();
     if (!Array.isArray(saved)) {
       saved = DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>;
       db.saveProducts(saved);
     }
     const groupedReviews = db.getAllReviewsGrouped();
-    return saved.map((prod) => {
+    const assembled = saved.map((prod) => {
       const pid = String(prod.id ?? '');
       const seedMatch = DEFAULT_SERVER_CATALOG.find((s) => s.id === pid);
       const baseProd: Record<string, unknown> = seedMatch
@@ -635,6 +642,61 @@ export async function createApp(options: CreateAppOptions = {}) {
         rating: avgRating,
       };
     });
+    cachedCatalogVersion = db.catalogVersion;
+    cachedCatalogRows = assembled;
+    return assembled;
+  }
+
+  const publicJsonCache = new Map<string, { versionTag: string; etag: string; body: string }>();
+
+  function sendCachedPublicJson(
+    req: express.Request,
+    res: express.Response,
+    cacheKey: string,
+    versionTag: string,
+    buildPayload: () => unknown,
+    options?: {
+      cacheControl?: string;
+      vary?: string;
+      skipMemoryCache?: boolean;
+    },
+  ): void {
+    const cacheControl =
+      options?.cacheControl ?? 'public, max-age=30, stale-while-revalidate=120';
+    let entry = !options?.skipMemoryCache ? publicJsonCache.get(cacheKey) : undefined;
+    if (!entry || entry.versionTag !== versionTag) {
+      const body = JSON.stringify(buildPayload());
+      const digest = crypto.createHash('sha1').update(body).digest('hex').slice(0, 16);
+      const etag = `W/"belika-${versionTag}-${digest}"`;
+      entry = { versionTag, etag, body };
+      if (!options?.skipMemoryCache) {
+        if (publicJsonCache.size >= 200) {
+          const oldestKey = publicJsonCache.keys().next().value;
+          if (oldestKey !== undefined) publicJsonCache.delete(oldestKey);
+        }
+        publicJsonCache.set(cacheKey, entry);
+      }
+    }
+
+    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('ETag', entry.etag);
+    if (options?.vary) {
+      res.setHeader('Vary', options.vary);
+    }
+
+    const ifNoneMatch = String(req.headers['if-none-match'] ?? '').trim();
+    if (
+      ifNoneMatch &&
+      ifNoneMatch
+        .split(',')
+        .map((tag) => tag.trim())
+        .includes(entry.etag)
+    ) {
+      res.status(304).end();
+      return;
+    }
+
+    res.type('application/json; charset=utf-8').send(entry.body);
   }
 
   function buildItemSummaryFromProduct(
@@ -760,8 +822,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com",
-    "connect-src 'self' data: blob: https://fonts.googleapis.com https://fonts.gstatic.com https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com https://tfhub.dev https://*.kaggle.com https://api.chapa.co",
+    "script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com",
+    "connect-src 'self' data: blob: https://fonts.googleapis.com https://fonts.gstatic.com https://maps.googleapis.com https://maps.gstatic.com https://storage.googleapis.com https://api.chapa.co",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join('; ');
@@ -1046,14 +1108,34 @@ export async function createApp(options: CreateAppOptions = {}) {
     );
   };
 
+  const captureRawBody = (req: express.Request, _res: express.Response, buf: Buffer) => {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+  };
+  const jsonParser15mb = express.json({ limit: '15mb', verify: captureRawBody });
+  const jsonParser12mb = express.json({ limit: '12mb', verify: captureRawBody });
+  const jsonParserDefault = express.json({ limit: '1mb', verify: captureRawBody });
+
+  // Reserve elevated body limits strictly for media uploads, AI photo analysis, bulk catalog sync, backup verification, and receipt/avatar uploads
   app.use(
-    express.json({
-      limit: '15mb',
-      verify: (req, _res, buf) => {
-        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
-      },
-    }),
+    [
+      '/api/admin/media/upload',
+      '/api/admin/products',
+      '/api/admin/backups/verify',
+    ],
+    jsonParser15mb,
   );
+  app.use(
+    [
+      '/api/admin/branches',
+      '/api/ai/analyze-garment',
+      '/api/ai/visual-search',
+      '/api/orders',
+      '/api/payments/manual-verify',
+      '/api/profile',
+    ],
+    jsonParser12mb,
+  );
+  app.use(jsonParserDefault);
 
   app.get('/api/health', (_req, res) => {
     const aiSources = getConfiguredAiSources();
@@ -1820,12 +1902,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(401).json({ error: 'Not signed in.' });
       return;
     }
-    const authHeader = req.headers.authorization;
-    const bearerToken =
-      authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || '';
     res.json({
-      token: bearerToken || cookieToken || undefined,
       user: toPublicUser(acc),
     });
   });
@@ -2043,6 +2120,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     getUsableMapsApiKey,
     parseImagePayload,
     normalizeColors,
+    sendCachedPublicJson,
   };
 
   registerCustomerAccountRoutes(routeCtx);
@@ -2364,26 +2442,22 @@ export async function createApp(options: CreateAppOptions = {}) {
         });
         return;
       }
-      const allOrders = db.getOrders(500);
-      const scoped = allOrders.filter((ord) => merchantCanAccessOrder(acc, ord));
-      const paged = scoped.slice(offset, offset + limit).map((ord) => sanitizeOrderForViewer(ord, acc));
+      const branchProductIds = getCatalogForServer()
+        .filter((p) => p.department === acc.assignedBranch)
+        .map((p) => String(p.id));
+      const { items, total } = db.getOrdersPageByBranch(branchProductIds, limit, offset);
+      const paged = items.map((ord) => sanitizeOrderForViewer(ord, acc));
       res.json({
         orders: paged,
-        pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
+        pagination: buildPaginationMeta(page, limit, total, paged.length),
       });
       return;
     }
-    const allOrders = db.getOrders(500);
     const accPhone = normalizePhoneDigits(acc.phone || acc.identifier);
-    const mine = allOrders.filter(
-      (order) =>
-        order.userId === acc.id ||
-        (accPhone.length >= 9 && normalizePhoneDigits(order.customerPhone) === accPhone),
-    );
-    const paged = mine.slice(offset, offset + limit);
+    const { items, total } = db.getOrdersPageByCustomer(acc.id, accPhone, limit, offset);
     res.json({
-      orders: paged,
-      pagination: buildPaginationMeta(page, limit, mine.length, paged.length),
+      orders: items,
+      pagination: buildPaginationMeta(page, limit, total, items.length),
     });
   });
 
@@ -2588,6 +2662,30 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
 
+    let storedProofImageUrl: string | undefined;
+    if (paymentMethod !== 'cod' && body?.paymentProofImage !== undefined && body?.paymentProofImage !== null) {
+      if (typeof body.paymentProofImage !== 'string') {
+        res.status(400).json({
+          error: 'Invalid payment receipt format. Only JPEG, PNG, or WebP raster images are accepted.',
+        });
+        return;
+      }
+      const rawProof = body.paymentProofImage.trim();
+      if (rawProof) {
+        try {
+          const stored = await mediaStore.storeReceiptDataUrl(rawProof);
+          if (!stored.ok) {
+            res.status(400).json({ error: stored.error });
+            return;
+          }
+          storedProofImageUrl = stored.url;
+        } catch {
+          res.status(502).json({ error: 'Failed to store payment receipt image. Please try again.' });
+          return;
+        }
+      }
+    }
+
     const trackingToken = crypto.randomBytes(24).toString('hex');
     const created: StoredOrder = {
       id: orderId,
@@ -2608,12 +2706,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       deliverySubcity: body?.deliverySubcity ? String(body.deliverySubcity).slice(0, 80) : undefined,
       paymentMethod,
       paymentReference,
-      paymentProofImage:
-        paymentMethod !== 'cod' &&
-        typeof body?.paymentProofImage === 'string' &&
-        body.paymentProofImage.startsWith('data:image/')
-          ? body.paymentProofImage.slice(0, 350_000)
-          : undefined,
+      paymentProofImage: storedProofImageUrl,
       paymentStatus,
       paymentVerifiedAt,
       paymentVerifiedBy,
@@ -2652,11 +2745,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     const involvedDepts = Array.from(resolveOrderDepartments(created, catalog));
 
     // 2-hour soft inventory reservation window prevents double-selling last units during manual bank review
-    const SOFT_STOCK_HOLD_TTL_MS = 2 * 60 * 60 * 1000;
     const txOutcome = db.runInTransaction(() => {
       const latestCatalog =
         db.getProducts() ?? (DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>);
-      const holdCutoffMs = nowDate.getTime() - SOFT_STOCK_HOLD_TTL_MS;
       const existingOrdersSnapshot = db.getOrders(2000);
       if (appliedPromoRecord) {
         const promoKey = appliedPromoRecord.code.trim().toUpperCase();
@@ -2685,25 +2776,14 @@ export async function createApp(options: CreateAppOptions = {}) {
             error: `Promo code "${appliedPromoRecord.code}" is valid only for ${appliedPromoRecord.branch} branch items.`,
           };
         }
-        const callerPhoneDigits = normalizePhoneDigits(customerPhone || acc.phone || acc.identifier);
-        const callerEmailLower = (customerEmail || acc.email || '').trim().toLowerCase();
-        let totalPromoUses = 0;
-        let customerPromoUses = 0;
-        for (const existingOrder of existingOrdersSnapshot) {
-          if (existingOrder.status === 'cancelled' || !existingOrder.promoCode) continue;
-          if (existingOrder.promoCode.trim().toUpperCase() !== promoKey) continue;
-          totalPromoUses += 1;
-          const matchesUser = existingOrder.userId === acc.id;
-          const matchesPhone =
-            callerPhoneDigits.length >= 9 &&
-            normalizePhoneDigits(existingOrder.customerPhone) === callerPhoneDigits;
-          const matchesEmail =
-            Boolean(callerEmailLower) &&
-            String(existingOrder.customerEmail ?? '').trim().toLowerCase() === callerEmailLower;
-          if (matchesUser || matchesPhone || matchesEmail) {
-            customerPromoUses += 1;
-          }
-        }
+        const promoStats = db.getPromoUsageStats(
+          promoKey,
+          acc.id,
+          customerPhone || acc.phone || acc.identifier,
+          customerEmail || acc.email,
+        );
+        const totalPromoUses = promoStats.totalUses;
+        const customerPromoUses = promoStats.customerUses;
         if (appliedPromoRecord.maxUses && totalPromoUses >= appliedPromoRecord.maxUses) {
           return {
             ok: false as const,
@@ -2723,19 +2803,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         }
       }
 
-      const reservedByVariant = new Map<string, number>();
-      for (const existingOrder of existingOrdersSnapshot) {
-        if (existingOrder.status !== 'requested') continue;
-        const createdMs = Date.parse(existingOrder.createdAt);
-        if (!Number.isFinite(createdMs) || createdMs <= holdCutoffMs) continue;
-        for (const existingLine of existingOrder.items) {
-          const vKey = `${existingLine.productId}::${existingLine.variantId}`;
-          reservedByVariant.set(
-            vKey,
-            (reservedByVariant.get(vKey) ?? 0) + Math.max(0, Number(existingLine.quantity) || 0),
-          );
-        }
-      }
+      const reservedByVariant = db.getActiveSoftStockHolds(nowDate.getTime(), existingOrdersSnapshot);
 
       const requestedByVariant = new Map<string, number>();
       for (const line of sanitizedItems) {
@@ -2779,6 +2847,7 @@ export async function createApp(options: CreateAppOptions = {}) {
             ok: false as const,
             reason: 'duplicate_ref' as const,
             conflictOrderId: refCheck.conflictOrderId,
+            conflictMethod: refCheck.conflictMethod,
           };
         }
       }
@@ -2843,7 +2912,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         return;
       }
       res.status(409).json({
-        error: `Duplicate payment reference: "${paymentReference}" was already submitted on order ${txOutcome.conflictOrderId}.`,
+        error: `Duplicate payment reference: "${paymentReference}" was already submitted on order ${txOutcome.conflictOrderId}${txOutcome.conflictMethod ? ` (${txOutcome.conflictMethod.toUpperCase()})` : ''}.`,
       });
       return;
     }
@@ -3040,9 +3109,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const reference = String(body.paymentReference || linkedOrder?.paymentReference || '').trim();
-    const expectedAmount = Number(body.expectedAmount || linkedOrder?.total || 0);
+    const expectedAmount = linkedOrder ? linkedOrder.total : Number(body.expectedAmount || 0);
 
-    if (!reference || reference.length < 6 || !/^[A-Za-z0-9\-_/.]+$/.test(reference)) {
+    if (!reference || reference.length < 6 || !/^[A-Za-z0-9\s\-_/.]+$/.test(reference)) {
       res.status(400).json({
         verified: false,
         status: 'Invalid',
@@ -3059,23 +3128,22 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
-    const existingRef = db.findPaymentVerification(paymentMethod, reference);
-    if (
-      existingRef &&
-      existingRef.orderId !== requestedOrderId &&
-      existingRef.status !== 'cancelled' &&
-      existingRef.status !== 'rejected'
-    ) {
+    const existingRef = db.findDuplicatePaymentReference(reference, requestedOrderId);
+    if (existingRef) {
       res.status(409).json({
         verified: false,
         status: 'Duplicate',
-        error: `This ${paymentMethod.toUpperCase()} reference (${reference}) was already submitted on order ${existingRef.orderId}.`,
+        error: `This transfer reference (${reference}) was already submitted on order ${existingRef.orderId} (${existingRef.paymentMethod.toUpperCase()}).`,
       });
       return;
     }
 
-    const finalizeVerifiedOrder = (providerName: string, txId: string, paidAmount: number): StoredOrder | null => {
-      if (!linkedOrder) return null;
+    const finalizeVerifiedOrder = (
+      providerName: string,
+      txId: string,
+      paidAmount: number,
+    ): { order: StoredOrder | null; error?: string } => {
+      if (!linkedOrder) return { order: null };
       const catalogSnapshot = getCatalogForServer();
       const involvedDepts = Array.from(resolveOrderDepartments(linkedOrder, catalogSnapshot));
       const firstLine = linkedOrder.items[0];
@@ -3088,14 +3156,9 @@ export async function createApp(options: CreateAppOptions = {}) {
         price: firstLine?.unitPrice,
       });
 
+      let refCheckOk = false;
       db.runInTransaction(() => {
-        linkedOrder.paymentMethod = paymentMethod;
-        linkedOrder.paymentReference = reference;
-        linkedOrder.paymentStatus = 'gateway_verified';
-        linkedOrder.paymentVerifiedAt = new Date().toISOString();
-        linkedOrder.paymentVerifiedBy = providerName;
-        db.upsertOrder(linkedOrder);
-        db.reserveOrUpdatePaymentVerification({
+        const refCheck = db.reserveOrUpdatePaymentVerification({
           paymentMethod,
           referenceNormalized: reference,
           orderId: linkedOrder.id,
@@ -3105,6 +3168,18 @@ export async function createApp(options: CreateAppOptions = {}) {
           gatewayTxId: txId,
           verifiedBy: providerName,
         });
+        if (!refCheck.ok) {
+          refCheckOk = false;
+          return;
+        }
+        refCheckOk = true;
+
+        linkedOrder.paymentMethod = paymentMethod;
+        linkedOrder.paymentReference = reference;
+        linkedOrder.paymentStatus = 'gateway_verified';
+        linkedOrder.paymentVerifiedAt = new Date().toISOString();
+        linkedOrder.paymentVerifiedBy = providerName;
+        db.upsertOrder(linkedOrder);
         db.resolveManualVerificationTicketsByOrder(
           linkedOrder.id,
           'verified',
@@ -3143,7 +3218,10 @@ export async function createApp(options: CreateAppOptions = {}) {
           });
         }
       });
-      return linkedOrder;
+      if (!refCheckOk) {
+        return { order: null, error: 'Payment reference conflict or already claimed by another order.' };
+      }
+      return { order: linkedOrder };
     };
 
     const chapaKey = process.env.CHAPA_SECRET_KEY?.trim();
@@ -3162,9 +3240,33 @@ export async function createApp(options: CreateAppOptions = {}) {
           data?: { status?: string; amount?: number | string; tx_ref?: string };
         };
         const paidAmount = Number(payload?.data?.amount ?? 0);
-        if (resp.ok && payload?.status === 'success' && payload?.data?.status === 'success' && paidAmount >= expectedAmount) {
+        if (resp.ok && payload?.status === 'success' && payload?.data?.status === 'success') {
+          if (paidAmount < expectedAmount) {
+            res.status(200).json({
+              verified: false,
+              queuedForMerchantReview: false,
+              referenceChecked: true,
+              canManualVerify: false,
+              provider: 'Chapa',
+              status: 'Underpaid',
+              verifiedAmount: paidAmount,
+              expectedAmount,
+              timestamp: new Date().toISOString(),
+              message: `Paid amount (ETB ${paidAmount.toLocaleString('en-US')}) is less than required order total (ETB ${expectedAmount.toLocaleString('en-US')}). Payment rejected.`,
+            });
+            return;
+          }
           const txId = payload.data.tx_ref || reference;
-          const updatedOrder = finalizeVerifiedOrder('Chapa Merchant API', txId, paidAmount);
+          const verifyResult = finalizeVerifiedOrder('Chapa Merchant API', txId, paidAmount);
+          if (verifyResult.error) {
+            res.status(409).json({
+              verified: false,
+              status: 'Conflict',
+              error: verifyResult.error,
+            });
+            return;
+          }
+          const updatedOrder = verifyResult.order;
           res.json({
             verified: true,
             queuedForMerchantReview: false,
@@ -3226,7 +3328,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.post('/api/payments/manual-verify', (req, res) => {
+  app.post('/api/payments/manual-verify', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc) {
       res.status(401).json({ error: 'Please sign in before escalating manual verification.' });
@@ -3258,7 +3360,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const paymentMethod: PaymentMethod = paymentMethodRaw;
 
     const paymentReference = String(body.paymentReference || linkedOrder?.paymentReference || '').trim().slice(0, 80);
-    if (!paymentReference || paymentReference.length < 6 || !/^[A-Za-z0-9\-_/.]+$/.test(paymentReference)) {
+    if (!paymentReference || paymentReference.length < 6 || !/^[A-Za-z0-9\s\-_/.]+$/.test(paymentReference)) {
       res.status(400).json({ error: 'Enter a valid transfer reference number (6+ characters).' });
       return;
     }
@@ -3269,15 +3371,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
-    const existingRef = db.findPaymentVerification(paymentMethod, paymentReference);
-    if (
-      existingRef &&
-      existingRef.orderId !== (linkedOrder?.id || '') &&
-      existingRef.status !== 'cancelled' &&
-      existingRef.status !== 'rejected'
-    ) {
+    const existingRef = db.findDuplicatePaymentReference(paymentReference, linkedOrder?.id || '');
+    if (existingRef) {
       res.status(409).json({
-        error: `This ${paymentMethod.toUpperCase()} reference (${paymentReference}) was already submitted on order ${existingRef.orderId}.`,
+        error: `This transfer reference (${paymentReference}) was already submitted on order ${existingRef.orderId} (${existingRef.paymentMethod.toUpperCase()}).`,
       });
       return;
     }
@@ -3312,10 +3409,33 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const targetDepts = Array.from(deptSet);
-    const proofImage =
-      typeof body.paymentProofImage === 'string' && body.paymentProofImage.startsWith('data:image/')
-        ? body.paymentProofImage.slice(0, 350_000)
-        : undefined;
+    let proofImage: string | undefined;
+    if (body.paymentProofImage !== undefined && body.paymentProofImage !== null) {
+      if (typeof body.paymentProofImage !== 'string') {
+        res.status(400).json({
+          error: 'Invalid payment receipt format. Only JPEG, PNG, or WebP raster images are accepted.',
+        });
+        return;
+      }
+      const rawProof = body.paymentProofImage.trim();
+      if (rawProof) {
+        if (linkedOrder?.paymentProofImage && rawProof === linkedOrder.paymentProofImage) {
+          proofImage = rawProof;
+        } else {
+          try {
+            const stored = await mediaStore.storeReceiptDataUrl(rawProof);
+            if (!stored.ok) {
+              res.status(400).json({ error: stored.error });
+              return;
+            }
+            proofImage = stored.url;
+          } catch {
+            res.status(502).json({ error: 'Failed to store payment receipt image. Please try again.' });
+            return;
+          }
+        }
+      }
+    }
     const customerName = String(linkedOrder?.customerName || body.customerName || acc.name || 'Customer').trim().slice(0, 80);
     const contact = String(
       linkedOrder?.customerEmail || linkedOrder?.customerPhone || body.contact || acc.email || acc.phone || acc.identifier,
@@ -3325,14 +3445,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 280) : '';
 
     const createdTickets: StoredSupport[] = [];
-    db.runInTransaction(() => {
+    const manualTx = db.runInTransaction(() => {
       if (linkedOrder) {
-        linkedOrder.paymentMethod = paymentMethod;
-        linkedOrder.paymentReference = paymentReference;
-        if (proofImage) linkedOrder.paymentProofImage = proofImage;
-        linkedOrder.paymentStatus = 'pending_merchant_review';
-        db.upsertOrder(linkedOrder);
-        db.reserveOrUpdatePaymentVerification({
+        const refCheck = db.reserveOrUpdatePaymentVerification({
           paymentMethod,
           referenceNormalized: paymentReference,
           orderId: linkedOrder.id,
@@ -3340,6 +3455,27 @@ export async function createApp(options: CreateAppOptions = {}) {
           expectedAmount: linkedOrder.total,
           status: 'pending_merchant_review',
         });
+        if (!refCheck.ok) {
+          return {
+            ok: false as const,
+            conflictOrderId: refCheck.conflictOrderId,
+            conflictMethod: refCheck.conflictMethod,
+          };
+        }
+        linkedOrder.paymentMethod = paymentMethod;
+        linkedOrder.paymentReference = paymentReference;
+        if (proofImage) linkedOrder.paymentProofImage = proofImage;
+        linkedOrder.paymentStatus = 'pending_merchant_review';
+        db.upsertOrder(linkedOrder);
+      } else {
+        const txDup = db.findDuplicatePaymentReference(paymentReference);
+        if (txDup) {
+          return {
+            ok: false as const,
+            conflictOrderId: txDup.orderId,
+            conflictMethod: txDup.paymentMethod,
+          };
+        }
       }
 
       const summaryProdLine = linkedOrder?.items?.[0] ?? (Array.isArray(body.items) ? body.items[0] : undefined);
@@ -3399,7 +3535,15 @@ export async function createApp(options: CreateAppOptions = {}) {
           itemSummary,
         });
       }
+      return { ok: true as const };
     });
+
+    if (!manualTx.ok) {
+      res.status(409).json({
+        error: `This transfer reference (${paymentReference}) was already submitted on order ${manualTx.conflictOrderId} (${manualTx.conflictMethod.toUpperCase()}).`,
+      });
+      return;
+    }
 
     res.status(201).json({
       ok: true,
@@ -3708,7 +3852,17 @@ export async function createApp(options: CreateAppOptions = {}) {
       ? catalogForAlert.find((p) => p.id === firstLinePay.productId)
       : undefined;
 
-    db.runInTransaction(() => {
+    const decisionTx = db.runInTransaction(() => {
+      if (decision === 'verified' && order.paymentMethod !== 'cod' && order.paymentReference) {
+        const dup = db.findDuplicatePaymentReference(order.paymentReference, order.id);
+        if (dup) {
+          return {
+            ok: false as const,
+            conflictOrderId: dup.orderId,
+            conflictMethod: dup.paymentMethod,
+          };
+        }
+      }
       order.paymentStatus = nextPaymentStatus;
       order.paymentVerifiedAt = new Date().toISOString();
       order.paymentVerifiedBy = acc.name;
@@ -3755,7 +3909,15 @@ export async function createApp(options: CreateAppOptions = {}) {
           price: firstLinePay?.unitPrice,
         }),
       });
+      return { ok: true as const };
     });
+
+    if (!decisionTx.ok) {
+      res.status(409).json({
+        error: `Cannot verify duplicate reference "${order.paymentReference}": already used on active order ${decisionTx.conflictOrderId} (${decisionTx.conflictMethod.toUpperCase()}).`,
+      });
+      return;
+    }
 
     res.json({ order });
   });
@@ -4282,7 +4444,86 @@ export async function createApp(options: CreateAppOptions = {}) {
   registerV25CommerceRoutes(routeCtx);
   registerV25AdminIntelligenceRoutes(routeCtx);
 
-  app.use('/catalog-images', express.static(path.resolve(__dirname, 'src/assets/images')));
+  const catalogImagesDir = path.resolve(__dirname, 'src/assets/images');
+  app.use('/catalog-images', (req, _res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const match = /^\/([A-Za-z0-9_-]+)\.jpe?g$/i.exec(req.path);
+      if (match) {
+        const jpgCandidate = path.join(catalogImagesDir, `${match[1]}.jpg`);
+        const webpCandidate = path.join(catalogImagesDir, `${match[1]}.webp`);
+        if (!fs.existsSync(jpgCandidate) && fs.existsSync(webpCandidate)) {
+          req.url = `/${match[1]}.webp`;
+        }
+      }
+    }
+    next();
+  });
+  app.use(
+    '/catalog-images',
+    express.static(catalogImagesDir, {
+      maxAge: '30d',
+      immutable: false,
+    }),
+  );
+  app.use('/uploads/receipts', (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(405).json({ error: 'Method not allowed.' });
+      return;
+    }
+    const acc = getAuthAccount(req);
+    if (!acc) {
+      res.status(401).json({ error: 'Authentication required to view payment receipts.' });
+      return;
+    }
+    const cleanRel = req.path.replace(/^\/+/, '');
+    if (!/^[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(cleanRel)) {
+      res.status(400).json({ error: 'Invalid receipt file name.' });
+      return;
+    }
+    const expectedUrl = `/uploads/receipts/${cleanRel}`;
+    if (acc.role === 'owner') {
+      // Owner has full receipt audit access
+    } else if (acc.role === 'merchant') {
+      if (!requireAnyStaffPermission(acc, ['verify_payments', 'manage_orders'])) {
+        res.status(403).json({ error: 'Order or payment verification permission required.' });
+        return;
+      }
+      const linkedOrders = db.getOrders(5000).filter((o) => o.paymentProofImage === expectedUrl);
+      if (linkedOrders.length > 0 && !linkedOrders.some((o) => merchantCanAccessOrder(acc, o))) {
+        res.status(403).json({ error: 'Receipt belongs to another branch.' });
+        return;
+      }
+    } else {
+      const ownsReceipt = db
+        .getOrders(5000)
+        .some((o) => o.paymentProofImage === expectedUrl && accountOwnsOrManagesOrder(acc, o));
+      if (!ownsReceipt) {
+        res.status(403).json({ error: 'You do not have permission to view this payment receipt.' });
+        return;
+      }
+    }
+    const targetPath = path.resolve(mediaStore.receiptsDir, cleanRel);
+    if (!targetPath.startsWith(mediaStore.receiptsDir + path.sep)) {
+      res.status(400).json({ error: 'Invalid receipt path.' });
+      return;
+    }
+    if (!fs.existsSync(targetPath) || !fs.statSync(targetPath).isFile()) {
+      res.status(404).json({ error: 'Payment receipt not found.' });
+      return;
+    }
+    const mimeByExt: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+    const ext = path.extname(cleanRel).toLowerCase();
+    res.setHeader('Content-Type', mimeByExt[ext] || 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(targetPath);
+  });
+
   app.use(
     '/uploads',
     express.static(mediaStore.uploadsDir, {

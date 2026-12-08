@@ -10,18 +10,18 @@ export type SeedCatalogVariant = {
 export type SeedCatalogProduct = Product;
 
 const IMG = {
-  kemis: '/catalog-images/belika_womens_kemis_1795607165539.jpg',
-  jumpsuit: '/catalog-images/product_womens_jumpsuit_1795708830374.jpg',
-  flats: '/catalog-images/product_womens_flats_1795708829767.jpg',
-  polo: '/catalog-images/belika_polo_trio_1795607162911.jpg',
-  suit: '/catalog-images/product_mens_suit_1795708831098.jpg',
-  jacket: '/catalog-images/belika_mens_jacket_1795607163902.jpg',
-  tee: '/catalog-images/product_cotton_tee_1795708828630.jpg',
-  cargo: '/catalog-images/product_cargo_trousers_1795708829626.jpg',
-  kidsSneakers: '/catalog-images/belika_kids_sneakers_1795607164963.jpg',
-  womensCoord: '/catalog-images/product_womens_coord_set_1795725809587.jpg',
-  womensSkirt: '/catalog-images/product_womens_midi_skirt_1795725810752.jpg',
-  kidsSet: '/catalog-images/product_kids_coord_set_1795725811153.jpg',
+  kemis: '/catalog-images/belika_womens_kemis_1795607165539.webp',
+  jumpsuit: '/catalog-images/product_womens_jumpsuit_1795708830374.webp',
+  flats: '/catalog-images/product_womens_flats_1795708829767.webp',
+  polo: '/catalog-images/belika_polo_trio_1795607162911.webp',
+  suit: '/catalog-images/product_mens_suit_1795708831098.webp',
+  jacket: '/catalog-images/belika_mens_jacket_1795607163902.webp',
+  tee: '/catalog-images/product_cotton_tee_1795708828630.webp',
+  cargo: '/catalog-images/product_cargo_trousers_1795708829626.webp',
+  kidsSneakers: '/catalog-images/belika_kids_sneakers_1795607164963.webp',
+  womensCoord: '/catalog-images/product_womens_coord_set_1795725809587.webp',
+  womensSkirt: '/catalog-images/product_womens_midi_skirt_1795725810752.webp',
+  kidsSet: '/catalog-images/product_kids_coord_set_1795725811153.webp',
 };
 
 type SeedSpec = Omit<Product, 'variants' | 'status' | 'tint' | 'colorSwatches'> & {

@@ -106,8 +106,8 @@ import {
   readOrderSoundEnabled,
   writeOrderSoundEnabled,
 } from './utils/adminPrintAndSound';
-import { WaitlistManager, WaitlistProvider } from './components/WaitlistManager';
-import { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
+import { useWaitlist, WaitlistProvider } from './components/WaitlistContext';
+import type { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
 import { ProductCard } from './components/ProductCard';
 
 const loadStaffConsole = () =>
@@ -116,20 +116,56 @@ const StaffConsole = lazy(loadStaffConsole);
 const CameraSearchModal = lazy(() =>
   import('./components/CameraSearchModal').then((m) => ({ default: m.CameraSearchModal })),
 );
-import { ProductDetailModal } from './components/ProductDetailModal';
+const ProductDetailModal = lazy(() =>
+  import('./components/ProductDetailModal').then((m) => ({ default: m.ProductDetailModal })),
+);
+const CheckoutView = lazy(() =>
+  import('./components/CheckoutView').then((m) => ({ default: m.CheckoutView })),
+);
+const WaitlistManager = lazy(() =>
+  import('./components/WaitlistManager').then((m) => ({ default: m.WaitlistManager })),
+);
+const loadAccountModals = () => import('./components/AccountAndSupportModals');
+const AuthAccountModal = lazy(() =>
+  loadAccountModals().then((m) => ({ default: m.AuthAccountModal })),
+);
+const ExpoExportModal = lazy(() =>
+  loadAccountModals().then((m) => ({ default: m.ExpoExportModal })),
+);
+const SupportModal = lazy(() =>
+  loadAccountModals().then((m) => ({ default: m.SupportModal })),
+);
+const TrackingReceiptModal = lazy(() =>
+  loadAccountModals().then((m) => ({ default: m.TrackingReceiptModal })),
+);
+const TrackOrderLookupModal = lazy(() =>
+  loadAccountModals().then((m) => ({ default: m.TrackOrderLookupModal })),
+);
 import { BagDrawer } from './components/BagDrawer';
 import { CategoryDrawer } from './components/CategoryDrawer';
 import { FilterDrawer } from './components/FilterDrawer';
 import { CompareModal } from './components/CompareModal';
-import { CheckoutView } from './components/CheckoutView';
-import {
-  AuthAccountModal,
-  ExpoExportModal,
-  SupportModal,
-  TrackingReceiptModal,
-  TrackOrderLookupModal,
-} from './components/AccountAndSupportModals';
 import { fileToOptimizedDataUrl } from './utils/imageHelper';
+
+function RestockAlertBannerGate({
+  language,
+  onOpenProduct,
+}: {
+  language: Language;
+  onOpenProduct: (product: Product, color?: string, size?: string) => void;
+}) {
+  const { restockedAlerts } = useWaitlist();
+  if (restockedAlerts.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      <WaitlistManager
+        mode="banner"
+        language={language}
+        onOpenProduct={onOpenProduct}
+      />
+    </Suspense>
+  );
+}
 import belikaLogoTransparent from './assets/belika_logo_transparent.png';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -321,14 +357,8 @@ export default function App() {
     safeLoad<SupportMessage[]>(CACHE_KEYS.supportMessages, []),
   );
 
-  // Role-based Auth State
-  const [authToken, setAuthToken] = useState<string>(() => {
-    try {
-      return window.sessionStorage.getItem('belika_session_token_v1') || '';
-    } catch {
-      return '';
-    }
-  });
+  // Role-based Auth State (in-memory only; persistent auth uses HttpOnly session cookies)
+  const [authToken, setAuthToken] = useState<string>('');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<{
     hasOwner: boolean;
@@ -730,22 +760,18 @@ export default function App() {
       })
       .catch(() => {});
 
+    try {
+      window.sessionStorage.removeItem('belika_session_token_v1');
+    } catch {
+      // ignore storage access errors
+    }
     const meHeaders: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
-    if (authToken) meHeaders.Authorization = `Bearer ${authToken}`;
     fetch('/api/auth/me', { credentials: 'include', headers: meHeaders })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data?.user) {
           const restored = data.user as AuthUser;
           setCurrentUser(restored);
-          if (typeof data.token === 'string' && data.token.trim()) {
-            setAuthToken(data.token.trim());
-            try {
-              window.sessionStorage.setItem('belika_session_token_v1', data.token.trim());
-            } catch {
-              // ignore storage quota errors
-            }
-          }
           if (restored.name) setCustomerName((prev) => prev || restored.name);
           if (restored.phone) setCustomerPhone((prev) => prev || restored.phone || '');
           if (restored.email) setCustomerEmail((prev) => prev || restored.email || '');
@@ -2071,13 +2097,72 @@ export default function App() {
     }
   };
 
-  const syncProductsToServer = (nextProducts: Product[]) => {
+  const upsertSingleProductToServer = (product: Product) => {
+    if (!isStaffUser || !currentUser) return;
+    fetch('/api/admin/products/upsert', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(true),
+      body: JSON.stringify({ product }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setToast(data?.error || 'Could not save product to server.');
+          return;
+        }
+        if (data?.product && typeof data.product === 'object') {
+          const saved = data.product as Product;
+          setProducts((prev) => {
+            const exists = prev.some((p) => p.id === saved.id);
+            const updated = exists
+              ? prev.map((p) => (p.id === saved.id ? saved : p))
+              : [saved, ...prev];
+            return mergeServerProducts(updated);
+          });
+        }
+      })
+      .catch(() => {});
+  };
+
+  const syncProductsToServer = (nextProducts: Product[], prevProducts?: Product[]) => {
     if (!isStaffUser || !currentUser) return;
     const isBranchScoped =
       currentUser.role === 'merchant' && currentUser.assignedBranch !== 'All';
     const payloadProducts = isBranchScoped
       ? nextProducts.filter((p) => p.department === currentUser.assignedBranch)
       : nextProducts;
+
+    // Prefer lightweight single-product upsert when exactly one product was added or modified
+    if (prevProducts) {
+      const prevScoped = isBranchScoped
+        ? prevProducts.filter((p) => p.department === currentUser.assignedBranch)
+        : prevProducts;
+      const prevById = new Map(prevScoped.map((p) => [p.id, p]));
+      const nextById = new Map(payloadProducts.map((p) => [p.id, p]));
+      let removedCount = 0;
+      for (const pid of prevById.keys()) {
+        if (!nextById.has(pid)) {
+          removedCount += 1;
+          break;
+        }
+      }
+      if (removedCount === 0) {
+        const changed: Product[] = [];
+        for (const item of payloadProducts) {
+          const prev = prevById.get(item.id);
+          if (!prev || prev !== item) {
+            changed.push(item);
+            if (changed.length > 1) break;
+          }
+        }
+        if (changed.length === 1) {
+          upsertSingleProductToServer(changed[0]);
+          return;
+        }
+      }
+    }
+
     fetch('/api/admin/products', {
       method: 'PUT',
       credentials: 'include',
@@ -2452,7 +2537,7 @@ export default function App() {
   const handleStaffSetProducts: React.Dispatch<React.SetStateAction<Product[]>> = (updater) => {
     setProducts((current) => {
       const next = typeof updater === 'function' ? updater(current) : updater;
-      syncProductsToServer(next);
+      syncProductsToServer(next, current);
       return next;
     });
   };
@@ -2470,19 +2555,24 @@ export default function App() {
       return { ok: false, message: t.outOfStock };
     }
     setProducts((current) => {
-      const next = current.map((item) =>
-        item.id !== productId
-          ? item
-          : {
-              ...item,
-              variants: item.variants?.map((entry) =>
-                entry.id === variantId
-                  ? { ...entry, stock: Math.max(0, entry.stock + difference) }
-                  : entry,
-              ),
-            },
-      );
-      syncProductsToServer(next);
+      let updatedTarget: Product | undefined;
+      const next = current.map((item) => {
+        if (item.id !== productId) return item;
+        updatedTarget = {
+          ...item,
+          variants: item.variants?.map((entry) =>
+            entry.id === variantId
+              ? { ...entry, stock: Math.max(0, entry.stock + difference) }
+              : entry,
+          ),
+        };
+        return updatedTarget;
+      });
+      if (updatedTarget) {
+        upsertSingleProductToServer(updatedTarget);
+      } else {
+        syncProductsToServer(next, current);
+      }
       return next;
     });
     setMovements((current) =>
@@ -2544,9 +2634,7 @@ export default function App() {
       setLanguage(user.preferences.language);
     }
     try {
-      if (token) {
-        window.sessionStorage.setItem('belika_session_token_v1', token);
-      }
+      window.sessionStorage.removeItem('belika_session_token_v1');
     } catch {
       // ignore storage errors
     }
@@ -3859,8 +3947,7 @@ export default function App() {
       )}
 
       {/* Live Back-in-Stock Restock Alert Banner */}
-      <WaitlistManager
-        mode="banner"
+      <RestockAlertBannerGate
         language={language}
         onOpenProduct={openProductDetails}
       />
@@ -5344,11 +5431,13 @@ export default function App() {
 
           {/* Customer Restock Alert Subscriptions in Wishlist View */}
           {view === 'wishlist' && (
-            <WaitlistManager
-              mode="customer"
-              language={language}
-              onOpenProduct={openProductDetails}
-            />
+            <Suspense fallback={null}>
+              <WaitlistManager
+                mode="customer"
+                language={language}
+                onOpenProduct={openProductDetails}
+              />
+            </Suspense>
           )}
 
           {/* Recently Viewed Strip (Shown only after viewing items) */}
@@ -5398,6 +5487,13 @@ export default function App() {
 
       {/* Full Cart & Checkout View */}
       {view === 'cart' && (
+        <Suspense
+          fallback={
+            <div className="flex min-h-[60vh] items-center justify-center bg-[#FAF8F5] text-sm font-medium text-[#24242C]">
+              {language === 'en' ? 'Loading checkout…' : 'ክፍያ በመጫን ላይ…'}
+            </div>
+          }
+        >
         <CheckoutView
           language={language}
           currentUser={currentUser}
@@ -5481,6 +5577,7 @@ export default function App() {
           orderStatusLabel={orderStatusLabel}
           renderOrderStepper={renderOrderStepper}
         />
+        </Suspense>
       )}
 
       {/* Admin Dashboard Modal (Live Sync to Storefront Mounted Underneath) */}
@@ -5696,6 +5793,7 @@ export default function App() {
 
       {/* Modular Drawers & Modals */}
       {selectedProduct && (
+        <Suspense fallback={null}>
         <ProductDetailModal
           key={`${selectedProduct.id}-${detailInitialColor ?? 'd'}-${detailInitialSize ?? 's'}`}
           product={selectedProduct}
@@ -5728,6 +5826,7 @@ export default function App() {
           onGoToCheckout={() => setView('cart')}
           onAddReview={handleAddReview}
         />
+        </Suspense>
       )}
 
       <BagDrawer
@@ -5820,7 +5919,9 @@ export default function App() {
         onViewProduct={(prod) => openProductDetails(prod)}
       />
 
-      <TrackingReceiptModal
+      {trackingOrder && (
+        <Suspense fallback={null}>
+        <TrackingReceiptModal
         order={trackingOrder}
         language={language}
         products={products}
@@ -5836,10 +5937,14 @@ export default function App() {
         }}
         onToast={setToast}
         orderStatusLabel={orderStatusLabel}
-        renderOrderStepper={renderOrderStepper}
-      />
+          renderOrderStepper={renderOrderStepper}
+        />
+        </Suspense>
+      )}
 
-      <TrackOrderLookupModal
+      {showTrackLookupModal && (
+        <Suspense fallback={null}>
+        <TrackOrderLookupModal
         open={showTrackLookupModal}
         language={language}
         products={products}
@@ -5856,10 +5961,14 @@ export default function App() {
         }}
         onToast={setToast}
         orderStatusLabel={orderStatusLabel}
-        renderOrderStepper={renderOrderStepper}
-      />
+          renderOrderStepper={renderOrderStepper}
+        />
+        </Suspense>
+      )}
 
-      <AuthAccountModal
+      {showAuthModal && (
+        <Suspense fallback={null}>
+        <AuthAccountModal
         open={showAuthModal}
         language={language}
         logoSrc={belikaLogoTransparent}
@@ -6071,8 +6180,12 @@ export default function App() {
           return { added, skipped };
         }}
       />
+        </Suspense>
+      )}
 
-      <SupportModal
+      {showSupportModal && (
+        <Suspense fallback={null}>
+        <SupportModal
         open={showSupportModal}
         language={language}
         activeBranchInfo={activeBranchInfo}
@@ -6088,10 +6201,14 @@ export default function App() {
         onSetContact={setSupportContact}
         onSetTopic={setSupportTopic}
         onSetBody={setSupportBody}
-        onSubmit={handleSubmitSupport}
-      />
+          onSubmit={handleSubmitSupport}
+        />
+        </Suspense>
+      )}
 
-      <ExpoExportModal
+      {showExpoModal && (
+        <Suspense fallback={null}>
+        <ExpoExportModal
         open={showExpoModal}
         isOwner={currentUser?.role === 'owner'}
         downloadTab={downloadTab}
@@ -6111,8 +6228,10 @@ export default function App() {
         }}
         onSetDownloadTab={setDownloadTab}
         onDownloadZip={downloadZipFromApi}
-        onToast={setToast}
-      />
+          onToast={setToast}
+        />
+        </Suspense>
+      )}
 
       {showCameraSearch && (
         <Suspense fallback={null}>

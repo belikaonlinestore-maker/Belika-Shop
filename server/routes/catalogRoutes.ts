@@ -35,11 +35,19 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     buildPaginationMeta,
     isSafeProductImageRef,
     parseImagePayload,
+    sendCachedPublicJson,
   } = ctx;
 
   // Catalog, Categories, Reviews, Promos, Approvals, Walk-In Sales & Stock Endpoints
-  app.get('/api/categories', (_req, res) => {
-    res.json({ categories: db.getCategories() });
+  app.get('/api/categories', (req, res) => {
+    sendCachedPublicJson(
+      req,
+      res,
+      'categories:all',
+      `cat-${db.categoriesVersion}`,
+      () => ({ categories: db.getCategories() }),
+      { cacheControl: 'public, max-age=60, stale-while-revalidate=300' },
+    );
   });
 
   app.put('/api/categories', (req, res) => {
@@ -148,22 +156,41 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
   });
 
   app.get('/api/products', (req, res) => {
-    const publicProducts = getCatalogForServer().filter((p) =>
-      isProductPubliclyApproved({
-        status: p.status === 'draft' ? 'draft' : 'published',
-        approvalStatus: normalizeApprovalStatus(p.approvalStatus),
-      }),
+    const isPaged = req.query.page !== undefined || req.query.limit !== undefined;
+    const pagination = isPaged ? parsePagination(req, 100, 500) : null;
+    const cacheKey = pagination
+      ? `products:p=${pagination.page}:l=${pagination.limit}`
+      : 'products:all';
+    const fullCatalog = getCatalogForServer();
+
+    sendCachedPublicJson(
+      req,
+      res,
+      cacheKey,
+      `prod-${db.catalogVersion}`,
+      () => {
+        const publicProducts = fullCatalog.filter((p) =>
+          isProductPubliclyApproved({
+            status: p.status === 'draft' ? 'draft' : 'published',
+            approvalStatus: normalizeApprovalStatus(p.approvalStatus),
+          }),
+        );
+        if (pagination) {
+          const paged = publicProducts.slice(pagination.offset, pagination.offset + pagination.limit);
+          return {
+            products: paged,
+            pagination: buildPaginationMeta(
+              pagination.page,
+              pagination.limit,
+              publicProducts.length,
+              paged.length,
+            ),
+          };
+        }
+        return { products: publicProducts, total: publicProducts.length };
+      },
+      { cacheControl: 'public, max-age=30, stale-while-revalidate=120' },
     );
-    if (req.query.page !== undefined || req.query.limit !== undefined) {
-      const { page, limit, offset } = parsePagination(req, 100, 500);
-      const paged = publicProducts.slice(offset, offset + limit);
-      res.json({
-        products: paged,
-        pagination: buildPaginationMeta(page, limit, publicProducts.length, paged.length),
-      });
-      return;
-    }
-    res.json({ products: publicProducts, total: publicProducts.length });
   });
 
   app.get('/api/admin/products', (req, res) => {

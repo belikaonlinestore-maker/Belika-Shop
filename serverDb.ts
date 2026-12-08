@@ -269,6 +269,13 @@ export class BelikaStoreDatabase {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private inTransaction = false;
   private liveLastSeenMap = new Map<string, string>();
+  public catalogVersion = 1;
+  public categoriesVersion = 1;
+  public ordersVersion = 1;
+
+  bumpCatalogVersion() {
+    this.catalogVersion += 1;
+  }
 
   constructor(
     baseDir: string,
@@ -1893,6 +1900,7 @@ export class BelikaStoreDatabase {
 
       this.setKv('products', products);
     });
+    this.catalogVersion += 1;
   }
 
   getPromos(): StoredPromo[] {
@@ -1901,6 +1909,66 @@ export class BelikaStoreDatabase {
 
   savePromos(promos: StoredPromo[]) {
     this.setKv('promos', promos);
+  }
+
+  getPromoUsageStats(
+    promoCode: string,
+    userId?: string,
+    callerPhone?: string,
+    callerEmail?: string,
+  ): { totalUses: number; customerUses: number } {
+    const codeKey = String(promoCode || '').trim().toUpperCase();
+    if (!codeKey) return { totalUses: 0, customerUses: 0 };
+
+    const digits = String(callerPhone ?? '').replace(/\D/g, '');
+    const phoneTail = digits.length >= 9 ? digits.slice(-9) : '';
+    const emailLower = String(callerEmail ?? '').trim().toLowerCase();
+    const phoneExpr =
+      "substr(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), -9)";
+
+    const query = `
+      SELECT
+        COUNT(1) as total_uses,
+        SUM(
+          CASE
+            WHEN (? != '' AND user_id = ?)
+              OR (? != '' AND length(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')) >= 9 AND ${phoneExpr} = ?)
+              OR (? != '' AND lower(json_extract(data_json, '$.customerEmail')) = ?)
+            THEN 1
+            ELSE 0
+          END
+        ) as customer_uses
+      FROM orders
+      WHERE status != 'cancelled'
+        AND json_extract(data_json, '$.promoCode') IS NOT NULL
+        AND upper(trim(json_extract(data_json, '$.promoCode'))) = ?
+    `;
+
+    const userIdParam = userId || '';
+    const phoneParam = phoneTail || '';
+    const emailParam = emailLower || '';
+
+    const params = [
+      userIdParam,
+      userIdParam,
+      phoneParam,
+      ...(phoneTail ? [phoneTail] : []),
+      emailParam,
+      emailParam,
+      codeKey,
+    ];
+
+    try {
+      const row = this.db.prepare(query).get(...params) as
+        | { total_uses?: number; customer_uses?: number }
+        | undefined;
+      return {
+        totalUses: Number(row?.total_uses ?? 0),
+        customerUses: Number(row?.customer_uses ?? 0),
+      };
+    } catch {
+      return { totalUses: 0, customerUses: 0 };
+    }
   }
 
   // Categories
@@ -1994,6 +2062,7 @@ export class BelikaStoreDatabase {
         );
       });
     });
+    this.categoriesVersion += 1;
   }
 
   upsertCategory(cat: StoreCategory) {
@@ -2024,10 +2093,12 @@ export class BelikaStoreDatabase {
         Number(existingCount),
         new Date().toISOString(),
       );
+    this.categoriesVersion += 1;
   }
 
   deleteCategory(id: string) {
     this.db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    this.categoriesVersion += 1;
   }
 
   // Stock Movement Ledger
@@ -2258,6 +2329,7 @@ export class BelikaStoreDatabase {
         created.verifiedPurchase ? 1 : 0,
         created.createdAt,
       );
+    this.catalogVersion += 1;
     return created;
   }
 
@@ -2287,6 +2359,83 @@ export class BelikaStoreDatabase {
     const rows = this.db
       .prepare('SELECT data_json FROM orders ORDER BY created_at DESC LIMIT ? OFFSET ?')
       .all(safeLimit, safeOffset) as Array<{ data_json: string }>;
+    return {
+      items: rows
+        .map((r) => {
+          try {
+            return JSON.parse(r.data_json) as StoredOrder;
+          } catch {
+            return null;
+          }
+        })
+        .filter((o): o is StoredOrder => o !== null),
+      total,
+    };
+  }
+
+  getOrdersPageByCustomer(
+    userId: string,
+    normalizedPhone: string,
+    limit = 50,
+    offset = 0,
+  ): { items: StoredOrder[]; total: number } {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const digits = String(normalizedPhone ?? '').replace(/\D/g, '');
+    const phoneTail = digits.length >= 9 ? digits.slice(-9) : '';
+    const phoneExpr =
+      "substr(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), -9)";
+    const whereClause = phoneTail
+      ? `user_id = ? OR (length(replace(replace(replace(replace(replace(replace(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')) >= 9 AND ${phoneExpr} = ?)`
+      : 'user_id = ?';
+    const params = phoneTail ? [userId, phoneTail] : [userId];
+    const countRow = this.db
+      .prepare(`SELECT COUNT(1) as cnt FROM orders WHERE ${whereClause}`)
+      .get(...params) as { cnt?: number } | undefined;
+    const total = Number(countRow?.cnt ?? 0);
+    const rows = this.db
+      .prepare(
+        `SELECT data_json FROM orders WHERE ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, safeLimit, safeOffset) as Array<{ data_json: string }>;
+    return {
+      items: rows
+        .map((r) => {
+          try {
+            return JSON.parse(r.data_json) as StoredOrder;
+          } catch {
+            return null;
+          }
+        })
+        .filter((o): o is StoredOrder => o !== null),
+      total,
+    };
+  }
+
+  getOrdersPageByBranch(
+    branchProductIds: string[],
+    limit = 50,
+    offset = 0,
+  ): { items: StoredOrder[]; total: number } {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    if (!Array.isArray(branchProductIds) || branchProductIds.length === 0) {
+      return { items: [], total: 0 };
+    }
+    const idsJson = JSON.stringify(branchProductIds);
+    const whereClause = `EXISTS (
+      SELECT 1 FROM json_each(orders.data_json, '$.items') AS je
+      WHERE json_extract(je.value, '$.productId') IN (SELECT value FROM json_each(?))
+    )`;
+    const countRow = this.db
+      .prepare(`SELECT COUNT(1) as cnt FROM orders WHERE ${whereClause}`)
+      .get(idsJson) as { cnt?: number } | undefined;
+    const total = Number(countRow?.cnt ?? 0);
+    const rows = this.db
+      .prepare(
+        `SELECT data_json FROM orders WHERE ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      )
+      .all(idsJson, safeLimit, safeOffset) as Array<{ data_json: string }>;
     return {
       items: rows
         .map((r) => {
@@ -2380,19 +2529,64 @@ export class BelikaStoreDatabase {
         order.createdAt,
         JSON.stringify(order),
       );
+    this.ordersVersion += 1;
+  }
+
+  static readonly SOFT_STOCK_HOLD_TTL_MS = 2 * 60 * 60 * 1000;
+
+  static normalizePaymentReference(raw: string): string {
+    return String(raw ?? '')
+      .trim()
+      .toUpperCase()
+      .replace(/[\s\-_/.]+/g, '');
+  }
+
+  getActiveSoftStockHolds(
+    nowMs: number = Date.now(),
+    ordersSnapshot?: StoredOrder[],
+  ): Map<string, number> {
+    const holdCutoffMs = nowMs - BelikaStoreDatabase.SOFT_STOCK_HOLD_TTL_MS;
+    const orders = ordersSnapshot ?? this.getOrders(2000);
+    const reservedByVariant = new Map<string, number>();
+    for (const existingOrder of orders) {
+      if (existingOrder.status !== 'requested') continue;
+      const createdMs = Date.parse(existingOrder.createdAt);
+      if (!Number.isFinite(createdMs) || createdMs <= holdCutoffMs) continue;
+      for (const existingLine of existingOrder.items) {
+        const vKey = `${existingLine.productId}::${existingLine.variantId}`;
+        reservedByVariant.set(
+          vKey,
+          (reservedByVariant.get(vKey) ?? 0) + Math.max(0, Number(existingLine.quantity) || 0),
+        );
+      }
+    }
+    return reservedByVariant;
+  }
+
+  getActiveHeldQtyForVariant(
+    productId: string,
+    variantId: string,
+    nowMs: number = Date.now(),
+  ): number {
+    const holds = this.getActiveSoftStockHolds(nowMs);
+    return holds.get(`${productId}::${variantId}`) ?? 0;
   }
 
   findPaymentVerification(
     paymentMethod: string,
     referenceNormalized: string,
   ): StoredPaymentVerification | null {
+    const normMethod = paymentMethod.trim().toLowerCase();
+    const canonicalRef = BelikaStoreDatabase.normalizePaymentReference(referenceNormalized);
+    if (!canonicalRef) return null;
     const row = this.db
       .prepare(
         `SELECT * FROM payment_verifications
-         WHERE payment_method = ? AND reference_normalized = ?
+         WHERE payment_method = ?
+           AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(TRIM(reference_normalized)), ' ', ''), '-', ''), '_', ''), '/', ''), '.', '') = ?
          LIMIT 1`,
       )
-      .get(paymentMethod.trim().toLowerCase(), referenceNormalized.trim().toUpperCase()) as
+      .get(normMethod, canonicalRef) as
       | Record<string, unknown>
       | undefined;
     if (!row) return null;
@@ -2411,16 +2605,67 @@ export class BelikaStoreDatabase {
     };
   }
 
+  findDuplicatePaymentReference(
+    rawReference: string,
+    excludeOrderId?: string,
+  ): { orderId: string; paymentMethod: string; status: string } | null {
+    const canonicalRef = BelikaStoreDatabase.normalizePaymentReference(rawReference);
+    if (!canonicalRef || canonicalRef.length < 4) return null;
+    const excluded = (excludeOrderId ?? '').trim();
+
+    // 1. Check payment_verifications across all non-COD methods (blocks same-bank and cross-bank reuse)
+    const pvRow = this.db
+      .prepare(
+        `SELECT order_id, payment_method, status FROM payment_verifications
+         WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(TRIM(reference_normalized)), ' ', ''), '-', ''), '_', ''), '/', ''), '.', '') = ?
+           AND status NOT IN ('cancelled', 'rejected')
+           AND (? = '' OR order_id != ?)
+         LIMIT 1`,
+      )
+      .get(canonicalRef, excluded, excluded) as
+      | { order_id?: unknown; payment_method?: unknown; status?: unknown }
+      | undefined;
+    if (pvRow?.order_id) {
+      return {
+        orderId: String(pvRow.order_id),
+        paymentMethod: String(pvRow.payment_method ?? ''),
+        status: String(pvRow.status ?? ''),
+      };
+    }
+
+    // 2. Fallback scan of non-cancelled/non-rejected orders (covers legacy orders missing a payment_verifications row)
+    const existingOrders = this.getOrders(5000);
+    for (const ord of existingOrders) {
+      if (excluded && ord.id === excluded) continue;
+      if (ord.status === 'cancelled' || ord.paymentStatus === 'rejected') continue;
+      if (!ord.paymentReference || ord.paymentMethod === 'cod') continue;
+      if (BelikaStoreDatabase.normalizePaymentReference(ord.paymentReference) === canonicalRef) {
+        return {
+          orderId: ord.id,
+          paymentMethod: String(ord.paymentMethod),
+          status: String(ord.paymentStatus ?? 'pending_merchant_review'),
+        };
+      }
+    }
+    return null;
+  }
+
   reserveOrUpdatePaymentVerification(entry: Omit<StoredPaymentVerification, 'id' | 'createdAt' | 'updatedAt'>) {
     const now = new Date().toISOString();
     const normMethod = entry.paymentMethod.trim().toLowerCase();
-    const normRef = entry.referenceNormalized.trim().toUpperCase();
-    const existing = this.findPaymentVerification(normMethod, normRef);
-    if (existing && existing.orderId !== entry.orderId && existing.status !== 'cancelled' && existing.status !== 'rejected') {
-      return { ok: false as const, conflictOrderId: existing.orderId };
+    const normRef = BelikaStoreDatabase.normalizePaymentReference(entry.referenceNormalized);
+    const duplicate = this.findDuplicatePaymentReference(normRef, entry.orderId);
+    if (duplicate) {
+      return {
+        ok: false as const,
+        conflictOrderId: duplicate.orderId,
+        conflictMethod: duplicate.paymentMethod,
+      };
     }
+    const existing = this.findPaymentVerification(normMethod, normRef);
     const id = existing?.id || `pv-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const createdAt = existing?.createdAt || now;
+    const storedRef = existing?.referenceNormalized || normRef;
     this.db
       .prepare(
         `INSERT INTO payment_verifications
@@ -2438,7 +2683,7 @@ export class BelikaStoreDatabase {
       .run(
         id,
         normMethod,
-        normRef,
+        storedRef,
         entry.orderId,
         entry.userId,
         entry.expectedAmount,
@@ -2736,11 +2981,17 @@ export class BelikaStoreDatabase {
 
       const targetVariant = variants[variantIndex];
       const previousStock = Number(targetVariant.stock ?? 0);
-      if (previousStock < qty) {
+      const heldQty = this.getActiveHeldQtyForVariant(params.productId, params.variantId);
+      const availableStock = Math.max(0, previousStock - heldQty);
+      if (availableStock < qty) {
+        const prodLabel = String(targetProd.name ?? params.productId);
         return {
           ok: false as const,
           status: 409,
-          error: `Insufficient stock for ${String(targetProd.name ?? params.productId)} (${previousStock} left).`,
+          error:
+            heldQty > 0 && previousStock >= qty
+              ? `Insufficient available stock for ${prodLabel}: ${heldQty} of ${previousStock} unit(s) are temporarily reserved by pending online order(s) (2-hour hold).`
+              : `Insufficient stock for ${prodLabel} (${previousStock} left).`,
         };
       }
 

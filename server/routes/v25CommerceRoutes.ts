@@ -59,6 +59,7 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
     getCatalogForServer,
     accountOwnsOrManagesOrder,
     computePromoUsageCounts,
+    sendCachedPublicJson,
   } = ctx;
 
   const getApprovedCatalog = (departmentFilter?: string): Array<Record<string, unknown>> => {
@@ -84,11 +85,24 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
     const deptParam = typeof req.query.department === 'string' ? req.query.department.trim() : 'All';
     const limit = Math.max(4, Math.min(20, Math.floor(Number(req.query.limit) || 8)));
     const acc = getAuthAccount(req);
-    const approved = getApprovedCatalog(deptParam);
-    const byId = new Map<string, Record<string, unknown>>();
-    for (const p of approved) byId.set(String(p.id), p);
+    const hasQueryRecent = typeof req.query.recent === 'string' && req.query.recent.trim().length > 0;
+    const isPublicAnonymousFeed = !acc && !hasQueryRecent;
+    // Ensure lazy default catalog seeding finishes before reading db.catalogVersion
+    getCatalogForServer();
+    const versionTag = `disc-${db.catalogVersion}-${db.ordersVersion}`;
+    const cacheKey = `discovery:d=${deptParam}:l=${limit}`;
 
-    const nowMs = Date.now();
+    sendCachedPublicJson(
+      req,
+      res,
+      cacheKey,
+      versionTag,
+      () => {
+        const approved = getApprovedCatalog(deptParam);
+        const byId = new Map<string, Record<string, unknown>>();
+        for (const p of approved) byId.set(String(p.id), p);
+
+        const nowMs = Date.now();
     const recentWindowMs = 30 * 24 * 60 * 60 * 1000;
     const allOrders = db.getOrders(1000);
     const allPosSales = db.getShopSales(undefined, 500);
@@ -251,19 +265,28 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
       .slice(0, limit)
       .map((entry) => productToPublicSnapshot(entry.product));
 
-    res.json({
-      department: deptParam,
-      personalized: personalizedSignal,
-      trending,
-      bestSellers,
-      recommended,
-      recentlyViewedIds: recentIds,
-      recentlyViewed: recentIds
-        .slice(0, limit)
-        .map((id) => byId.get(id))
-        .filter((p): p is Record<string, unknown> => Boolean(p))
-        .map(productToPublicSnapshot),
-    });
+        return {
+          department: deptParam,
+          personalized: personalizedSignal,
+          trending,
+          bestSellers,
+          recommended,
+          recentlyViewedIds: recentIds,
+          recentlyViewed: recentIds
+            .slice(0, limit)
+            .map((id) => byId.get(id))
+            .filter((p): p is Record<string, unknown> => Boolean(p))
+            .map(productToPublicSnapshot),
+        };
+      },
+      {
+        cacheControl: isPublicAnonymousFeed
+          ? 'public, max-age=30, stale-while-revalidate=120'
+          : 'private, max-age=15',
+        vary: 'Authorization, Cookie',
+        skipMemoryCache: !isPublicAnonymousFeed,
+      },
+    );
   });
 
   app.get('/api/products/:id/recommendations', (req, res) => {

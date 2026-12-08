@@ -49,6 +49,10 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: [
             '**/CameraSearchModal*.js',
+            '**/StaffConsole*.js',
+            'src/assets/**',
+            '**/src/assets/**',
+            '**/og-cover.jpg',
           ],
           runtimeCaching: [
             {

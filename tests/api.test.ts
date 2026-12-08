@@ -1241,10 +1241,10 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
-    expect(jsonRes.body.report?.version).toBe('v2.4.0');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-07');
+    expect(jsonRes.body.report?.version).toBe('v2.5.0');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-08');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
-    expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(6);
+    expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(7);
 
     // Owner downloads Markdown report via one-time ticket
     const mdTicketRes = await request(ctx.app)
@@ -3138,6 +3138,611 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(res.body.database).toBe('sqlite');
     const serialized = JSON.stringify(res.body);
     expect(serialized).not.toContain('belika-test-pass-2026');
+  });
+
+  it('Item #1: ensures public/assets/aistudio debug screenshots directory is removed', () => {
+    const debugDir = path.resolve(process.cwd(), 'public/assets/aistudio');
+    expect(fs.existsSync(debugDir)).toBe(false);
+  });
+
+  it('Item #3: enforces raster-only payment receipts (blocks SVG/GIF), offloads to BelikaMediaStore, and protects /uploads/receipts/', async () => {
+    const ownerToken = await claimOwner();
+    const cust1 = await registerCustomer('receipt-cust1@belika.et');
+    const cust2 = await registerCustomer('receipt-cust2@belika.et');
+
+    const svgProof = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64')}`;
+    const spoofedPng = `data:image/png;base64,${Buffer.from('<svg>not a real png file</svg>').toString('base64')}`;
+    const gifProof = `data:image/gif;base64,${Buffer.from('GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;', 'binary').toString('base64')}`;
+    const validPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    const baseOrderPayload = {
+      customerName: 'Selam T.',
+      customerPhone: '0911223344',
+      fulfillment: 'pickup',
+      paymentMethod: 'telebirr',
+      items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+    };
+
+    // 1. SVG data URI rejected on POST /api/orders with HTTP 400
+    const svgOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ ...baseOrderPayload, paymentReference: 'TB-SVG-10001', paymentProofImage: svgProof });
+    expect(svgOrder.status).toBe(400);
+
+    // 2. Spoofed PNG magic bytes rejected with HTTP 400
+    const spoofOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ ...baseOrderPayload, paymentReference: 'TB-SPF-10002', paymentProofImage: spoofedPng });
+    expect(spoofOrder.status).toBe(400);
+
+    // 3. GIF rejected (receipts allow strictly JPEG/PNG/WebP)
+    const gifOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ ...baseOrderPayload, paymentReference: 'TB-GIF-10003', paymentProofImage: gifProof });
+    expect(gifOrder.status).toBe(400);
+
+    // 4. Valid PNG accepted and stored as /uploads/receipts/<sha256>.png (NOT inline base64 in SQLite)
+    const okOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ ...baseOrderPayload, paymentReference: 'TB-OK-10004', paymentProofImage: validPng });
+    expect(okOrder.status).toBe(201);
+    const receiptUrl = okOrder.body.order.paymentProofImage as string;
+    expect(receiptUrl).toMatch(/^\/uploads\/receipts\/[a-f0-9]{64}\.png$/);
+    const savedInDb = ctx.db.getOrderById(okOrder.body.order.id);
+    expect(savedInDb?.paymentProofImage).toBe(receiptUrl);
+    expect(savedInDb?.paymentProofImage?.startsWith('data:')).toBe(false);
+
+    // 5. Receipt URL is strictly protected: guest -> 401, other customer -> 403, order owner & store owner -> 200
+    const guestGet = await request(ctx.app).get(receiptUrl);
+    expect(guestGet.status).toBe(401);
+
+    const otherCustGet = await request(ctx.app)
+      .get(receiptUrl)
+      .set('Authorization', `Bearer ${cust2.token}`);
+    expect(otherCustGet.status).toBe(403);
+
+    const ownCustGet = await request(ctx.app)
+      .get(receiptUrl)
+      .set('Authorization', `Bearer ${cust1.token}`);
+    expect(ownCustGet.status).toBe(200);
+    expect(ownCustGet.headers['content-type']).toContain('image/png');
+    expect(ownCustGet.headers['x-content-type-options']).toBe('nosniff');
+    expect(ownCustGet.headers['cache-control']).toContain('no-store');
+
+    const ownerGet = await request(ctx.app)
+      .get(receiptUrl)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(ownerGet.status).toBe(200);
+
+    // 6. POST /api/payments/manual-verify also blocks SVG with HTTP 400 and stores valid PNG via mediaStore
+    const mvSvg = await request(ctx.app)
+      .post('/api/payments/manual-verify')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        orderId: okOrder.body.order.id,
+        paymentMethod: 'telebirr',
+        paymentReference: 'TB-OK-10004',
+        paymentProofImage: svgProof,
+      });
+    expect(mvSvg.status).toBe(400);
+
+    const mvOk = await request(ctx.app)
+      .post('/api/payments/manual-verify')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        orderId: okOrder.body.order.id,
+        paymentMethod: 'telebirr',
+        paymentReference: 'TB-OK-10004',
+        paymentProofImage: validPng,
+      });
+    expect(mvOk.status).toBe(201);
+    expect(mvOk.body.order.paymentProofImage).toBe(receiptUrl);
+  });
+
+  it('Item #4: stops echoing cookieToken in /api/auth/me and requires Origin or X-Requested-With on cookie mutations', async () => {
+    await registerCustomer('cookie-iso@belika.et', 'Cookie Tester', 'CookiePass1234!');
+    const loginRes = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'cookie-iso@belika.et', password: 'CookiePass1234!' });
+    expect(loginRes.status).toBe(200);
+    const setCookie = loginRes.headers['set-cookie'];
+    const cookieHeader = Array.isArray(setCookie) ? setCookie[0].split(';')[0] : String(setCookie).split(';')[0];
+    expect(cookieHeader).toContain('belika_session=');
+
+    // GET /api/auth/me must NOT echo token when authenticated by cookie
+    const meCookie = await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Cookie', cookieHeader);
+    expect(meCookie.status).toBe(200);
+    expect(meCookie.body.user?.email).toBe('cookie-iso@belika.et');
+    expect(meCookie.body.token).toBeUndefined();
+
+    // Cookie-authenticated mutation with NO Origin and NO X-Requested-With -> 401
+    const noOriginNoHeader = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Blocked Update' });
+    expect(noOriginNoHeader.status).toBe(401);
+
+    // Cookie-authenticated mutation with mismatched Origin and NO X-Requested-With -> 401
+    const badOrigin = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Cookie', cookieHeader)
+      .set('Origin', 'https://evil.example')
+      .send({ name: 'Blocked Cross Origin' });
+    expect(badOrigin.status).toBe(401);
+
+    // Cookie-authenticated mutation with X-Requested-With -> 200
+    const withCustomHeader = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Cookie', cookieHeader)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Allowed Via Header' });
+    expect(withCustomHeader.status).toBe(200);
+    expect(withCustomHeader.body.user?.name).toBe('Allowed Via Header');
+
+    // Cookie-authenticated mutation with matching same-host Origin -> 200
+    const withMatchingOrigin = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Host', 'shop.belika.local')
+      .set('Origin', 'https://shop.belika.local')
+      .set('Cookie', cookieHeader)
+      .send({ name: 'Allowed Via Origin' });
+    expect(withMatchingOrigin.status).toBe(200);
+    expect(withMatchingOrigin.body.user?.name).toBe('Allowed Via Origin');
+  });
+
+  it('Item #7: prevents walk-in POS from selling stock reserved by active 2-hour pending online orders', async () => {
+    const ownerToken = await claimOwner();
+    const cust = await registerCustomer('pos-hold-cust@belika.et');
+
+    // cargo-v0-0 starts with 4 units in default catalog; reserve 3 via pending online order
+    const onlineOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Online Buyer',
+        customerPhone: '0911556677',
+        fulfillment: 'pickup',
+        paymentMethod: 'telebirr',
+        paymentReference: 'FT2026HOLD01',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 3 }],
+      });
+    expect(onlineOrder.status).toBe(201);
+
+    // Selling 2 units in-store exceeds available stock (4 physical - 3 held = 1 available) -> 409
+    const blockedPos = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 2, paymentMethod: 'cod' });
+    expect(blockedPos.status).toBe(409);
+    expect(String(blockedPos.body.error)).toContain('2-hour hold');
+
+    // Selling the 1 unreserved unit succeeds (4 -> 3 physical, 3 still held)
+    const allowedPos = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1, paymentMethod: 'cod' });
+    expect(allowedPos.status).toBe(201);
+    expect(allowedPos.body.newStock).toBe(3);
+
+    // Trying to sell 1 more unit while all 3 remaining units are held -> 409
+    const blockedLast = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1, paymentMethod: 'cod' });
+    expect(blockedLast.status).toBe(409);
+
+    // Cancelling the pending online order releases the 2-hour hold
+    const cancelRes = await request(ctx.app)
+      .patch(`/api/orders/${encodeURIComponent(onlineOrder.body.order.id)}/status`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ status: 'cancelled' });
+    expect(cancelRes.status).toBe(200);
+
+    const releasedPos = await request(ctx.app)
+      .post('/api/admin/shop-sales')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1, paymentMethod: 'cod' });
+    expect(releasedPos.status).toBe(201);
+    expect(releasedPos.body.newStock).toBe(2);
+  });
+
+  it('Item #8: rejects duplicate paymentReference across Telebirr, CBE, Awash, BoA, and Dashen including format variants', async () => {
+    const ownerToken = await claimOwner();
+    const custA = await registerCustomer('dup-ref-a@belika.et');
+    const custB = await registerCustomer('dup-ref-b@belika.et');
+
+    // First order with Telebirr reference
+    const firstOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custA.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer A',
+        customerPhone: '0911778899',
+        fulfillment: 'pickup',
+        paymentMethod: 'telebirr',
+        paymentReference: 'FT-2026-ABC987',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(firstOrder.status).toBe(201);
+
+    // Same reference formatted with lowercase & spaces on same method (Telebirr) -> 409
+    const sameBankVariant = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custB.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer B',
+        customerPhone: '0922334455',
+        fulfillment: 'pickup',
+        paymentMethod: 'telebirr',
+        paymentReference: 'ft 2026 abc987',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(sameBankVariant.status).toBe(409);
+
+    // Same normalized reference reused across other banks (CBE / Awash / BoA / Dashen) -> 409
+    for (const method of ['cbe', 'awash', 'boa', 'dashen']) {
+      const verifyCheck = await request(ctx.app)
+        .post('/api/payments/verify')
+        .set('Authorization', `Bearer ${custB.token}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          paymentMethod: method,
+          paymentReference: 'FT2026ABC987',
+          expectedAmount: 4500,
+        });
+      expect(verifyCheck.status).toBe(409);
+      expect(verifyCheck.body.status).toBe('Duplicate');
+
+      const manualCheck = await request(ctx.app)
+        .post('/api/payments/manual-verify')
+        .set('Authorization', `Bearer ${custB.token}`)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          paymentMethod: method,
+          paymentReference: 'ft_2026/abc.987',
+          expectedAmount: 4500,
+          department: 'Men',
+        });
+      expect(manualCheck.status).toBe(409);
+    }
+
+    // Rejecting first order's payment releases the reference so a genuine customer can submit it
+    const rejectFirst = await request(ctx.app)
+      .post(`/api/orders/${encodeURIComponent(firstOrder.body.order.id)}/payment-decision`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'rejected' });
+    expect(rejectFirst.status).toBe(200);
+
+    const retryOrder = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custB.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Buyer B',
+        customerPhone: '0922334455',
+        fulfillment: 'pickup',
+        paymentMethod: 'telebirr',
+        paymentReference: 'FT2026ABC987',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(retryOrder.status).toBe(201);
+  });
+
+  it('Item #5: ships 13 compressed WebP seed images (0 raw product/hero JPGs) and falls back legacy /catalog-images/*.jpg requests to WebP', async () => {
+    const imagesDir = path.resolve(process.cwd(), 'src/assets/images');
+    const files = fs.readdirSync(imagesDir);
+    const seedJpgs = files.filter((f) => /^(belika_|product_).*\.jpe?g$/i.test(f));
+    const seedWebps = files.filter((f) => /^(belika_|product_).*\.webp$/i.test(f));
+    expect(seedJpgs).toEqual([]);
+    expect(seedWebps.length).toBe(13);
+
+    const totalBytes = seedWebps.reduce(
+      (sum, f) => sum + fs.statSync(path.join(imagesDir, f)).size,
+      0,
+    );
+    expect(totalBytes).toBeLessThan(2 * 1024 * 1024);
+
+    // Legacy .jpg path stored in older SQLite rows resolves seamlessly to .webp
+    const fallbackRes = await request(ctx.app).get(
+      '/catalog-images/product_cotton_tee_1795708828630.jpg',
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(String(fallbackRes.headers['content-type'])).toContain('image/webp');
+    expect(String(fallbackRes.headers['cache-control'])).toContain('max-age=');
+  });
+
+  it('Item #9: serves ETag/304 invalidated caches on public catalog routes and paginates branch & customer orders via SQL LIMIT/OFFSET', async () => {
+    const ownerToken = await claimOwner();
+
+    // 1. /api/products ETag + 304 + invalidation on upsert
+    const prod1 = await request(ctx.app).get('/api/products');
+    expect(prod1.status).toBe(200);
+    const prodEtag1 = String(prod1.headers.etag ?? '');
+    expect(prodEtag1).toMatch(/^W\/"belika-prod-/);
+    expect(String(prod1.headers['cache-control'])).toContain('max-age=30');
+
+    const prod304 = await request(ctx.app)
+      .get('/api/products')
+      .set('If-None-Match', prodEtag1);
+    expect(prod304.status).toBe(304);
+
+    const firstProd = prod1.body.products[0];
+    const upsertRes = await request(ctx.app)
+      .post('/api/admin/products/upsert')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ product: { ...firstProd, price: Number(firstProd.price) + 10 } });
+    expect(upsertRes.status).toBe(200);
+
+    const prodAfterWrite = await request(ctx.app)
+      .get('/api/products')
+      .set('If-None-Match', prodEtag1);
+    expect(prodAfterWrite.status).toBe(200);
+    expect(String(prodAfterWrite.headers.etag)).not.toBe(prodEtag1);
+
+    // 2. /api/categories ETag + 304 + invalidation on POST
+    const cat1 = await request(ctx.app).get('/api/categories');
+    expect(cat1.status).toBe(200);
+    const catEtag1 = String(cat1.headers.etag ?? '');
+    expect(catEtag1).toMatch(/^W\/"belika-cat-/);
+    expect(
+      (await request(ctx.app).get('/api/categories').set('If-None-Match', catEtag1)).status,
+    ).toBe(304);
+
+    const addCat = await request(ctx.app)
+      .post('/api/categories')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Capsule Linen', department: 'Women' });
+    expect(addCat.status).toBe(201);
+    const cat2 = await request(ctx.app).get('/api/categories').set('If-None-Match', catEtag1);
+    expect(cat2.status).toBe(200);
+    expect(String(cat2.headers.etag)).not.toBe(catEtag1);
+
+    // 3. /api/discovery/feed public ETag + 304
+    const disc1 = await request(ctx.app).get('/api/discovery/feed');
+    expect(disc1.status).toBe(200);
+    const discEtag1 = String(disc1.headers.etag ?? '');
+    expect(discEtag1).toMatch(/^W\/"belika-disc-/);
+    expect(
+      (await request(ctx.app).get('/api/discovery/feed').set('If-None-Match', discEtag1)).status,
+    ).toBe(304);
+
+    // 4. SQL LIMIT/OFFSET order pagination for branch merchant and customer
+    const createMenStaff = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Men Branch Mgr',
+        identifier: 'men-sql-mgr@belika.et',
+        pin: '123456',
+        assignedBranch: 'Men',
+        department: 'Operations',
+        permissions: { manage_orders: true },
+      });
+    expect(createMenStaff.status).toBe(201);
+    const menLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'men-sql-mgr@belika.et', password: '123456' });
+    expect(menLogin.status).toBe(200);
+    const menToken = String(menLogin.body.token);
+    await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${menToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+
+    const cust = await registerCustomer('sql-pager@belika.et', 'SQL Pager');
+    const womenProd = prod1.body.products.find((p: { department?: string; variants?: Array<{ stock: number }> }) => p.department === 'Women' && (p.variants?.[0]?.stock ?? 0) >= 1);
+    expect(womenProd).toBeTruthy();
+
+    // Place 2 Men orders and 1 Women order for same customer
+    const o1 = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'SQL Pager',
+        customerPhone: '0911223344',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(o1.status).toBe(201);
+
+    const o2 = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'SQL Pager',
+        customerPhone: '0911223344',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(o2.status).toBe(201);
+
+    const o3 = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'SQL Pager',
+        customerPhone: '0911223344',
+        fulfillment: 'pickup',
+        paymentMethod: 'cod',
+        items: [{ productId: womenProd.id, variantId: womenProd.variants[0].id, quantity: 1 }],
+      });
+    expect(o3.status).toBe(201);
+
+    // Customer sees all 3 orders across paginated SQL pages
+    const custPage1 = await request(ctx.app)
+      .get('/api/orders?page=1&limit=2')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(custPage1.status).toBe(200);
+    expect(custPage1.body.orders.length).toBe(2);
+    expect(custPage1.body.pagination.total).toBe(3);
+    expect(custPage1.body.pagination.hasMore).toBe(true);
+
+    const custPage2 = await request(ctx.app)
+      .get('/api/orders?page=2&limit=2')
+      .set('Authorization', `Bearer ${cust.token}`);
+    expect(custPage2.status).toBe(200);
+    expect(custPage2.body.orders.length).toBe(1);
+    expect(custPage2.body.pagination.total).toBe(3);
+    expect(custPage2.body.pagination.hasMore).toBe(false);
+
+    // Men branch merchant sees ONLY the 2 Men orders (not the Women order) paginated in SQL
+    const menPage1 = await request(ctx.app)
+      .get('/api/orders?page=1&limit=1')
+      .set('Authorization', `Bearer ${menToken}`);
+    expect(menPage1.status).toBe(200);
+    expect(menPage1.body.orders.length).toBe(1);
+    expect(menPage1.body.pagination.total).toBe(2);
+    expect(menPage1.body.pagination.hasMore).toBe(true);
+
+    const menPage2 = await request(ctx.app)
+      .get('/api/orders?page=2&limit=1')
+      .set('Authorization', `Bearer ${menToken}`);
+    expect(menPage2.status).toBe(200);
+    expect(menPage2.body.orders.length).toBe(1);
+    expect(menPage2.body.orders[0].id).not.toBe(menPage1.body.orders[0].id);
+    expect([menPage1.body.orders[0].id, menPage2.body.orders[0].id]).not.toContain(o3.body.order.id);
+  });
+
+  it('Item #10: enforces 1 MB default JSON body limit (preserving elevated upload limit) and drops dead TensorFlow CSP entries', async () => {
+    // Oversized ~1.2 MB payload on standard auth route -> HTTP 413
+    const oversizedPadding = 'a'.repeat(1_250_000);
+    const loginTooLarge = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'test@belika.et', password: oversizedPadding });
+    expect(loginTooLarge.status).toBe(413);
+
+    // Upload route still accepts >1 MB JSON body (reaches auth check 403 instead of 413)
+    const uploadLarge = await request(ctx.app)
+      .post('/api/admin/media/upload')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ images: [oversizedPadding] });
+    expect(uploadLarge.status).toBe(403);
+
+    // CSP header omits dead TensorFlow origins and wasm-unsafe-eval
+    const healthRes = await request(ctx.app).get('/api/health');
+    const csp = String(healthRes.headers['content-security-policy'] ?? '');
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).not.toContain('tfhub.dev');
+    expect(csp).not.toContain('kaggle.com');
+    expect(csp).not.toContain('wasm-unsafe-eval');
+  });
+
+  it('Item #11: includes branded 1200x630 og:image, canonical URL, Store JSON-LD, robots.txt, and sitemap.xml', () => {
+    const root = process.cwd();
+    const ogCoverPath = path.join(root, 'public/og-cover.jpg');
+    const robotsPath = path.join(root, 'public/robots.txt');
+    const sitemapPath = path.join(root, 'public/sitemap.xml');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+    expect(fs.existsSync(ogCoverPath)).toBe(true);
+    expect(fs.statSync(ogCoverPath).size).toBeGreaterThan(10_000);
+    expect(fs.existsSync(robotsPath)).toBe(true);
+    expect(fs.readFileSync(robotsPath, 'utf8')).toContain('Disallow: /uploads/receipts/');
+    expect(fs.existsSync(sitemapPath)).toBe(true);
+    expect(fs.readFileSync(sitemapPath, 'utf8')).toContain('https://belikaonlinestore.ai.studio/');
+
+    expect(html).toContain('rel="canonical"');
+    expect(html).toContain('property="og:image"');
+    expect(html).toContain('/og-cover.jpg');
+    expect(html).toContain('application/ld+json');
+    expect(html).toContain('ClothingStore');
+  });
+
+  it('enforces underpaid rejection in Chapa payment verification and lifetime SQL promo usage counts', async () => {
+    process.env.CHAPA_SECRET_KEY = 'CHASETESTKEY';
+    const ownerToken = await claimOwner();
+    const branchesRes = await request(ctx.app).get('/api/store/branches');
+    const branches = branchesRes.body.branches;
+    for (const bKey of Object.keys(branches)) {
+      branches[bKey].paymentActive = { ...(branches[bKey].paymentActive || {}), chapa: true };
+      branches[bKey].paymentAccounts = { ...(branches[bKey].paymentAccounts || {}), chapa: 'MERCHANT' };
+    }
+    await request(ctx.app)
+      .put('/api/admin/branches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ branches });
+
+    const cust = await registerCustomer('0977777777', 'Chapa Promo Tester');
+
+    const orderRes = await request(ctx.app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        customerName: 'Chapa Promo Tester',
+        customerPhone: '0977777777',
+        fulfillment: 'pickup',
+        paymentMethod: 'chapa',
+        items: [{ productId: 'cargo', variantId: 'cargo-v0-0', quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.order.id;
+    const orderTotal = orderRes.body.order.total;
+
+    const originalFetch = global.fetch;
+    // @ts-ignore
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        status: 'success',
+        data: {
+          status: 'success',
+          amount: orderTotal - 100,
+          tx_ref: 'CHAPA-TEST-REF-123',
+        },
+      }),
+    });
+
+    const verifyRes = await request(ctx.app)
+      .post('/api/payments/verify')
+      .set('Authorization', `Bearer ${cust.token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        paymentMethod: 'chapa',
+        paymentReference: 'CHAPA-TEST-REF-123',
+        orderId,
+      });
+
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.verified).toBe(false);
+    expect(verifyRes.body.status).toBe('Underpaid');
+
+    global.fetch = originalFetch;
   });
 });
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -36,10 +36,10 @@ import {
   PromoCode,
   StoreOrder,
 } from '../data/belikaCatalog';
-import {
-  DeliveryAddressMap,
-  SelectedDeliveryLocation,
-} from './DeliveryAddressMap';
+import type { SelectedDeliveryLocation } from './DeliveryAddressMap';
+const DeliveryAddressMap = lazy(() =>
+  import('./DeliveryAddressMap').then((m) => ({ default: m.DeliveryAddressMap })),
+);
 import { PaymentLogoBadge } from './PaymentLogoBadge';
 
 interface CheckoutViewProps {
@@ -1143,12 +1143,14 @@ export function CheckoutView({
 
                     {/* Hidden Google Map Widget */}
                     <div className="hidden">
-                      <DeliveryAddressMap
-                        language={language}
-                        address={deliveryAddress}
-                        focusCoords={null}
-                        onLocationChange={onMapLocation}
-                      />
+                      <Suspense fallback={null}>
+                        <DeliveryAddressMap
+                          language={language}
+                          address={deliveryAddress}
+                          focusCoords={null}
+                          onLocationChange={onMapLocation}
+                        />
+                      </Suspense>
                     </div>
 
                     <div>

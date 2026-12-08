@@ -54,7 +54,7 @@ import { PaymentLogoBadge } from './PaymentLogoBadge';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
 import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
-import belikaHeroEditorial from '../assets/images/belika_hero_editorial_1795607166084.jpg';
+import belikaHeroEditorial from '../assets/images/belika_hero_editorial_1795607166084.webp';
 
 export type HubSection =
   | 'overview'

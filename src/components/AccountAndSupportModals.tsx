@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -49,7 +49,9 @@ import {
 } from '../data/belikaCatalog';
 import { TelegramIcon } from './BrandIcons';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
-import { CustomerProfileHub } from './CustomerProfileHub';
+const CustomerProfileHub = lazy(() =>
+  import('./CustomerProfileHub').then((m) => ({ default: m.CustomerProfileHub })),
+);
 
 function resolveOrderItemMeta(
   item: StoreOrder['items'][number] & { productName?: string; unitPrice?: number },
@@ -617,6 +619,13 @@ export function AuthAccountModal({
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs sm:p-4"
         onClick={onClose}
       >
+        <Suspense
+          fallback={
+            <div className="flex h-64 w-full max-w-md items-center justify-center rounded-xl bg-[#FAF8F5] text-sm font-medium text-[#24242C] shadow-xl">
+              {language === 'en' ? 'Loading account…' : 'መለያ በመጫን ላይ…'}
+            </div>
+          }
+        >
         <CustomerProfileHub
           language={language}
           currentUser={currentUser}
@@ -655,6 +664,7 @@ export function AuthAccountModal({
           onUpdateProfile={onUpdateProfile}
           onUserUpdated={onUserUpdated}
         />
+        </Suspense>
       </div>
     );
   }

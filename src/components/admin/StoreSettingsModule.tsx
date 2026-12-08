@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -49,7 +49,9 @@ import {
   StorefrontAnnouncementConfig,
   StorefrontPromoCardConfig,
 } from '../../../shared/belikaDomain';
-import { DeliveryAddressMap } from '../DeliveryAddressMap';
+const DeliveryAddressMap = lazy(() =>
+  import('../DeliveryAddressMap').then((m) => ({ default: m.DeliveryAddressMap })),
+);
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from '../BrandIcons';
 import { fileToOptimizedDataUrl, safeReadJsonResponse } from '../../utils/imageHelper';
@@ -955,28 +957,36 @@ export function StoreSettingsModule({
                 </p>
               </div>
 
-              <DeliveryAddressMap
-                language={language}
-                mode="branch"
-                address={b.address}
-                focusCoords={b.coords}
-                onLocationChange={(loc) => {
-                  patchBranch({
-                    coords: loc.coords,
-                    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${loc.coords.lat.toFixed(6)},${loc.coords.lng.toFixed(6)}`,
-                  });
-                }}
-                onActivateBranchLocation={(loc) => {
-                  patchBranch({
-                    address: loc.address,
-                    coords: loc.coords,
-                    mapsUrl: loc.mapsUrl,
-                  });
-                  const draft = buildBranchDraftFromMapActivation(loc);
-                  setActivatedMapDraft(draft);
-                  onToast('info', 'Location activated — add optional shop # or phone and save.');
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex h-64 items-center justify-center rounded-lg border border-[#ECE8E2] bg-[#FAF8F5] text-xs font-medium text-[#24242C]">
+                    {isEn ? 'Loading map…' : 'ካርታ በመጫን ላይ…'}
+                  </div>
+                }
+              >
+                <DeliveryAddressMap
+                  language={language}
+                  mode="branch"
+                  address={b.address}
+                  focusCoords={b.coords}
+                  onLocationChange={(loc) => {
+                    patchBranch({
+                      coords: loc.coords,
+                      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${loc.coords.lat.toFixed(6)},${loc.coords.lng.toFixed(6)}`,
+                    });
+                  }}
+                  onActivateBranchLocation={(loc) => {
+                    patchBranch({
+                      address: loc.address,
+                      coords: loc.coords,
+                      mapsUrl: loc.mapsUrl,
+                    });
+                    const draft = buildBranchDraftFromMapActivation(loc);
+                    setActivatedMapDraft(draft);
+                    onToast('info', 'Location activated — add optional shop # or phone and save.');
+                  }}
+                />
+              </Suspense>
 
               {/* Post-Activation Step: Minimal Optional Shop Number & Phone Number */}
               {activatedMapDraft && (
