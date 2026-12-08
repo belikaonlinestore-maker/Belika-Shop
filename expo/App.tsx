@@ -188,6 +188,27 @@ import {
   TrackerStepRow,
   ZoomablePhoto,
 } from "./src/components/StorefrontWidgets";
+import { CustomerReturnsSection } from "./src/components/CustomerReturnsSection";
+import { ActiveSessionsCard } from "./src/components/ActiveSessionsCard";
+import { StaffReturnsPanel } from "./src/components/admin/StaffReturnsPanel";
+import { StaffPermissionsMatrixCard } from "./src/components/admin/StaffPermissionsMatrixCard";
+import { EncryptedBackupsCard } from "./src/components/admin/EncryptedBackupsCard";
+import {
+  getNativeGpsCoordinates,
+  registerPushTokenSafely,
+} from "./src/services/nativeIntegrations";
+import { ExpoDiscoveryRail } from "./src/components/ExpoDiscoveryRail";
+import { ExpoLoyaltyPanel } from "./src/components/ExpoLoyaltyPanel";
+import { ExpoOrderTimeline } from "./src/components/ExpoOrderTimeline";
+import {
+  ExpoWishlistShareAndAlerts,
+  extractWishlistTokenFromInput,
+} from "./src/components/ExpoWishlistShareAndAlerts";
+import { ExpoSharedWishlistModal } from "./src/components/ExpoSharedWishlistModal";
+import { ExpoProductRecommendations } from "./src/components/ExpoProductRecommendations";
+import ExpoAnalyticsIntelligencePanel from "./src/components/admin/ExpoAnalyticsIntelligencePanel";
+import ExpoSupplyChainPanel from "./src/components/admin/ExpoSupplyChainPanel";
+import ExpoMarketingPanel from "./src/components/admin/ExpoMarketingPanel";
 import { styles } from "./src/styles";
 
 export default function App() {
@@ -224,6 +245,9 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [showStaff, setShowStaff] = useState(false);
   const [staffSection, setStaffSection] = useState<StaffSection>('hub');
+  const [hubSubTab, setHubSubTab] = useState<'queue' | 'analytics'>('queue');
+  const [stockSubTab, setStockSubTab] = useState<'list' | 'intel' | 'supply'>('list');
+  const [promosSubTab, setPromosSubTab] = useState<'codes' | 'marketing'>('codes');
   const [showOrderRequest, setShowOrderRequest] = useState(false);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [trackingOrder, setTrackingOrder] = useState<StoreOrder | null>(null);
@@ -260,6 +284,9 @@ export default function App() {
   const [posNotes, setPosNotes] = useState('');
   const [posSubmitting, setPosSubmitting] = useState(false);
   const [posFeedback, setPosFeedback] = useState<string | null>(null);
+  const [voidTargetSaleId, setVoidTargetSaleId] = useState<string | null>(null);
+  const [voidReasonInput, setVoidReasonInput] = useState('');
+  const [voidingSaleId, setVoidingSaleId] = useState<string | null>(null);
   const [exportingCsvType, setExportingCsvType] = useState<'sales' | 'inventory' | null>(null);
   const [catalogSyncing, setCatalogSyncing] = useState(true);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -431,7 +458,7 @@ export default function App() {
   // Phase 2 Customer Profile Hub (Persistent Addresses & Server-Synced Wishlist)
   const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
   const [customerHubTab, setCustomerHubTab] = useState<
-    'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile'
+    'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile' | 'rewards'
   >('overview');
   const [profileHubMode, setProfileHubMode] = useState<'executive' | 'personal'>('executive');
   const [hubWishlistNotice, setHubWishlistNotice] = useState<string | null>(null);
@@ -451,12 +478,29 @@ export default function App() {
   const [addrSaving, setAddrSaving] = useState(false);
   const [addrFeedback, setAddrFeedback] = useState<string | null>(null);
   const [showCustomerPwForm, setShowCustomerPwForm] = useState(false);
+  const [sharedWishlistModalToken, setSharedWishlistModalToken] = useState<string | null>(null);
+  const [watchedPriceProductIds, setWatchedPriceProductIds] = useState<string[]>([]);
+  const [priceAlertBusyId, setPriceAlertBusyId] = useState<string | null>(null);
   const favoritesRef = useRef<string[]>([]);
   const syncedWishlistUserIdRef = useRef<string | null>(null);
+  const cartSyncedUserIdRef = useRef<string | null>(null);
+  const syncedRecentUserIdRef = useRef<string | null>(null);
+  const latestCartItemsRef = useRef<CartItem[]>([]);
+  const latestAuthTokenRef = useRef<string | null>(null);
+  const latestApiBaseRef = useRef<string>(DEFAULT_API_BASE);
   const hubScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     favoritesRef.current = favorites;
   }, [favorites]);
+  useEffect(() => {
+    latestCartItemsRef.current = cartItems;
+  }, [cartItems]);
+  useEffect(() => {
+    latestAuthTokenRef.current = authToken;
+  }, [authToken]);
+  useEffect(() => {
+    latestApiBaseRef.current = apiBaseUrl;
+  }, [apiBaseUrl]);
 
   const mainScrollRef = useRef<React.ComponentRef<typeof FlatList<Product>>>(null);
   const staffScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -567,6 +611,7 @@ export default function App() {
     isExact: boolean;
   } | null>(null);
   const [isBagSummaryExpanded, setIsBagSummaryExpanded] = useState(false);
+  const [showCheckoutMapPin, setShowCheckoutMapPin] = useState(false);
   const [copiedPaymentKey, setCopiedPaymentKey] = useState<string | null>(null);
 
   const t = COPY[language];
@@ -694,7 +739,8 @@ export default function App() {
           const cleaned = savedApiBase.trim();
           const isStaleProjectUrl =
             cleaned.includes('yz7izvq72qmobesx2qkbpb') ||
-            cleaned.includes('jwwr5pzpayxofzxs32bi3w') ||
+            cleaned.includes('koeh254wp46rbpjoh4mhdn') ||
+            cleaned.includes('europe-west3.run.app') ||
             cleaned === DEV_API_BASE ||
             cleaned === SHARED_API_BASE;
           setApiBaseUrl(isStaleProjectUrl ? PUBLISHED_API_BASE : cleaned);
@@ -1033,6 +1079,103 @@ export default function App() {
       active = false;
     };
   }, [authToken, currentUser?.id, currentUser?.role, currentUser?.assignedBranch, apiBaseUrl]);
+
+  useEffect(() => {
+    if (!authToken || !currentUser?.id) return;
+    void registerPushTokenSafely(apiBaseUrl, authToken);
+  }, [apiBaseUrl, authToken, currentUser?.id]);
+
+  // Cross-Device Cart, Recently Viewed & Price Alerts Sync
+  useEffect(() => {
+    if (!authToken || !currentUser?.id) return;
+    let active = true;
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    const headers = { Authorization: `Bearer ${authToken}` };
+
+    if (syncedRecentUserIdRef.current !== currentUser.id) {
+      proxyFetch(`${base}/api/customer/recently-viewed`, { headers })
+        .then((res) => (res.ok ? (res.json() as Promise<{ productIds?: string[] }>) : null))
+        .then((data) => {
+          if (!active || !data || !Array.isArray(data.productIds)) return;
+          syncedRecentUserIdRef.current = currentUser.id;
+          setRecentlyViewedIds((prev) =>
+            Array.from(new Set([...data.productIds!, ...prev])).slice(0, 24),
+          );
+        })
+        .catch(() => {});
+    }
+
+    proxyFetch(`${base}/api/customer/price-alerts`, { headers })
+      .then((res) => (res.ok ? (res.json() as Promise<{ alerts?: Array<{ productId: string }> }>) : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.alerts)) return;
+        setWatchedPriceProductIds(data.alerts.map((a) => a.productId));
+      })
+      .catch(() => {});
+
+    if (cartSyncedUserIdRef.current !== currentUser.id) {
+      proxyFetch(`${base}/api/customer/cart`, { headers })
+        .then((res) => (res.ok ? (res.json() as Promise<{ items?: CartItem[] }>) : null))
+        .then((data) => {
+          if (!active) return;
+          const uid = currentUser.id;
+          cartSyncedUserIdRef.current = uid;
+          const remoteItems = Array.isArray(data?.items) ? data.items : [];
+          const localItems = latestCartItemsRef.current;
+          if (remoteItems.length === 0) return;
+          const mergedMap = new Map<string, CartItem>();
+          for (const item of remoteItems) mergedMap.set(item.id, item);
+          for (const local of localItems) {
+            const existing = mergedMap.get(local.id);
+            mergedMap.set(
+              local.id,
+              existing
+                ? { ...existing, quantity: Math.max(existing.quantity, local.quantity) }
+                : local,
+            );
+          }
+          setCartItems(Array.from(mergedMap.values()));
+        })
+        .catch(() => {
+          cartSyncedUserIdRef.current = currentUser.id;
+        });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [apiBaseUrl, authToken, currentUser?.id]);
+
+  // Debounced server cart sync on local cart updates
+  useEffect(() => {
+    if (!authToken || !currentUser?.id || cartSyncedUserIdRef.current !== currentUser.id) return;
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    const timer = setTimeout(() => {
+      void proxyFetch(`${base}/api/customer/cart`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ items: cartItems }),
+      }).catch(() => {});
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [apiBaseUrl, authToken, cartItems, currentUser?.id]);
+
+  // Shared Wishlist Deep-Link Listener
+  useEffect(() => {
+    const inspectUrl = (rawUrl: string | null | undefined) => {
+      if (!rawUrl || !rawUrl.toLowerCase().includes('wishlist')) return;
+      const tok = extractWishlistTokenFromInput(rawUrl);
+      if (tok && tok.length >= 16) {
+        setSharedWishlistModalToken(tok);
+      }
+    };
+    void Linking.getInitialURL().then(inspectUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => inspectUrl(url));
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -1933,6 +2076,10 @@ export default function App() {
     try {
       const base = apiBaseUrl.replace(/\/+$/, '');
       const created: Product[] = [];
+      const rawBatchImages = uploadedPhotoUris.map((u, idx) => u || uploadedBase64Images[idx]).filter(Boolean);
+      const uploadedBatchUrls =
+        rawBatchImages.length > 0 ? await uploadPhotosToMediaEndpoint(rawBatchImages) : [];
+
       for (let i = 0; i < uploadedBase64Images.length; i += 1) {
         const data = await safeFetchJson<any>(`${base}/api/ai/analyze-garment`, {
           method: 'POST',
@@ -1960,6 +2107,7 @@ export default function App() {
             stock: 4,
           })),
         );
+        const resolvedBatchPhoto = uploadedBatchUrls[i] || uploadedPhotoUris[i] || uploadedBase64Images[i];
         created.push({
           id,
           department:
@@ -1984,7 +2132,7 @@ export default function App() {
           reviewCount: 0,
           emoji: '🛍️',
           tint: swatches[0]?.hex ? `${swatches[0].hex}22` : '#EFEAE1',
-          images: [uploadedPhotoUris[i] || uploadedBase64Images[i]],
+          images: resolvedBatchPhoto ? [resolvedBatchPhoto] : undefined,
           imageLabels: [data.perImageColors?.[0] || colorNames[0]],
           variants,
           status: 'published',
@@ -2350,82 +2498,77 @@ export default function App() {
     setConfirmedLocationInfo({ area: label, fee: detail.fee, isExact: detail.isExact });
   };
 
-  const shareMyCurrentLocation = () => {
-    const geo = (globalThis as any)?.navigator?.geolocation;
-    if (!geo?.getCurrentPosition) {
-      Alert.alert(
-        language === 'en' ? 'Select Area or Maps Pin' : 'አካባቢ ወይም ካርታ ይምረጡ',
-        language === 'en'
-          ? 'GPS is unavailable in this Expo runtime. Search or tap an Addis preset chip below.'
-          : 'GPS በዚህ ስልክ አልተገኘም። ከታች አካባቢዎን ይፈልጉ ወይም ይምረጡ።',
-      );
-      return;
-    }
+  const shareMyCurrentLocation = async () => {
     setGpsLoading(true);
-    geo.getCurrentPosition(
-      async (pos: any) => {
-        const coords: DeliveryCoordinates = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        };
-        const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
-        setDeliveryCoords(coords);
-        setDeliveryDistanceKm(dist);
-        setDeliveryZone(`GPS (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`);
-        let resolvedAddr = `GPS Pin (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
-        let resolvedSubcity = deliverySubcity;
-        try {
-          const base = apiBaseUrl.replace(/\/+$/, '');
-          const res = await proxyFetch(
-            `${base}/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
+    try {
+      const result = await getNativeGpsCoordinates();
+      if (!result.ok || !result.coords) {
+        if (result.reason === 'denied') {
+          Alert.alert(
+            language === 'en' ? 'Location Permission Needed' : 'የቦታ ፈቃድ ያስፈልጋል',
+            language === 'en'
+              ? 'Please allow Location access in Settings, or search/tap an Addis preset chip below.'
+              : 'እባክዎ የቦታ ፈቃድ ይፍቀዱ ወይም ከታች አካባቢዎን ይፈልጉ።',
           );
-          if (res.ok) {
-            const data = (await res.json().catch(() => ({}))) as {
-              formattedAddress?: string;
-              address?: string;
-              subcity?: string;
-            };
-            if (data?.formattedAddress) resolvedAddr = data.formattedAddress;
-            else if (data?.address) resolvedAddr = data.address;
-            if (data?.subcity) resolvedSubcity = data.subcity;
-          }
-        } catch {
-          // keep GPS fallback
-        } finally {
-          setDeliveryAddress(resolvedAddr);
-          if (resolvedSubcity) setDeliverySubcity(resolvedSubcity);
-          setDeliveryCity('Addis Ababa');
-          setLocationSearchInput(resolvedAddr);
-          setShowPlaceSuggestions(false);
-          const detail = calculateExpoDeliveryFeeDetail({
-            fulfillment: 'delivery',
-            deliveryCity: 'Addis Ababa',
-            deliverySubcity: resolvedSubcity,
-            deliveryAddress: resolvedAddr,
-            deliveryDistanceKm: dist,
-            discountedSubtotal,
-            branch: checkoutBranchInfo,
-          });
-          setEstimatedDeliveryFee(detail.fee);
-          setConfirmedLocationInfo({
-            area: resolvedSubcity ? `${resolvedSubcity} (GPS)` : 'Addis Ababa (GPS)',
-            fee: detail.fee,
-            isExact: detail.isExact,
-          });
-          setGpsLoading(false);
+        } else {
+          Alert.alert(
+            language === 'en' ? 'Select Area or Maps Pin' : 'አካባቢ ወይም ካርታ ይምረጡ',
+            language === 'en'
+              ? 'GPS is unavailable on this device. Search or tap an Addis preset chip below.'
+              : 'GPS በዚህ ስልክ አልተገኘም። ከታች አካባቢዎን ይፈልጉ ወይም ይምረጡ።',
+          );
         }
-      },
-      () => {
-        setGpsLoading(false);
-        Alert.alert(
-          language === 'en' ? 'GPS unavailable' : 'ቦታዎን ማግኘት አልተቻለም',
-          language === 'en'
-            ? 'Please enable Location Services or choose an Addis area below.'
-            : 'እባክዎ Location ያብሩ ወይም ከታች አካባቢዎን ይምረጡ።',
+        return;
+      }
+
+      const coords: DeliveryCoordinates = result.coords;
+      const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
+      setDeliveryCoords(coords);
+      setDeliveryDistanceKm(dist);
+      setDeliveryZone(`GPS (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`);
+      let resolvedAddr = `GPS Pin (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
+      let resolvedSubcity = deliverySubcity;
+      try {
+        const base = apiBaseUrl.replace(/\/+$/, '');
+        const res = await proxyFetch(
+          `${base}/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
         );
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
+        if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            formattedAddress?: string;
+            address?: string;
+            subcity?: string;
+          };
+          if (data?.formattedAddress) resolvedAddr = data.formattedAddress;
+          else if (data?.address) resolvedAddr = data.address;
+          if (data?.subcity) resolvedSubcity = data.subcity;
+        }
+      } catch {
+        // keep GPS fallback
+      }
+      setDeliveryAddress(resolvedAddr);
+      if (resolvedSubcity) setDeliverySubcity(resolvedSubcity);
+      setDeliveryCity('Addis Ababa');
+      setLocationSearchInput(resolvedAddr);
+      setShowPlaceSuggestions(false);
+      const detail = calculateExpoDeliveryFeeDetail({
+        fulfillment: 'delivery',
+        deliveryCity: 'Addis Ababa',
+        deliverySubcity: resolvedSubcity,
+        deliveryAddress: resolvedAddr,
+        deliveryDistanceKm: dist,
+        discountedSubtotal,
+        branch: checkoutBranchInfo,
+      });
+      setEstimatedDeliveryFee(detail.fee);
+      setConfirmedLocationInfo({
+        area: resolvedSubcity ? `${resolvedSubcity} (GPS)` : 'Addis Ababa (GPS)',
+        fee: detail.fee,
+        isExact: detail.isExact,
+      });
+    } finally {
+      setGpsLoading(false);
+    }
   };
 
   const pickPaymentProofImage = async () => {
@@ -3061,6 +3204,10 @@ export default function App() {
     setOrders([]);
     setSavedAddresses([]);
     setFavorites([]);
+    setWatchedPriceProductIds([]);
+    syncedWishlistUserIdRef.current = null;
+    cartSyncedUserIdRef.current = null;
+    syncedRecentUserIdRef.current = null;
     setCustomerProfile(null);
     setDeliveryAddress('');
     setDeliveryLandmark('');
@@ -4088,7 +4235,59 @@ export default function App() {
     setIncludeBundlePartner(true);
     setBundleFeedback(null);
     setRecentlyViewedIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 8));
+    const tok = latestAuthTokenRef.current;
+    if (tok) {
+      const base = latestApiBaseRef.current.replace(/\/+$/, '');
+      void proxyFetch(`${base}/api/customer/recently-viewed`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tok}`,
+        },
+        body: JSON.stringify({ productId: product.id }),
+      }).catch(() => {});
+    }
   }, []);
+
+  const togglePriceDropWatch = async (product: Product) => {
+    if (!authToken || !currentUser) {
+      setSelectedProduct(null);
+      setShowAuthModal(true);
+      return;
+    }
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    const alreadyWatching = watchedPriceProductIds.includes(product.id);
+    setPriceAlertBusyId(product.id);
+    try {
+      if (alreadyWatching) {
+        await safeFetchJson(`${base}/api/customer/price-alerts/${encodeURIComponent(product.id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        setWatchedPriceProductIds((prev) => prev.filter((id) => id !== product.id));
+      } else {
+        await safeFetchJson(`${base}/api/customer/price-alerts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ productId: product.id }),
+        });
+        setWatchedPriceProductIds((prev) => Array.from(new Set([product.id, ...prev])));
+        Alert.alert(
+          language === 'en' ? 'Price Drop Watch Active' : 'የዋጋ ቅናሽ ክትትል ተጀምሯል',
+          language === 'en'
+            ? `We'll alert you if ${product.name} drops below ETB ${product.price.toLocaleString('en-US')}.`
+            : `${product.nameAm || product.name} ዋጋው ሲቀንስ እናሳውቅዎታለን።`,
+        );
+      }
+    } catch (err) {
+      Alert.alert('Price Alert', err instanceof Error ? err.message : 'Could not update price watch.');
+    } finally {
+      setPriceAlertBusyId(null);
+    }
+  };
 
   const toggleCompare = (productId: string) => {
     setCompareIds((prev) => {
@@ -4191,6 +4390,18 @@ export default function App() {
       };
     });
 
+  const refreshExpoCatalogFromServer = async () => {
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    try {
+      const data = await safeFetchJson<{ products?: Product[] }>(`${base}/api/products`);
+      if (Array.isArray(data?.products)) {
+        setProducts(mergeExpoServerProducts(data.products));
+      }
+    } catch {
+      // Keep current catalog if offline
+    }
+  };
+
   const syncProductsToServer = (nextProducts: Product[]) => {
     if (!authToken || !isStaffUser) return;
     const base = apiBaseUrl.replace(/\/+$/, '');
@@ -4213,6 +4424,33 @@ export default function App() {
         }
       })
       .catch(() => {});
+  };
+
+  const uploadPhotosToMediaEndpoint = async (uris: string[]): Promise<string[]> => {
+    const clean = uris.slice(0, 8).filter(Boolean);
+    if (clean.length === 0 || !authToken || !isStaffUser) return clean;
+    const hasInlineDataUrl = clean.some((u) => typeof u === 'string' && u.startsWith('data:image/'));
+    if (!hasInlineDataUrl) return clean;
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const data = await safeFetchJson<{
+        ok?: boolean;
+        items?: Array<{ fullUrl: string; thumbnailUrl: string }>;
+      }>(`${base}/api/admin/media/upload`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ images: clean }),
+      });
+      if (Array.isArray(data?.items) && data.items.length === clean.length) {
+        return data.items.map((item, idx) => item.fullUrl || clean[idx]);
+      }
+    } catch {
+      // Fallback safely to original URIs when offline or upload rejected
+    }
+    return clean;
   };
 
   const upsertProductToServer = (product: Product) => {
@@ -4373,6 +4611,53 @@ export default function App() {
       setPosFeedback(err instanceof Error ? err.message : 'Failed to record walk-in sale.');
     } finally {
       setPosSubmitting(false);
+    }
+  };
+
+  const voidShopSaleOnServer = async (saleId: string, reason: string) => {
+    if (!authToken || !isOwnerUser) {
+      setPosFeedback(language === 'en' ? 'Owner sign-in required to void sales.' : 'ሽያጭ ለመሰረዝ የባለቤት መግቢያ ያስፈልጋል።');
+      return;
+    }
+    setVoidingSaleId(saleId);
+    setPosFeedback(null);
+    try {
+      const base = apiBaseUrl.replace(/\/+$/, '');
+      const res = await safeFetchJson<{
+        ok?: boolean;
+        sale?: ShopSale;
+        movement?: StockMovement;
+        products?: Product[];
+      }>(`${base}/api/admin/shop-sales/${encodeURIComponent(saleId)}/void`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ reason: reason.trim() || undefined }),
+      });
+      if (res?.sale) {
+        setShopSales((prev) =>
+          prev.map((entry) => (entry.id === saleId ? res.sale! : entry)),
+        );
+      }
+      if (Array.isArray(res?.products)) {
+        setProducts(mergeExpoServerProducts(res.products));
+      }
+      if (res?.movement) {
+        setMovements((prev) => [res.movement!, ...prev].slice(0, 200));
+      }
+      setVoidTargetSaleId(null);
+      setVoidReasonInput('');
+      setPosFeedback(
+        language === 'en'
+          ? `Sale ${saleId} voided & inventory restored.`
+          : `ሽያጭ ${saleId} ተሰርዟል፤ ክምችት ተመልሷል።`,
+      );
+    } catch (err) {
+      setPosFeedback(err instanceof Error ? err.message : 'Failed to void walk-in sale.');
+    } finally {
+      setVoidingSaleId(null);
     }
   };
 
@@ -4743,7 +5028,7 @@ export default function App() {
     );
   };
 
-  const saveProductFromStaff = (publishImmediately: boolean) => {
+  const saveProductFromStaff = async (publishImmediately: boolean) => {
     const price = Number(newPrice);
     const parsedStock = Number.parseInt(newInitialStock, 10);
     const stockCount = Number.isFinite(parsedStock) && parsedStock >= 0
@@ -4802,6 +5087,9 @@ export default function App() {
       return found ?? { name, hex: colorSwatchHex(name) };
     });
 
+    const finalPhotoUris =
+      uploadedPhotoUris.length > 0 ? await uploadPhotosToMediaEndpoint(uploadedPhotoUris) : [];
+
     const effectiveDept = scopedBranch ?? newDepartment;
     const approvalStatus: ApprovalStatus | undefined = !publishImmediately
       ? undefined
@@ -4829,9 +5117,9 @@ export default function App() {
       reviewCount: 0,
       emoji: '🛍️',
       tint: '#EFEAE1',
-      images: uploadedPhotoUris.length > 0 ? uploadedPhotoUris : undefined,
+      images: finalPhotoUris.length > 0 ? finalPhotoUris : undefined,
       imageLabels:
-        perImageColors.length === uploadedPhotoUris.length && perImageColors.length > 0
+        perImageColors.length === finalPhotoUris.length && perImageColors.length > 0
           ? perImageColors
           : colorList,
       variants,
@@ -6355,6 +6643,26 @@ export default function App() {
                       </View>
                     )}
 
+                  {activeTab === 'shop' &&
+                    !query.trim() &&
+                    selectedCategory === 'All' &&
+                    !dealsOnly &&
+                    !trendingOnly &&
+                    !newArrivalsOnly && (
+                      <ExpoDiscoveryRail
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        department={department}
+                        recentlyViewedIds={recentlyViewedIds}
+                        language={language}
+                        localProducts={products}
+                        onOpenProductId={(pid) => {
+                          const target = products.find((p) => p.id === pid);
+                          if (target) openProductDetails(target);
+                        }}
+                      />
+                    )}
+
                   {/* Visual Category Story Strip (matches Web order) */}
                   {activeTab === 'shop' && (
                     <View style={styles.categoryWrap}>
@@ -6659,6 +6967,22 @@ export default function App() {
                     </View>
                   );
                 })}
+              </View>
+            )}
+
+            {activeTab === 'wishlist' && (
+              <View style={{ paddingHorizontal: 14, paddingBottom: 16 }}>
+                <ExpoWishlistShareAndAlerts
+                  apiBaseUrl={apiBaseUrl}
+                  authToken={authToken}
+                  language={language}
+                  products={products}
+                  onOpenProductId={(pid) => {
+                    const target = products.find((p) => p.id === pid);
+                    if (target) openProductDetails(target);
+                  }}
+                  onOpenSharedToken={(tok) => setSharedWishlistModalToken(tok)}
+                />
               </View>
             )}
 
@@ -8873,6 +9197,41 @@ export default function App() {
                       </View>
                     )}
 
+                    {/* Price Drop Watch Toggle */}
+                    <TouchableOpacity
+                      disabled={priceAlertBusyId === selectedProduct.id}
+                      onPress={() => void togglePriceDropWatch(selectedProduct)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        borderWidth: 1,
+                        borderColor: watchedPriceProductIds.includes(selectedProduct.id) ? '#BBF7D0' : COLORS.line,
+                        backgroundColor: watchedPriceProductIds.includes(selectedProduct.id) ? '#ECFDF5' : COLORS.sand,
+                        borderRadius: 9,
+                        paddingHorizontal: 11,
+                        paddingVertical: 9,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '700',
+                          color: watchedPriceProductIds.includes(selectedProduct.id) ? '#1F7A4D' : COLORS.ink,
+                        }}
+                      >
+                        {watchedPriceProductIds.includes(selectedProduct.id)
+                          ? language === 'en' ? '✓ Watching Price Drops' : '✓ የዋጋ ቅናሽ ክትትል ነቅቷል'
+                          : language === 'en' ? '🔔 Watch Price Drop' : '🔔 ዋጋ ሲቀንስ አሳውቀኝ'}
+                      </Text>
+                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.muted }}>
+                        {watchedPriceProductIds.includes(selectedProduct.id)
+                          ? language === 'en' ? 'Tap to stop' : 'አቁም'
+                          : language === 'en' ? 'Free alert' : 'ነጻ ማሳወቂያ'}
+                      </Text>
+                    </TouchableOpacity>
+
                     {/* Boutique Guarantee Strip */}
                     <View style={styles.pdpGuaranteeRow}>
                       <View style={[styles.pdpGuaranteeCell, { borderRightWidth: 1, borderRightColor: COLORS.line }]}>
@@ -9561,6 +9920,17 @@ export default function App() {
                         </View>
                       );
                     })()}
+
+                    <ExpoProductRecommendations
+                      apiBaseUrl={apiBaseUrl}
+                      productId={selectedProduct.id}
+                      language={language}
+                      localProducts={products}
+                      onOpenProductId={(pid) => {
+                        const target = products.find((p) => p.id === pid);
+                        if (target) openProductDetails(target);
+                      }}
+                    />
                   </ScrollView>
 
                   <View style={styles.detailFooter}>
@@ -9956,7 +10326,7 @@ export default function App() {
                         </View>
                       )}
 
-                      {/* Green Location Confirmation Strip */}
+                      {/* Green Location Confirmation Strip + Collapsible Map Pin */}
                       {confirmedLocationInfo && (
                         <View style={styles.confirmedLocationStrip}>
                           <Text style={styles.confirmedLocationArea} numberOfLines={1}>
@@ -9969,6 +10339,67 @@ export default function App() {
                                 ? `${language === 'en' ? 'Fee' : 'ክፍያ'}: ETB ${confirmedLocationInfo.fee.toLocaleString('en-US')}`
                                 : `${language === 'en' ? 'Est.' : 'ግምታዊ'}: ETB ${confirmedLocationInfo.fee.toLocaleString('en-US')}`}
                           </Text>
+                        </View>
+                      )}
+
+                      {deliveryCoords && (
+                        <View
+                          style={{
+                            marginTop: 8,
+                            borderWidth: 1,
+                            borderColor: COLORS.line,
+                            borderRadius: 10,
+                            backgroundColor: COLORS.sand,
+                            padding: 9,
+                            gap: 6,
+                          }}
+                        >
+                          <TouchableOpacity
+                            onPress={() => setShowCheckoutMapPin((prev) => !prev)}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.ink, flex: 1 }}>
+                              {showCheckoutMapPin
+                                ? (language === 'en' ? '▾ Hide Delivery Pin Details' : '▾ የካርታ ዝርዝር ደብቅ')
+                                : (language === 'en' ? '▸ Expand Map Pin Details' : '▸ የካርታ ፒን ይመልከቱ')}
+                            </Text>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: COLORS.forest }}>
+                              {deliveryDistanceKm !== undefined ? `${deliveryDistanceKm.toFixed(1)} km` : 'GPS'}
+                            </Text>
+                          </TouchableOpacity>
+                          {showCheckoutMapPin && (
+                            <View style={{ gap: 6, paddingTop: 4 }}>
+                              <Text style={{ fontSize: 11, color: COLORS.muted }}>
+                                {language === 'en' ? 'Coordinates:' : 'መጋጠሚያ፡'} {deliveryCoords.lat.toFixed(5)}, {deliveryCoords.lng.toFixed(5)}
+                              </Text>
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    void openExternalUrl(
+                                      `https://www.google.com/maps/search/?api=1&query=${deliveryCoords.lat},${deliveryCoords.lng}`,
+                                      'Google Maps',
+                                    )
+                                  }
+                                  style={styles.secondarySmallButton}
+                                >
+                                  <Text style={styles.secondarySmallButtonText}>
+                                    {language === 'en' ? 'Open in Google Maps ↗' : 'በGoogle Maps ክፈት ↗'}
+                                  </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  onPress={() => void shareMyCurrentLocation()}
+                                  disabled={gpsLoading}
+                                  style={styles.secondarySmallButton}
+                                >
+                                  <Text style={styles.secondarySmallButtonText}>
+                                    {gpsLoading
+                                      ? (language === 'en' ? 'Updating…' : 'በማደስ ላይ…')
+                                      : (language === 'en' ? '↻ Refresh GPS Pin' : '↻ GPS አድስ')}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          )}
                         </View>
                       )}
 
@@ -10596,6 +11027,13 @@ export default function App() {
                           </View>
                         )}
 
+                      <ExpoOrderTimeline
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        orderId={trackingOrder.id}
+                        language={language}
+                      />
+
                       <View style={[styles.staffActions, { marginTop: 14, flexWrap: 'wrap' }]}>
                         {(trackingOrder.status === 'requested' || trackingOrder.status === 'confirmed') && (
                           <TouchableOpacity
@@ -10635,6 +11073,18 @@ export default function App() {
                           </Text>
                         </TouchableOpacity>
                       </View>
+                      <CustomerReturnsSection
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        language={language}
+                        orders={[trackingOrder]}
+                        products={products}
+                        focusOrder={trackingOrder}
+                        onRequireAuth={() => {
+                          setTrackingOrder(null);
+                          setShowAuthModal(true);
+                        }}
+                      />
                     </View>
                   </ScrollView>
                 </>
@@ -10693,7 +11143,7 @@ export default function App() {
                     ? 'Manage your password and session'
                     : 'የይለፍ ቃልዎን ያስተዳድሩ';
             const goHubTab = (
-              next: 'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile',
+              next: 'overview' | 'orders' | 'wishlist' | 'addresses' | 'security' | 'inbox' | 'profile' | 'rewards',
             ) => {
               setCustomerHubTab(next);
               hubScrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -10701,7 +11151,9 @@ export default function App() {
             const tabTitle =
               customerHubTab === 'orders'
                 ? isEn ? 'Order History' : 'የትዕዛዝ ታሪክ'
-                : customerHubTab === 'addresses'
+                : customerHubTab === 'rewards'
+                  ? isEn ? 'Belika Rewards' : 'የቤሊካ ሽልማቶች'
+                  : customerHubTab === 'addresses'
                   ? isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች'
                   : customerHubTab === 'wishlist'
                     ? isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች'
@@ -11554,6 +12006,12 @@ export default function App() {
                             icon: <BoutiquePackageIcon color={HUB_COLORS.wine} />,
                           },
                           {
+                            key: 'rewards' as const,
+                            title: isEn ? 'Belika Rewards & Vouchers' : 'የቤሊካ ሽልማቶች እና ቫውቸሮች',
+                            sub: isEn ? 'Earn points, redeem ETB vouchers & share invite code' : 'ነጥብ ይሰብስቡ እና በቅናሽ ይለውጡ',
+                            icon: <Text style={{ fontSize: 19, color: '#D9741F' }}>★</Text>,
+                          },
+                          {
                             key: 'addresses' as const,
                             title: isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች',
                             sub: isEn ? 'Manage your delivery addresses' : 'የማድረስ አድራሻዎችዎን ያስተዳድሩ',
@@ -12225,6 +12683,13 @@ export default function App() {
                           {isEn ? 'Track Order by ID + Phone' : 'በመለያ ተከታተል'}
                         </Text>
                       </TouchableOpacity>
+                      <CustomerReturnsSection
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        language={language}
+                        orders={hubOrders}
+                        products={products}
+                      />
                     </View>
                   )}
 
@@ -12657,7 +13122,36 @@ export default function App() {
                           ))}
                         </View>
                       )}
+                      <ExpoWishlistShareAndAlerts
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        language={language}
+                        products={products}
+                        onOpenProductId={(pid) => {
+                          setShowAuthModal(false);
+                          const target = products.find((p) => p.id === pid);
+                          if (target) openProductDetails(target);
+                        }}
+                        onOpenSharedToken={(tok) => {
+                          setShowAuthModal(false);
+                          setSharedWishlistModalToken(tok);
+                        }}
+                      />
                     </View>
+                  )}
+
+                  {customerHubTab === 'rewards' && (
+                    <ExpoLoyaltyPanel
+                      apiBaseUrl={apiBaseUrl}
+                      authToken={authToken}
+                      language={language}
+                      onApplyVoucherCode={(code) => {
+                        applyPromoCode(code);
+                        setShowAuthModal(false);
+                        setActiveTab('cart');
+                        openCheckoutModal();
+                      }}
+                    />
                   )}
 
                   {/* SUB-VIEW: SECURITY */}
@@ -12760,6 +13254,13 @@ export default function App() {
                           </Text>
                         </TouchableOpacity>
                       </View>
+
+                      <ActiveSessionsCard
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        language={language}
+                        onRevokedCurrent={handleLogout}
+                      />
 
                       <TouchableOpacity
                         onPress={handleLogout}
@@ -14325,6 +14826,68 @@ export default function App() {
 
                 return (
                   <View style={{ gap: 12 }}>
+                    {/* Sub-view segmented toggle inside Hub */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        backgroundColor: '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: '#E7E1DA',
+                        borderRadius: 10,
+                        padding: 4,
+                        gap: 4,
+                      }}
+                    >
+                      <TouchableOpacity
+                        onPress={() => setHubSubTab('queue')}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 8,
+                          borderRadius: 7,
+                          backgroundColor: hubSubTab === 'queue' ? '#24242C' : 'transparent',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: hubSubTab === 'queue' ? '#FFFFFF' : '#24242C' }}>
+                          {language === 'en' ? `Action Queue (${actionTotal})` : `ተግባራት (${actionTotal})`}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setHubSubTab('analytics')}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 8,
+                          borderRadius: 7,
+                          backgroundColor: hubSubTab === 'analytics' ? '#24242C' : 'transparent',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: hubSubTab === 'analytics' ? '#FFFFFF' : '#24242C' }}>
+                          {language === 'en' ? 'Analytics & Targets' : 'ትንተና እና ግቦች'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {hubSubTab === 'analytics' ? (
+                      <ExpoAnalyticsIntelligencePanel
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken ?? ''}
+                        language={language}
+                        isOwner={isOwnerUser}
+                        staffBranch={scopedBranch ?? 'All'}
+                        onJumpToStockIntel={() => {
+                          setStaffSection('stock');
+                          setStockSubTab('intel');
+                        }}
+                        onNotify={(msg, tone) =>
+                          Alert.alert(
+                            tone === 'error' ? (language === 'en' ? 'Notice' : 'ማሳሰቢያ') : 'Belika Studio',
+                            msg,
+                          )
+                        }
+                      />
+                    ) : (
+                      <>
                     {/* Hairline-Ruled 2x2 Executive KPI Grid (Zero Clipping) */}
                     <View
                       style={{
@@ -14781,6 +15344,8 @@ export default function App() {
                         </View>
                       )}
                     </View>
+                      </>
+                    )}
                   </View>
                 );
               })()}
@@ -15309,6 +15874,15 @@ export default function App() {
                       </View>
                     ))
                   )}
+
+                  <StaffReturnsPanel
+                    apiBaseUrl={apiBaseUrl}
+                    authToken={authToken}
+                    language={language}
+                    onProductsUpdated={(rawProducts) =>
+                      setProducts(mergeExpoServerProducts(rawProducts))
+                    }
+                  />
                 </>
               )}
 
@@ -15445,7 +16019,7 @@ export default function App() {
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                           {(['Women', 'Men', 'Kids'] as BranchDepartment[]).map((dep) => {
                             const depTotal = shopSales
-                              .filter((s) => s.department === dep)
+                              .filter((s) => !s.voided && s.department === dep)
                               .reduce((sum, s) => sum + s.totalAmount, 0);
                             return (
                               <View
@@ -15479,20 +16053,101 @@ export default function App() {
                       <Text style={styles.emptyText}>No walk-in sales recorded yet.</Text>
                     ) : (
                       scopedShopSales.slice(0, 25).map((sale) => (
-                        <View key={sale.id} style={styles.staffCard}>
-                          <View style={styles.filterPanelHead}>
-                            <Text style={styles.staffCardTitle}>
+                        <View
+                          key={sale.id}
+                          style={[
+                            styles.staffCard,
+                            sale.voided && { opacity: 0.78, borderColor: '#FECACA', backgroundColor: '#FEF2F2' },
+                          ]}
+                        >
+                          <View style={[styles.filterPanelHead, { flexWrap: 'wrap', gap: 6 }]}>
+                            <Text style={[styles.staffCardTitle, { flex: 1 }]}>
                               {sale.productName} ({sale.size}/{sale.color}) × {sale.quantity}
                             </Text>
-                            <Text style={{ fontSize: 12, fontWeight: '900', color: COLORS.forest }}>
-                              ETB {sale.totalAmount.toLocaleString('en-US')}
-                            </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              {sale.voided && (
+                                <View style={{ backgroundColor: '#B91C1C', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#FFFFFF' }}>
+                                    VOIDED
+                                  </Text>
+                                </View>
+                              )}
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: '900',
+                                  color: sale.voided ? '#B91C1C' : COLORS.forest,
+                                  textDecorationLine: sale.voided ? 'line-through' : 'none',
+                                }}
+                              >
+                                ETB {sale.totalAmount.toLocaleString('en-US')}
+                              </Text>
+                            </View>
                           </View>
                           <Text style={styles.staffMeta}>
                             {sale.department} · {formatPaymentMethodLabel(sale.paymentMethod, language)} · Sold by {sale.staffName} ·{' '}
                             {new Date(sale.createdAt).toLocaleString()}
                           </Text>
                           {sale.customerNote ? <Text style={styles.staffMeta}>Note: {sale.customerNote}</Text> : null}
+                          {sale.voided && (
+                            <Text style={[styles.staffMeta, { color: '#B91C1C', fontWeight: '700', marginTop: 3 }]}>
+                              Voided{sale.voidedBy ? ` by ${sale.voidedBy}` : ''}
+                              {sale.voidReason ? ` · Reason: ${sale.voidReason}` : ''}
+                            </Text>
+                          )}
+                          {isOwnerUser && !sale.voided && (
+                            <View style={{ marginTop: 8 }}>
+                              {voidTargetSaleId === sale.id ? (
+                                <View style={{ gap: 6 }}>
+                                  <TextInput
+                                    value={voidReasonInput}
+                                    onChangeText={setVoidReasonInput}
+                                    placeholder={language === 'en' ? 'Reason for voiding (optional)…' : 'የመሰረዣ ምክንያት…'}
+                                    placeholderTextColor={COLORS.muted}
+                                    style={styles.formInput}
+                                  />
+                                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                                    <TouchableOpacity
+                                      disabled={voidingSaleId === sale.id}
+                                      style={[styles.primarySmallButton, { backgroundColor: '#B91C1C' }]}
+                                      onPress={() => void voidShopSaleOnServer(sale.id, voidReasonInput)}
+                                    >
+                                      <Text style={styles.primarySmallButtonText}>
+                                        {voidingSaleId === sale.id
+                                          ? 'Voiding…'
+                                          : language === 'en'
+                                            ? 'Confirm Void & Restock'
+                                            : 'ሰርዝ እና ክምችት መልስ'}
+                                      </Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      style={styles.secondarySmallButton}
+                                      onPress={() => {
+                                        setVoidTargetSaleId(null);
+                                        setVoidReasonInput('');
+                                      }}
+                                    >
+                                      <Text style={styles.secondarySmallButtonText}>
+                                        {language === 'en' ? 'Cancel' : 'ይቅር'}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                </View>
+                              ) : (
+                                <TouchableOpacity
+                                  style={[styles.secondarySmallButton, { alignSelf: 'flex-start', borderColor: '#FECACA' }]}
+                                  onPress={() => {
+                                    setVoidTargetSaleId(sale.id);
+                                    setVoidReasonInput('');
+                                  }}
+                                >
+                                  <Text style={[styles.secondarySmallButtonText, { color: '#B91C1C' }]}>
+                                    {language === 'en' ? 'Void Sale' : 'ሽያጭ ሰርዝ'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          )}
                         </View>
                       ))
                     )}
@@ -15653,6 +16308,64 @@ export default function App() {
 
               {staffSection === 'promos' && (
                 <>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: '#E7E1DA',
+                      borderRadius: 10,
+                      padding: 4,
+                      gap: 4,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <TouchableOpacity
+                      onPress={() => setPromosSubTab('codes')}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8,
+                        borderRadius: 7,
+                        backgroundColor: promosSubTab === 'codes' ? '#24242C' : 'transparent',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: promosSubTab === 'codes' ? '#FFFFFF' : '#24242C' }}>
+                        {language === 'en' ? `Promo Codes (${promos.length})` : `የቅናሽ ኮዶች (${promos.length})`}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPromosSubTab('marketing')}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8,
+                        borderRadius: 7,
+                        backgroundColor: promosSubTab === 'marketing' ? '#24242C' : 'transparent',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: promosSubTab === 'marketing' ? '#FFFFFF' : '#24242C' }}>
+                        {language === 'en' ? 'Marketing & Carts' : 'ማርኬቲንግ እና ቦርሳ'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {promosSubTab === 'marketing' ? (
+                    <ExpoMarketingPanel
+                      apiBaseUrl={apiBaseUrl}
+                      authToken={authToken ?? ''}
+                      language={language}
+                      promos={promos}
+                      staffBranch={scopedBranch ?? 'All'}
+                      onNotify={(msg, tone) =>
+                        Alert.alert(
+                          tone === 'error' ? (language === 'en' ? 'Notice' : 'ማሳሰቢያ') : 'Belika Studio',
+                          msg,
+                        )
+                      }
+                    />
+                  ) : (
+                    <>
                   <Text style={styles.staffSectionTitle}>
                     {language === 'en' ? 'Promo Codes Manager' : 'የቅናሽ ኮዶች'}
                   </Text>
@@ -15733,6 +16446,8 @@ export default function App() {
                       <Text style={styles.staffMeta}>{pr.label}</Text>
                     </View>
                   ))}
+                    </>
+                  )}
                 </>
               )}
 
@@ -16113,6 +16828,13 @@ export default function App() {
                         </View>
                       </View>
                     ))}
+                    {isOwnerUser && (
+                      <StaffPermissionsMatrixCard
+                        apiBaseUrl={apiBaseUrl}
+                        authToken={authToken}
+                        language={language}
+                      />
+                    )}
                   </View>
                 );
               })()}
@@ -16978,6 +17700,13 @@ export default function App() {
                         </View>
                         {serverTestMsg ? <Text style={[styles.serverStatusText, { marginTop: 8 }]}>{serverTestMsg}</Text> : null}
                       </View>
+                      {isOwnerUser && (
+                        <EncryptedBackupsCard
+                          apiBaseUrl={apiBaseUrl}
+                          authToken={authToken}
+                          language={language}
+                        />
+                      )}
                     </View>
                   )}
                 </>
@@ -17862,13 +18591,13 @@ export default function App() {
                   <View style={styles.staffActions}>
                     <TouchableOpacity
                       style={styles.secondarySmallButton}
-                      onPress={() => saveProductFromStaff(false)}
+                      onPress={() => void saveProductFromStaff(false)}
                     >
                       <Text style={styles.secondarySmallButtonText}>{t.addDraft}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.primarySmallButton}
-                      onPress={() => saveProductFromStaff(true)}
+                      onPress={() => void saveProductFromStaff(true)}
                     >
                       <Text style={styles.primarySmallButtonText}>
                         {isOwnerUser
@@ -17924,6 +18653,65 @@ export default function App() {
               {staffSection === 'stock' && (
                 <>
                   <Text style={styles.staffSectionTitle}>{t.stock}</Text>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: '#E7E1DA',
+                      borderRadius: 10,
+                      padding: 4,
+                      gap: 4,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'list', label: language === 'en' ? 'Live Stock' : 'ክምችት' },
+                        { id: 'intel', label: language === 'en' ? 'Restock AI' : 'ትንበያ' },
+                        { id: 'supply', label: language === 'en' ? 'Transfers & POs' : 'ዝውውር/PO' },
+                      ] as const
+                    ).map((stTab) => {
+                      const active = stockSubTab === stTab.id;
+                      return (
+                        <TouchableOpacity
+                          key={`stk-st-${stTab.id}`}
+                          onPress={() => setStockSubTab(stTab.id)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            borderRadius: 7,
+                            backgroundColor: active ? '#24242C' : 'transparent',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: active ? '#FFFFFF' : '#24242C' }}>
+                            {stTab.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {stockSubTab === 'intel' || stockSubTab === 'supply' ? (
+                    <ExpoSupplyChainPanel
+                      mode={stockSubTab}
+                      apiBaseUrl={apiBaseUrl}
+                      authToken={authToken ?? ''}
+                      language={language}
+                      products={products}
+                      staffBranch={scopedBranch ?? 'All'}
+                      onProductsUpdated={(raw) => setProducts(mergeExpoServerProducts(raw))}
+                      onRefreshCatalog={refreshExpoCatalogFromServer}
+                      onNotify={(msg, tone) =>
+                        Alert.alert(
+                          tone === 'error' ? (language === 'en' ? 'Notice' : 'ማሳሰቢያ') : 'Belika Studio',
+                          msg,
+                        )
+                      }
+                    />
+                  ) : (
+                    <>
                   <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
                     <TextInput
                       value={stockQuery}
@@ -18390,6 +19178,8 @@ export default function App() {
                         </Text>
                       );
                     })
+                  )}
+                    </>
                   )}
                 </>
               )}
@@ -19063,6 +19853,18 @@ export default function App() {
             </View>
           </Modal>
         )}
+
+        <ExpoSharedWishlistModal
+          visible={Boolean(sharedWishlistModalToken)}
+          token={sharedWishlistModalToken}
+          apiBaseUrl={apiBaseUrl}
+          language={language}
+          onClose={() => setSharedWishlistModalToken(null)}
+          onOpenProductId={(pid) => {
+            const target = products.find((p) => p.id === pid);
+            if (target) openProductDetails(target);
+          }}
+        />
       </View>
     </GestureHandlerRootView>
   );

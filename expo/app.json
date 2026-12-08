@@ -18,7 +18,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow Belika Store to select payment receipts and catalog photos.",
-        "NSCameraUsageDescription": "Allow Belika Store to photograph garments for visual search and catalog uploads."
+        "NSCameraUsageDescription": "Allow Belika Store to photograph garments for visual search and catalog uploads.",
+        "NSLocationWhenInUseUsageDescription": "Allow Belika Store to locate your delivery pin in Addis Ababa."
       }
     },
     "android": {
@@ -30,7 +31,10 @@
       },
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.READ_MEDIA_IMAGES"
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -39,6 +43,13 @@
         {
           "photosPermission": "Allow Belika Store to access your photos for visual search and payment receipts.",
           "cameraPermission": "Allow Belika Store to use your camera for visual search."
+        }
+      ],
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Belika Store to locate your delivery pin in Addis Ababa."
         }
       ]
     ]

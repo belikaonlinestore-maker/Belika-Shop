@@ -1,10 +1,8 @@
 import { Platform } from 'react-native';
 
-import { Platform } from 'react-native';
-
 export const PUBLISHED_API_BASE = 'https://belikaonlinestore.ai.studio';
-export const SHARED_API_BASE = 'https://ais-pre-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';
-export const DEV_API_BASE = 'https://ais-dev-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';
+export const SHARED_API_BASE = 'https://ais-pre-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
+export const DEV_API_BASE = 'https://ais-dev-jwwr5pzpayxofzxs32bi3w-13977699166.europe-west2.run.app';
 export const DEFAULT_API_BASE = process.env.EXPO_PUBLIC_API_URL || PUBLISHED_API_BASE;
 export const INSTAGRAM_URL = 'https://www.instagram.com/belika.store/';
 
