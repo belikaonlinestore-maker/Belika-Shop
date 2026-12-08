@@ -142,7 +142,7 @@ export function BoutiqueBagIcon({ color }: { color: string }) {
   );
 }
 
-export function BoutiquePinIcon({ color = COLORS.goldDark }: { color?: string }) {
+export function BoutiquePinIcon({ color = COLORS.accentStrong }: { color?: string }) {
   return (
     <View style={{ width: 13, height: 15, alignItems: 'center', justifyContent: 'flex-start' }}>
       <View
@@ -237,7 +237,7 @@ export function BoutiqueExternalLinkIcon({ color = COLORS.white }: { color?: str
   );
 }
 
-export function BoutiqueSendIcon({ color = COLORS.gold }: { color?: string }) {
+export function BoutiqueSendIcon({ color = COLORS.accentStrong }: { color?: string }) {
   return (
     <View style={{ width: 13, height: 13, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -254,7 +254,7 @@ export function BoutiqueSendIcon({ color = COLORS.gold }: { color?: string }) {
   );
 }
 
-export function BoutiqueMessageIcon({ color = COLORS.gold }: { color?: string }) {
+export function BoutiqueMessageIcon({ color = COLORS.accentStrong }: { color?: string }) {
   return (
     <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -283,7 +283,7 @@ export function BoutiqueMessageIcon({ color = COLORS.gold }: { color?: string })
   );
 }
 
-export function BoutiquePackageIcon({ color = COLORS.gold }: { color?: string }) {
+export function BoutiquePackageIcon({ color = COLORS.accentStrong }: { color?: string }) {
   return (
     <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -386,7 +386,7 @@ export function HubDressEmblem({ color = '#FFFFFF' }: { color?: string }) {
   );
 }
 
-export function HubShieldCheckIcon({ size = 24, color = HUB_COLORS.wine }: { size?: number; color?: string }) {
+export function HubShieldCheckIcon({ size = 24, color = HUB_COLORS.ink }: { size?: number; color?: string }) {
   return (
     <View
       style={{
@@ -406,7 +406,7 @@ export function HubShieldCheckIcon({ size = 24, color = HUB_COLORS.wine }: { siz
   );
 }
 
-export function HubLockIcon({ color = HUB_COLORS.wine }: { color?: string }) {
+export function HubLockIcon({ color = HUB_COLORS.ink }: { color?: string }) {
   return (
     <View style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -460,7 +460,7 @@ export function HubBellIcon({ color = '#FFFFFF', filled = false }: { color?: str
   );
 }
 
-export function HubSolidBagIcon({ color = HUB_COLORS.wine, size = 22 }: { color?: string; size?: number }) {
+export function HubSolidBagIcon({ color = HUB_COLORS.ink, size = 22 }: { color?: string; size?: number }) {
   const handleW = Math.round(size * 0.45);
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>

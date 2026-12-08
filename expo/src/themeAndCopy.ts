@@ -245,29 +245,31 @@ export const COPY = {
 };
 
 export const COLORS = {
-  ivory: '#FAF7F2',
-  forest: '#70243A',
-  forestSoft: '#57192C',
-  ink: '#242024',
-  terracotta: '#70243A',
+  ivory: '#FAF8F5',
+  forest: '#1F7A4D',
+  forestSoft: '#166534',
+  ink: '#24242C',
+  terracotta: '#D9741F',
   crimson: '#DC2626',
   crimsonSoft: '#FEF2F2',
   crimsonBorder: '#FECACA',
   error: '#DC2626',
-  gold: '#70243A',
-  goldDark: '#57192C',
-  goldSoft: '#F0E4E7',
-  goldBorder: '#E4CDD3',
+  gold: '#D9741F',
+  goldDark: '#B85D12',
+  goldSoft: '#FEF3E8',
+  goldBorder: '#F8D4B0',
+  accentOrange: '#F5A25A',
+  accentStrong: '#D9741F',
   amber: '#B45309',
-  emerald: '#166534',
+  emerald: '#1F7A4D',
   white: '#FFFFFF',
   surface: '#FFFFFF',
   muted: '#52525B',
   subtle: '#71717A',
-  line: '#E5E7EB',
-  lineStrong: '#D4D4D8',
-  sand: '#FAF7F2',
-  surfaceAlt: '#F4EFE8',
+  line: '#ECE8E2',
+  lineStrong: '#DDD8D0',
+  sand: '#FAF8F5',
+  surfaceAlt: '#F3EFE9',
 };
 
 export const HERO_PREVIEW_PHOTO = require('../assets/hero_editorial.jpg');
@@ -325,7 +327,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Women',
     ctaAm: 'የሴቶች ይዩ',
     image: require('../assets/hero_editorial.jpg'),
-    accentHex: '#70243A',
+    accentHex: '#D9741F',
   },
   {
     id: 'promo-men-trending',
@@ -339,7 +341,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Men',
     ctaAm: 'የወንዶች ይዩ',
     image: require('../assets/mens_suit.jpg'),
-    accentHex: '#242024',
+    accentHex: '#24242C',
   },
   {
     id: 'promo-kids-new',
@@ -353,7 +355,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Kids',
     ctaAm: 'የልጆች ይዩ',
     image: require('../assets/kids_sneakers.jpg'),
-    accentHex: '#C5A46D',
+    accentHex: '#F5A25A',
   },
   {
     id: 'promo-sale-all',
@@ -367,7 +369,7 @@ export const HERO_PROMO_SLIDES: HeroPromoSlide[] = [
     ctaEn: 'Shop Look',
     ctaAm: 'አሁን ይግዙ',
     image: require('../assets/polo_trio.jpg'),
-    accentHex: '#57192C',
+    accentHex: '#D9741F',
   },
 ];
 
@@ -416,28 +418,29 @@ export function resolveImageSource(img: any, baseUrl: string = PUBLISHED_API_BAS
 }
 
 export const HUB_COLORS = {
-  wine: '#70243A', // primary BELIKA burgundy (header & primary CTAs)
-  wineDark: '#57192C', // burgundy hover / pressed
-  wineDeep: '#451222',
-  accent: '#70243A', // primary burgundy text/icon accent on light surfaces
-  accentBright: '#C5A46D', // sparing champagne gold accent (hairlines, mark, promo rule)
-  pinkSoft: '#F0E4E7', // soft rose tint for identity card & unread alerts
-  pinkBand: '#F0E4E7', // Quick Access header band
-  pinkBorder: '#E4CDD3', // soft rose hairline border
-  canvas: '#FAF7F2', // warm ivory background
+  wine: '#24242C', // Primary BELIKA Charcoal (header & primary CTAs)
+  wineDark: '#1A1A20', // Charcoal pressed
+  wineDeep: '#141418',
+  accent: '#D9741F', // Contrast-safe Strong Orange for text/icons on light surfaces
+  accentBright: '#F5A25A', // Signature Belika Orange (dark headers, hairlines, indicator bars)
+  pinkSoft: '#FEF3E8', // Warm orange tint for unread alerts & soft highlights
+  pinkBand: '#FAF8F5', // Clean Warm Cream card band header
+  pinkBorder: '#ECE8E2', // Clean hairline border
+  warmBorder: '#F8D4B0', // Warm orange highlight border
+  canvas: '#FAF8F5', // Warm Cream background
   card: COLORS.white, // '#FFFFFF'
-  border: COLORS.line, // '#E5E7EB'
-  surfaceSubtle: COLORS.surfaceAlt, // '#F4F4F5'
-  ink: '#242024', // deep charcoal text
+  border: COLORS.line, // '#ECE8E2'
+  surfaceSubtle: COLORS.surfaceAlt, // '#F3EFE9'
+  ink: '#24242C', // Deep Charcoal text
   body: COLORS.muted, // '#52525B'
   muted: COLORS.subtle, // '#71717A'
   mintBg: '#ECFDF5',
   mintBorder: '#BBF7D0',
-  green: COLORS.emerald, // '#166534'
+  green: COLORS.emerald, // '#1F7A4D'
   greenBright: '#16A34A',
-  badgeRed: '#DC2626', // readable notification & wishlist badge on burgundy header
-  danger: '#B91C1C',
-  amber: '#B45309', // semantic warning amber
+  badgeRed: '#DC2626', // Notification badge
+  danger: '#DC2626',
+  amber: '#B45309', // Semantic warning amber
 } as const;
 
 export function hubGetInitials(name: string): string {

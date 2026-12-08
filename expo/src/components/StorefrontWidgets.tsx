@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, Text, TouchableOpacity, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import type { Language, Product } from "../domain";
+import { colorSwatchHex, type Language, type Product } from "../domain";
 import {
+  COLORS,
   GALLERY_WIDTH,
   PDP_SLIDE_HEIGHT,
   SCREEN_WIDTH,
@@ -331,7 +332,7 @@ export const FlashCountdownBadge = React.memo(function FlashCountdownBadge() {
   return (
     <View style={styles.countdownBadge}>
       <Text style={styles.countdownText}>
-        <Text style={{ color: '#70243A' }}>◷ </Text>
+        <Text style={{ color: COLORS.accentStrong }}>◷ </Text>
         {pad2(hrs)}:{pad2(mins)}:{pad2(secs)}
       </Text>
     </View>
@@ -364,6 +365,31 @@ export const ExpoProductCard = React.memo(function ExpoProductCard({
       : null;
   const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
   const displayImg = product.images?.[0];
+  const kickerText = product.brand || product.category;
+
+  const { swatches, totalSwatchCount } = useMemo(() => {
+    if (product.colorSwatches && product.colorSwatches.length > 0) {
+      return {
+        swatches: product.colorSwatches.slice(0, 3).map((sw) => ({
+          name: sw.name,
+          hex: sw.hex || colorSwatchHex(sw.name),
+        })),
+        totalSwatchCount: product.colorSwatches.length,
+      };
+    }
+    const seen = new Set<string>();
+    const list: Array<{ name: string; hex: string }> = [];
+    for (const v of product.variants ?? []) {
+      const key = (v.color || '').trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push({ name: v.color, hex: colorSwatchHex(v.color) });
+    }
+    return {
+      swatches: list.slice(0, 3),
+      totalSwatchCount: list.length,
+    };
+  }, [product.colorSwatches, product.variants]);
 
   return (
     <View style={styles.card}>
@@ -376,7 +402,7 @@ export const ExpoProductCard = React.memo(function ExpoProductCard({
           {hasRealPhoto && displayImg ? (
             <Image
               source={resolveImageSource(displayImg, apiBaseUrl)}
-              style={[styles.productRealPhoto, totalStock <= 0 && { opacity: 0.7 }]}
+              style={[styles.productRealPhoto, totalStock <= 0 && { opacity: 0.65 }]}
               resizeMode="cover"
             />
           ) : (
@@ -391,14 +417,14 @@ export const ExpoProductCard = React.memo(function ExpoProductCard({
           )}
         </TouchableOpacity>
         {totalStock <= 0 ? (
-          <View style={[styles.badgeTag, { backgroundColor: '#242024' }]}>
-            <Text style={styles.badgeTagText}>
+          <View style={[styles.badgeTag, { backgroundColor: COLORS.ink, borderColor: COLORS.ink }]}>
+            <Text style={styles.badgeTagTextWhite}>
               {language === 'en' ? 'SOLD OUT' : 'አልቋል'}
             </Text>
           </View>
         ) : discountPct ? (
-          <View style={[styles.badgeTag, { backgroundColor: '#57192C' }]}>
-            <Text style={styles.badgeTagText}>−{discountPct}%</Text>
+          <View style={[styles.badgeTag, { backgroundColor: COLORS.accentStrong, borderColor: COLORS.accentStrong }]}>
+            <Text style={styles.badgeTagTextWhite}>−{discountPct}%</Text>
           </View>
         ) : product.badge ? (
           <View style={styles.badgeTag}>
@@ -416,45 +442,81 @@ export const ExpoProductCard = React.memo(function ExpoProductCard({
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity onPress={() => onOpenDetails(product)}>
-        <Text style={styles.productName} numberOfLines={2}>
-          {language === 'en' ? product.name : product.nameAm}
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.cardBottom}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, flexWrap: 'wrap' }}>
-          <Text style={[styles.price, discountPct ? { color: '#70243A' } : null]}>
-            ETB {product.price.toLocaleString('en-US')}
-          </Text>
-          {product.compareAtPrice && product.compareAtPrice > product.price ? (
-            <Text style={styles.strikePrice}>
-              {product.compareAtPrice.toLocaleString('en-US')}
+      <View style={styles.cardBody}>
+        <View>
+          {/* Quiet Metadata Kicker + Rating */}
+          <View style={styles.cardMetaTopRow}>
+            <Text style={styles.cardMetaSource} numberOfLines={1}>
+              {kickerText}
             </Text>
-          ) : null}
+            {product.rating && product.rating > 0 ? (
+              <Text style={styles.ratingMini}>
+                <Text style={{ color: COLORS.accentStrong }}>★</Text> {product.rating.toFixed(1)}
+              </Text>
+            ) : null}
+          </View>
+
+          <TouchableOpacity onPress={() => onOpenDetails(product)}>
+            <Text style={styles.productName} numberOfLines={2}>
+              {language === 'en' ? product.name : product.nameAm}
+            </Text>
+          </TouchableOpacity>
         </View>
-      </View>
 
-      <View style={styles.cardActionsRow}>
-        {totalStock <= 0 ? (
-          <TouchableOpacity
-            style={styles.cardNotifyPill}
-            onPress={() => onOpenDetails(product)}
-          >
-            <Text style={styles.cardNotifyPillText} numberOfLines={1}>
-              {language === 'en' ? 'Notify Me' : 'አሳውቁኝ'}
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.cardQuickAddPill}
-            onPress={() => onOpenDetails(product)}
-          >
-            <Text style={styles.cardQuickAddPillText} numberOfLines={1}>
-              {language === 'en' ? 'Select Options →' : 'መጠን ይምረጡ →'}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <View>
+          {/* Price + Color Swatch Dots */}
+          <View style={styles.cardBottom}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+              <Text style={[styles.price, discountPct ? { color: COLORS.accentStrong } : null]} numberOfLines={1}>
+                ETB {product.price.toLocaleString('en-US')}
+              </Text>
+              {product.compareAtPrice && product.compareAtPrice > product.price ? (
+                <Text style={styles.strikePrice} numberOfLines={1}>
+                  {product.compareAtPrice.toLocaleString('en-US')}
+                </Text>
+              ) : null}
+            </View>
+
+            {swatches.length > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                {swatches.map((sw) => (
+                  <View
+                    key={`${product.id}-sw-${sw.name}`}
+                    style={[styles.cardSwatchDot, { backgroundColor: sw.hex }]}
+                  />
+                ))}
+                {totalSwatchCount > swatches.length && (
+                  <Text style={{ fontSize: 9.5, color: COLORS.subtle, fontWeight: '600' }}>
+                    +{totalSwatchCount - swatches.length}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+
+          {/* Primary Action Button */}
+          <View style={styles.cardActionsRow}>
+            {totalStock <= 0 ? (
+              <TouchableOpacity
+                style={styles.cardNotifyPill}
+                onPress={() => onOpenDetails(product)}
+              >
+                <Text style={styles.cardNotifyPillText} numberOfLines={1}>
+                  {language === 'en' ? 'Notify When Back' : 'ሲመጣ አሳውቁኝ'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.cardQuickAddPill}
+                onPress={() => onOpenDetails(product)}
+              >
+                <Text style={styles.cardQuickAddPillText} numberOfLines={1}>
+                  {language === 'en' ? 'Select Options' : 'መጠን ይምረጡ'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
       </View>
     </View>
   );

@@ -5905,7 +5905,7 @@ export default function App() {
 
         {/* Shop / Wishlist Content */}
         {activeTab !== 'cart' ? (
-          <View style={{ flex: 1, backgroundColor: '#FAF7F2' }}>
+          <View style={{ flex: 1, backgroundColor: COLORS.sand }}>
             {/* Crisp Fixed Top Discovery Workspace (prevents search input losing focus & allows instant filtering) */}
             <View style={styles.stickyDiscoveryTop}>
               {/* Compact Mobile Department Underline Tabs */}
@@ -6055,7 +6055,7 @@ export default function App() {
                               width: 6,
                               height: 6,
                               borderRadius: 3,
-                              backgroundColor: pill.active ? '#FFFFFF' : '#70243A',
+                              backgroundColor: pill.active ? '#FFFFFF' : COLORS.accentStrong,
                             }}
                           />
                         )}
@@ -6475,8 +6475,8 @@ export default function App() {
                       return (
                         <View style={styles.newArrivalsShelf}>
                           <View style={styles.newArrivalsShelfHeader}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={{ color: '#70243A', fontSize: 13 }}>✦</Text>
+                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={{ color: COLORS.accentStrong, fontSize: 13 }}>✦</Text>
                               <Text style={styles.sectionTitleSerif}>
                                 {language === 'en' ? 'New Arrivals' : 'አዲስ የገቡ'}
                               </Text>
@@ -6518,7 +6518,7 @@ export default function App() {
                                       resizeMode="cover"
                                     />
                                     {disc ? (
-                                      <View style={[styles.badgeTag, { backgroundColor: '#57192C' }]}>
+                                      <View style={[styles.badgeTag, { backgroundColor: COLORS.accentStrong }]}>
                                         <Text style={styles.badgeTagText}>−{disc}%</Text>
                                       </View>
                                     ) : item.isNew || item.badge === 'New' ? (
@@ -6545,7 +6545,7 @@ export default function App() {
                                     <Text
                                       style={[
                                         styles.newArrivalMiniPrice,
-                                        disc ? { color: '#70243A' } : null,
+                                        disc ? { color: COLORS.accentStrong } : null,
                                       ]}
                                     >
                                       ETB {item.price.toLocaleString('en-US')}
@@ -6626,7 +6626,7 @@ export default function App() {
                                     {language === 'en' ? item.name : item.nameAm}
                                   </Text>
                                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 3 }}>
-                                    <Text style={[styles.featuredPrice, { color: '#70243A' }]}>
+                                    <Text style={[styles.featuredPrice, { color: COLORS.accentStrong }]}>
                                       ETB {item.price.toLocaleString('en-US')}
                                     </Text>
                                     {item.compareAtPrice ? (
@@ -14462,12 +14462,12 @@ export default function App() {
               contentContainerStyle={styles.staffContent}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Compact Single Burgundy Brand Header + Inline Command Title & 4-Segment Branch Switcher */}
+              {/* Compact Single Charcoal Brand Header + Inline Command Title & 4-Segment Branch Switcher */}
               <View
                 style={{
-                  backgroundColor: '#70243A',
+                  backgroundColor: COLORS.ink,
                   borderBottomWidth: 1.5,
-                  borderBottomColor: '#C5A46D',
+                  borderBottomColor: COLORS.accentStrong,
                   paddingHorizontal: 12,
                   paddingVertical: 10,
                   flexDirection: 'row',
@@ -14898,21 +14898,21 @@ export default function App() {
                         overflow: 'hidden',
                       }}
                     >
-                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E7E1DA' }}>
+                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#ECE8E2' }}>
                         <TouchableOpacity
                           activeOpacity={0.85}
                           onPress={() => setStaffSection('sales')}
-                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#E7E1DA', minHeight: 96, justifyContent: 'space-between' }}
+                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#ECE8E2', minHeight: 96, justifyContent: 'space-between' }}
                         >
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                             <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
                               {language === 'en' ? 'Gross Revenue' : 'ጠቅላላ ሽያጭ'}
                             </Text>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#16A34A' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#1F7A4D' }}>
                               {language === 'en' ? 'Live' : 'ቀጥታ'}
                             </Text>
                           </View>
-                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#24242C', marginTop: 6, fontVariant: ['tabular-nums'] }}>
                             ETB {merchantMetrics.activeRevenue.toLocaleString('en-US')}
                           </Text>
                           <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
@@ -14929,11 +14929,11 @@ export default function App() {
                             <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
                               {language === 'en' ? 'Active Orders' : 'ንቁ ትዕዛዞች'}
                             </Text>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: merchantMetrics.requestedCount > 0 ? '#D97706' : '#16A34A' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: merchantMetrics.requestedCount > 0 ? '#D97706' : '#1F7A4D' }}>
                               {merchantMetrics.requestedCount > 0 ? `${merchantMetrics.requestedCount} new` : (language === 'en' ? 'On track' : 'በጥሩ')}
                             </Text>
                           </View>
-                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#24242C', marginTop: 6, fontVariant: ['tabular-nums'] }}>
                             {merchantMetrics.openOrders}
                           </Text>
                           <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
@@ -14946,7 +14946,7 @@ export default function App() {
                         <TouchableOpacity
                           activeOpacity={0.85}
                           onPress={() => setHubQueueFilter('payments')}
-                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#E7E1DA', minHeight: 96, justifyContent: 'space-between' }}
+                          style={{ flex: 1, padding: 13, borderRightWidth: 1, borderRightColor: '#ECE8E2', minHeight: 96, justifyContent: 'space-between' }}
                         >
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                             <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
@@ -14956,7 +14956,7 @@ export default function App() {
                               style={{
                                 fontSize: 10,
                                 fontWeight: '700',
-                                color: stockConflictList.length > 0 ? '#DC2626' : pendingPaymentOrders.length > 0 ? '#D97706' : '#16A34A',
+                                color: stockConflictList.length > 0 ? '#DC2626' : pendingPaymentOrders.length > 0 ? '#D97706' : '#1F7A4D',
                               }}
                             >
                               {stockConflictList.length > 0
@@ -14966,7 +14966,7 @@ export default function App() {
                                   : (language === 'en' ? 'Clear' : 'ንጹህ')}
                             </Text>
                           </View>
-                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: '#24242C', marginTop: 6, fontVariant: ['tabular-nums'] }}>
                             ETB {merchantMetrics.pendingPayoutAmount.toLocaleString('en-US')}
                           </Text>
                           <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4 }}>
@@ -14987,11 +14987,11 @@ export default function App() {
                             <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#52525B' }}>
                               {language === 'en' ? 'Fulfillment' : 'የማድረስ ምጣኔ'}
                             </Text>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#70243A', fontVariant: ['tabular-nums'] }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: COLORS.accentStrong, fontVariant: ['tabular-nums'] }}>
                               {merchantMetrics.publishedCount} live
                             </Text>
                           </View>
-                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#242024', marginTop: 6, fontVariant: ['tabular-nums'] }}>
+                          <Text style={{ fontSize: 18, fontWeight: '800', color: '#24242C', marginTop: 6, fontVariant: ['tabular-nums'] }}>
                             {merchantMetrics.fulfillmentRate}%
                           </Text>
                           <Text numberOfLines={1} style={{ fontSize: 10.5, color: '#71717A', marginTop: 4, fontVariant: ['tabular-nums'] }}>
@@ -15030,7 +15030,7 @@ export default function App() {
                               { label: t.requested, count: merchantMetrics.requestedCount, bg: '#FFFBEB', border: '#FDE68A', color: '#B45309' },
                               { label: t.confirmed, count: merchantMetrics.confirmedCount, bg: '#EFF6FF', border: '#BFDBFE', color: '#1D4ED8' },
                               { label: t.outForDelivery, count: merchantMetrics.outForDeliveryCount, bg: '#FEFCE8', border: '#FDE047', color: '#A16207' },
-                              { label: t.completed, count: merchantMetrics.completedCount, bg: '#F0FDF4', border: '#BBF7D0', color: '#166534' },
+                              { label: t.completed, count: merchantMetrics.completedCount, bg: '#F0FDF4', border: '#BBF7D0', color: '#1F7A4D' },
                             ]
                           ).map((st) => (
                             <TouchableOpacity
@@ -15060,14 +15060,14 @@ export default function App() {
                           {language === 'en' ? `Action Queue (${actionTotal})` : `አፋጣኝ ተግባራት (${actionTotal})`}
                         </Text>
                         {merchantMetrics.pendingPayoutAmount > 0 && (
-                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#57192C' }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: COLORS.accentStrong }}>
                             Pending: ETB {merchantMetrics.pendingPayoutAmount.toLocaleString('en-US')}
                           </Text>
                         )}
                       </View>
 
                       {/* Single-Row 5-Tab Underline Filter Bar (Zero clipping) */}
-                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E7E1DA', marginBottom: 10 }}>
+                      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#ECE8E2', marginBottom: 10 }}>
                         {(
                           [
                             { id: 'all', label: 'All', count: actionTotal },
@@ -15088,7 +15088,7 @@ export default function App() {
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 borderBottomWidth: activeQ ? 2 : 0,
-                                borderBottomColor: '#70243A',
+                                borderBottomColor: COLORS.accentStrong,
                               }}
                             >
                               <Text
@@ -15096,7 +15096,7 @@ export default function App() {
                                 style={{
                                   fontSize: 11,
                                   fontWeight: '700',
-                                  color: activeQ ? '#70243A' : '#71717A',
+                                  color: activeQ ? COLORS.accentStrong : '#71717A',
                                   fontVariant: ['tabular-nums'],
                                 }}
                               >
@@ -15110,8 +15110,8 @@ export default function App() {
                       {actionTotal === 0 ? (
                         <View
                           style={{
-                            backgroundColor: '#FAF7F2',
-                            borderColor: '#E7E1DA',
+                            backgroundColor: COLORS.sand,
+                            borderColor: '#ECE8E2',
                             borderWidth: 1,
                             borderRadius: 8,
                             paddingHorizontal: 12,
@@ -15123,7 +15123,7 @@ export default function App() {
                           }}
                         >
                           <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#242024' }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#24242C' }}>
                               ✓  {language === 'en' ? 'All clear' : 'ሁሉም ንጹህ ነው'}
                             </Text>
                             <Text numberOfLines={1} style={{ fontSize: 11, color: '#71717A', marginTop: 1 }}>
@@ -15133,7 +15133,7 @@ export default function App() {
                             </Text>
                           </View>
                           <TouchableOpacity onPress={() => setStaffSection('catalog')} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
-                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#70243A' }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.accentStrong }}>
                               {language === 'en' ? 'Add item →' : 'እቃ ጨምር →'}
                             </Text>
                           </TouchableOpacity>

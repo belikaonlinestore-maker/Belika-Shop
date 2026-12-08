@@ -62,7 +62,7 @@ const PALETTE = {
   card: '#FFFFFF',
   border: '#ECE8E2',
   success: '#1F7A4D',
-  plum: '#70243A',
+  plum: '#D9741F',
   muted: '#6B6661',
   danger: '#B91C1C',
 };
