@@ -373,13 +373,6 @@ export function StoreSettingsModule({
     };
     patchBranch({ deliveryPricing: nextPricing });
   };
-    delete areaRates[area.toLowerCase().trim()];
-    const nextPricing: BranchDeliveryPricing = {
-      ...currentDeliveryPricing,
-      areaRates,
-    };
-    patchBranch({ deliveryPricing: nextPricing });
-  };
 
   const handleAddAreaRate = () => {
     const name = newAreaName.trim().toLowerCase();
