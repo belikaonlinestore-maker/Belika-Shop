@@ -351,7 +351,9 @@ export function StoreSettingsModule({
 
   const updateAreaRate = (area: string, rate: number) => {
     const areaRates = { ...(currentDeliveryPricing.areaRates ?? {}) };
-    areaRates[area.toLowerCase().trim()] = rate;
+    const norm = area.toLowerCase().trim();
+    const existingKey = Object.keys(areaRates).find((k) => k.toLowerCase().trim() === norm) || area.trim();
+    areaRates[existingKey] = rate;
     const nextPricing: BranchDeliveryPricing = {
       ...currentDeliveryPricing,
       areaRates,
@@ -361,6 +363,16 @@ export function StoreSettingsModule({
 
   const removeAreaRate = (area: string) => {
     const areaRates = { ...(currentDeliveryPricing.areaRates ?? {}) };
+    const norm = area.toLowerCase().trim();
+    for (const k of Object.keys(areaRates)) {
+      if (k.toLowerCase().trim() === norm) delete areaRates[k];
+    }
+    const nextPricing: BranchDeliveryPricing = {
+      ...currentDeliveryPricing,
+      areaRates,
+    };
+    patchBranch({ deliveryPricing: nextPricing });
+  };
     delete areaRates[area.toLowerCase().trim()];
     const nextPricing: BranchDeliveryPricing = {
       ...currentDeliveryPricing,
