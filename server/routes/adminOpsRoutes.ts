@@ -263,6 +263,10 @@ export function registerAdminOpsRoutes(ctx: ServerRouteContext): void {
       if (fs.existsSync(expoMetroPath)) {
         zip.file('metro.config.js', fs.readFileSync(expoMetroPath));
       }
+      const expoEnvExamplePath = path.resolve(rootDir, 'expo/.env.example');
+      if (fs.existsSync(expoEnvExamplePath)) {
+        zip.file('.env.example', fs.readFileSync(expoEnvExamplePath));
+      }
       const expoSrcDir = path.resolve(rootDir, 'expo/src');
       const addExpoSrcRecursive = (dir: string, relBase: string) => {
         if (!fs.existsSync(dir)) return;
@@ -286,25 +290,30 @@ export function registerAdminOpsRoutes(ctx: ServerRouteContext): void {
       };
       addExpoSrcRecursive(expoSrcDir, '');
       const sharedDomainPath = path.resolve(rootDir, 'shared/belikaDomain.ts');
-      if (fs.existsSync(sharedDomainPath)) {
+      if (fs.existsSync(path.join(expoSrcDir, 'domain.ts')) && fs.existsSync(sharedDomainPath)) {
         zip.file('src/shared/belikaDomain.ts', fs.readFileSync(sharedDomainPath));
       }
 
-      if (fs.existsSync(expoAssetsDir)) {
-        const assetFiles = fs.readdirSync(expoAssetsDir, { withFileTypes: true });
-        for (const entry of assetFiles) {
-          if (entry.isFile()) {
+      const addExpoAssetsRecursive = (dir: string, relBase: string) => {
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            addExpoAssetsRecursive(full, rel);
+          } else if (entry.isFile()) {
             const isCompressedMedia = /\.(jpe?g|png|webp|ico|woff2?|mp4)$/i.test(entry.name);
             zip.file(
-              `assets/${entry.name}`,
-              fs.readFileSync(path.join(expoAssetsDir, entry.name)),
+              `assets/${rel}`,
+              fs.readFileSync(full),
               isCompressedMedia
                 ? { compression: 'STORE' }
                 : { compression: 'DEFLATE', compressionOptions: { level: 6 } },
             );
           }
         }
-      }
+      };
+      addExpoAssetsRecursive(expoAssetsDir, '');
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(

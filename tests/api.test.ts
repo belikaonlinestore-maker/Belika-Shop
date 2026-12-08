@@ -1070,13 +1070,23 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     const expoZip = await JSZip.loadAsync(expoRes.body as Buffer);
     expect(expoZip.file('App.tsx')).toBeTruthy();
     expect(expoZip.file('package.json')).toBeTruthy();
+    expect(expoZip.file('app.json')).toBeTruthy();
+    expect(expoZip.file('eas.json')).toBeTruthy();
     expect(expoZip.file('metro.config.js')).toBeTruthy();
-    expect(expoZip.file('src/domain.ts')).toBeTruthy();
-    expect(expoZip.file('src/styles.ts')).toBeTruthy();
-    expect(expoZip.file('src/shared/belikaDomain.ts')).toBeTruthy();
-    const zippedDomain = await expoZip.file('src/domain.ts')!.async('string');
-    expect(zippedDomain).toContain('./shared/belikaDomain');
-    expect(zippedDomain).not.toContain('../../shared/belikaDomain');
+    expect(expoZip.file('tsconfig.json')).toBeTruthy();
+    expect(expoZip.file('.env.example')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_icon.jpg')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_splash.jpg')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_transparent.png')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_white_text.png')).toBeTruthy();
+    expect(expoZip.file('src/domain.ts')).toBeFalsy();
+    expect(expoZip.file('src/shared/belikaDomain.ts')).toBeFalsy();
+    const zippedApp = await expoZip.file('App.tsx')!.async('string');
+    expect(zippedApp).toContain('react-native-webview');
+    const zippedPkg = JSON.parse(await expoZip.file('package.json')!.async('string'));
+    expect(zippedPkg.dependencies['react-native-webview']).toBeTruthy();
+    expect(zippedPkg.dependencies['react-native-safe-area-context']).toBeTruthy();
+    expect(zippedPkg.dependencies['expo-notifications']).toBeFalsy();
 
     const ticketRes = await request(ctx.app)
       .post('/api/export/ticket')

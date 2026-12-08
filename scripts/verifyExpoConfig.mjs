@@ -43,7 +43,7 @@ const rootPkg = readJson(path.join(rootDir, 'package.json'), 'package.json');
 const easJson = readJson(path.join(expoDir, 'eas.json'), 'expo/eas.json');
 
 if (fs.existsSync(path.join(expoDir, 'metro.config.js'))) {
-  pass('expo/metro.config.js present (workspace shared/ module resolution)');
+  pass('expo/metro.config.js present');
 } else {
   fail('Missing expo/metro.config.js');
 }
@@ -75,10 +75,23 @@ if (appJson?.expo) {
   }
 
   const androidPerms = Array.isArray(cfg.android?.permissions) ? cfg.android.permissions : [];
-  if (androidPerms.includes('android.permission.CAMERA') && androidPerms.includes('android.permission.READ_MEDIA_IMAGES')) {
+  if (
+    androidPerms.includes('android.permission.CAMERA') &&
+    androidPerms.includes('android.permission.READ_MEDIA_IMAGES') &&
+    androidPerms.includes('android.permission.READ_EXTERNAL_STORAGE')
+  ) {
     pass('Android camera & media permissions declared');
   } else {
-    fail('expo/app.json missing required Android CAMERA or READ_MEDIA_IMAGES permissions');
+    fail('expo/app.json missing required Android CAMERA, READ_MEDIA_IMAGES, or READ_EXTERNAL_STORAGE permissions');
+  }
+
+  if (
+    androidPerms.includes('android.permission.ACCESS_FINE_LOCATION') &&
+    androidPerms.includes('android.permission.ACCESS_COARSE_LOCATION')
+  ) {
+    pass('Android location permissions declared');
+  } else {
+    fail('expo/app.json missing required Android ACCESS_FINE_LOCATION or ACCESS_COARSE_LOCATION permissions');
   }
 
   // iOS config
@@ -88,10 +101,14 @@ if (appJson?.expo) {
     fail('expo/app.json missing valid ios.bundleIdentifier');
   }
 
-  if (cfg.ios?.infoPlist?.NSCameraUsageDescription && cfg.ios?.infoPlist?.NSPhotoLibraryUsageDescription) {
-    pass('iOS Info.plist camera & photo usage descriptions declared');
+  if (
+    cfg.ios?.infoPlist?.NSCameraUsageDescription &&
+    cfg.ios?.infoPlist?.NSPhotoLibraryUsageDescription &&
+    cfg.ios?.infoPlist?.NSLocationWhenInUseUsageDescription
+  ) {
+    pass('iOS Info.plist camera, photo & location usage descriptions declared');
   } else {
-    fail('expo/app.json missing iOS NSCameraUsageDescription or NSPhotoLibraryUsageDescription');
+    fail('expo/app.json missing iOS camera, photo, or location usage description');
   }
 
   // Assets referenced in app.json
@@ -113,13 +130,12 @@ if (appJson?.expo) {
     }
   }
 
-  // Plugins
-  const plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
-  const hasImagePicker = plugins.some((p) => (Array.isArray(p) ? p[0] : p) === 'expo-image-picker');
-  if (hasImagePicker) {
-    pass('expo-image-picker plugin configured');
+  // WebView shell dependencies
+  const expoDeps = expoPkg?.dependencies || {};
+  if (expoDeps['react-native-webview'] && expoDeps['react-native-safe-area-context']) {
+    pass('WebView shell dependencies configured (react-native-webview, react-native-safe-area-context)');
   } else {
-    fail('expo-image-picker plugin missing in expo/app.json');
+    fail('expo/package.json missing react-native-webview or react-native-safe-area-context');
   }
 }
 
@@ -143,13 +159,9 @@ try {
     const externals = [
       'react',
       'react-native',
-      'react-native-gesture-handler',
+      'react-native-safe-area-context',
+      'react-native-webview',
       '@react-native-async-storage/async-storage',
-      'expo-constants',
-      'expo-device',
-      'expo-image-picker',
-      'expo-location',
-      'expo-notifications',
       'expo-status-bar',
       'expo',
     ];
@@ -166,7 +178,7 @@ try {
       ...externals.map((pkg) => `--external:${pkg}`),
     ];
     execFileSync(esbuildBin, args, { stdio: 'pipe', encoding: 'utf8' });
-    pass('esbuild bundled expo/App.tsx + shared/belikaDomain.ts cleanly');
+    pass('esbuild bundled expo/App.tsx WebView shell cleanly');
   }
 } catch (err) {
   const stderr = (err.stderr || err.message || '').toString().trim();
@@ -182,13 +194,9 @@ const tscBin = path.join(rootDir, 'node_modules', '.bin', 'tsc');
 const hasExpoNodeModules = fs.existsSync(path.join(expoDir, 'node_modules'));
 const allowedMissingModules = new Set([
   'react-native',
-  'react-native-gesture-handler',
+  'react-native-safe-area-context',
+  'react-native-webview',
   '@react-native-async-storage/async-storage',
-  'expo-constants',
-  'expo-device',
-  'expo-image-picker',
-  'expo-location',
-  'expo-notifications',
   'expo-status-bar',
   'expo',
   'expo/tsconfig.base',
