@@ -30,6 +30,7 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_DELIVERY_PRICING,
   DEFAULT_PROMO_CODES,
+  DEFAULT_STOREFRONT_ANNOUNCEMENT,
   DEFAULT_STORE_LOCATIONS,
   DELIVERY_PROVIDERS,
   ETHIOPIAN_BANKS,
@@ -55,12 +56,15 @@ import {
   getPaymentAccountNumber,
   getPopulatedCategories,
   getPopulatedSubcategories,
+  isMockupProduct,
   isPaymentMethodActive,
   isProductPubliclyApproved,
   isPromoExpired,
+  isWithinScheduleWindow,
   matchesCategoryFilter,
   normalizeBranchMap,
   normalizeCategoryKey,
+  normalizeStorefrontAnnouncement,
   resolveFooterStoreBranches,
   resolveImageIndexForColor,
   sanitizeRealBranchField,
@@ -209,6 +213,7 @@ import { ExpoProductRecommendations } from "./src/components/ExpoProductRecommen
 import ExpoAnalyticsIntelligencePanel from "./src/components/admin/ExpoAnalyticsIntelligencePanel";
 import ExpoSupplyChainPanel from "./src/components/admin/ExpoSupplyChainPanel";
 import ExpoMarketingPanel from "./src/components/admin/ExpoMarketingPanel";
+import { ExpoCompareModal } from "./src/components/ExpoCompareModal";
 import { styles } from "./src/styles";
 
 export default function App() {
@@ -250,6 +255,7 @@ export default function App() {
   const [promosSubTab, setPromosSubTab] = useState<'codes' | 'marketing'>('codes');
   const [showOrderRequest, setShowOrderRequest] = useState(false);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [staffDeliveryPins, setStaffDeliveryPins] = useState<Record<string, string>>({});
   const [trackingOrder, setTrackingOrder] = useState<StoreOrder | null>(null);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [telegramCandidates, setTelegramCandidates] = useState<TelegramCandidate[]>(
@@ -1265,7 +1271,7 @@ export default function App() {
       compareIds
         .map((id) => products.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p))
-        .slice(0, 2),
+        .slice(0, 3),
     [compareIds, products],
   );
 
@@ -1377,9 +1383,15 @@ export default function App() {
     });
   }, [scopedStaffProducts, stockQuery, lowStockOnly, approvalFilter]);
 
+  const hideDemoProducts = Boolean(branches.Women?.storefrontAnnouncement?.hideDemoProducts);
   const publishedProducts = useMemo(
-    () => products.filter((product) => isProductPubliclyApproved(product)),
-    [products],
+    () =>
+      products.filter(
+        (product) =>
+          isProductPubliclyApproved(product) &&
+          (!hideDemoProducts || !isMockupProduct(product)),
+      ),
+    [products, hideDemoProducts],
   );
 
   const dynamicHeroSlides = useMemo<HeroPromoSlide[]>(() => {
@@ -4292,7 +4304,7 @@ export default function App() {
   const toggleCompare = (productId: string) => {
     setCompareIds((prev) => {
       if (prev.includes(productId)) return prev.filter((id) => id !== productId);
-      if (prev.length >= 2) return [prev[1], productId];
+      if (prev.length >= 3) return [...prev.slice(1), productId];
       return [...prev, productId];
     });
   };
@@ -5543,13 +5555,20 @@ export default function App() {
     }
   };
 
-  const updateOrderStatus = async (orderId: string, nextStatus: OrderStatus) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    nextStatus: OrderStatus,
+    options?: { deliveryPin?: string; bypassDeliveryPin?: boolean },
+  ) => {
     const order = orders.find((item) => item.id === orderId);
     if (!order) return;
 
     if (authToken && isStaffUser) {
       try {
         const base = apiBaseUrl.replace(/\/+$/, '');
+        const payload: Record<string, unknown> = { status: nextStatus };
+        if (options?.deliveryPin) payload.deliveryPin = options.deliveryPin.trim();
+        if (options?.bypassDeliveryPin) payload.bypassDeliveryPin = true;
         const data = await safeFetchJson<{ order: StoreOrder; products?: Product[] }>(
           `${base}/api/orders/${encodeURIComponent(orderId)}/status`,
           {
@@ -5558,9 +5577,17 @@ export default function App() {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${authToken}`,
             },
-            body: JSON.stringify({ status: nextStatus }),
+            body: JSON.stringify(payload),
           },
         );
+        if (nextStatus === 'completed') {
+          setStaffDeliveryPins((prev) => {
+            if (!(orderId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[orderId];
+            return copy;
+          });
+        }
         if (Array.isArray(data.products) && data.products.length > 0) {
           setProducts(
             data.products.map((item) => {
@@ -5781,30 +5808,49 @@ export default function App() {
       <View style={styles.safe}>
         <StatusBar barStyle="dark-content" />
 
-        {/* Slim Top Announcement Bar */}
-        {showPromoBanner && (
-          <View style={styles.promoBanner}>
-            <TouchableOpacity
-              onPress={() => {
-                applyPromoCode('BELIKA10');
-                setActiveTab('cart');
-              }}
-              style={styles.promoBannerContent}
-            >
-              <Text style={styles.promoBannerText} numberOfLines={1}>
-                {language === 'en'
-                  ? 'Free Addis delivery ETB 5,000+ ·'
-                  : 'ከ5,000 ብር በላይ ነፃ ማድረስ ·'}
-              </Text>
-              <View style={styles.promoBadgePill}>
-                <Text style={styles.promoBadgePillText}>BELIKA10</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setShowPromoBanner(false)} style={styles.promoCloseBtn}>
-              <Text style={styles.promoCloseText}>×</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* Slim Top Announcement Bar (live editable & schedule-aware via branches.Women.storefrontAnnouncement) */}
+        {(() => {
+          const activeAnnouncement = normalizeStorefrontAnnouncement(
+            branches.Women?.storefrontAnnouncement ?? DEFAULT_STOREFRONT_ANNOUNCEMENT,
+          );
+          if (
+            !showPromoBanner ||
+            !activeAnnouncement.enabled ||
+            !isWithinScheduleWindow(activeAnnouncement.startDate, activeAnnouncement.endDate)
+          ) {
+            return null;
+          }
+          const bannerText =
+            language === 'en'
+              ? activeAnnouncement.mobileTextEn || activeAnnouncement.textEn
+              : activeAnnouncement.mobileTextAm || activeAnnouncement.textAm;
+          const bannerCode = (activeAnnouncement.promoCode ?? '').trim().toUpperCase();
+          return (
+            <View style={styles.promoBanner}>
+              <TouchableOpacity
+                disabled={!bannerCode}
+                onPress={() => {
+                  if (!bannerCode) return;
+                  applyPromoCode(bannerCode);
+                  setActiveTab('cart');
+                }}
+                style={styles.promoBannerContent}
+              >
+                <Text style={styles.promoBannerText} numberOfLines={1}>
+                  {bannerText}
+                </Text>
+                {bannerCode ? (
+                  <View style={styles.promoBadgePill}>
+                    <Text style={styles.promoBadgePillText}>{bannerCode}</Text>
+                  </View>
+                ) : null}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setShowPromoBanner(false)} style={styles.promoCloseBtn}>
+                <Text style={styles.promoCloseText}>×</Text>
+              </TouchableOpacity>
+            </View>
+          );
+        })()}
 
         {/* Strict Single-Row Gallery Top Header */}
         <View style={styles.header}>
@@ -6939,7 +6985,7 @@ export default function App() {
                           style={{
                             fontSize: 10.5,
                             fontWeight: '800',
-                            color: wl.status === 'notified' ? '#70243A' : COLORS.muted,
+                            color: wl.status === 'notified' ? '#D9741F' : COLORS.muted,
                           }}
                         >
                           {wl.status === 'notified' ? 'RESTOCKED' : 'WAITING'}
@@ -7139,7 +7185,7 @@ export default function App() {
                             <Text style={[styles.footerDropdownText, isSel && styles.footerDropdownTextActive]}>
                               {label}
                             </Text>
-                            {isSel && <Text style={{ color: '#70243A', fontSize: 12, fontWeight: '800' }}>✓</Text>}
+                            {isSel && <Text style={{ color: '#D9741F', fontSize: 12, fontWeight: '800' }}>✓</Text>}
                           </TouchableOpacity>
                         );
                       })}
@@ -7375,7 +7421,7 @@ export default function App() {
                                     </Text>
                                   ) : null}
                                 </View>
-                                {isSel && <Text style={{ color: '#70243A', fontSize: 12, fontWeight: '800' }}>✓</Text>}
+                                {isSel && <Text style={{ color: '#D9741F', fontSize: 12, fontWeight: '800' }}>✓</Text>}
                               </TouchableOpacity>
                             );
                           })}
@@ -7405,7 +7451,7 @@ export default function App() {
                         setShowSupportModal(true);
                       }}
                     >
-                      <BoutiqueMessageIcon color="#70243A" />
+                      <BoutiqueMessageIcon color="#D9741F" />
                       <Text style={styles.footerCustSupportText}>
                         {language === 'en' ? 'Customer Support' : 'የደንበኛ ድጋፍ'}
                       </Text>
@@ -7682,13 +7728,13 @@ export default function App() {
           <View style={[styles.compareTray, cartCount > 0 && { bottom: 130 }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.compareTrayTitle}>
-                ⚖️ {language === 'en' ? `Compare (${compareIds.length}/2)` : `ንጽጽር (${compareIds.length}/2)`}
+                ⚖️ {language === 'en' ? `Compare (${compareIds.length}/3)` : `ንጽጽር (${compareIds.length}/3)`}
               </Text>
               <Text style={styles.compareTraySub} numberOfLines={1}>
                 {compareProducts.map((p) => (language === 'en' ? p.name : p.nameAm)).join(' vs ')}
               </Text>
             </View>
-            {compareIds.length === 2 && (
+            {compareIds.length >= 2 && (
               <TouchableOpacity
                 style={styles.compareNowBtn}
                 onPress={() => setShowCompareModal(true)}
@@ -7936,7 +7982,7 @@ export default function App() {
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <View style={[styles.branchDot, isSelected && { backgroundColor: '#70243A' }]} />
+                            <View style={[styles.branchDot, isSelected && { backgroundColor: '#D9741F' }]} />
                             <Text style={styles.branchItemName}>
                               {disp.branchName}
                             </Text>
@@ -8453,100 +8499,19 @@ export default function App() {
         </Modal>
         )}
 
-        {/* Side-by-Side Comparison Modal */}
+        {/* Side-by-Side Comparison Modal (up to 3 items, matches Web CompareModal) */}
         {showCompareModal && (
-        <Modal
-          visible={showCompareModal}
-          animationType="slide"
-          onRequestClose={() => setShowCompareModal(false)}
-        >
-          <View style={styles.modalSafe}>
-            <View style={styles.detailHeader}>
-              <TouchableOpacity onPress={() => setShowCompareModal(false)} style={styles.backButton}>
-                <Text style={styles.backText}>‹</Text>
-              </TouchableOpacity>
-              <Text style={styles.detailHeaderTitle}>
-                {language === 'en' ? 'Side-by-Side Compare' : 'ምርቶችን ማወዳደሪያ'}
-              </Text>
-              <View style={styles.backButton} />
-            </View>
-            <ScrollView contentContainerStyle={styles.detailContent}>
-              {compareProducts.length < 2 ? (
-                <Text style={styles.emptyText}>Select 2 products to compare specs and pricing.</Text>
-              ) : (
-                <>
-                  <View style={styles.compareColsRow}>
-                    {compareProducts.map((p) => (
-                      <TouchableOpacity
-                        key={`cmp-head-${p.id}`}
-                        style={styles.compareColCard}
-                        onPress={() => {
-                          setShowCompareModal(false);
-                          openProductDetails(p);
-                        }}
-                      >
-                        {p.images?.[0] ? (
-                          <Image
-                            source={resolveImageSource(p.images[0], apiBaseUrl)}
-                            style={styles.compareColImg}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={[styles.compareColImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: p.tint }]}>
-                            <Text style={styles.placardMonogram}>{monogramFor(p.name)}</Text>
-                          </View>
-                        )}
-                        <Text style={styles.staffCardTitle} numberOfLines={2}>
-                          {language === 'en' ? p.name : p.nameAm}
-                        </Text>
-                        <Text style={styles.price}>ETB {p.price.toLocaleString('en-US')}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  {[
-                    {
-                      label: language === 'en' ? 'Department & Category' : 'ክፍል እና ምድብ',
-                      vals: compareProducts.map((p) => `${p.department} · ${p.category}`),
-                    },
-                    {
-                      label: language === 'en' ? 'Material / Fabric' : 'ጨርቅ',
-                      vals: compareProducts.map((p) => p.fabric || 'Boutique Quality'),
-                    },
-                    {
-                      label: language === 'en' ? 'Care Instructions' : 'ጥንቃቄ',
-                      vals: compareProducts.map((p) => p.careInstructions || 'Gentle wash'),
-                    },
-                    {
-                      label: language === 'en' ? 'Sizes & Fit' : 'መጠን',
-                      vals: compareProducts.map((p) => `${p.sizes} · ${p.sizeGuidance || ''}`),
-                    },
-                    {
-                      label: language === 'en' ? 'Rating & Popularity' : 'ደረጃ',
-                      vals: compareProducts.map(
-                        (p) => `★ ${p.rating ?? 4.8} (${p.reviewCount ?? 0}) · ${p.soldCount ?? 0} sold`,
-                      ),
-                    },
-                    {
-                      label: language === 'en' ? 'Total Available Stock' : 'ቀሪ ክምችት',
-                      vals: compareProducts.map(
-                        (p) => `${(p.variants ?? []).reduce((s, v) => s + v.stock, 0)} pcs`,
-                      ),
-                    },
-                  ].map((row) => (
-                    <View key={row.label} style={styles.compareSpecRow}>
-                      <Text style={styles.compareSpecLabel}>{row.label}</Text>
-                      <View style={styles.compareColsRow}>
-                        <Text style={[styles.compareSpecVal, { flex: 1 }]}>{row.vals[0]}</Text>
-                        <Text style={[styles.compareSpecVal, { flex: 1 }]}>{row.vals[1]}</Text>
-                      </View>
-                    </View>
-                  ))}
-                </>
-              )}
-            </ScrollView>
-          </View>
-        </Modal>
+          <ExpoCompareModal
+            visible={showCompareModal}
+            language={language}
+            products={compareProducts}
+            apiBaseUrl={apiBaseUrl}
+            onClose={() => setShowCompareModal(false)}
+            onRemoveProduct={(id) =>
+              setCompareIds((prev) => prev.filter((item) => item !== id))
+            }
+            onViewProduct={(product) => openProductDetails(product)}
+          />
         )}
 
         {/* AI Camera Visual Search Modal */}
@@ -8729,8 +8694,8 @@ export default function App() {
                         style={[
                           styles.backButton,
                           compareIds.includes(selectedProduct.id) && {
-                            backgroundColor: '#242024',
-                            borderColor: '#242024',
+                            backgroundColor: '#24242C',
+                            borderColor: '#24242C',
                           },
                         ]}
                         accessibilityLabel="Compare item"
@@ -9360,7 +9325,7 @@ export default function App() {
                             </Text>
                           </TouchableOpacity>
                           {bundleFeedback ? (
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534', marginTop: 6 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1F7A4D', marginTop: 6 }}>
                               ✓ {bundleFeedback}
                             </Text>
                           ) : null}
@@ -10732,7 +10697,7 @@ export default function App() {
 
                               {chosenPm.id === 'chapa' && (
                                 <TouchableOpacity
-                                  style={[styles.primarySmallButton, { marginTop: 10, backgroundColor: '#166534' }]}
+                                  style={[styles.primarySmallButton, { marginTop: 10, backgroundColor: '#1F7A4D' }]}
                                   disabled={chapaInitializing}
                                   onPress={() => void launchChapaCheckout()}
                                 >
@@ -10794,7 +10759,7 @@ export default function App() {
                                       marginTop: 8,
                                       color:
                                         paymentVerifyFeedback.status === 'verified'
-                                          ? '#166534'
+                                          ? '#1F7A4D'
                                           : paymentVerifyFeedback.status === 'pending'
                                             ? '#92400E'
                                             : '#B91C1C',
@@ -11359,7 +11324,7 @@ export default function App() {
                     style={{
                       backgroundColor: '#FFFFFF',
                       borderBottomWidth: 1,
-                      borderBottomColor: '#E4CDD3',
+                      borderBottomColor: '#ECE8E2',
                       paddingHorizontal: 14,
                       paddingVertical: 8,
                       flexDirection: 'row',
@@ -11371,7 +11336,7 @@ export default function App() {
                     <View
                       style={{
                         flexDirection: 'row',
-                        backgroundColor: '#FAF7F2',
+                        backgroundColor: '#FAF8F5',
                         borderWidth: 1,
                         borderColor: '#E7E1DA',
                         borderRadius: 8,
@@ -11387,7 +11352,7 @@ export default function App() {
                           paddingHorizontal: 12,
                           paddingVertical: 6,
                           borderRadius: 6,
-                          backgroundColor: profileHubMode === 'executive' ? '#70243A' : 'transparent',
+                          backgroundColor: profileHubMode === 'executive' ? '#24242C' : 'transparent',
                         }}
                       >
                         <Text
@@ -11409,7 +11374,7 @@ export default function App() {
                           paddingHorizontal: 12,
                           paddingVertical: 6,
                           borderRadius: 6,
-                          backgroundColor: profileHubMode === 'personal' ? '#70243A' : 'transparent',
+                          backgroundColor: profileHubMode === 'personal' ? '#24242C' : 'transparent',
                         }}
                       >
                         <Text
@@ -11429,7 +11394,7 @@ export default function App() {
                         setShowStaff(true);
                       }}
                       style={{
-                        backgroundColor: '#242024',
+                        backgroundColor: '#24242C',
                         paddingHorizontal: 12,
                         paddingVertical: 7,
                         borderRadius: 8,
@@ -11457,12 +11422,12 @@ export default function App() {
                         style={{
                           backgroundColor: '#FFFFFF',
                           borderWidth: 1,
-                          borderColor: '#E4CDD3',
+                          borderColor: '#ECE8E2',
                           borderRadius: 12,
                           overflow: 'hidden',
                         }}
                       >
-                        <View style={{ height: 4, backgroundColor: '#70243A' }} />
+                        <View style={{ height: 4, backgroundColor: '#D9741F' }} />
                         <View style={{ padding: 14, gap: 12 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                             <TouchableOpacity
@@ -11473,7 +11438,7 @@ export default function App() {
                               {currentUser.avatarUrl ? (
                                 <Image
                                   source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
-                                  style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#E4CDD3' }}
+                                  style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#ECE8E2' }}
                                   resizeMode="cover"
                                 />
                               ) : (
@@ -11482,12 +11447,12 @@ export default function App() {
                                     width: 68,
                                     height: 68,
                                     borderRadius: 10,
-                                    backgroundColor: '#70243A',
+                                    backgroundColor: '#24242C',
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                   }}
                                 >
-                                  <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                                  <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800' }}>
                                     {(currentUser.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
                                   </Text>
                                 </View>
@@ -11500,7 +11465,7 @@ export default function App() {
                                   width: 26,
                                   height: 26,
                                   borderRadius: 7,
-                                  backgroundColor: '#242024',
+                                  backgroundColor: '#24242C',
                                   borderWidth: 2,
                                   borderColor: '#FFFFFF',
                                   alignItems: 'center',
@@ -11516,13 +11481,12 @@ export default function App() {
                                 style={{
                                   fontSize: 20,
                                   fontWeight: '700',
-                                  color: '#242024',
-                                  fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                                  color: '#24242C',
                                 }}
                               >
                                 {currentUser.name}
                               </Text>
-                              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#70243A', marginTop: 2 }}>
+                              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#D9741F', marginTop: 2 }}>
                                 {currentUser.jobTitle || (currentUser.role === 'owner' ? 'Store Owner' : 'Branch Merchant')}
                                 {' · '}
                                 {currentUser.assignedBranch === 'All' ? (isEn ? 'All Shops' : 'ሁሉም') : `Belika ${currentUser.assignedBranch}`}
@@ -11545,7 +11509,7 @@ export default function App() {
                               }}
                               style={{
                                 flex: 1,
-                                backgroundColor: '#70243A',
+                                backgroundColor: '#24242C',
                                 borderRadius: 8,
                                 paddingVertical: 11,
                                 alignItems: 'center',
@@ -11578,14 +11542,14 @@ export default function App() {
                       </View>
 
                       {profileFeedback ? (
-                        <View style={{ backgroundColor: '#F0E4E7', borderWidth: 1, borderColor: '#E4CDD3', borderRadius: 8, padding: 10 }}>
-                          <Text style={{ fontSize: 11.5, color: '#70243A', fontWeight: '600' }}>{profileFeedback}</Text>
+                        <View style={{ backgroundColor: '#FEF3E8', borderWidth: 1, borderColor: '#F8D4B0', borderRadius: 8, padding: 10 }}>
+                          <Text style={{ fontSize: 11.5, color: '#D9741F', fontWeight: '600' }}>{profileFeedback}</Text>
                         </View>
                       ) : null}
 
                       {/* Personal & Contact Form */}
                       <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024', marginBottom: 4 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#24242C', marginBottom: 4 }}>
                           {isEn ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
                         </Text>
                         <Text style={styles.filterSubLabel}>{isEn ? 'Full Name' : 'ሙሉ ስም'}</Text>
@@ -11601,7 +11565,7 @@ export default function App() {
                           onPress={() => void saveProfileDetails()}
                           style={{
                             marginTop: 6,
-                            backgroundColor: '#70243A',
+                            backgroundColor: '#24242C',
                             borderRadius: 8,
                             paddingVertical: 11,
                             alignItems: 'center',
@@ -11616,7 +11580,7 @@ export default function App() {
 
                       {/* Password & Security */}
                       <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024' }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#24242C' }}>
                           {isEn ? 'Password & Security' : 'የይለፍ ቃል እና ደህንነት'}
                         </Text>
                         <Text style={{ fontSize: 11, color: '#71717A', marginBottom: 4 }}>
@@ -11636,15 +11600,15 @@ export default function App() {
                           style={{
                             marginTop: 6,
                             borderWidth: 1,
-                            borderColor: '#242024',
-                            backgroundColor: '#FAF7F2',
+                            borderColor: '#24242C',
+                            backgroundColor: '#FAF8F5',
                             borderRadius: 8,
                             paddingVertical: 11,
                             alignItems: 'center',
                             opacity: profileSaving ? 0.6 : 1,
                           }}
                         >
-                          <Text style={{ color: '#242024', fontSize: 12.5, fontWeight: '700' }}>
+                          <Text style={{ color: '#24242C', fontSize: 12.5, fontWeight: '700' }}>
                             {isEn ? 'Update Password' : 'የይለፍ ቃል ቀይር'}
                           </Text>
                         </TouchableOpacity>
@@ -11652,14 +11616,14 @@ export default function App() {
 
                       {/* Access & Permissions Summary */}
                       <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7E1DA', borderRadius: 12, padding: 14, gap: 6 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242024' }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#24242C' }}>
                           {isEn ? 'Access & Permissions' : 'ፈቃዶች እና መዳረሻ'}
                         </Text>
                         {(currentUser.role === 'owner'
                           ? ['All branches (Men, Women, Kids)', 'Approve & publish catalog items', 'Verify bank, Telebirr & Chapa payments', 'Manage staff roles & permissions', 'Configure store banks, hero & promos', 'Export CSV reports & audit downloads']
                           : Object.entries(currentUser.permissions ?? {}).filter(([, ok]) => Boolean(ok)).map(([perm]) => perm.replace(/_/g, ' '))
                         ).map((cap) => (
-                          <Text key={`exec-cap-${cap}`} style={{ fontSize: 12, color: '#242024', paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
+                          <Text key={`exec-cap-${cap}`} style={{ fontSize: 12, color: '#24242C', paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
                             ✓  {cap}
                           </Text>
                         ))}
@@ -11731,7 +11695,6 @@ export default function App() {
                                   color: '#FFFFFF',
                                   fontSize: 26,
                                   fontWeight: '800',
-                                  fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
                                 }}
                               >
                                 {hubGetInitials(currentUser.name)}
@@ -12121,7 +12084,6 @@ export default function App() {
                               fontSize: 21,
                               fontWeight: '800',
                               lineHeight: 24,
-                              fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
                             }}
                           >
                             {isEn ? 'Shop Smart\nwith BELIKA' : 'በበሊካ በብልሃት ይግዙ'}
@@ -12239,7 +12201,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAF7F2',
+                              backgroundColor: '#FAF8F5',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -12374,7 +12336,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAF7F2',
+                              backgroundColor: '#FAF8F5',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -12533,7 +12495,7 @@ export default function App() {
                           <View
                             style={{
                               marginTop: 12,
-                              backgroundColor: '#FAF7F2',
+                              backgroundColor: '#FAF8F5',
                               borderWidth: 1,
                               borderStyle: 'dashed',
                               borderColor: '#E5E7EB',
@@ -12657,6 +12619,26 @@ export default function App() {
                                   {hubFormatShortDate(ord.createdAt)} • {ord.items.length}{' '}
                                   {isEn ? 'item(s)' : 'ዕቃ'} • ETB {ord.total.toLocaleString('en-US')}
                                 </Text>
+                                {ord.status === 'out-for-delivery' &&
+                                  ord.deliveryPinRequired &&
+                                  ord.deliveryPin && (
+                                    <View
+                                      style={{
+                                        alignSelf: 'flex-start',
+                                        marginTop: 2,
+                                        backgroundColor: '#ECFDF5',
+                                        borderWidth: 1,
+                                        borderColor: '#BBF7D0',
+                                        borderRadius: 6,
+                                        paddingHorizontal: 7,
+                                        paddingVertical: 2,
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1F7A4D', letterSpacing: 1 }}>
+                                        {isEn ? `DELIVERY PIN: ${ord.deliveryPin}` : `የመረከቢያ ፒን: ${ord.deliveryPin}`}
+                                      </Text>
+                                    </View>
+                                  )}
                               </View>
                               <Text style={{ fontSize: 18, color: HUB_COLORS.wine }}>›</Text>
                             </TouchableOpacity>
@@ -12761,7 +12743,7 @@ export default function App() {
                                   paddingHorizontal: 12,
                                   paddingVertical: 5,
                                   borderRadius: 14,
-                                  backgroundColor: addrLabel === preset ? HUB_COLORS.wine : '#FAF7F2',
+                                  backgroundColor: addrLabel === preset ? HUB_COLORS.wine : '#FAF8F5',
                                   borderWidth: 1,
                                   borderColor: addrLabel === preset ? HUB_COLORS.wine : HUB_COLORS.border,
                                 }}
@@ -13847,14 +13829,14 @@ export default function App() {
                       style={{
                         marginTop: 4,
                         borderWidth: 1,
-                        borderColor: '#E4CDD3',
-                        backgroundColor: '#F0E4E7',
+                        borderColor: '#ECE8E2',
+                        backgroundColor: '#FEF3E8',
                         paddingVertical: 10,
                         paddingHorizontal: 12,
                         alignItems: 'center',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#70243A', textAlign: 'center' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#D9741F', textAlign: 'center' }}>
                         {language === 'en'
                           ? 'Store Owner? Reset instantly with Admin Passcode'
                           : 'የመደብሩ ባለቤት ነዎት? በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'}
@@ -13869,7 +13851,7 @@ export default function App() {
                       <Text style={styles.errorBannerText}>{authError}</Text>
                     </View>
                   ) : null}
-                  <View style={{ backgroundColor: '#F0E4E7', borderWidth: 1, borderColor: '#E4CDD3', padding: 11 }}>
+                  <View style={{ backgroundColor: '#FEF3E8', borderWidth: 1, borderColor: '#F8D4B0', padding: 11 }}>
                     <Text style={{ fontSize: 12, color: '#7C2D12', lineHeight: 17 }}>
                       {language === 'en'
                         ? 'Enter your Owner email, Admin Setup Passcode, and a new password to sign in immediately.'
@@ -14051,7 +14033,7 @@ export default function App() {
                       style={{
                         borderWidth: 1,
                         borderColor: '#E5E7EB',
-                        backgroundColor: '#FAF7F2',
+                        backgroundColor: '#FAF8F5',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
@@ -14063,7 +14045,7 @@ export default function App() {
                           : 'የባለቤት መለያ ቀድሞውኑ ነቅቷል።'}
                       </Text>
                       {ownerLoginHint && (
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024', marginTop: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#24242C', marginTop: 2 }}>
                           Owner login: {ownerLoginHint}
                         </Text>
                       )}
@@ -14074,14 +14056,14 @@ export default function App() {
                     <View
                       style={{
                         borderWidth: 1,
-                        borderColor: '#E4CDD3',
-                        backgroundColor: '#F0E4E7',
+                        borderColor: '#ECE8E2',
+                        backgroundColor: '#FEF3E8',
                         paddingHorizontal: 11,
                         paddingVertical: 8,
                         marginTop: 8,
                       }}
                     >
-                      <Text style={{ fontSize: 11, color: '#70243A', lineHeight: 16 }}>
+                      <Text style={{ fontSize: 11, color: '#D9741F', lineHeight: 16 }}>
                         {language === 'en'
                           ? 'Shared server unreachable or private. In AI Studio, click Share / Publish App and set visibility to "Anyone with the link".'
                           : 'ሰርቨሩ አልተገኘም። በAI Studio ውስጥ "Share / Publish App" የሚለውን "Anyone with the link" ያድርጉት።'}
@@ -14274,7 +14256,7 @@ export default function App() {
                         gap: 8,
                         borderWidth: 1,
                         borderColor: COLORS.lineStrong,
-                        backgroundColor: '#FAF7F2',
+                        backgroundColor: '#FAF8F5',
                         paddingVertical: 11,
                         borderRadius: 2,
                       }}
@@ -14522,7 +14504,7 @@ export default function App() {
                       resizeMode="cover"
                     />
                   ) : (
-                    <Text style={{ color: '#70243A', fontSize: 11, fontWeight: '800' }}>
+                    <Text style={{ color: '#D9741F', fontSize: 11, fontWeight: '800' }}>
                       {(currentUser?.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
                     </Text>
                   )}
@@ -14532,7 +14514,7 @@ export default function App() {
               <View style={styles.staffWebHeaderWrap}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#70243A' }}>
+                    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: '#D9741F' }}>
                       {isOwnerUser ? (language === 'en' ? 'Store Owner' : 'ባለቤት') : (language === 'en' ? 'Branch Merchant' : 'ነጋዴ')}
                       {' · '}
                       <Text style={{ color: '#52525B', fontWeight: '500' }}>
@@ -14544,8 +14526,7 @@ export default function App() {
                       style={{
                         fontSize: 21,
                         fontWeight: '700',
-                        color: '#242024',
-                        fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+                        color: '#24242C',
                         marginTop: 1,
                       }}
                     >
@@ -14567,7 +14548,7 @@ export default function App() {
                         opacity: exportingCsvType === 'sales' ? 0.6 : 1,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#24242C' }}>
                         {exportingCsvType === 'sales' ? '…' : '↓ Sales'}
                       </Text>
                     </TouchableOpacity>
@@ -14585,7 +14566,7 @@ export default function App() {
                         opacity: exportingCsvType === 'inventory' ? 0.6 : 1,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#242024' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#24242C' }}>
                         {exportingCsvType === 'inventory' ? '…' : '↓ Stock'}
                       </Text>
                     </TouchableOpacity>
@@ -14618,7 +14599,7 @@ export default function App() {
                             borderRadius: 6,
                             alignItems: 'center',
                             justifyContent: 'center',
-                            backgroundColor: activeScope ? '#70243A' : 'transparent',
+                            backgroundColor: activeScope ? '#24242C' : 'transparent',
                           }}
                         >
                           <Text
@@ -14717,10 +14698,10 @@ export default function App() {
                         width: 8,
                         height: 8,
                         borderRadius: 4,
-                        backgroundColor: unreadNotificationCount > 0 ? '#70243A' : '#A1A1AA',
+                        backgroundColor: unreadNotificationCount > 0 ? '#D9741F' : '#A1A1AA',
                       }}
                     />
-                    <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: '#242024' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: '#24242C' }}>
                       {language === 'en'
                         ? `LIVE STORE ALERTS (${unreadNotificationCount} UNREAD)`
                         : `ቀጥታ ማሳወቂያዎች (${unreadNotificationCount})`}
@@ -14728,7 +14709,7 @@ export default function App() {
                   </View>
                   {unreadNotificationCount > 0 && (
                     <TouchableOpacity onPress={() => void markNotificationsRead()}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#57192C' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#B85D12' }}>
                         {language === 'en' ? 'Mark all read' : 'ሁሉንም አንብብ'}
                       </Text>
                     </TouchableOpacity>
@@ -14764,7 +14745,7 @@ export default function App() {
                             style={{
                               fontSize: 11,
                               fontWeight: '800',
-                              color: !notif.isRead ? '#70243A' : '#242024',
+                              color: !notif.isRead ? '#D9741F' : '#24242C',
                             }}
                           >
                             {!notif.isRead ? '● ' : ''}
@@ -14781,7 +14762,7 @@ export default function App() {
                               {language === 'en' ? notif.body : notif.bodyAm}
                             </Text>
                           )}
-                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#70243A', marginTop: 3 }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#D9741F', marginTop: 3 }}>
                             {notif.department && notif.department !== 'All' ? `${notif.department.toUpperCase()} · ` : ''}
                             {notif.orderId ? `${notif.orderId} · ` : ''}
                             Tap to open ›
@@ -15156,7 +15137,7 @@ export default function App() {
                                 <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#DC2626' }}>
                                   {language === 'en' ? 'Paid · Stock conflict · Review required' : 'ተከፍሏል · የክምችት ግጭት'} · #{ord.id}
                                 </Text>
-                                <Text style={{ fontSize: 13, fontWeight: '700', color: '#242024', fontVariant: ['tabular-nums'] }}>
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: '#24242C', fontVariant: ['tabular-nums'] }}>
                                   {ord.customerName} · ETB {ord.total.toLocaleString('en-US')}
                                 </Text>
                                 <Text style={{ fontSize: 11, color: '#52525B' }}>
@@ -15164,7 +15145,7 @@ export default function App() {
                                 </Text>
                                 <TouchableOpacity
                                   onPress={() => setStaffSection('orders')}
-                                  style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#70243A', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                  style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#24242C', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
                                 >
                                   <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
                                     {language === 'en' ? 'Review Order →' : 'ትዕዛዝ እይ →'}
@@ -15188,7 +15169,7 @@ export default function App() {
                                 {isOwnerUser ? (
                                   <View style={styles.staffActions}>
                                     <TouchableOpacity
-                                      style={[styles.primarySmallButton, { backgroundColor: '#166534', borderRadius: 6 }]}
+                                      style={[styles.primarySmallButton, { backgroundColor: '#1F7A4D', borderRadius: 6 }]}
                                       onPress={() => void approveProductOnServer(prod.id, 'approved')}
                                     >
                                       <Text style={styles.primarySmallButtonText}>✓ Approve</Text>
@@ -15201,7 +15182,7 @@ export default function App() {
                                     </TouchableOpacity>
                                   </View>
                                 ) : (
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#57192C', marginTop: 6 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#B85D12', marginTop: 6 }}>
                                     Waiting Owner Review
                                   </Text>
                                 )}
@@ -15228,7 +15209,7 @@ export default function App() {
                                 </Text>
                                 <View style={styles.staffActions}>
                                   <TouchableOpacity
-                                    style={[styles.primarySmallButton, { backgroundColor: '#166534', borderRadius: 6 }]}
+                                    style={[styles.primarySmallButton, { backgroundColor: '#1F7A4D', borderRadius: 6 }]}
                                     onPress={() => void verifyOrderPayment(ord.id, 'verified')}
                                   >
                                     <Text style={styles.primarySmallButtonText}>Confirm Payment</Text>
@@ -15319,7 +15300,7 @@ export default function App() {
                                     </Text>
                                     <Text style={styles.staffMeta}>
                                       {variant.size} · {variant.color} · Remaining:{' '}
-                                      <Text style={{ fontWeight: '800', color: variant.stock <= 0 ? '#DC2626' : '#57192C' }}>
+                                      <Text style={{ fontWeight: '800', color: variant.stock <= 0 ? '#DC2626' : '#B85D12' }}>
                                         {variant.stock}
                                       </Text>
                                     </Text>
@@ -15383,7 +15364,7 @@ export default function App() {
                             <Text style={styles.secondarySmallButtonText}>↻ Sync</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
-                            style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#70243A' }]}
+                            style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#24242C' }]}
                             onPress={() => setShowTaskCreator((prev) => !prev)}
                           >
                             <Text style={styles.primarySmallButtonText}>
@@ -15501,13 +15482,13 @@ export default function App() {
                             style={[
                               styles.miniChip,
                               { borderRadius: 6 },
-                              workspaceDeptFilter === dep && { backgroundColor: '#F0E4E7', borderColor: '#70243A' },
+                              workspaceDeptFilter === dep && { backgroundColor: '#FEF3E8', borderColor: '#D9741F' },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.miniChipText,
-                                workspaceDeptFilter === dep && { color: '#70243A' },
+                                workspaceDeptFilter === dep && { color: '#D9741F' },
                               ]}
                             >
                               {dep}
@@ -15535,12 +15516,12 @@ export default function App() {
                                 : '#F4F4F5';
                         const statusColor =
                           tk.status === 'completed'
-                            ? '#166534'
+                            ? '#1F7A4D'
                             : tk.status === 'in_progress'
                               ? '#1D4ED8'
                               : tk.status === 'urgent' || tk.priority === 'urgent'
                                 ? '#DC2626'
-                                : '#242024';
+                                : '#24242C';
                         return (
                           <View key={tk.id} style={styles.adminSectionCard}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -15553,7 +15534,7 @@ export default function App() {
                                 </Text>
                               </TouchableOpacity>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#57192C' }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#B85D12' }}>
                                   {tk.priority.toUpperCase()} · {tk.department}
                                 </Text>
                                 <TouchableOpacity onPress={() => void deleteWorkspaceTask(tk.id)}>
@@ -15705,7 +15686,7 @@ export default function App() {
                                 marginTop: 6,
                                 borderWidth: 1,
                                 borderColor: COLORS.line,
-                                backgroundColor: '#FAF7F2',
+                                backgroundColor: '#FAF8F5',
                                 padding: 6,
                                 borderRadius: 2,
                               }}
@@ -15756,7 +15737,7 @@ export default function App() {
                           order.paymentStatus !== 'gateway_verified' && (
                             <View style={styles.staffActions}>
                               <TouchableOpacity
-                                style={[styles.primarySmallButton, { backgroundColor: '#166534' }]}
+                                style={[styles.primarySmallButton, { backgroundColor: '#1F7A4D' }]}
                                 onPress={() => void verifyOrderPayment(order.id, 'verified')}
                               >
                                 <Text style={styles.primarySmallButtonText}>
@@ -15814,13 +15795,114 @@ export default function App() {
                           </View>
                         )}
                         {order.status === 'out-for-delivery' && (
-                          <View style={styles.staffActions}>
-                            <TouchableOpacity
-                              style={styles.primarySmallButton}
-                              onPress={() => void updateOrderStatus(order.id, 'completed')}
-                            >
-                              <Text style={styles.primarySmallButtonText}>{t.completeOrder}</Text>
-                            </TouchableOpacity>
+                          <View style={{ marginTop: 8, gap: 8 }}>
+                            {order.deliveryPinRequired ? (
+                              <View
+                                style={{
+                                  backgroundColor: COLORS.goldSoft,
+                                  borderWidth: 1,
+                                  borderColor: COLORS.goldBorder,
+                                  borderRadius: 8,
+                                  padding: 9,
+                                  gap: 6,
+                                }}
+                              >
+                                <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.ink }}>
+                                  {language === 'en'
+                                    ? '4-Digit Customer Delivery PIN Required'
+                                    : 'የደንበኛው ባለ 4 አሃዝ የመረከቢያ ፒን ያስፈልጋል'}
+                                </Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <TextInput
+                                    value={staffDeliveryPins[order.id] ?? ''}
+                                    onChangeText={(txt) =>
+                                      setStaffDeliveryPins((prev) => ({
+                                        ...prev,
+                                        [order.id]: txt.replace(/\D/g, '').slice(0, 4),
+                                      }))
+                                    }
+                                    keyboardType="number-pad"
+                                    maxLength={4}
+                                    placeholder="0000"
+                                    placeholderTextColor={COLORS.subtle}
+                                    style={{
+                                      width: 92,
+                                      borderWidth: 1,
+                                      borderColor: COLORS.lineStrong,
+                                      borderRadius: 6,
+                                      backgroundColor: COLORS.white,
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 7,
+                                      fontSize: 15,
+                                      fontWeight: '800',
+                                      letterSpacing: 3,
+                                      color: COLORS.ink,
+                                      textAlign: 'center',
+                                    }}
+                                  />
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.primarySmallButton,
+                                      { backgroundColor: COLORS.emerald },
+                                    ]}
+                                    onPress={() => {
+                                      const pin = (staffDeliveryPins[order.id] ?? '').trim();
+                                      if (!/^\d{4}$/.test(pin)) {
+                                        Alert.alert(
+                                          language === 'en' ? 'PIN Required' : 'ፒን ያስፈልጋል',
+                                          language === 'en'
+                                            ? 'Ask the customer for their 4-digit delivery PIN before marking delivered.'
+                                            : 'ትዕዛዙን ከማጠናቀቅዎ በፊት የደንበኛውን ባለ 4 አሃዝ ፒን ያስገቡ።',
+                                        );
+                                        return;
+                                      }
+                                      void updateOrderStatus(order.id, 'completed', { deliveryPin: pin });
+                                    }}
+                                  >
+                                    <Text style={styles.primarySmallButtonText}>
+                                      {language === 'en' ? 'Verify PIN & Complete' : 'ፒን አረጋግጥ'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  {isOwnerUser && (
+                                    <TouchableOpacity
+                                      style={styles.secondarySmallButton}
+                                      onPress={() => {
+                                        Alert.alert(
+                                          language === 'en' ? 'Owner PIN Override' : 'የባለቤት ፒን ማለፊያ',
+                                          language === 'en'
+                                            ? `Mark order #${order.id} delivered without the customer PIN? This action is recorded in the audit log.`
+                                            : `ትዕዛዝ #${order.id} ያለ ደንበኛ ፒን ተጠናቋል ይባል? ይህ በኦዲት መዝገብ ይቀመጣል።`,
+                                          [
+                                            { text: language === 'en' ? 'Cancel' : 'ሰርዝ', style: 'cancel' },
+                                            {
+                                              text: language === 'en' ? 'Override & Complete' : 'አለፍና አጠናቅቅ',
+                                              style: 'destructive',
+                                              onPress: () =>
+                                                void updateOrderStatus(order.id, 'completed', {
+                                                  bypassDeliveryPin: true,
+                                                }),
+                                            },
+                                          ],
+                                        );
+                                      }}
+                                    >
+                                      <Text style={styles.secondarySmallButtonText}>
+                                        {language === 'en' ? 'Owner Override' : 'ያለ ፒን (ባለቤት)'}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  )}
+                                </View>
+                              </View>
+                            ) : (
+                              <View style={styles.staffActions}>
+                                <TouchableOpacity
+                                  style={styles.primarySmallButton}
+                                  onPress={() => void updateOrderStatus(order.id, 'completed')}
+                                >
+                                  <Text style={styles.primarySmallButtonText}>{t.completeOrder}</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
                           </View>
                         )}
                       </View>
@@ -15842,7 +15924,7 @@ export default function App() {
                           <Text style={styles.staffMeta}>{msg.contact}</Text>
                           {msg.orderId ? (
                             <TouchableOpacity onPress={() => setFocusedOrderId(msg.orderId!)}>
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#70243A', textDecorationLine: 'underline' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#D9741F', textDecorationLine: 'underline' }}>
                                 Order: {msg.orderId} ↗
                               </Text>
                             </TouchableOpacity>
@@ -16193,7 +16275,7 @@ export default function App() {
                             style={{
                               fontSize: 10.5,
                               fontWeight: '800',
-                              color: wl.status === 'notified' ? '#166534' : '#70243A',
+                              color: wl.status === 'notified' ? '#1F7A4D' : '#D9741F',
                             }}
                           >
                             {wl.status.toUpperCase()}
@@ -16772,7 +16854,7 @@ export default function App() {
                             <Text style={styles.staffCardTitle}>
                               {st.name}
                             </Text>
-                            <Text style={{ fontSize: 11, color: '#57192C', fontWeight: '700', marginTop: 1 }}>
+                            <Text style={{ fontSize: 11, color: '#B85D12', fontWeight: '700', marginTop: 1 }}>
                               {st.jobTitle || st.role.toUpperCase()} · {st.department ?? 'Operations'} · {st.assignedBranch}
                             </Text>
                           </View>
@@ -16784,7 +16866,7 @@ export default function App() {
                               borderRadius: 6,
                             }}
                           >
-                            <Text style={{ fontSize: 10, fontWeight: '800', color: st.active !== false ? '#166534' : '#DC2626' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: st.active !== false ? '#1F7A4D' : '#DC2626' }}>
                               {st.active !== false ? 'ACTIVE' : 'SUSPENDED'}
                             </Text>
                           </View>
@@ -17057,7 +17139,7 @@ export default function App() {
                           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                             <Text style={styles.adminCardTitle}>Physical Store Branches ({storeLocs.length})</Text>
                             <TouchableOpacity
-                              style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#70243A' }]}
+                              style={[styles.primarySmallButton, { borderRadius: 6, backgroundColor: '#24242C' }]}
                               onPress={addPhysicalBranch}
                             >
                               <Text style={styles.primarySmallButtonText}>+ Add Branch</Text>
@@ -17072,7 +17154,7 @@ export default function App() {
                                   borderWidth: 1,
                                   borderColor: COLORS.line,
                                   borderRadius: 8,
-                                  backgroundColor: '#FAF7F2',
+                                  backgroundColor: '#FAF8F5',
                                   marginBottom: 8,
                                   overflow: 'hidden',
                                 }}
@@ -17087,7 +17169,7 @@ export default function App() {
                                       {[loc.buildingFloor, loc.shopNumber, loc.cityArea].filter(Boolean).join(' · ')}
                                     </Text>
                                   </View>
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#70243A' }}>{isOpen ? 'Hide ▴' : 'Edit ▾'}</Text>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#D9741F' }}>{isOpen ? 'Hide ▴' : 'Edit ▾'}</Text>
                                 </TouchableOpacity>
                                 {isOpen && (
                                   <View style={{ padding: 10, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: COLORS.line }}>
@@ -17224,7 +17306,7 @@ export default function App() {
                           >
                             <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.ink }}>{area}</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#57192C' }}>ETB {fee}</Text>
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#B85D12' }}>ETB {fee}</Text>
                               <TouchableOpacity
                                 onPress={() => {
                                   const nextRates = { ...(dp.areaRates ?? {}) };
@@ -17339,8 +17421,8 @@ export default function App() {
                                 marginTop: 10,
                                 padding: 10,
                                 borderWidth: 1,
-                                borderColor: enabled ? '#E4CDD3' : COLORS.line,
-                                backgroundColor: enabled ? '#F0E4E7' : '#FAF7F2',
+                                borderColor: enabled ? '#ECE8E2' : COLORS.line,
+                                backgroundColor: enabled ? '#FEF3E8' : '#FAF8F5',
                                 borderRadius: 8,
                               }}
                             >
@@ -17349,7 +17431,7 @@ export default function App() {
                                 <TouchableOpacity
                                   onPress={() => toggleMethodActive(pm.id)}
                                   style={{
-                                    backgroundColor: enabled ? '#166534' : '#E5E7EB',
+                                    backgroundColor: enabled ? '#1F7A4D' : '#E5E7EB',
                                     paddingHorizontal: 10,
                                     paddingVertical: 4,
                                     borderRadius: 999,
@@ -17686,13 +17768,13 @@ export default function App() {
                           </TouchableOpacity>
                           {isOwnerUser && (
                             <TouchableOpacity
-                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#70243A', backgroundColor: '#F0E4E7' }]}
+                              style={[styles.secondarySmallButton, { borderRadius: 6, borderColor: '#D9741F', backgroundColor: '#FEF3E8' }]}
                               onPress={() => {
                                 setStaffSection('audit');
                                 void loadAuditReport();
                               }}
                             >
-                              <Text style={[styles.secondarySmallButtonText, { color: '#70243A' }]}>
+                              <Text style={[styles.secondarySmallButtonText, { color: '#D9741F' }]}>
                                 Project Audit &amp; Upgrade Center
                               </Text>
                             </TouchableOpacity>
@@ -17716,7 +17798,7 @@ export default function App() {
                 <View style={{ gap: 12 }}>
                   <View style={styles.adminSectionCard}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A', letterSpacing: 0.6 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#D9741F', letterSpacing: 0.6 }}>
                         OWNER-ONLY CONFIDENTIAL
                       </Text>
                       <TouchableOpacity
@@ -17758,7 +17840,7 @@ export default function App() {
                       </>
                     ) : auditReportLoading ? (
                       <View style={{ paddingVertical: 16, alignItems: 'center' }}>
-                        <ActivityIndicator color="#70243A" />
+                        <ActivityIndicator color="#D9741F" />
                         <Text style={[styles.staffMeta, { marginTop: 6 }]}>Loading Owner audit report…</Text>
                       </View>
                     ) : (
@@ -17810,7 +17892,7 @@ export default function App() {
                             <View key={row.id} style={styles.adminSectionCard}>
                               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <Text style={[styles.staffCardTitle, { flex: 1 }]}>{row.category}</Text>
-                                <Text style={{ fontWeight: '800', fontSize: 13, color: row.score >= 75 ? '#166534' : row.score >= 55 ? '#70243A' : '#DC2626' }}>
+                                <Text style={{ fontWeight: '800', fontSize: 13, color: row.score >= 75 ? '#1F7A4D' : row.score >= 55 ? '#D9741F' : '#DC2626' }}>
                                   {row.score}/100
                                 </Text>
                               </View>
@@ -17832,7 +17914,7 @@ export default function App() {
                               <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
                                 State: {gap.currentState}
                               </Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#24242C' }]}>
                                 Fix: {gap.recommendedFix}
                               </Text>
                             </View>
@@ -17850,7 +17932,7 @@ export default function App() {
                           </View>
                           {auditReportData.customerProfileSpec.capabilities.map((cap, idx) => (
                             <View key={`aud-cp-${idx}`} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#D9741F' }}>
                                 {cap.releaseTarget} · {cap.currentState}
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{cap.capability}</Text>
@@ -17878,7 +17960,7 @@ export default function App() {
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{row.area}</Text>
                               <Text style={[styles.staffMeta, { marginTop: 4 }]}>Web: {row.webState}</Text>
                               <Text style={[styles.staffMeta, { marginTop: 2 }]}>Expo: {row.expoState}</Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, color: '#242024' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, color: '#24242C' }]}>
                                 Action: {row.recommendation}
                               </Text>
                             </View>
@@ -17898,14 +17980,14 @@ export default function App() {
                               <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17 }]}>
                                 Cause: {tf.rootCause}
                               </Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#24242C' }]}>
                                 Fix: {tf.remediation}
                               </Text>
                             </View>
                           ))}
                           {auditReportData.discoveredFeatures.map((df) => (
                             <View key={df.id} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#D9741F' }}>
                                 DISCOVERED · {df.tier.toUpperCase()} ({df.priority})
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{df.title}</Text>
@@ -17921,11 +18003,11 @@ export default function App() {
                         <View style={{ gap: 8 }}>
                           {auditReportData.upgradeRoadmap.map((ph) => (
                             <View key={ph.phaseNumber} style={styles.adminSectionCard}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#70243A' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#D9741F' }}>
                                 PHASE {ph.phaseNumber} · {ph.priority.toUpperCase()} · {ph.layers.join(', ')}
                               </Text>
                               <Text style={[styles.staffCardTitle, { marginTop: 4 }]}>{ph.title}</Text>
-                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#242024' }]}>
+                              <Text style={[styles.staffMeta, { marginTop: 4, lineHeight: 17, color: '#24242C' }]}>
                                 {ph.objective}
                               </Text>
                               <Text style={[styles.kpiSub, { marginTop: 4 }]}>
@@ -17941,7 +18023,7 @@ export default function App() {
                           <View style={styles.adminSectionCard}>
                             <Text style={styles.adminCardTitle}>Test Results &amp; Unverified Areas</Text>
                             {auditReportData.testResultsAndLimitations.verifiedCommands.map((vc, idx) => (
-                              <Text key={`vc-${idx}`} style={[styles.staffMeta, { marginTop: 4, color: '#166534' }]}>
+                              <Text key={`vc-${idx}`} style={[styles.staffMeta, { marginTop: 4, color: '#1F7A4D' }]}>
                                 ✓ {vc.command}: {vc.result}
                               </Text>
                             ))}
@@ -17961,8 +18043,8 @@ export default function App() {
               {staffSection === 'profile' && (
                 <View style={{ gap: 12 }}>
                   {/* Executive Identity Banner */}
-                  <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4CDD3', borderRadius: 12, overflow: 'hidden' }}>
-                    <View style={{ height: 4, backgroundColor: '#70243A' }} />
+                  <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE8E2', borderRadius: 12, overflow: 'hidden' }}>
+                    <View style={{ height: 4, backgroundColor: '#D9741F' }} />
                     <View style={{ padding: 14, gap: 12 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                         <TouchableOpacity
@@ -17973,25 +18055,25 @@ export default function App() {
                           {currentUser?.avatarUrl ? (
                             <Image
                               source={resolveImageSource(currentUser.avatarUrl, apiBaseUrl)}
-                              style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#E4CDD3' }}
+                              style={{ width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#ECE8E2' }}
                               resizeMode="cover"
                             />
                           ) : (
-                            <View style={{ width: 68, height: 68, borderRadius: 10, backgroundColor: '#70243A', alignItems: 'center', justifyContent: 'center' }}>
-                              <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                            <View style={{ width: 68, height: 68, borderRadius: 10, backgroundColor: '#24242C', alignItems: 'center', justifyContent: 'center' }}>
+                              <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800' }}>
                                 {(profileName || currentUser?.name || 'BL').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
                               </Text>
                             </View>
                           )}
-                          <View style={{ position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 7, backgroundColor: '#242024', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                          <View style={{ position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 7, backgroundColor: '#24242C', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
                             <Text style={{ color: '#FFFFFF', fontSize: 11 }}>📷</Text>
                           </View>
                         </TouchableOpacity>
                         <View style={{ flex: 1 }}>
-                          <Text numberOfLines={1} style={{ fontSize: 20, fontWeight: '700', color: '#242024', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                          <Text numberOfLines={1} style={{ fontSize: 20, fontWeight: '700', color: '#24242C' }}>
                             {profileName || currentUser?.name || 'Admin'}
                           </Text>
-                          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#70243A', marginTop: 2 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: '#D9741F', marginTop: 2 }}>
                             {profileJobTitle || (isOwnerUser ? 'Store Owner' : 'Branch Merchant')}
                             {' · '}
                             {currentUser?.assignedBranch === 'All' ? (language === 'en' ? 'All Shops' : 'ሁሉም') : `Belika ${currentUser?.assignedBranch}`}
@@ -18011,9 +18093,9 @@ export default function App() {
                             setCustomerHubTab('overview');
                             setShowAuthModal(true);
                           }}
-                          style={{ flex: 1, borderWidth: 1, borderColor: '#E7E1DA', backgroundColor: '#FAF7F2', borderRadius: 8, paddingVertical: 9, alignItems: 'center' }}
+                          style={{ flex: 1, borderWidth: 1, borderColor: '#E7E1DA', backgroundColor: '#FAF8F5', borderRadius: 8, paddingVertical: 9, alignItems: 'center' }}
                         >
-                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#242024' }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#24242C' }}>
                             {language === 'en' ? 'Personal Shopping Mode →' : 'የግል ግዢ ሁኔታ →'}
                           </Text>
                         </TouchableOpacity>
@@ -18081,7 +18163,7 @@ export default function App() {
 
                     <TouchableOpacity
                       disabled={profileSaving}
-                      style={[styles.primaryButton, { borderRadius: 8, backgroundColor: '#242024', opacity: profileSaving ? 0.6 : 1 }]}
+                      style={[styles.primaryButton, { borderRadius: 8, backgroundColor: '#24242C', opacity: profileSaving ? 0.6 : 1 }]}
                       onPress={() => void changeProfilePassword()}
                     >
                       <Text style={styles.primaryButtonText}>{language === 'en' ? 'Update Password' : 'የይለፍ ቃል ቀይር'}</Text>
@@ -18098,7 +18180,7 @@ export default function App() {
                         ? ['All branches (Men, Women, Kids)', 'Approve & publish catalog items', 'Verify bank, Telebirr & Chapa payments', 'Manage staff roles & permissions', 'Configure store banks, hero & promos', 'Export CSV reports & audit downloads']
                         : Object.entries(currentUser?.permissions ?? {}).filter(([, ok]) => Boolean(ok)).map(([perm]) => perm.replace(/_/g, ' '))
                       ).map((cap) => (
-                        <Text key={`st-cap-${cap}`} style={{ fontSize: 12, color: '#242024', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
+                        <Text key={`st-cap-${cap}`} style={{ fontSize: 12, color: '#24242C', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#F1ECE6' }}>
                           ✓  {cap}
                         </Text>
                       ))}
@@ -18188,18 +18270,18 @@ export default function App() {
                         style={{
                           marginTop: 10,
                           borderWidth: 1,
-                          borderColor: '#E4CDD3',
-                          backgroundColor: '#F0E4E7',
+                          borderColor: '#ECE8E2',
+                          backgroundColor: '#FEF3E8',
                           padding: 10,
                           gap: 6,
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#70243A' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#D9741F' }}>
                           {language === 'en'
                             ? 'AI Server Not Connected to Expo Go'
                             : 'የAI ሰርቨር ከExpo Go ጋር አልተገናኘም'}
                         </Text>
-                        <Text style={{ fontSize: 11, color: '#70243A', lineHeight: 16 }}>
+                        <Text style={{ fontSize: 11, color: '#D9741F', lineHeight: 16 }}>
                           {language === 'en'
                             ? 'This AI Studio preview URL is behind Google login/cookie checks. Paste a public Cloud Run URL below (or run AI photo upload in Chrome Web Preview).'
                             : 'ይህ የAI Studio ሊንክ የGoogle መግቢያ ይጠይቃል። የCloud Run URL ከታች ያስገቡ ወይም በChrome Web Preview ይጠቀሙ።'}
@@ -19003,7 +19085,7 @@ export default function App() {
                                             style={{
                                               fontSize: 12,
                                               fontWeight: '700',
-                                              color: sizeTotalStock > 0 ? '#166534' : COLORS.crimson,
+                                              color: sizeTotalStock > 0 ? '#1F7A4D' : COLORS.crimson,
                                             }}
                                           >
                                             Total: {sizeTotalStock}

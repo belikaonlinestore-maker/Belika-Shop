@@ -193,7 +193,7 @@ export type StaffDepartment =
 
 export const STAFF_DEPARTMENTS: StaffDepartment[] = [
   'Operations',
-  'Customer Support',
+  'Support',
   'Inventory',
   'Finance',
   'Marketing',

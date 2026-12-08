@@ -247,7 +247,7 @@ export const COPY = {
 export const COLORS = {
   ivory: '#FAF8F5',
   forest: '#1F7A4D',
-  forestSoft: '#166534',
+  forestSoft: '#1F7A4D',
   ink: '#24242C',
   terracotta: '#D9741F',
   crimson: '#DC2626',

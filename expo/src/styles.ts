@@ -481,7 +481,6 @@ export const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     lineHeight: 24,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   heroMobileSubtitle: {
     marginTop: 4,
@@ -623,7 +622,6 @@ export const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     lineHeight: 22,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   heroSplitSubtitle: {
     marginTop: 5,
@@ -820,7 +818,6 @@ export const styles = StyleSheet.create({
     fontSize: 27,
     fontWeight: '700',
     lineHeight: 33,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   bannerText: { color: '#E5E5E0', fontSize: 13, marginTop: 10, lineHeight: 20 },
   bannerButton: {
@@ -862,7 +859,6 @@ export const styles = StyleSheet.create({
     fontSize: 23,
     fontWeight: '700',
     lineHeight: 28,
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   bannerTextCompact: {
     color: 'rgba(255,255,255,0.86)',
@@ -1032,7 +1028,6 @@ export const styles = StyleSheet.create({
     color: COLORS.ink,
     fontSize: 20,
     fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   feedHeadingRow: {
     flexDirection: 'row',
@@ -2124,7 +2119,6 @@ export const styles = StyleSheet.create({
     color: COLORS.ink,
     fontSize: 20,
     fontWeight: '800',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     marginTop: 2,
     marginBottom: 10,
   },
@@ -3991,7 +3985,6 @@ export const styles = StyleSheet.create({
     color: COLORS.ink,
     fontSize: 18,
     fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   newArrivalsShelfSub: {
     color: COLORS.muted,
