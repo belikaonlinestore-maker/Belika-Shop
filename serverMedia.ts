@@ -68,71 +68,28 @@ async function putObjectToR2(
   contentType: string,
   cacheControl = 'public, max-age=31536000, immutable',
 ): Promise<string> {
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const dateStamp = amzDate.slice(0, 8);
-  const region = 'eu-west-1';
-  const service = 's3';
-  const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i); const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(cfg.accountId) ? cfg.accountId : 'wjxbuazbuluzwptoecbg'); const host = `${projectRef}.storage.supabase.co`;
+  const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
+  const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(cfg.accountId) ? cfg.accountId : 'wjxbuazbuluzwptoecbg');
   const cleanKey = objectKey.replace(/^\/+/, '');
-  const canonicalUri = `/storage/v1/s3/${encodeURIComponent(cfg.bucket)}/${cleanKey
-    .split('/')
-    .map((seg) => encodeURIComponent(seg))
-    .join('/')}`;
-  const payloadHash = sha256Hex(body);
+  const encodedPath = cleanKey.split('/').map((s) => encodeURIComponent(s)).join('/');
+  const endpoint = `https://${projectRef}.supabase.co/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${encodedPath}`;
 
-  const canonicalHeaders =
-    `content-type:${contentType}\n` +
-    `host:${host}\n` +
-    `x-amz-content-sha256:${payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
-
-  const canonicalRequest = [
-    'PUT',
-    canonicalUri,
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join('\n');
-
-  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n');
-
-  const kDate = hmacSha256(`AWS4${cfg.secretAccessKey}`, dateStamp);
-  const kRegion = hmacSha256(kDate, region);
-  const kService = hmacSha256(kRegion, service);
-  const kSigning = hmacSha256(kService, 'aws4_request');
-  const signature = crypto
-    .createHmac('sha256', kSigning)
-    .update(stringToSign, 'utf8')
-    .digest('hex');
-
-  const authorization =
-    `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, ` +
-    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
-
-  const endpoint = `https://${host}${canonicalUri}`;
   const res = await fetch(endpoint, {
-    method: 'PUT',
+    method: 'POST',
     signal: AbortSignal.timeout(15_000),
     headers: {
+      Authorization: `Bearer ${cfg.secretAccessKey}`,
+      apikey: cfg.secretAccessKey,
       'Content-Type': contentType,
-            'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-      Authorization: authorization,
+      'x-upsert': 'true',
+      'cache-control': '31536000',
     },
     body: new Uint8Array(body),
   });
 
   if (!res.ok) {
-    const errBody = await res.text().catch(() => ""); throw new Error(`R2 upload failed (${res.status}) [${host}${canonicalUri}]: ${errBody.slice(0, 300)}`);
+    const errBody = await res.text().catch(() => '');
+    throw new Error(`Supabase Storage upload failed (${res.status}): ${errBody.slice(0, 300)}`);
   }
   return `${cfg.publicUrl}/${cleanKey}`;
 }
@@ -334,6 +291,7 @@ export class BelikaMediaStore {
     }
   }
 }
+
 
 
 
