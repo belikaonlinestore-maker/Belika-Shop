@@ -73,7 +73,7 @@ async function putObjectToR2(
   const dateStamp = amzDate.slice(0, 8);
   const region = 'eu-west-1';
   const service = 's3';
-  const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i); const projectRef = refMatch ? refMatch[1] : cfg.accountId; const host = `${projectRef}.storage.supabase.co`;
+  const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i); const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(cfg.accountId) ? cfg.accountId : 'wjxbuazbuluzwptoecbg'); const host = `${projectRef}.storage.supabase.co`;
   const cleanKey = objectKey.replace(/^\/+/, '');
   const canonicalUri = `/storage/v1/s3/${encodeURIComponent(cfg.bucket)}/${cleanKey
     .split('/')
@@ -132,7 +132,7 @@ async function putObjectToR2(
   });
 
   if (!res.ok) {
-    const errBody = await res.text().catch(() => ""); throw new Error(`R2 upload failed (${res.status}): ${errBody.slice(0, 300)}`);
+    const errBody = await res.text().catch(() => ""); throw new Error(`R2 upload failed (${res.status}) [${host}${canonicalUri}]: ${errBody.slice(0, 300)}`);
   }
   return `${cfg.publicUrl}/${cleanKey}`;
 }
@@ -334,5 +334,6 @@ export class BelikaMediaStore {
     }
   }
 }
+
 
 
