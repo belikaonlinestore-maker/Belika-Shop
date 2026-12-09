@@ -124,8 +124,7 @@ async function putObjectToR2(
     signal: AbortSignal.timeout(15_000),
     headers: {
       'Content-Type': contentType,
-      'Cache-Control': cacheControl,
-      'x-amz-content-sha256': payloadHash,
+            'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
       Authorization: authorization,
     },
@@ -133,7 +132,7 @@ async function putObjectToR2(
   });
 
   if (!res.ok) {
-    throw new Error(`R2 upload failed with status ${res.status}`);
+    const errBody = await res.text().catch(() => ""); throw new Error(`R2 upload failed (${res.status}): ${errBody.slice(0, 300)}`);
   }
   return `${cfg.publicUrl}/${cleanKey}`;
 }
@@ -335,3 +334,4 @@ export class BelikaMediaStore {
     }
   }
 }
+
