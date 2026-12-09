@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abel Fashion — Demo Store</title>
+<style>
+:root{--ink:#201d1b;--muted:#77716b;--paper:#faf8f5;--card:#fff;--line:#e9e2da;--accent:#a66b48;--dark:#27211e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+.demo{background:#292421;color:#fff;text-align:center;padding:8px 12px;font-size:12px;letter-spacing:.04em}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px clamp(16px,5vw,64px);border-bottom:1px solid var(--line);background:#fff}
+.brand{font-family:Georgia,serif;font-size:28px;letter-spacing:.12em;font-weight:bold}.sub{font-size:10px;letter-spacing:.24em;color:var(--muted)}
+.actions{display:flex;gap:10px}.btn{border:1px solid var(--line);background:white;color:var(--ink);padding:11px 15px;border-radius:4px;font-weight:650;cursor:pointer}.btn.dark{background:var(--dark);color:#fff;border-color:var(--dark)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.hero{padding:60px clamp(18px,7vw,90px);background:linear-gradient(110deg,#e9ded2,#f7f1ea 55%,#d8c4b2);display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
+.kicker{text-transform:uppercase;letter-spacing:.22em;font-size:11px;color:#72543f}.hero h1{font:clamp(38px,6vw,68px)/1.04 Georgia,serif;margin:14px 0}.hero p{color:#655c54;max-width:480px}.hero-art{min-height:260px;border-radius:50% 50% 5px 5px;background:linear-gradient(140deg,#a88b75,#ead9c8 48%,#725b4d);display:grid;place-items:center;color:#fff;font:italic 32px Georgia;box-shadow:inset 0 0 0 14px #ffffff22}
+main{max-width:1180px;margin:auto;padding:34px 20px 80px}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:24px}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tab{border:0;background:transparent;padding:9px 14px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}.tab.active{color:var(--ink);border-color:var(--accent);font-weight:700}input,textarea{font:inherit;border:1px solid var(--line);border-radius:4px;padding:12px;background:white;min-width:0}.search{width:min(300px,100%)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}.product{background:var(--card);border:1px solid var(--line);padding:10px}.photo{height:235px;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,#eee4da,#d5c2b2);color:#705846;font:italic 22px Georgia}.photo span{font-size:64px;opacity:.75}.product h3{font:19px Georgia;margin:12px 0 4px}.meta{font-size:12px;color:var(--muted)}.price{font-weight:750;margin:8px 0 12px}.product .btn{width:100%}
+.section-title{font:30px Georgia;margin:0 0 6px}.hint{color:var(--muted);font-size:13px;margin:0 0 22px}
+footer{padding:32px 20px;background:#27211e;color:#f8f3ee;text-align:center}footer p{color:#c9beb5;font-size:13px}
+.scrim{display:none;position:fixed;inset:0;background:#0008;z-index:5}.scrim.open{display:block}.drawer{position:fixed;z-index:6;right:0;top:0;height:100%;width:min(440px,100%);background:#fff;padding:24px;transform:translateX(105%);transition:.22s;overflow:auto}.drawer.open{transform:none}.drawer-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:14px}.cartline{display:grid;grid-template-columns:1fr auto;gap:8px;padding:16px 0;border-bottom:1px solid var(--line)}.qty{display:flex;align-items:center;gap:8px}.qty button{width:28px;height:28px;background:#f4eee8;border:0;cursor:pointer}.total{display:flex;justify-content:space-between;font-size:18px;font-weight:800;padding:20px 0}.drawer .btn{width:100%;margin-top:10px}.empty{color:var(--muted);padding:30px 0;text-align:center}.notice{font-size:12px;color:#766c64;background:#f7f2ed;padding:12px;border-radius:4px;margin-top:14px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1fr}.hero-art{min-height:170px}}
+@media(max-width:480px){header{padding:15px}.brand{font-size:22px}.btn{padding:10px}.grid{gap:12px}.photo{height:170px}.product{padding:8px}.hero{padding:42px 20px}}
+</style>
+</head>
+<body>
+<div class="demo">DEMO STORE · SAMPLE PRODUCTS · NO REAL ORDERS OR PAYMENTS</div>
+<header><div><div class="brand">ABEL FASHION</div><div class="sub">DRESS YOUR MOMENT</div></div><div class="actions"><button class="btn" id="cartBtn">Bag <span id="count">0</span></button></div></header>
+<section class="hero"><div><div class="kicker">New season · Addis Ababa</div><h1>Everyday style.<br>Made memorable.</h1><p>Discover considered pieces for work, weekends and everything in between. Browse our sample collection below.</p><button class="btn dark" onclick="document.getElementById('collection').scrollIntoView({behavior:'smooth'})">Explore collection</button></div><div class="hero-art">ABEL<br>FASHION</div></section>
+<main id="collection"><h2 class="section-title">The collection</h2><p class="hint">A sample storefront showing how a customer's branded shop can look.</p>
+<div class="toolbar"><div class="tabs" id="tabs"><button class="tab active" data-cat="All">All</button><button class="tab" data-cat="Women">Women</button><button class="tab" data-cat="Men">Men</button><button class="tab" data-cat="Accessories">Accessories</button></div><input class="search" id="search" placeholder="Search products…" aria-label="Search products"></div>
+<div class="grid" id="products"></div></main>
+<footer><div class="brand">ABEL FASHION</div><p>Sample boutique · Bole, Addis Ababa</p><p>Demo contact details only — replace with the real business information before launch.</p></footer>
+<div class="scrim" id="scrim"></div><aside class="drawer" id="drawer" aria-label="Shopping bag"><div class="drawer-head"><h2>Your bag</h2><button class="btn" id="close">Close</button></div><div id="cartLines"></div><div class="total"><span>Subtotal</span><span id="subtotal">ETB 0</span></div><button class="btn dark" id="checkout">Continue to order</button><div class="notice">Demo only: checkout does not send an order, contact a shop, or process payment. A real customer deployment needs the owner's verified phone number and connected order backend.</div></aside>
+<script>
+const items=[
+{id:1,name:"Classic Linen Shirt",cat:"Men",price:1850,art:"✦",desc:"Lightweight everyday layer"},
+{id:2,name:"Soft Tailored Dress",cat:"Women",price:3200,art:"✧",desc:"A refined day-to-evening look"},
+{id:3,name:"Essential Sneakers",cat:"Men",price:4200,art:"◈",desc:"Clean profile, everyday comfort"},
+{id:4,name:"Structured Everyday Bag",cat:"Accessories",price:2600,art:"◇",desc:"Room for all the essentials"},
+{id:5,name:"Relaxed Cotton Set",cat:"Women",price:2950,art:"✦",desc:"Easy comfort with a polished finish"},
+{id:6,name:"Minimal Leather Belt",cat:"Accessories",price:950,art:"⌁",desc:"A simple finishing detail"},
+{id:7,name:"Weekend Polo",cat:"Men",price:1650,art:"✧",desc:"An easy wardrobe staple"},
+{id:8,name:"Modern Occasion Blouse",cat:"Women",price:2250,art:"◇",desc:"A versatile statement piece"}
+];
+const bag={};let category="All";
+const fmt=n=>"ETB "+n.toLocaleString("en-US");
+function render(){const q=document.getElementById("search").value.toLowerCase();const list=items.filter(p=>(category==="All"||p.cat===category)&&(p.name+" "+p.desc).toLowerCase().includes(q));document.getElementById("products").innerHTML=list.map(p=>'<article class="product"><div class="photo"><span>'+p.art+'</span></div><div class="meta">'+p.cat+'</div><h3>'+p.name+'</h3><div class="meta">'+p.desc+'</div><div class="price">'+fmt(p.price)+'</div><button class="btn dark" onclick="add('+p.id+')">Add to bag</button></article>').join("")||'<div class="empty">No matching products.</div>';renderBag()}
+function add(id){bag[id]=(bag[id]||0)+1;renderBag()}
+function change(id,n){bag[id]=(bag[id]||0)+n;if(bag[id]<=0)delete bag[id];renderBag()}
+function renderBag(){const entries=Object.entries(bag);const count=entries.reduce((s,[,q])=>s+q,0);const sum=entries.reduce((s,[id,q])=>s+items.find(p=>p.id==id).price*q,0);document.getElementById("count").textContent=count;document.getElementById("subtotal").textContent=fmt(sum);document.getElementById("cartLines").innerHTML=entries.length?entries.map(([id,q])=>{const p=items.find(x=>x.id==id);return '<div class="cartline"><div><strong>'+p.name+'</strong><div class="meta">'+fmt(p.price)+' each</div></div><div class="qty"><button onclick="change('+id+',-1)">−</button>'+q+'<button onclick="change('+id+',1)">+</button></div></div>'}).join(""):'<div class="empty">Your bag is empty. Add a product to get started.</div>'}
+function openBag(){document.getElementById("drawer").classList.add("open");document.getElementById("scrim").classList.add("open")}
+function closeBag(){document.getElementById("drawer").classList.remove("open");document.getElementById("scrim").classList.remove("open")}
+document.getElementById("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;category=b.dataset.cat;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));render()});
+document.getElementById("search").addEventListener("input",render);document.getElementById("cartBtn").onclick=openBag;document.getElementById("close").onclick=closeBag;document.getElementById("scrim").onclick=closeBag;
+document.getElementById("checkout").onclick=()=>alert("This is a demonstration only. A live store needs the customer's verified contact details, order API, hosting and payment/order workflow.");render();
+</script></body></html>
