@@ -3784,6 +3784,7 @@ export function InventoryUploadModule({
         receiptCopied={receiptCopied}
         handleCopyReceipt={handleCopyReceipt}
         handleShareReceipt={handleShareReceipt}
+        authToken={authToken}
       />
     </div>
   );

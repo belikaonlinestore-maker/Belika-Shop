@@ -586,7 +586,7 @@ async function handlePrivateBotMessage(
     if (/\bmen'?s?\b|suit|shirt/i.test(lowerText)) department = 'Men';
     else if (/\bkids?\b|child|boy|girl/i.test(lowerText)) department = 'Kids';
     else if (/\bwomen'?s?\b|kemis|dress/i.test(lowerText)) department = 'Women';
-    else if (linkedAccount?.department && linkedAccount.department !== 'All') {
+    else if (linkedAccount?.department) {
       department = linkedAccount.department;
     }
   }

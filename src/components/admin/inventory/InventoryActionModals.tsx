@@ -36,6 +36,7 @@ export interface InventoryActionModalsProps {
   receiptCopied: boolean;
   handleCopyReceipt: (sale: ShopSale) => Promise<void>;
   handleShareReceipt: (sale: ShopSale) => Promise<void>;
+  authToken?: string | null;
 }
 
 export function InventoryActionModals(props: InventoryActionModalsProps) {
@@ -60,6 +61,7 @@ export function InventoryActionModals(props: InventoryActionModalsProps) {
     receiptCopied,
     handleCopyReceipt,
     handleShareReceipt,
+    authToken,
   } = props;
   const t = COPY[language];
   return (
@@ -129,6 +131,7 @@ export function InventoryActionModals(props: InventoryActionModalsProps) {
         onDeleteProduct={handleDeleteProductInternal}
         onLoadIntoStudio={handleLoadIntoStudio}
         onApproveProduct={onApproveProduct}
+        authToken={authToken}
         onToast={onToast}
       />
 

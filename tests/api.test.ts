@@ -13,6 +13,7 @@ import {
   formatFooterBranchLines,
   sanitizeRealBranchField,
 } from '../shared/belikaDomain.ts';
+import { getTelegramWebhookSecret } from '../serverTelegram.ts';
 
 type AppContext = Awaited<ReturnType<typeof createApp>>;
 
@@ -4059,6 +4060,368 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(remainingDaysShort).toBeLessThanOrEqual(1.1);
   });
 });
+
+describe('Belika Store Free Telegram Integration (Bot, 3 Channels, Staff Ops, 2-Way Support, OTP Auth)', () => {
+  let ctx: AppContext;
+  let tempDir: string;
+  let originalFetch: typeof globalThis.fetch;
+  let originalBotToken: string | undefined;
+  let originalChatId: string | undefined;
+  let originalPasscode: string | undefined;
+  const fetchCalls: Array<{ url: string; body?: any; headers?: any }> = [];
+
+  beforeEach(async () => {
+    originalFetch = globalThis.fetch;
+    originalBotToken = process.env.TELEGRAM_BOT_TOKEN;
+    originalChatId = process.env.TELEGRAM_CHAT_ID;
+    originalPasscode = process.env.BELIKA_ADMIN_PASSCODE;
+
+    process.env.TELEGRAM_BOT_TOKEN = '123456789:TEST_TELEGRAM_BOT_TOKEN_ABCDEF';
+    process.env.TELEGRAM_CHAT_ID = '-5534286790';
+    process.env.BELIKA_ADMIN_PASSCODE = 'belika-test-pass-2026';
+
+    fetchCalls.length = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      let bodyJson: any = null;
+      if (typeof init?.body === 'string') {
+        try {
+          bodyJson = JSON.parse(init.body);
+        } catch {
+          bodyJson = init.body;
+        }
+      }
+      fetchCalls.push({ url, body: bodyJson, headers: init?.headers });
+
+      if (url.includes('/sendMessage') || url.includes('/sendPhoto') || url.includes('/sendMediaGroup')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            result: {
+              message_id: 88800 + fetchCalls.length,
+              chat: { id: bodyJson?.chat_id ?? -5534286790 },
+              text: bodyJson?.text ?? bodyJson?.caption ?? 'telegram-mock',
+            },
+          }),
+        } as any;
+      }
+      if (url.includes('/getFile')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            result: { file_id: 'test-file-id-123', file_path: 'photos/test-arrival.jpg' },
+          }),
+        } as any;
+      }
+      if (url.includes('/file/bot')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'image/jpeg', 'content-length': '24' }),
+          arrayBuffer: async () => Buffer.from('test-image-binary-data-1234'),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, result: [] }),
+      } as any;
+    }) as unknown as typeof globalThis.fetch;
+
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-tg-test-'));
+    ctx = await createApp({
+      dbPath: path.join(tempDir, 'test.sqlite'),
+      attachVite: false,
+    });
+  });
+
+  afterEach(() => {
+    ctx.db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+    globalThis.fetch = originalFetch;
+    if (originalBotToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = originalBotToken;
+    if (originalChatId === undefined) delete process.env.TELEGRAM_CHAT_ID;
+    else process.env.TELEGRAM_CHAT_ID = originalChatId;
+    if (originalPasscode === undefined) delete process.env.BELIKA_ADMIN_PASSCODE;
+    else process.env.BELIKA_ADMIN_PASSCODE = originalPasscode;
+  });
+
+  it('1. verifies verified channel IDs, bot support URLs, and branch settings separation', async () => {
+    expect(DEFAULT_BRANCHES.Women.telegramChannelId).toBe('-1005605023729');
+    expect(DEFAULT_BRANCHES.Women.telegramChannel).toBe('https://t.me/Belikawoman');
+    expect(DEFAULT_BRANCHES.Women.telegramSupport).toContain('https://t.me/Belikastore_bot?start=support_women');
+
+    expect(DEFAULT_BRANCHES.Men.telegramChannelId).toBe('-1005608603954');
+    expect(DEFAULT_BRANCHES.Men.telegramChannel).toBe('https://t.me/Belikaman');
+    expect(DEFAULT_BRANCHES.Men.telegramSupport).toContain('https://t.me/Belikastore_bot?start=support_men');
+
+    expect(DEFAULT_BRANCHES.Kids.telegramChannelId).toBe('-1005933077120');
+    expect(DEFAULT_BRANCHES.Kids.telegramChannel).toBe('https://t.me/Belikakids');
+    expect(DEFAULT_BRANCHES.Kids.telegramSupport).toContain('https://t.me/Belikastore_bot?start=support_kids');
+
+    // Claim owner
+    const ownerRes = await request(ctx.app)
+      .post('/api/auth/claim-owner')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Belika Owner',
+        identifier: 'owner@belika.et',
+        password: 'owner-password-123',
+        passcode: 'belika-test-pass-2026',
+      });
+    expect(ownerRes.status).toBe(201);
+    const ownerToken = ownerRes.body.token as string;
+
+    // Check Telegram Ops status endpoint
+    const statusRes = await request(ctx.app)
+      .get('/api/admin/telegram/status')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.botConfigured).toBe(true);
+    expect(statusRes.body.staffChatId).toBe('-5534286790');
+    expect(statusRes.body.channels.Women.channelId).toBe('-1005605023729');
+    expect(statusRes.body.channels.Men.channelId).toBe('-1005608603954');
+    expect(statusRes.body.channels.Kids.channelId).toBe('-1005933077120');
+
+    // Test alert endpoint sends alert to staff chat
+    const testAlertRes = await request(ctx.app)
+      .post('/api/admin/telegram/test')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ note: 'Manual staff test' });
+    expect(testAlertRes.status).toBe(200);
+    expect(testAlertRes.body.ok).toBe(true);
+
+    const staffCall = fetchCalls.find((c) => c.body?.chat_id === -5534286790 || c.body?.chat_id === '-5534286790');
+    expect(staffCall).toBeDefined();
+    expect(staffCall?.body?.text).toContain('Belika Store Telegram Ops Test');
+  });
+
+  it('2. completes free Telegram OTP Sign-Up and Account Linking flows via @Belikastore_bot', async () => {
+    // 2a. Start registration challenge
+    const startRes = await request(ctx.app)
+      .post('/api/auth/telegram/start')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        purpose: 'register',
+        name: 'Jimmy GSA',
+        password: 'JimmyPassword123!',
+      });
+    expect(startRes.status).toBe(200);
+    expect(startRes.body.ok).toBe(true);
+    expect(startRes.body.botUrl).toContain('https://t.me/Belikastore_bot?start=reg_');
+    const challengeId = startRes.body.challengeId as string;
+
+    // Status is pending initially
+    const statusPending = await request(ctx.app).get(`/api/auth/telegram/status/${challengeId}`);
+    expect(statusPending.status).toBe(200);
+    expect(statusPending.body.status).toBe('pending');
+
+    // Simulate customer clicking deep-link in Telegram app, sending /start reg_<challengeId> to @Belikastore_bot
+    const webhookRes = await request(ctx.app)
+      .post('/api/telegram/webhook')
+      .set('x-telegram-bot-api-secret-token', getTelegramWebhookSecret())
+      .send({
+        update_id: 36113635,
+        message: {
+          message_id: 7,
+          from: { id: 418838409, is_bot: false, first_name: 'Jimmy', last_name: 'GSA', username: 'Jimmy_GSA' },
+          chat: { id: 418838409, type: 'private' },
+          date: Math.floor(Date.now() / 1000),
+          text: `/start reg_${challengeId}`,
+        },
+      });
+    expect(webhookRes.status).toBe(200);
+    expect(webhookRes.body.handled).toBe(true);
+    expect(webhookRes.body.action).toBe('auth_otp_sent');
+
+    // Check status is now verified with chat ID & username
+    const statusVerified = await request(ctx.app).get(`/api/auth/telegram/status/${challengeId}`);
+    expect(statusVerified.status).toBe(200);
+    expect(statusVerified.body.botStarted).toBe(true);
+    expect(statusVerified.body.telegramUsername).toBe('Jimmy_GSA');
+
+    // Extract OTP code from Telegram message sent to user
+    const otpCall = fetchCalls.find(
+      (c) => String(c.body?.chat_id) === '418838409' && String(c.body?.text).includes('Verification Code'),
+    );
+    expect(otpCall).toBeDefined();
+    const codeMatch = String(otpCall?.body?.text).match(/<code>(\d{6})<\/code>/);
+    expect(codeMatch).toBeTruthy();
+    const code = codeMatch![1];
+
+    // Finalize registration with challengeId and code
+    const verifyRes = await request(ctx.app)
+      .post('/api/auth/telegram/verify')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        challengeId,
+        code,
+      });
+    expect(verifyRes.status).toBe(201);
+    expect(verifyRes.body.ok).toBe(true);
+    expect(verifyRes.body.account.telegramChatId).toBe('418838409');
+    expect(verifyRes.body.account.telegramUsername).toBe('Jimmy_GSA');
+    expect(verifyRes.body.account.role).toBe('customer');
+    const userToken = verifyRes.body.token as string;
+    expect(userToken).toBeTruthy();
+
+    // Authenticated me check
+    const meRes = await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.name).toBe('Jimmy GSA');
+    expect(meRes.body.user.telegramChatId).toBe('418838409');
+  });
+
+  it('3. handles 2-way customer support: DM creates ticket & alerts Staff Ops, staff group reply answers customer', async () => {
+    // 3a. Customer sends DM to @Belikastore_bot with an order inquiry
+    const customerDmRes = await request(ctx.app)
+      .post('/api/telegram/webhook')
+      .set('x-telegram-bot-api-secret-token', getTelegramWebhookSecret())
+      .send({
+        update_id: 36113640,
+        message: {
+          message_id: 101,
+          from: { id: 418838409, is_bot: false, first_name: 'Jimmy', last_name: 'GSA', username: 'Jimmy_GSA' },
+          chat: { id: 418838409, type: 'private' },
+          date: Math.floor(Date.now() / 1000),
+          text: 'Hello Belika Team! My order ORD-BELIKA-8899 is showing pickup in Bole. Can I switch to delivery?',
+        },
+      });
+    expect(customerDmRes.status).toBe(200);
+    expect(customerDmRes.body.handled).toBe(true);
+    expect(customerDmRes.body.action).toBe('support_forwarded_to_staff');
+
+    // Verify support ticket created in DB
+    const latestSupport = ctx.db.findLatestSupportMessageByTelegramChatId('418838409');
+    expect(latestSupport).toBeDefined();
+    expect(latestSupport?.orderId).toBe('ORD-BELIKA-8899');
+    expect(latestSupport?.customerName).toBe('Jimmy GSA');
+
+    // Verify forwarded to Staff Ops (-5534286790) with reply instruction
+    const staffForwardCallIdx = fetchCalls.findIndex(
+      (c) => String(c.body?.chat_id) === '-5534286790' && String(c.body?.text).includes('ORD-BELIKA-8899'),
+    );
+    expect(staffForwardCallIdx).toBeGreaterThanOrEqual(0);
+    const staffForwardMsgId = 88800 + staffForwardCallIdx + 1;
+
+    // 3b. Staff in Staff Ops group (-5534286790) replies to the forwarded message
+    const staffReplyRes = await request(ctx.app)
+      .post('/api/telegram/webhook')
+      .set('x-telegram-bot-api-secret-token', getTelegramWebhookSecret())
+      .send({
+        update_id: 36113641,
+        message: {
+          message_id: 505,
+          from: { id: 777000, is_bot: false, first_name: 'Sara', last_name: 'Support' },
+          chat: { id: -5534286790, title: 'Belika Staff Ops', type: 'group' },
+          date: Math.floor(Date.now() / 1000),
+          reply_to_message: {
+            message_id: staffForwardMsgId,
+            text: 'Forwarded customer query regarding ORD-BELIKA-8899...',
+          },
+          text: 'Hello Jimmy! Yes, we have updated ORD-BELIKA-8899 to Express Delivery in Bole. Our courier will contact you.',
+        },
+      });
+    expect(staffReplyRes.status).toBe(200);
+    expect(staffReplyRes.body.handled).toBe(true);
+    expect(staffReplyRes.body.action).toBe('staff_reply_sent_to_telegram');
+
+    // Verify that the answer was dispatched directly to customer Telegram chat (418838409)
+    const customerAnswerCall = fetchCalls.find(
+      (c) => String(c.body?.chat_id) === '418838409' && String(c.body?.text).includes('Express Delivery in Bole'),
+    );
+    expect(customerAnswerCall).toBeDefined();
+    expect(customerAnswerCall?.body?.text).toContain('Sara Support');
+  });
+
+  it('4. imports channel posts into department drafts (3 Channels -> App) and skips duplicates', async () => {
+    // 4a. Women channel post (-1005605023729)
+    const channelPostRes = await request(ctx.app)
+      .post('/api/telegram/webhook')
+      .set('x-telegram-bot-api-secret-token', getTelegramWebhookSecret())
+      .send({
+        update_id: 36113638,
+        channel_post: {
+          message_id: 131,
+          sender_chat: { id: -1005605023729, title: 'Belika Woman', username: 'Belikawoman', type: 'channel' },
+          chat: { id: -1005605023729, title: 'Belika Woman', username: 'Belikawoman', type: 'channel' },
+          date: Math.floor(Date.now() / 1000),
+          text: 'New Arrival! Elegant Silk Habesha Kemis Dress with Gold Tilet\nPrice: ETB 6,500\nSizes: M, L, XL\nCare: Dry clean only',
+        },
+      });
+    expect(channelPostRes.status).toBe(200);
+    expect(channelPostRes.body.handled).toBe(true);
+    expect(channelPostRes.body.action).toBe('created_draft');
+    const importedProdId = channelPostRes.body.productId as string;
+    expect(importedProdId).toBeTruthy();
+
+    // Verify the imported product is in DB with Women department and pending_approval status
+    const allProducts = ctx.db.getProducts() ?? [];
+    const importedProd = allProducts.find((p) => p.id === importedProdId);
+    expect(importedProd).toBeDefined();
+    expect(importedProd?.department).toBe('Women');
+    expect(importedProd?.approvalStatus).toBe('pending_approval');
+    expect(importedProd?.price).toBeGreaterThan(0);
+
+    // 4b. Send duplicate channel post: should be safely skipped
+    const dupRes = await request(ctx.app)
+      .post('/api/telegram/webhook')
+      .set('x-telegram-bot-api-secret-token', getTelegramWebhookSecret())
+      .send({
+        update_id: 36113639,
+        channel_post: {
+          message_id: 131,
+          chat: { id: -1005605023729, title: 'Belika Woman', username: 'Belikawoman', type: 'channel' },
+          date: Math.floor(Date.now() / 1000),
+          text: 'Duplicate arrival test',
+        },
+      });
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body.action).toBe('duplicate_skipped');
+  });
+
+  it('5. publishes product to department Telegram channel via POST /api/admin/products/:id/publish-telegram', async () => {
+    // Claim owner
+    const ownerRes = await request(ctx.app)
+      .post('/api/auth/claim-owner')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Belika Owner',
+        identifier: 'owner@belika.et',
+        password: 'owner-password-123',
+        passcode: 'belika-test-pass-2026',
+      });
+    expect(ownerRes.status).toBe(201);
+    const ownerToken = ownerRes.body.token as string;
+
+    // Publish women product 'kemis'
+    const pubRes = await request(ctx.app)
+      .post('/api/admin/products/kemis/publish-telegram')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(pubRes.status).toBe(200);
+    expect(pubRes.body.ok).toBe(true);
+    expect(pubRes.body.channel).toBe('Belika Women');
+    expect(pubRes.body.channelId).toBe('-1005605023729');
+
+    // Verify Telegram API call targeted -1005605023729 with formatted caption
+    const channelPostCall = fetchCalls.find(
+      (c) => String(c.body?.chat_id) === '-1005605023729',
+    );
+    expect(channelPostCall).toBeDefined();
+    const captionOrText = channelPostCall?.body?.caption || channelPostCall?.body?.text;
+    expect(captionOrText).toContain('Tibeb Kemis');
+    expect(captionOrText).toContain('ETB');
+    expect(captionOrText).toContain('@Belikastore_bot');
+  });
+});
+
 
 
 

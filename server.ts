@@ -1994,7 +1994,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     db.upsertAccount(account);
     const token = db.createSession(account.id, ttlDays, summarizeDeviceLabel(req));
     setSessionCookie(req, res, token, rememberMe);
-    res.status(201).json({ ok: true, token, user: toPublicUser(account) });
+    const pub = toPublicUser(account);
+    res.status(201).json({ ok: true, token, user: pub, account: pub });
   });
 
   const handleAccountOtpRequest = async (req: express.Request, res: express.Response) => {

@@ -623,7 +623,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
   });
 
-  app.post('/api/admin/products/:id/approval', (req, res) => {
+  app.post('/api/admin/products/:id/approval', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || acc.role !== 'owner') {
       res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
@@ -751,6 +751,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       channelId: result.channelId,
       messageId: result.messageId,
       department: dept,
+      channel: branch.name || `Belika ${dept}`,
     });
   });
 

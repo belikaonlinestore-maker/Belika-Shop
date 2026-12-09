@@ -103,6 +103,18 @@ type BackupListPayload = {
   backups: BackupEntrySummary[];
 };
 
+type TelegramOpsStatus = {
+  botConfigured: boolean;
+  botUsername: string;
+  staffGroupConfigured: boolean;
+  staffChatId?: string;
+  updateOffset?: number;
+  webhookActive: boolean;
+  webhookUrl?: string;
+  pendingUpdates: number;
+  channels?: Record<string, { url: string; channelId: string; supportUrl: string }>;
+};
+
 export function StoreSettingsModule({
   language,
   currentUser,
@@ -146,6 +158,11 @@ export function StoreSettingsModule({
   const [backupState, setBackupState] = useState<BackupListPayload | null>(null);
   const [backupBusy, setBackupBusy] = useState<'create' | 'refresh' | string | null>(null);
   const [verifiedBackupFile, setVerifiedBackupFile] = useState<string | null>(null);
+
+  // Telegram Live Ops
+  const [tgOps, setTgOps] = useState<TelegramOpsStatus | null>(null);
+  const [tgOpsLoading, setTgOpsLoading] = useState(false);
+  const [tgOpsBusy, setTgOpsBusy] = useState<'test' | 'sync' | 'webhook' | null>(null);
 
   const loadBackupList = async () => {
     try {
@@ -281,6 +298,118 @@ export function StoreSettingsModule({
       setBackupBusy(null);
     }
   };
+
+  const loadTgOpsStatus = async () => {
+    if (!isOwner) return;
+    setTgOpsLoading(true);
+    try {
+      const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/telegram/status?live=1', {
+        credentials: 'include',
+        headers,
+      });
+      const parsed = await safeReadJsonResponse<TelegramOpsStatus>(res);
+      if (parsed.ok && parsed.data) {
+        setTgOps(parsed.data);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setTgOpsLoading(false);
+    }
+  };
+
+  const handleSendTgTest = async () => {
+    setTgOpsBusy('test');
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/telegram/test', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      const parsed = await safeReadJsonResponse<{ ok?: boolean; messageId?: number; error?: string }>(res);
+      if (!parsed.ok || !parsed.data?.ok) {
+        onToast('error', parsed.data?.error || 'Failed to send test alert to Staff Ops.');
+        return;
+      }
+      onToast('info', `✅ Test alert dispatched to Staff Ops group (Msg #${parsed.data.messageId}).`);
+    } catch {
+      onToast('error', 'Network error sending test alert.');
+    } finally {
+      setTgOpsBusy(null);
+    }
+  };
+
+  const handleSyncTgNow = async () => {
+    setTgOpsBusy('sync');
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/telegram/sync-now', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      const parsed = await safeReadJsonResponse<{ ok?: boolean; processed?: number; error?: string }>(res);
+      if (!parsed.ok || !parsed.data?.ok) {
+        onToast('error', parsed.data?.error || 'Telegram sync failed.');
+        return;
+      }
+      onToast(
+        'info',
+        `Telegram sync complete: ${parsed.data.processed ?? 0} update(s) processed.`,
+      );
+      await loadTgOpsStatus();
+    } catch {
+      onToast('error', 'Network error during Telegram sync.');
+    } finally {
+      setTgOpsBusy(null);
+    }
+  };
+
+  const handleToggleTgWebhook = async () => {
+    setTgOpsBusy('webhook');
+    try {
+      const nextMode = tgOps?.webhookActive ? 'polling' : 'webhook';
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/admin/telegram/setup-webhook', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ mode: nextMode }),
+      });
+      const parsed = await safeReadJsonResponse<{ ok?: boolean; mode?: string; error?: string }>(res);
+      if (!parsed.ok || !parsed.data?.ok) {
+        onToast('error', parsed.data?.error || 'Could not update Telegram webhook configuration.');
+        return;
+      }
+      onToast('info', `Switched Telegram updates to: ${parsed.data.mode || nextMode}`);
+      await loadTgOpsStatus();
+    } catch {
+      onToast('error', 'Network error updating Telegram webhook mode.');
+    } finally {
+      setTgOpsBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'social' || subTab === 'system') {
+      void loadTgOpsStatus();
+    }
+  }, [subTab, isOwner]);
 
   useEffect(() => {
     setBranchDrafts(branches);
@@ -1899,18 +2028,17 @@ export function StoreSettingsModule({
                   className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
               </div>
+
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
                   <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
-                  <span>Telegram Channel URL</span>
+                  <span>{editingBranchTab} Telegram Broadcast Channel URL</span>
                 </label>
                 <div className="relative">
                   <input
                     value={b.telegramChannel}
-                    onChange={(e) =>
-                      patchBranch({ telegramChannel: e.target.value, telegramSupport: e.target.value })
-                    }
-                    placeholder="https://t.me/belika"
+                    onChange={(e) => patchBranch({ telegramChannel: e.target.value })}
+                    placeholder={`https://t.me/Belika${editingBranchTab.toLowerCase()}`}
                     className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background pr-20 pl-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                   {b.telegramChannel && (
@@ -1920,11 +2048,59 @@ export function StoreSettingsModule({
                       rel="noreferrer"
                       className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-[#0088cc]/10 px-2 py-1 text-[11px] font-bold text-[#0088cc] hover:bg-[#0088cc]/20"
                     >
+                      Open
+                    </a>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Public broadcast channel where approved {editingBranchTab} drops are published.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
+                  <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
+                  <span>{editingBranchTab} Channel ID (Numeric)</span>
+                </label>
+                <input
+                  value={b.telegramChannelId || ''}
+                  onChange={(e) => patchBranch({ telegramChannelId: e.target.value })}
+                  placeholder="-100..."
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Telegram channel ID used by the bot for auto AI sync and 1-tap product publishing.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
+                  <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
+                  <span>{editingBranchTab} Customer Support Bot Link</span>
+                </label>
+                <div className="relative">
+                  <input
+                    value={b.telegramSupport || ''}
+                    onChange={(e) => patchBranch({ telegramSupport: e.target.value })}
+                    placeholder={`https://t.me/Belikastore_bot?start=support_${editingBranchTab.toLowerCase()}`}
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E7EB] bg-background pr-20 pl-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                  {b.telegramSupport && (
+                    <a
+                      href={b.telegramSupport}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-[#0088cc]/10 px-2 py-1 text-[11px] font-bold text-[#0088cc] hover:bg-[#0088cc]/20"
+                    >
                       Test
                     </a>
                   )}
                 </div>
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Opens 2-way bot chat directly routed to this department.
+                </p>
               </div>
+
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#52525B]">
                   <TikTokIcon className="h-4 w-4 text-charcoal" />
@@ -1948,8 +2124,84 @@ export function StoreSettingsModule({
                     </a>
                   )}
                 </div>
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Optional TikTok video link for brand highlights.
+                </p>
               </div>
             </div>
+
+            {/* Owner Live Telegram Operations Card */}
+            {isOwner && (
+              <div className="mt-4 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] p-4 text-xs text-charcoal">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#BAE6FD] pb-3">
+                  <div className="flex items-center gap-2">
+                    <TelegramIcon className="h-4.5 w-4.5 text-[#0088cc]" />
+                    <span className="font-bold text-[#0369A1]">
+                      Telegram Ops Center (@{tgOps?.botUsername || 'Belikastore_bot'})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={tgOpsBusy !== null}
+                      onClick={() => void handleSendTgTest()}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#0088cc] bg-white px-2.5 font-bold text-[#0088cc] hover:bg-[#0088cc]/10 disabled:opacity-50"
+                    >
+                      <span>{tgOpsBusy === 'test' ? 'Sending…' : 'Test Staff Ops'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={tgOpsBusy !== null}
+                      onClick={() => void handleSyncTgNow()}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#0088cc] px-2.5 font-bold text-white hover:bg-[#0369A1] disabled:opacity-50"
+                    >
+                      <span>{tgOpsBusy === 'sync' ? 'Syncing…' : 'Sync Channels Now'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={tgOpsBusy !== null}
+                      onClick={() => void handleToggleTgWebhook()}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#BAE6FD] bg-white px-2.5 font-semibold text-[#334155] hover:bg-background disabled:opacity-50"
+                    >
+                      <span>
+                        {tgOpsBusy === 'webhook'
+                          ? 'Updating…'
+                          : tgOps?.webhookActive
+                            ? 'Switch to Polling'
+                            : 'Register Webhook'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div className="rounded-lg bg-white p-2.5 border border-[#BAE6FD]">
+                    <span className="block text-[10px] font-semibold uppercase text-[#71717A]">
+                      Bot Status
+                    </span>
+                    <span className="font-bold text-charcoal">
+                      {tgOps?.botConfigured ? '✅ Active & Configured' : '⚠️ Missing Secrets'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white p-2.5 border border-[#BAE6FD]">
+                    <span className="block text-[10px] font-semibold uppercase text-[#71717A]">
+                      Staff Ops Chat
+                    </span>
+                    <span className="font-mono font-bold text-charcoal">
+                      {tgOps?.staffChatId || '-5534286790'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white p-2.5 border border-[#BAE6FD]">
+                    <span className="block text-[10px] font-semibold uppercase text-[#71717A]">
+                      Sync Mode
+                    </span>
+                    <span className="font-semibold text-charcoal">
+                      {tgOps?.webhookActive ? 'Webhook (Live push)' : 'Long-Polling (Active in dev)'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
         )}
 

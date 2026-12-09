@@ -21,6 +21,7 @@ import {
   Language,
   Product,
 } from '../../data/belikaCatalog';
+import { TelegramIcon } from '../BrandIcons';
 
 export interface AdminProductPreviewModalProps {
   product: Product | null;
@@ -42,6 +43,7 @@ export interface AdminProductPreviewModalProps {
     decision: 'approved' | 'rejected',
     note?: string,
   ) => Promise<{ ok: boolean; message?: string }>;
+  authToken?: string | null;
   onToast?: (type: 'info' | 'error', text: string) => void;
 }
 
@@ -55,9 +57,11 @@ export function AdminProductPreviewModal({
   onDeleteProduct,
   onLoadIntoStudio,
   onApproveProduct,
+  authToken,
   onToast,
 }: AdminProductPreviewModalProps) {
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [publishingTg, setPublishingTg] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
@@ -124,6 +128,37 @@ export function AdminProductPreviewModal({
       }
     } finally {
       setBusyDecision(null);
+    }
+  };
+
+  const handlePublishToTelegram = async () => {
+    setPublishingTg(true);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+      }
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(product.id)}/publish-telegram`, {
+        method: 'POST',
+        headers,
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; channel?: string };
+      if (res.ok && data.ok) {
+        onToast?.(
+          'info',
+          data.channel
+            ? `Posted to ${data.channel}! Channel broadcast live.`
+            : 'Published to Telegram department channel successfully!',
+        );
+      } else {
+        onToast?.('error', data.error || 'Failed to post to Telegram.');
+      }
+    } catch (err) {
+      onToast?.('error', err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setPublishingTg(false);
     }
   };
 
@@ -496,6 +531,22 @@ export function AdminProductPreviewModal({
                 <span>Reject</span>
               </button>
             </>
+          )}
+
+          {(isOwner || approval === 'approved') && (
+            <button
+              type="button"
+              disabled={publishingTg}
+              onClick={() => void handlePublishToTelegram()}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#0088cc] bg-[#F0F9FF] px-3.5 text-xs font-bold text-[#0369A1] hover:bg-[#E0F2FE] disabled:opacity-50"
+            >
+              <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
+              <span>
+                {publishingTg
+                  ? (language === 'en' ? 'Posting…' : 'እየላከ ነው…')
+                  : (language === 'en' ? 'Post to Telegram' : 'በቴሌግራም አጋራ')}
+              </span>
+            </button>
           )}
 
           {onLoadIntoStudio && (

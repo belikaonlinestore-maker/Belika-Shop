@@ -51,6 +51,7 @@ import {
 } from '../data/belikaCatalog';
 import { fileToOptimizedDataUrl } from '../utils/imageHelper';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
+import { TelegramIcon } from './BrandIcons';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
 import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
@@ -309,6 +310,18 @@ export function CustomerProfileHub({
   const [pwBusy, setPwBusy] = useState(false);
   const [pwFeedback, setPwFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Telegram link state
+  const [tgLinkBusy, setTgLinkBusy] = useState(false);
+  const [tgChallenge, setTgChallenge] = useState<{
+    challengeId: string;
+    botUrl: string;
+    botUsername: string;
+    botStarted?: boolean;
+    telegramUsername?: string;
+  } | null>(null);
+  const [tgOtpCode, setTgOtpCode] = useState('');
+  const [tgFeedback, setTgFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   // Synced preferences state
   const [prefLang, setPrefLang] = useState<Language>(currentUser.preferences?.language ?? language);
   const [prefOrderAlerts, setPrefOrderAlerts] = useState(
@@ -412,6 +425,118 @@ export function CustomerProfileHub({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, currentUser.id, authToken]);
+
+  useEffect(() => {
+    if (!tgChallenge) return;
+    let cancelled = false;
+    const pollTgStatus = async () => {
+      try {
+        const res = await fetch(
+          `/api/auth/telegram/status/${encodeURIComponent(tgChallenge.challengeId)}`,
+          { credentials: 'include' },
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { botStarted?: boolean; telegramUsername?: string };
+        if (cancelled) return;
+        setTgChallenge((prev) =>
+          prev && prev.challengeId === tgChallenge.challengeId
+            ? {
+                ...prev,
+                botStarted: Boolean(data.botStarted),
+                telegramUsername: data.telegramUsername || prev.telegramUsername,
+              }
+            : prev,
+        );
+      } catch {
+        // ignore
+      }
+    };
+    const timer = window.setInterval(() => {
+      void pollTgStatus();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [tgChallenge?.challengeId]);
+
+  const handleStartTgLink = async () => {
+    setTgFeedback(null);
+    setTgLinkBusy(true);
+    try {
+      const res = await fetch('/api/auth/telegram/start', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(true),
+        body: JSON.stringify({ purpose: 'link' }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, any>;
+      if (!res.ok || !data?.challengeId) {
+        throw new Error(data?.error || 'Could not start Telegram linking.');
+      }
+      setTgOtpCode('');
+      setTgChallenge({
+        challengeId: String(data.challengeId),
+        botUrl: String(data.botUrl),
+        botUsername: String(data.botUsername || 'Belikastore_bot'),
+        botStarted: false,
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to start Telegram linking.',
+      });
+    } finally {
+      setTgLinkBusy(false);
+    }
+  };
+
+  const handleVerifyTgLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tgChallenge) return;
+    const clean = tgOtpCode.trim();
+    if (clean.length !== 6) {
+      setTgFeedback({
+        type: 'err',
+        text: isEn
+          ? 'Enter the 6-digit code sent by @Belikastore_bot.'
+          : 'በ@Belikastore_bot የተላከውን የ6 አሃዝ ኮድ ያስገቡ።',
+      });
+      return;
+    }
+    setTgLinkBusy(true);
+    try {
+      const res = await fetch('/api/auth/telegram/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(true),
+        body: JSON.stringify({
+          challengeId: tgChallenge.challengeId,
+          code: clean,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { user?: AuthUser; error?: string };
+      if (!res.ok || !data?.user) {
+        throw new Error(data?.error || 'Telegram verification failed.');
+      }
+      onUserUpdated?.(data.user);
+      setTgChallenge(null);
+      setTgOtpCode('');
+      setTgFeedback({
+        type: 'ok',
+        text: isEn
+          ? `Connected to Telegram${data.user.telegramUsername ? ` (@${data.user.telegramUsername})` : ''}!`
+          : 'ቴሌግራም በተሳካ ሁኔታ ተገናኝቷል!',
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not link Telegram account.',
+      });
+    } finally {
+      setTgLinkBusy(false);
+    }
+  };
 
   const handleSavePreferences = async () => {
     if (!onUpdateProfile) return;
@@ -2940,6 +3065,135 @@ export function CustomerProfileHub({
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* Telegram 2-Way Bot Linking Card */}
+            <div className="space-y-3 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <TelegramIcon className="h-4.5 w-4.5 text-[#0088cc]" />
+                  <h4 className="text-[15px] font-bold text-charcoal">
+                    {isEn ? 'Telegram @Belikastore_bot (Free)' : 'ቴሌግራም @Belikastore_bot (ነፃ)'}
+                  </h4>
+                </div>
+                {currentUser.telegramChatId ? (
+                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-success border border-[#BBF7D0]">
+                    {currentUser.telegramUsername ? `@${currentUser.telegramUsername}` : (isEn ? 'Connected' : 'ተገናኝቷል')}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+                    {isEn ? 'Not Connected' : 'አልተገናኘም'}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs leading-relaxed text-[#334155]">
+                {currentUser.telegramChatId
+                  ? isEn
+                    ? 'Your Telegram is linked! You receive real-time 2-way customer support, order updates, and free password resets in @Belikastore_bot.'
+                    : 'ቴሌግራምዎ ተገናኝቷል! ቀጥታ የደንበኛ ድጋፍ፣ የትዕዛዝ መረጃ እና ነፃ የይለፍ ቃል መቀየሪያ በ@Belikastore_bot ያገኛሉ።'
+                  : isEn
+                    ? 'Connect @Belikastore_bot for free 2-way customer support in Telegram, order tracking, and instant free password resets without paid SMS.'
+                    : 'ያለ ክፍያ በቴሌግራም ቀጥታ የደንበኛ ድጋፍ፣ የትዕዛዝ መረጃ እና ነፃ የይለፍ ቃል መቀየሪያ ለማግኘት @Belikastore_bot ያገናኙ።'}
+              </p>
+
+              {tgFeedback && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                    tgFeedback.type === 'ok'
+                      ? 'border-[#BBF7D0] bg-[#ECFDF5] text-success'
+                      : 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                  }`}
+                >
+                  {tgFeedback.text}
+                </div>
+              )}
+
+              {!currentUser.telegramChatId && (
+                <div>
+                  {!tgChallenge ? (
+                    <button
+                      type="button"
+                      disabled={tgLinkBusy}
+                      onClick={() => void handleStartTgLink()}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#0088cc] px-4 text-xs font-bold text-white transition hover:bg-[#0369A1] disabled:opacity-50"
+                    >
+                      <TelegramIcon className="h-4 w-4 text-white" />
+                      <span>
+                        {tgLinkBusy
+                          ? (isEn ? 'Connecting…' : 'በማገናኘት ላይ…')
+                          : (isEn ? 'Connect Telegram Bot (Free)' : 'ቴሌግራም ቦት አገናኝ (ነፃ)')}
+                      </span>
+                    </button>
+                  ) : (
+                    <form onSubmit={handleVerifyTgLink} className="space-y-3 pt-1">
+                      <div className="space-y-2 rounded-lg border border-[#BAE6FD] bg-white p-3 text-xs text-charcoal">
+                        <p className="font-semibold text-[#0369A1]">
+                          {isEn ? 'Step 1: Open @Belikastore_bot and press Start' : 'ደረጃ 1፡ @Belikastore_bot ከፍተው Start ይበሉ'}
+                        </p>
+                        <a
+                          href={tgChallenge.botUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg bg-[#0088cc] px-3 text-xs font-bold text-white transition hover:bg-[#0369A1]"
+                        >
+                          <TelegramIcon className="h-4 w-4 text-white" />
+                          <span>
+                            {isEn
+                              ? `Open @${tgChallenge.botUsername} in Telegram`
+                              : `@${tgChallenge.botUsername} በቴሌግራም ክፈት`}
+                          </span>
+                        </a>
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              tgChallenge.botStarted ? 'bg-success' : 'animate-pulse bg-[#0088cc]'
+                            }`}
+                          />
+                          <span>
+                            {tgChallenge.botStarted
+                              ? isEn
+                                ? `Bot connected${tgChallenge.telegramUsername ? ` (@${tgChallenge.telegramUsername})` : ''} — enter your 6-digit code below.`
+                                : `ተገናኝቷል — የ6 አሃዝ ኮድ ያስገቡ።`
+                              : isEn
+                                ? 'Waiting for Start in Telegram…'
+                                : 'በቴሌግራም Start እስኪነኩ በመጠበቅ ላይ…'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={tgOtpCode}
+                          onChange={(e) => setTgOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="123456"
+                          maxLength={6}
+                          className="min-h-[42px] flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-center font-mono text-base font-bold tracking-widest text-charcoal focus:border-charcoal focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={tgLinkBusy}
+                          className="min-h-[42px] rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong disabled:opacity-50"
+                        >
+                          {tgLinkBusy ? (isEn ? 'Verifying…' : 'በማረጋገጥ ላይ…') : (isEn ? 'Verify' : 'አረጋግጥ')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTgChallenge(null);
+                            setTgOtpCode('');
+                          }}
+                          className="min-h-[42px] rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#52525B]"
+                        >
+                          {isEn ? 'Cancel' : 'ተው'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
 
             <form
