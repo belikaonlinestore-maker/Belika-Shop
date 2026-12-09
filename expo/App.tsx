@@ -11,6 +11,7 @@ type Product = {
   category?: string; price: number; compareAtPrice?: number; brand?: string;
   thumbnail?: string; thumbnails?: string[]; images?: string[]; rating?: number;
   reviewCount?: number; badge?: string; status?: string; approvalStatus?: string;
+  variants?: Array<{ id: string; size: string; color: string; stock: number }>; 
 };
 type Screen = 'shop' | 'wishlist' | 'cart' | 'product' | 'account';
 type PublicUser = { id: string; name: string; identifier?: string; phone?: string; email?: string; role?: string };
@@ -147,7 +148,7 @@ export default function App() {
       const response = await fetch(API_BASE + '/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'Idempotency-Key': 'belika-mobile-' + Date.now() },
-        body: JSON.stringify({ customerName: checkoutName.trim(), customerPhone: checkoutPhone.trim(), deliveryCity: 'Addis Ababa', deliveryAddress: checkoutAddress.trim(), fulfillment: 'delivery', paymentMethod: 'cod', department: 'Women', items }),
+        body: JSON.stringify({ customerName: checkoutName.trim(), customerPhone: checkoutPhone.trim(), deliveryCity: 'Addis Ababa', deliveryAddress: checkoutAddress.trim(), fulfillment: 'delivery', paymentMethod: 'cod', department: cartProducts[0]?.department || 'Women', items }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.order) throw new Error(payload.error || 'Order could not be placed.');
