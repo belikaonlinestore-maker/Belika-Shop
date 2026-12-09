@@ -2,9 +2,10 @@ name: Belika Store CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feature/**' ]
   pull_request:
     branches: [ main, master ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
 
 jobs:
   build-and-test:
@@ -28,6 +29,9 @@ jobs:
 
     - name: Run TypeScript typecheck
       run: npx tsc --noEmit
+
+    - name: Verify native Expo app configuration and code
+      run: npm run verify:expo
 
     - name: Run backend automated test suite
       run: npm test

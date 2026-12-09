@@ -130,12 +130,26 @@ if (appJson?.expo) {
     }
   }
 
-  // WebView shell dependencies
+  // Native storefront foundation
   const expoDeps = expoPkg?.dependencies || {};
-  if (expoDeps['react-native-webview'] && expoDeps['react-native-safe-area-context']) {
-    pass('WebView shell dependencies configured (react-native-webview, react-native-safe-area-context)');
+  if (expoDeps['react-native'] && expoDeps['expo']) {
+    pass('Native Expo and React Native runtime dependencies configured');
   } else {
-    fail('expo/package.json missing react-native-webview or react-native-safe-area-context');
+    fail('expo/package.json missing Expo or React Native runtime dependency');
+  }
+  const appSourcePath = path.join(expoDir, 'App.tsx');
+  if (fs.existsSync(appSourcePath)) {
+    const appSource = fs.readFileSync(appSourcePath, 'utf8');
+    if (/FlatList/.test(appSource) && /fetch\(/.test(appSource) && /StyleSheet\.create/.test(appSource)) {
+      pass('Native storefront screen, live catalogue fetch, and native styles detected');
+    } else {
+      fail('expo/App.tsx is missing native storefront, catalogue fetch, or style implementation');
+    }
+    if (/react-native-webview|<WebView/.test(appSource)) {
+      fail('expo/App.tsx still depends on a WebView shell');
+    } else {
+      pass('expo/App.tsx does not render the website inside a WebView');
+    }
   }
 }
 
@@ -149,7 +163,7 @@ if (easJson?.build) {
   }
 }
 
-// 4. Verify shared domain import works & esbuild bundles expo/App.tsx cleanly
+// 4. Bundle the native Expo entry screen for static import/syntax validation
 const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-expo-check-'));
 try {
   const esbuildBin = path.join(rootDir, 'node_modules', '.bin', 'esbuild');
@@ -159,10 +173,7 @@ try {
     const externals = [
       'react',
       'react-native',
-      'react-native-safe-area-context',
-      'react-native-webview',
       '@react-native-async-storage/async-storage',
-      'expo-status-bar',
       'expo',
     ];
     const args = [
@@ -178,7 +189,7 @@ try {
       ...externals.map((pkg) => `--external:${pkg}`),
     ];
     execFileSync(esbuildBin, args, { stdio: 'pipe', encoding: 'utf8' });
-    pass('esbuild bundled expo/App.tsx WebView shell cleanly');
+    pass('esbuild bundled expo/App.tsx native storefront cleanly');
   }
 } catch (err) {
   const stderr = (err.stderr || err.message || '').toString().trim();
@@ -194,10 +205,7 @@ const tscBin = path.join(rootDir, 'node_modules', '.bin', 'tsc');
 const hasExpoNodeModules = fs.existsSync(path.join(expoDir, 'node_modules'));
 const allowedMissingModules = new Set([
   'react-native',
-  'react-native-safe-area-context',
-  'react-native-webview',
   '@react-native-async-storage/async-storage',
-  'expo-status-bar',
   'expo',
   'expo/tsconfig.base',
 ]);
