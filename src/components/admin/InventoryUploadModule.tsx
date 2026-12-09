@@ -268,6 +268,7 @@ export function InventoryUploadModule({
 
   // Folded / collapsible sections to keep Upload super clean
   const [showSizeMatrixFold, setShowSizeMatrixFold] = useState(false);
+  const [focusedMatrixSize, setFocusedMatrixSize] = useState<string>('');
   const [showDetailsFold, setShowDetailsFold] = useState(false);
 
   const parsedUploadColors = useMemo(() => {
@@ -2386,7 +2387,7 @@ export function InventoryUploadModule({
                             (s) => s.toLowerCase() !== 'free size' && s.toLowerCase() !== 'standard',
                           );
                           setSelectedSizes(clean);
-                          if (clean.length > 0) setShowSizeMatrixFold(true);
+                          if (clean.length > 0) { setFocusedMatrixSize(clean[0]); setShowSizeMatrixFold(true); }
                         }}
                         className="text-[11px] font-semibold text-accent-strong hover:underline"
                       >
@@ -2405,7 +2406,7 @@ export function InventoryUploadModule({
                       <button
                         key={`quick-sz-${sz}`}
                         type="button"
-                        onClick={() => handleToggleUploadSize(sz)}
+                        onClick={() => { handleToggleUploadSize(sz); setFocusedMatrixSize(sz); if (sz !== FREE_SIZE_LABEL) setShowSizeMatrixFold(true); }}
                         className={`min-h-[36px] whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                           active
                             ? 'border-charcoal bg-charcoal text-white'
@@ -2472,57 +2473,95 @@ export function InventoryUploadModule({
                     </button>
                   </div>
 
-                  {/* Size x Color Quantity Rows */}
-                  <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white">
-                    {effectiveUploadSizes.flatMap((sz) =>
-                      parsedUploadColors.map((col) => {
-                        const rowKey = `${sz}:::${col}`;
-                        const value =
-                          !usesMatrixInventory
-                            ? newQuantity
-                            : variantQuantities[rowKey] ?? '';
-                        return (
-                          <div
-                            key={`mat-${rowKey}`}
-                            className="flex items-center justify-between gap-2.5 px-3 py-2"
-                          >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span className="shrink-0 rounded-md bg-background px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
-                                {sz}
-                              </span>
-                              <span
-                                className="h-3 w-3 shrink-0 rounded-full border border-black/20"
-                                style={{ backgroundColor: colorSwatchHex(col) }}
-                              />
-                              <span className="truncate text-xs font-semibold text-charcoal">
-                                {col}
-                              </span>
-                            </div>
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              inputMode="numeric"
-                              value={value}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (!usesMatrixInventory) {
-                                  setNewQuantity(val);
-                                } else {
-                                  setVariantQuantities((prev) => ({
-                                    ...prev,
-                                    [rowKey]: val,
-                                  }));
-                                }
-                              }}
-                              placeholder="0"
-                              className="h-9 w-20 shrink-0 rounded-lg border border-border bg-background px-2 text-center font-mono text-xs font-bold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none tabular-nums"
-                            />
+                  {/* Single-Size Focused Switcher + Color Rows for Active Size Only */}
+                  {(() => {
+                    const activeMatSize = effectiveUploadSizes.includes(focusedMatrixSize)
+                      ? focusedMatrixSize
+                      : (effectiveUploadSizes[0] || FREE_SIZE_LABEL);
+                    return (
+                      <div className="space-y-2">
+                        {effectiveUploadSizes.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {effectiveUploadSizes.map((sz) => {
+                              const szTotal = parsedUploadColors.reduce(
+                                (acc, col) => acc + Math.max(0, Number(variantQuantities[`${sz}:::${col}`] || 0)),
+                                0,
+                              );
+                              const isCurrent = sz === activeMatSize;
+                              return (
+                                <button
+                                  key={`focus-sz-${sz}`}
+                                  type="button"
+                                  onClick={() => setFocusedMatrixSize(sz)}
+                                  className={
+                                    isCurrent
+                                      ? 'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-charcoal px-2.5 text-xs font-bold text-white'
+                                      : 'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong'
+                                  }
+                                >
+                                  <span>{sz}</span>
+                                  {szTotal > 0 && (
+                                    <span className={isCurrent ? 'rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] text-charcoal' : 'rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-[#52525B]'}>
+                                      {szTotal}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
-                        );
-                      }),
-                    )}
-                  </div>
+                        )}
+
+                        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white">
+                          {parsedUploadColors.map((col) => {
+                            const rowKey = `${activeMatSize}:::${col}`;
+                            const value =
+                              !usesMatrixInventory
+                                ? newQuantity
+                                : variantQuantities[rowKey] ?? '';
+                            return (
+                              <div
+                                key={`mat-${rowKey}`}
+                                className="flex items-center justify-between gap-2.5 px-3 py-2"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="shrink-0 rounded-md bg-background px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
+                                    {activeMatSize}
+                                  </span>
+                                  <span
+                                    className="h-3 w-3 shrink-0 rounded-full border border-black/20"
+                                    style={{ backgroundColor: colorSwatchHex(col) }}
+                                  />
+                                  <span className="truncate text-xs font-semibold text-charcoal">
+                                    {col}
+                                  </span>
+                                </div>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  inputMode="numeric"
+                                  value={value}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (!usesMatrixInventory) {
+                                      setNewQuantity(val);
+                                    } else {
+                                      setVariantQuantities((prev) => ({
+                                        ...prev,
+                                        [rowKey]: val,
+                                      }));
+                                    }
+                                  }}
+                                  placeholder="0"
+                                  className="h-9 w-20 shrink-0 rounded-lg border border-border bg-background px-2 text-center font-mono text-xs font-bold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none tabular-nums"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
