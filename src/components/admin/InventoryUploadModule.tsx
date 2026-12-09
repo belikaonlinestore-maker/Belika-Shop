@@ -1075,6 +1075,8 @@ export function InventoryUploadModule({
     const base = { All: 0, Women: 0, Men: 0, Kids: 0 };
     for (const p of products) {
       if (activeScope && p.department !== activeScope) continue;
+      const isDraftItem = p.status === 'draft' || (p.approvalStatus ?? 'approved') === 'pending_approval';
+      if (isDraftItem || (p.approvalStatus ?? 'approved') === 'rejected') continue;
       base.All += 1;
       if (p.department === 'Women' || p.department === 'Men' || p.department === 'Kids') {
         base[p.department] += 1;
@@ -1846,7 +1848,7 @@ export function InventoryUploadModule({
         </div>
 
         {/* 3 Main Tabs */}
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-white p-1">
+        <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-white p-1">
           <button
             type="button"
             onClick={() => setSubTab('upload')}
@@ -1863,17 +1865,36 @@ export function InventoryUploadModule({
 
           <button
             type="button"
-            onClick={() => setSubTab('stocks')}
+            onClick={() => {
+              setSubTab('stocks');
+              setApprovalFilter('pending_approval');
+            }}
+            className={
+              subTab === 'stocks' && approvalFilter === 'pending_approval'
+                ? 'flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-600 px-2 text-xs font-semibold text-white transition-colors'
+                : 'flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-50'
+            }
+          >
+            <span className="sm:hidden">Drafts ({pendingApprovalProducts.length})</span>
+            <span className="hidden sm:inline">2. Drafts ({pendingApprovalProducts.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSubTab('stocks');
+              setApprovalFilter('all');
+            }}
             className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
-              subTab === 'stocks'
+              subTab === 'stocks' && approvalFilter !== 'pending_approval'
                 ? 'bg-charcoal text-white'
                 : 'text-[#52525B] hover:bg-background hover:text-charcoal'
             }`}
           >
             <Package className={`h-3.5 w-3.5 shrink-0 ${subTab === 'stocks' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? '2. Stocks' : '2. ክምችት'}</span>
+            <span className="sm:hidden">{isEn ? '3. Stocks' : '2. ክምችት'}</span>
             <span className="hidden sm:inline">
-              {isEn ? `2. Stocks (${deptCounts.All})` : `2. ክምችት (${deptCounts.All})`}
+              {isEn ? `3. Stocks (${deptCounts.All})` : `2. ክምችት (${deptCounts.All})`}
             </span>
           </button>
 
@@ -1887,8 +1908,8 @@ export function InventoryUploadModule({
             }`}
           >
             <Store className={`h-3.5 w-3.5 shrink-0 ${subTab === 'pos' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? '3. POS' : '3. POS'}</span>
-            <span className="hidden sm:inline">{isEn ? '3. Walk-In POS' : '3. POS ሽያጭ'}</span>
+            <span className="sm:hidden">{isEn ? '4. POS' : '3. POS'}</span>
+            <span className="hidden sm:inline">{isEn ? '4. Walk-In POS' : '3. POS ሽያጭ'}</span>
           </button>
         </div>
       </div>
@@ -2677,7 +2698,17 @@ export function InventoryUploadModule({
                 </p>
               </div>
 
-              <div className='flex flex-wrap items-center gap-1.5'><button type='button' onClick={() => setApprovalFilter((prev) => prev === 'pending_approval' ? 'all' : 'pending_approval')} className={min-h-[34px] rounded-lg border px-2.5 text-xs font-semibold }>{isEn ? 'Drafts (' + pendingApprovalProducts.length + ')' : '???? (' + pendingApprovalProducts.length + ')'}</button><button type='button' onClick={async () => { const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST' }); const d = await r.json().catch(() => ({})); onToast('info', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.')); }} className='min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800'>{isEn ? 'Pull Telegram' : '?????? ???'}</button></div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST' });
+                  const d = await r.json().catch(() => ({}));
+                  onToast('info', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.'));
+                }}
+                className="min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                {isEn ? 'Pull Telegram' : 'ከቴሌግራም አምጣ'}
+              </button>
               {/* View Mode Switcher: Department / Category */}
               <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5">
                 <button
@@ -3376,9 +3407,22 @@ export function InventoryUploadModule({
 
                         <button
                           type="button"
+                          onClick={async () => {
+                            setExpandedCardMenuId(null);
+                            const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST' });
+                            const d = await r.json().catch(() => ({}));
+                            onToast(r.ok ? 'info' : 'error', r.ok ? 'Pushed to Telegram!' : (d.error || 'Push failed.'));
+                          }}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 font-semibold text-sky-800"
+                        >
+                          <span>Push Telegram</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => {
                             setExpandedCardMenuId(null);
-                            handleLoadIntoStudio(product); }} className='hidden' /><button type='button' onClick={async () => { setExpandedCardMenuId(null); const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST' }); const d = await r.json().catch(() => ({})); onToast(r.ok ? 'info' : 'error', r.ok ? 'Pushed to Telegram!' : (d.error || 'Push failed.')); }} className='inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 font-semibold text-sky-800'>{isEn ? 'Push Telegram' : '?? ????? ??'}</button><button type='button' onClick={() => { setExpandedCardMenuId(null); handleLoadIntoStudio(product);
+                            handleLoadIntoStudio(product);
                           }}
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-white px-2.5 font-semibold text-charcoal hover:border-accent-strong"
                         >

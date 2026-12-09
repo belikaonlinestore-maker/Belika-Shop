@@ -11,7 +11,7 @@ export type AiSourceMeta = {
 };
 
 const GEMINI_VISION_MODEL = {
-  id: 'gemini-2.5-flash',
+  id: 'gemini-3.5-flash-lite',
   label: 'Gemini 2.5 Flash',
 } as const;
 
@@ -503,7 +503,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
   const prompt = [
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
     `Channel post caption: """${options.caption || '(No caption â€” analyze the garment photo directly)'}"""`,
-    'IMPORTANT: Analyze the garment PHOTO visually as your primary source for item type, category, subcategory, colors, fabric, pattern, and rich bilingual descriptions. From the caption, extract ONLY the product name, price in ETB, and useful garment hints (sizes/material)—completely ignore phone numbers, addresses, delivery text, links, hashtags, and promo boilerplate. Set isProductPost=false ONLY for pure announcements/test messages with no photo and no product info.',
+    'IMPORTANT: Analyze the garment PHOTO visually as your primary source for item type, category, subcategory, colors, fabric, pattern, and rich bilingual descriptions. From the caption, extract ONLY the product name, price in ETB, and useful garment hints (sizes/material)ï¿½completely ignore phone numbers, addresses, delivery text, links, hashtags, and promo boilerplate. Set isProductPost=false ONLY for pure announcements/test messages with no photo and no product info.',
     'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
     'If price in ETB is written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise estimate realistic Addis Ababa boutique retail price in ETB (e.g. 2500-9500).',
     'If compareAtPrice is not mentioned, set compareAtPrice to 0.',
