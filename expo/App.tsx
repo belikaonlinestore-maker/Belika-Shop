@@ -120,7 +120,10 @@ export default function App() {
   const placeOrder = async () => {
     if (!token || !user) { setOrderMessage('Please sign in before placing an order.'); setScreen('account'); return; }
     if (!checkoutName.trim() || !checkoutPhone.trim() || !checkoutAddress.trim()) { setOrderMessage('Enter your name, phone number and delivery address.'); return; }
-    const items = products.filter(p => (cart[p.id] || 0) > 0).map(p => { const qty = cart[p.id]; const variant = (p.variants || []).find(v => Number(v.stock || 0) >= qty); if ((p.variants || []).length && !variant) throw new Error('Insufficient available variant stock for ' + p.name + '.'); return { productId: p.id, quantity: qty, size: variant?.size || 'Standard', color: variant?.color || 'Default', ...(variant?.id ? { variantId: variant.id } : {}) }; });
+    const cartProducts = products.filter(p => (cart[p.id] || 0) > 0);
+    const unavailable = cartProducts.find(p => (p.variants || []).length > 0 && !(p.variants || []).some(v => Number(v.stock || 0) >= cart[p.id]));
+    if (unavailable) { setOrderMessage('Insufficient available variant stock for ' + unavailable.name + '. Reduce the quantity or choose another item.'); return; }
+    const items = cartProducts.map(p => { const qty = cart[p.id]; const variant = (p.variants || []).find(v => Number(v.stock || 0) >= qty); return { productId: p.id, quantity: qty, size: variant?.size || 'Standard', color: variant?.color || 'Default', ...(variant?.id ? { variantId: variant.id } : {}) }; });
     if (!items.length) { setOrderMessage('Your bag is empty.'); return; }
     setOrderBusy(true); setOrderMessage('');
     try {
