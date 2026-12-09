@@ -3744,7 +3744,217 @@ describe('Belika Store API security, checkout, payment verification, and stock l
 
     global.fetch = originalFetch;
   });
+
+  it('supports optional case-insensitive username, +251/09/07 Ethiopian phone login, profile username edits, and POST /api/auth/otp/request', async () => {
+    // 1. Register with Ethiopian 09... phone and optional mixed-case username
+    const regRes = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Selamawit Bekele',
+        username: 'SelamStyle',
+        identifier: '0911223344',
+        password: 'StrongPassword123!',
+      });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.user.username).toBe('SelamStyle');
+    const token = regRes.body.token as string;
+
+    // 2. Duplicate case-insensitive username must be rejected (409)
+    const dupUserRes = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Other User',
+        username: 'selamstyle',
+        identifier: '0711998877',
+        password: 'StrongPassword123!',
+      });
+    expect(dupUserRes.status).toBe(409);
+
+    // 3. Duplicate Ethiopian phone in +251 format must also be rejected (409)
+    const dupPhoneRes = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Duplicate Phone',
+        identifier: '+251911223344',
+        password: 'StrongPassword123!',
+      });
+    expect(dupPhoneRes.status).toBe(409);
+
+    // 4. Sign in with lowercase username and @username
+    const loginUserLower = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'selamstyle', password: 'StrongPassword123!' });
+    expect(loginUserLower.status).toBe(200);
+    expect(loginUserLower.body.user.id).toBe(regRes.body.user.id);
+
+    const loginUserAt = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '@SELAMSTYLE', password: 'StrongPassword123!' });
+    expect(loginUserAt.status).toBe(200);
+    expect(loginUserAt.body.user.id).toBe(regRes.body.user.id);
+
+    // 5. Sign in with +251 phone format (both compact and spaced)
+    const loginPlus251 = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '+251 911 223 344', password: 'StrongPassword123!' });
+    expect(loginPlus251.status).toBe(200);
+    expect(loginPlus251.body.user.id).toBe(regRes.body.user.id);
+
+    // 6. Register Safaricom 07... customer and sign in with +2517...
+    const reg07 = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Safaricom Shopper',
+        identifier: '0712345678',
+        password: 'StrongPassword123!',
+      });
+    expect(reg07.status).toBe(201);
+
+    const login07As251 = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '+251712345678', password: 'StrongPassword123!' });
+    expect(login07As251.status).toBe(200);
+    expect(login07As251.body.user.id).toBe(reg07.body.user.id);
+
+    // 7. Update username & email in Profile Settings (PATCH /api/profile)
+    const patchRes = await request(ctx.app)
+      .patch('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        username: 'SelamAddis',
+        email: 'selam.addis@belika.et',
+      });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.user.username).toBe('SelamAddis');
+    expect(patchRes.body.user.email).toBe('selam.addis@belika.et');
+
+    // Old username no longer resolves; new username + email both work
+    const oldLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'selamstyle', password: 'StrongPassword123!' });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'selamaddis', password: 'StrongPassword123!' });
+    expect(newLogin.status).toBe(200);
+    expect(newLogin.body.user.id).toBe(regRes.body.user.id);
+
+    // 8. POST /api/auth/otp/request resolves username, +251 phone, and email
+    process.env.ALLOW_DEMO_OTP = 'true';
+    const otpByUsername = await request(ctx.app)
+      .post('/api/auth/otp/request')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'SelamAddis' });
+    expect(otpByUsername.status).toBe(200);
+    expect(otpByUsername.body.ok).toBe(true);
+    expect(typeof otpByUsername.body.devCode).toBe('string');
+    expect(otpByUsername.body.devCode).toHaveLength(6);
+
+    // Complete password reset using username as identifier
+    const resetRes = await request(ctx.app)
+      .post('/api/auth/reset-password')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'selamaddis',
+        code: otpByUsername.body.devCode,
+        newPassword: 'UpdatedPassword456!',
+      });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.user.username).toBe('SelamAddis');
+
+    const otpByPhone = await request(ctx.app)
+      .post('/api/auth/otp/request')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: '+251 911 223 344' });
+    expect(otpByPhone.status).toBe(200);
+    expect(otpByPhone.body.ok).toBe(true);
+    expect(otpByPhone.body.devCode).toHaveLength(6);
+    delete process.env.ALLOW_DEMO_OTP;
+  });
+
+  it('persists 30-day HttpOnly session cookie Max-Age=2592000 when keep-signed-in is enabled and session cookie when unchecked', async () => {
+    const reg = await request(ctx.app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Stay Signed In Shopper',
+        username: 'stay30days',
+        identifier: 'stay30@belika.et',
+        password: 'StaySignedIn123!',
+      });
+    expect(reg.status).toBe(201);
+    const regCookies = reg.headers['set-cookie'];
+    const regCookieStr = Array.isArray(regCookies) ? regCookies.join('; ') : String(regCookies ?? '');
+    expect(regCookieStr).toContain('belika_session=');
+    expect(regCookieStr).toContain('HttpOnly');
+    expect(regCookieStr).toContain('Max-Age=2592000');
+
+    // Default login (rememberMe omitted -> true) sets Max-Age=2592000 and ~30-day DB session
+    const login30 = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'stay30days',
+        password: 'StaySignedIn123!',
+      });
+    expect(login30.status).toBe(200);
+    const cookie30 = Array.isArray(login30.headers['set-cookie'])
+      ? login30.headers['set-cookie'][0]
+      : String(login30.headers['set-cookie'] ?? '');
+    expect(cookie30).toContain('HttpOnly');
+    expect(cookie30).toContain('Max-Age=2592000');
+
+    const sessions30 = await request(ctx.app)
+      .get('/api/auth/sessions')
+      .set('Authorization', `Bearer ${login30.body.token}`);
+    expect(sessions30.status).toBe(200);
+    const latest30 = sessions30.body.sessions.find((s: { isCurrent: boolean }) => s.isCurrent);
+    expect(latest30).toBeTruthy();
+    const remainingDays30 = (latest30.expiresAt - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(remainingDays30).toBeGreaterThan(28);
+    expect(remainingDays30).toBeLessThanOrEqual(30.1);
+
+    // Login with rememberMe: false sets session-only cookie (no Max-Age) and 1-day DB session
+    const loginShort = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        identifier: 'stay30days',
+        password: 'StaySignedIn123!',
+        rememberMe: false,
+      });
+    expect(loginShort.status).toBe(200);
+    const cookieShort = Array.isArray(loginShort.headers['set-cookie'])
+      ? loginShort.headers['set-cookie'][0]
+      : String(loginShort.headers['set-cookie'] ?? '');
+    expect(cookieShort).toContain('belika_session=');
+    expect(cookieShort).toContain('HttpOnly');
+    expect(cookieShort).not.toContain('Max-Age=');
+
+    const sessionsShort = await request(ctx.app)
+      .get('/api/auth/sessions')
+      .set('Authorization', `Bearer ${loginShort.body.token}`);
+    expect(sessionsShort.status).toBe(200);
+    const latestShort = sessionsShort.body.sessions.find((s: { isCurrent: boolean }) => s.isCurrent);
+    expect(latestShort).toBeTruthy();
+    const remainingDaysShort = (latestShort.expiresAt - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(remainingDaysShort).toBeGreaterThan(0.5);
+    expect(remainingDaysShort).toBeLessThanOrEqual(1.1);
+  });
 });
+
 
 
 

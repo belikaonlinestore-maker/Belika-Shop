@@ -295,6 +295,7 @@ export function CustomerProfileHub({
 
   // Profile & avatar state
   const [profName, setProfName] = useState(currentUser.name || '');
+  const [profUsername, setProfUsername] = useState(currentUser.username || '');
   const [profEmail, setProfEmail] = useState(currentUser.email || '');
   const [profPhone, setProfPhone] = useState(currentUser.phone || '');
   const [profBusy, setProfBusy] = useState(false);
@@ -386,6 +387,7 @@ export function CustomerProfileHub({
 
   useEffect(() => {
     setProfName(currentUser.name || '');
+    setProfUsername(currentUser.username || '');
     setProfEmail(currentUser.email || '');
     setProfPhone(currentUser.phone || '');
     setPrefLang(currentUser.preferences?.language ?? language);
@@ -395,6 +397,7 @@ export function CustomerProfileHub({
   }, [
     currentUser.id,
     currentUser.name,
+    currentUser.username,
     currentUser.email,
     currentUser.phone,
     currentUser.preferences,
@@ -866,6 +869,7 @@ export function CustomerProfileHub({
     try {
       const res = await onUpdateProfile({
         name: profName.trim(),
+        username: profUsername.trim().replace(/^@+/, ''),
         email: profEmail.trim(),
         phone: profPhone.trim(),
       });
@@ -1364,6 +1368,16 @@ export function CustomerProfileHub({
                   </div>
 
                   <div className="mt-1.5 space-y-0.5 text-[12px] text-[#52525B]">
+                    <p className="flex items-center gap-2 truncate">
+                      <User className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.85} />
+                      <span className={currentUser.username ? 'font-medium text-charcoal' : 'text-[#71717A]'}>
+                        {currentUser.username
+                          ? `@${currentUser.username}`
+                          : isEn
+                            ? 'Set a username in Profile Settings'
+                            : 'በመገለጫ ቅንብሮች የተጠቃሚ ስም ያዘጋጁ'}
+                      </span>
+                    </p>
                     <p className="flex items-center gap-2 truncate tabular-nums">
                       <Phone className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.85} />
                       <span className={currentUser.phone ? 'text-charcoal' : 'text-[#71717A]'}>
@@ -2929,6 +2943,7 @@ export function CustomerProfileHub({
             </div>
 
             <form
+              autoComplete="on"
               onSubmit={handlePasswordChange}
               className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5"
             >
@@ -2954,12 +2969,24 @@ export function CustomerProfileHub({
                   <span>{pwFeedback.text}</span>
                 </div>
               )}
+              <input
+                type="text"
+                name="username"
+                autoComplete="username"
+                value={currentUser.username || currentUser.identifier || ''}
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                className="sr-only"
+              />
               <div>
                 <label className="mb-1 block text-[11.5px] font-semibold text-[#52525B]">
                   {isEn ? 'Current Password' : 'የአሁኑ የይለፍ ቃል'}
                 </label>
                 <input
                   type="password"
+                  name="current-password"
+                  autoComplete="current-password"
                   value={currPw}
                   onChange={(e) => setCurrPw(e.target.value)}
                   className={INPUT_CLASS}
@@ -2977,6 +3004,8 @@ export function CustomerProfileHub({
                 </label>
                 <input
                   type="password"
+                  name="new-password"
+                  autoComplete="new-password"
                   value={newPw}
                   onChange={(e) => setNewPw(e.target.value)}
                   className={INPUT_CLASS}
@@ -2988,6 +3017,8 @@ export function CustomerProfileHub({
                 </label>
                 <input
                   type="password"
+                  name="confirm-password"
+                  autoComplete="new-password"
                   value={confirmPw}
                   onChange={(e) => setConfirmPw(e.target.value)}
                   className={INPUT_CLASS}
@@ -3246,6 +3277,7 @@ export function CustomerProfileHub({
             </div>
 
             <form
+              autoComplete="on"
               onSubmit={handleProfileSave}
               className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5"
             >
@@ -3269,6 +3301,8 @@ export function CustomerProfileHub({
                 </label>
                 <input
                   type="text"
+                  name="name"
+                  autoComplete="name"
                   required
                   value={profName}
                   onChange={(e) => setProfName(e.target.value)}
@@ -3277,13 +3311,37 @@ export function CustomerProfileHub({
               </div>
               <div>
                 <label className="mb-1 block text-[11.5px] font-semibold text-[#52525B]">
+                  {isEn ? 'Username (optional — for fast sign-in)' : 'የተጠቃሚ ስም (አማራጭ — ለፈጣን መግቢያ)'}
+                </label>
+                <input
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={profUsername}
+                  onChange={(e) => setProfUsername(e.target.value)}
+                  placeholder={isEn ? 'e.g. selamstyle' : 'ምሳሌ፡ selamstyle'}
+                  className={INPUT_CLASS}
+                />
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  {isEn
+                    ? 'Sign in anytime with your username, +251 / 09 / 07 phone, or email.'
+                    : 'በማንኛውም ጊዜ በተጠቃሚ ስም፣ በ+251 / 09 / 07 ስልክ ወይም በኢሜይል መግባት ይችላሉ።'}
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11.5px] font-semibold text-[#52525B]">
                   {isEn ? 'Phone Number' : 'ስልክ ቁጥር'}
                 </label>
                 <input
                   type="tel"
+                  name="tel"
+                  autoComplete="tel"
                   value={profPhone}
                   onChange={(e) => setProfPhone(e.target.value)}
-                  placeholder="+251 9..."
+                  placeholder="+251 9... / 09... / 07..."
                   className={INPUT_CLASS}
                 />
               </div>
@@ -3293,6 +3351,8 @@ export function CustomerProfileHub({
                 </label>
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="email"
                   value={profEmail}
                   onChange={(e) => setProfEmail(e.target.value)}
                   placeholder="name@example.com"

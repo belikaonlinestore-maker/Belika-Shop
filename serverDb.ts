@@ -48,6 +48,7 @@ export type StoredAccount = {
   id: string;
   name: string;
   identifier: string;
+  username?: string;
   phone?: string;
   email?: string;
   role: StoredRole;
@@ -262,6 +263,19 @@ export function scryptVerifyAsync(secret: string, salt: string, expectedHex: str
   });
 }
 
+export function extractEthiopianPhoneVariants(raw: string): string[] {
+  const compact = raw.trim().replace(/[\s\-().]/g, '');
+  if (!compact) return [];
+  const match = compact.match(/^(?:\+?251|00251)?0?([79]\d{8})$/);
+  if (!match) return [];
+  const core = match[1];
+  return Array.from(new Set([`0${core}`, `+251${core}`, `251${core}`]));
+}
+
+export function normalizeUsername(raw: unknown): string {
+  return String(raw ?? '').trim().replace(/^@+/, '');
+}
+
 export class BelikaStoreDatabase {
   private db: DatabaseSync;
   public readonly dbFilePath: string;
@@ -380,6 +394,7 @@ export class BelikaStoreDatabase {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         identifier TEXT UNIQUE NOT NULL,
+        username TEXT,
         phone TEXT,
         email TEXT,
         role TEXT NOT NULL,
@@ -829,6 +844,7 @@ export class BelikaStoreDatabase {
     `);
 
     const accountMigrations = [
+      'ALTER TABLE accounts ADD COLUMN username TEXT;',
       'ALTER TABLE accounts ADD COLUMN department TEXT;',
       'ALTER TABLE accounts ADD COLUMN job_title TEXT;',
       'ALTER TABLE accounts ADD COLUMN avatar_url TEXT;',
@@ -852,6 +868,13 @@ export class BelikaStoreDatabase {
       } catch {
         // Column already exists
       }
+    }
+    try {
+      this.db.exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_username_lower ON accounts(lower(username)) WHERE username IS NOT NULL;',
+      );
+    } catch {
+      // Ignore if index already exists
     }
 
     try {
@@ -1084,6 +1107,7 @@ export class BelikaStoreDatabase {
       id,
       name: String(row.name),
       identifier: String(row.identifier),
+      username: row.username ? String(row.username) : undefined,
       phone: row.phone ? String(row.phone) : undefined,
       email: row.email ? String(row.email) : undefined,
       role: String(row.role) as StoredRole,
@@ -1143,22 +1167,55 @@ export class BelikaStoreDatabase {
     return this.rowToAccount(row);
   }
 
-  findAccountByIdentifierOrEmail(identifierOrEmail: string): StoredAccount | null {
-    const clean = identifierOrEmail.trim().toLowerCase().replace(/\s+/g, '');
+  findAccountByUsername(username: string): StoredAccount | null {
+    const clean = normalizeUsername(username).toLowerCase();
+    if (!clean) return null;
     const row = this.db
-      .prepare('SELECT * FROM accounts WHERE identifier = ? OR lower(email) = ? LIMIT 1')
-      .get(clean, clean) as Record<string, unknown> | undefined;
+      .prepare('SELECT * FROM accounts WHERE lower(username) = ? LIMIT 1')
+      .get(clean) as Record<string, unknown> | undefined;
+    return this.rowToAccount(row);
+  }
+
+  findAccountByIdentifierOrEmail(identifierOrEmail: string): StoredAccount | null {
+    const trimmed = identifierOrEmail.trim();
+    if (!trimmed) return null;
+    const clean = trimmed.toLowerCase().replace(/\s+/g, '');
+    const cleanUsername = normalizeUsername(trimmed).toLowerCase();
+    const phoneVariants = extractEthiopianPhoneVariants(trimmed);
+    if (phoneVariants.length >= 3) {
+      const [v0, v251plus, v251] = phoneVariants;
+      const row = this.db
+        .prepare(
+          `SELECT * FROM accounts
+           WHERE identifier IN (?, ?, ?)
+              OR lower(email) = ?
+              OR lower(username) = ?
+              OR replace(replace(replace(replace(COALESCE(phone, ''), ' ', ''), '-', ''), '(', ''), ')', '') IN (?, ?, ?)
+           LIMIT 1`,
+        )
+        .get(v0, v251plus, v251, clean, cleanUsername, v0, v251plus, v251) as
+        | Record<string, unknown>
+        | undefined;
+      return this.rowToAccount(row);
+    }
+    const row = this.db
+      .prepare(
+        'SELECT * FROM accounts WHERE identifier = ? OR lower(email) = ? OR lower(username) = ? LIMIT 1',
+      )
+      .get(clean, clean, cleanUsername) as Record<string, unknown> | undefined;
     return this.rowToAccount(row);
   }
 
   upsertAccount(acc: StoredAccount) {
+    const cleanUsername = acc.username ? normalizeUsername(acc.username) || null : null;
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, username, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
+           username = excluded.username,
            phone = excluded.phone,
            email = excluded.email,
            role = excluded.role,
@@ -1181,6 +1238,7 @@ export class BelikaStoreDatabase {
         acc.id,
         acc.name,
         acc.identifier,
+        cleanUsername,
         acc.phone ?? null,
         acc.email ?? null,
         acc.role,

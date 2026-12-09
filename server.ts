@@ -10,6 +10,8 @@ import { getConfiguredAiSources } from './serverAiRouter.ts';
 import { DEFAULT_SERVER_CATALOG } from './serverCatalogSeed.ts';
 import {
   BelikaStoreDatabase,
+  extractEthiopianPhoneVariants,
+  normalizeUsername,
   scryptHashAsync,
   scryptVerifyAsync,
   type PaymentVerificationStatus,
@@ -222,6 +224,39 @@ export async function createApp(options: CreateAppOptions = {}) {
     return String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
   }
 
+  function parseOptionalUsername(
+    raw: unknown,
+  ): { ok: true; username?: string } | { ok: false; error: string } {
+    if (raw === undefined || raw === null) return { ok: true, username: undefined };
+    const trimmed = normalizeUsername(raw);
+    if (!trimmed) return { ok: true, username: undefined };
+    if (trimmed.length < 3 || trimmed.length > 30) {
+      return { ok: false, error: 'Username must be 3 to 30 characters.' };
+    }
+    if (!/^[a-zA-Z0-9._-]+$/.test(trimmed) || !/[a-zA-Z]/.test(trimmed)) {
+      return {
+        ok: false,
+        error:
+          'Username may only use letters, numbers, dots, underscores, or hyphens, and must include at least one letter.',
+      };
+    }
+    return { ok: true, username: trimmed };
+  }
+
+  function parseRememberMe(body: unknown): boolean {
+    if (!body || typeof body !== 'object') return true;
+    const b = body as Record<string, unknown>;
+    if (
+      b.rememberMe === false ||
+      b.rememberMe === 'false' ||
+      b.keepSignedIn === false ||
+      b.keepSignedIn === 'false'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   function normalizePhoneDigits(raw: unknown): string {
     const digits = String(raw ?? '').replace(/\D/g, '');
     if (digits.length >= 9) {
@@ -321,6 +356,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       id: acc.id,
       name: acc.name,
       identifier: acc.identifier,
+      username: acc.username,
       phone: acc.phone,
       email: acc.email,
       role: acc.role,
@@ -513,14 +549,23 @@ export async function createApp(options: CreateAppOptions = {}) {
     return proto === 'https';
   }
 
-  function setSessionCookie(req: express.Request, res: express.Response, token: string) {
+  const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
+
+  function setSessionCookie(
+    req: express.Request,
+    res: express.Response,
+    token: string,
+    persistent = true,
+  ) {
     const isHttps = isHttpsRequest(req);
     const parts = [
       `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
       'Path=/',
       'HttpOnly',
-      'Max-Age=2592000',
     ];
+    if (persistent) {
+      parts.push(`Max-Age=${THIRTY_DAYS_SECONDS}`);
+    }
     if (isHttps) {
       parts.push('Secure', 'SameSite=None', 'Partitioned');
     } else {
@@ -1330,7 +1375,8 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const ownerAcc = db.getAllAccounts().find((a) => a.identifier === identifier || a.email === identifier);
-    setSessionCookie(req, res, token);
+    const rememberMe = parseRememberMe(req.body);
+    setSessionCookie(req, res, token, rememberMe);
     res.status(201).json({ token, user: ownerAcc ? toPublicUser(ownerAcc) : null });
   });
 
@@ -1343,6 +1389,11 @@ export async function createApp(options: CreateAppOptions = {}) {
     const name = String(req.body?.name ?? '').trim();
     const identifier = normalizeIdentifier(req.body?.identifier);
     const password = String(req.body?.password ?? '');
+    const parsedUsername = parseOptionalUsername(req.body?.username);
+    if (!parsedUsername.ok) {
+      res.status(400).json({ error: parsedUsername.error });
+      return;
+    }
     if (!name || !identifier || password.length < 10) {
       res.status(400).json({ error: 'Full name, phone or email, and a password (10+ characters) are required.' });
       return;
@@ -1351,13 +1402,29 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(409).json({ error: 'This phone number or email is already registered. Please sign in.' });
       return;
     }
+    if (
+      parsedUsername.username &&
+      (db.findAccountByUsername(parsedUsername.username) ||
+        db.findAccountByIdentifierOrEmail(parsedUsername.username))
+    ) {
+      res.status(409).json({ error: 'This username is already taken. Please choose another.' });
+      return;
+    }
+    const rememberMe = parseRememberMe(req.body);
+    const ttlDays = rememberMe ? 30 : 1;
     const { salt, hash } = await hashSecret(password);
     const nowIso = new Date().toISOString();
+    const phoneVariants = extractEthiopianPhoneVariants(identifier);
     const account: StoredAccount = {
       id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       identifier,
-      phone: identifier.includes('@') ? String(req.body?.phone ?? '').trim() || undefined : identifier,
+      username: parsedUsername.username,
+      phone: identifier.includes('@')
+        ? String(req.body?.phone ?? '').trim() || undefined
+        : phoneVariants.length > 0
+          ? identifier
+          : String(req.body?.phone ?? '').trim() || identifier,
       email: identifier.includes('@') ? identifier : undefined,
       emailVerified: false,
       role: 'customer',
@@ -1370,13 +1437,13 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: nowIso,
     };
     db.upsertAccount(account);
-    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
-    setSessionCookie(req, res, token);
+    const token = db.createSession(account.id, ttlDays, summarizeDeviceLabel(req));
+    setSessionCookie(req, res, token, rememberMe);
     res.status(201).json({ token, user: toPublicUser(account) });
   });
 
-  app.post('/api/auth/send-otp', async (req, res) => {
-    const email = String(req.body?.email ?? '').trim().toLowerCase();
+  const handleRegistrationSendOtp = async (req: express.Request, res: express.Response) => {
+    const email = String(req.body?.email ?? req.body?.identifier ?? '').trim().toLowerCase();
     const ip = getClientIp(req);
     if (!checkRateLimit(`otp:${ip}:${email}`, 5, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many verification code requests. Please wait 15 minutes.' });
@@ -1386,9 +1453,22 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Valid email address is required for OTP verification.' });
       return;
     }
+    const parsedUsername = parseOptionalUsername(req.body?.username);
+    if (!parsedUsername.ok) {
+      res.status(400).json({ error: parsedUsername.error });
+      return;
+    }
     const existing = db.findAccountByIdentifierOrEmail(email);
     if (existing) {
       res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      return;
+    }
+    if (
+      parsedUsername.username &&
+      (db.findAccountByUsername(parsedUsername.username) ||
+        db.findAccountByIdentifierOrEmail(parsedUsername.username))
+    ) {
+      res.status(409).json({ error: 'This username is already taken. Please choose another.' });
       return;
     }
     const wantsOwner = Boolean(req.body?.isOwner);
@@ -1411,10 +1491,13 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Password must be at least 10 characters.' });
       return;
     }
+    const rememberMe = parseRememberMe(req.body);
     const { salt, hash } = await hashSecret(rawPassword);
     db.savePendingOtp(email, 'register', code, {
       name: String(req.body?.name ?? '').trim(),
       identifier: normalizeIdentifier(req.body?.identifier || email),
+      username: parsedUsername.username,
+      rememberMe,
       passwordSalt: salt,
       passwordHash: hash,
       isOwner: wantsOwner,
@@ -1439,7 +1522,9 @@ export async function createApp(options: CreateAppOptions = {}) {
       console.log(`[BELIKA OTP for ${email}]: ${code}`);
     }
     res.json(responseBody);
-  });
+  };
+
+  app.post('/api/auth/send-otp', handleRegistrationSendOtp);
 
   app.post('/api/auth/verify-and-register', async (req, res) => {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
@@ -1462,11 +1547,24 @@ export async function createApp(options: CreateAppOptions = {}) {
     const data = otpResult.payload || {};
     const name = String(data?.name ?? '').trim() || 'Belika Customer';
     const identifier = normalizeIdentifier(data?.identifier || email);
+    const parsedUsername = parseOptionalUsername(data?.username ?? req.body?.username);
+    if (!parsedUsername.ok) {
+      res.status(400).json({ error: parsedUsername.error });
+      return;
+    }
     const wantsOwner = Boolean(data?.isOwner);
     const isOwner = wantsOwner && Boolean(getAdminPasscode()) && !db.hasActiveOwner();
 
     if (db.findAccountByIdentifierOrEmail(identifier)) {
       res.status(409).json({ error: 'An account with this phone or email already exists.' });
+      return;
+    }
+    if (
+      parsedUsername.username &&
+      (db.findAccountByUsername(parsedUsername.username) ||
+        db.findAccountByIdentifierOrEmail(parsedUsername.username))
+    ) {
+      res.status(409).json({ error: 'This username is already taken. Please choose another.' });
       return;
     }
 
@@ -1483,11 +1581,18 @@ export async function createApp(options: CreateAppOptions = {}) {
       hash = hashed.hash;
     }
 
+    const rememberMe =
+      req.body?.rememberMe !== undefined || req.body?.keepSignedIn !== undefined
+        ? parseRememberMe(req.body)
+        : data?.rememberMe !== false;
+    const ttlDays = rememberMe ? 30 : 1;
+
     const nowIso = new Date().toISOString();
     const account: StoredAccount = {
       id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       identifier,
+      username: parsedUsername.username,
       phone: identifier.includes('@') ? undefined : identifier,
       email,
       emailVerified: true,
@@ -1501,28 +1606,32 @@ export async function createApp(options: CreateAppOptions = {}) {
       createdAt: nowIso,
     };
     db.upsertAccount(account);
-    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
-    setSessionCookie(req, res, token);
+    const token = db.createSession(account.id, ttlDays, summarizeDeviceLabel(req));
+    setSessionCookie(req, res, token, rememberMe);
     res.status(201).json({ token, user: toPublicUser(account) });
   });
 
-  app.post('/api/auth/forgot-password', async (req, res) => {
-    const rawIdent = String(req.body?.identifier ?? req.body?.email ?? '').trim();
+  const handleAccountOtpRequest = async (req: express.Request, res: express.Response) => {
+    const rawIdent = String(
+      req.body?.identifier ?? req.body?.email ?? req.body?.phone ?? req.body?.username ?? '',
+    ).trim();
     const ip = getClientIp(req);
     if (!checkRateLimit(`forgot:${ip}`, 6, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many password reset requests. Please wait 15 minutes.' });
+      res.status(429).json({ error: 'Too many verification code requests. Please wait 15 minutes.' });
       return;
     }
     const cleanIdent = normalizeIdentifier(rawIdent);
     if (!cleanIdent) {
-      res.status(400).json({ error: 'Enter your registered email address or phone number.' });
+      res.status(400).json({
+        error: 'Enter your username, phone number (+251 / 09 / 07), or email address.',
+      });
       return;
     }
 
     const neutralMessage =
-      'If an account with a verified email matches that login, a 6-digit reset code has been dispatched.';
+      'If an account with a verified email matches that login, a 6-digit verification code has been dispatched.';
 
-    const account = db.findAccountByIdentifierOrEmail(cleanIdent);
+    const account = db.findAccountByIdentifierOrEmail(rawIdent);
     const targetEmail =
       account ? account.email || (account.identifier.includes('@') ? account.identifier : '') : '';
 
@@ -1541,14 +1650,14 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const emailRes = await sendFreeTransactionalEmail({
       to: targetEmail,
-      subject: 'Belika Store Password Reset Code',
+      subject: 'Belika Store Verification Code',
       html: buildOtpEmailHtml({ code, purpose: 'reset-password' }),
     });
 
     if (hasFreeEmailProviderConfigured() && !emailRes.sent && !allowDemoOtp()) {
       res.status(502).json({
         error:
-          'Could not deliver the reset email right now. Please verify your email provider settings or reset using your Admin Setup Passcode.',
+          'Could not deliver the verification email right now. Please verify your email provider settings or reset using your Admin Setup Passcode.',
       });
       return;
     }
@@ -1564,10 +1673,20 @@ export async function createApp(options: CreateAppOptions = {}) {
       console.log(`[BELIKA RESET OTP (dev demo mode) for ${targetEmail}]: ${code}`);
     }
     res.json(responseBody);
+  };
+
+  app.post('/api/auth/forgot-password', handleAccountOtpRequest);
+
+  app.post('/api/auth/otp/request', async (req, res) => {
+    if (String(req.body?.purpose ?? '').trim().toLowerCase() === 'register') {
+      await handleRegistrationSendOtp(req, res);
+      return;
+    }
+    await handleAccountOtpRequest(req, res);
   });
 
   app.post('/api/auth/reset-password', async (req, res) => {
-    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const rawIdent = String(req.body?.identifier ?? req.body?.email ?? '').trim();
     const code = String(req.body?.code ?? '').trim();
     const newPassword = String(req.body?.newPassword ?? '');
     const ip = getClientIp(req);
@@ -1575,16 +1694,21 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(429).json({ error: 'Too many reset attempts. Please wait a few minutes.' });
       return;
     }
-    if (!email || !code || newPassword.length < 10) {
-      res.status(400).json({ error: 'Email, 6-digit code, and new password (10+ characters) are required.' });
+    if (!rawIdent || !code || newPassword.length < 10) {
+      res.status(400).json({ error: 'Login identifier, 6-digit code, and new password (10+ characters) are required.' });
       return;
     }
-    const otpResult = db.verifyAndConsumeOtp(email, 'reset-password', code);
+    const matchedAccount = db.findAccountByIdentifierOrEmail(rawIdent);
+    const otpEmailKey = matchedAccount
+      ? matchedAccount.email ||
+        (matchedAccount.identifier.includes('@') ? matchedAccount.identifier : rawIdent.toLowerCase())
+      : rawIdent.toLowerCase();
+    const otpResult = db.verifyAndConsumeOtp(otpEmailKey, 'reset-password', code);
     if (!otpResult.ok) {
       res.status(400).json({ error: otpResult.error });
       return;
     }
-    const account = db.findAccountByIdentifierOrEmail(email);
+    const account = matchedAccount ?? db.findAccountByIdentifierOrEmail(otpEmailKey);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -1597,12 +1721,17 @@ export async function createApp(options: CreateAppOptions = {}) {
     db.deleteAllSessionsForAccount(account.id);
     db.clearAuthLockout(account.identifier);
     db.clearAuthLockout(`acct:${account.identifier}`);
+    if (account.username) {
+      db.clearAuthLockout(account.username.toLowerCase());
+      db.clearAuthLockout(`acct:${account.username.toLowerCase()}`);
+    }
     if (account.email) {
       db.clearAuthLockout(account.email);
       db.clearAuthLockout(`acct:${account.email}`);
     }
-    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
-    setSessionCookie(req, res, token);
+    const rememberMe = parseRememberMe(req.body);
+    const token = db.createSession(account.id, rememberMe ? 30 : 1, summarizeDeviceLabel(req));
+    setSessionCookie(req, res, token, rememberMe);
     res.json({ ok: true, token, user: toPublicUser(account) });
   });
 
@@ -1610,7 +1739,10 @@ export async function createApp(options: CreateAppOptions = {}) {
   const LOGIN_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 
   app.post('/api/auth/login', async (req, res) => {
-    const identifier = normalizeIdentifier(req.body?.identifier);
+    const rawIdentifier = String(
+      req.body?.identifier ?? req.body?.username ?? req.body?.email ?? req.body?.phone ?? '',
+    ).trim();
+    const identifier = normalizeIdentifier(rawIdentifier);
     const password = String(req.body?.password ?? '');
     const ip = getClientIp(req);
     const ipLockKey = `ip:${ip}`;
@@ -1627,18 +1759,22 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
     if (!identifier || !password) {
-      res.status(400).json({ error: 'Phone/email and password or PIN are required.' });
+      res.status(400).json({
+        error: 'Username, phone (+251 / 09 / 07), or email and password/PIN are required.',
+      });
       return;
     }
 
-    // Check IP lockout first, then account lockout (supports phone/email aliases on same account)
+    // Check IP lockout first, then account lockout (supports username/phone/email aliases on same account)
     const ipLockout = db.getAuthLockout(ipLockKey);
-    const account = db.findAccountByIdentifierOrEmail(identifier);
+    const account = db.findAccountByIdentifierOrEmail(rawIdentifier);
     const acctKeys = Array.from(
       new Set(
         [
           `acct:${identifier}`,
           account?.identifier ? `acct:${account.identifier}` : '',
+          account?.username ? `acct:${account.username.toLowerCase()}` : '',
+          account?.phone ? `acct:${normalizeIdentifier(account.phone)}` : '',
           account?.email ? `acct:${account.email.toLowerCase()}` : '',
         ].filter(Boolean),
       ),
@@ -1697,15 +1833,18 @@ export async function createApp(options: CreateAppOptions = {}) {
     for (const k of acctKeys) db.clearAuthLockout(k);
     db.clearAuthLockout(identifier);
     if (account.identifier !== identifier) db.clearAuthLockout(account.identifier);
+    if (account.username) db.clearAuthLockout(account.username.toLowerCase());
     if (account.email) db.clearAuthLockout(account.email);
     db.clearAuthLockout(ipLockKey);
 
+    const rememberMe = parseRememberMe(req.body);
+    const ttlDays = rememberMe ? 30 : 1;
     const loginAt = db.recordAccountLogin(account.id);
     account.lastLoginAt = loginAt;
     account.lastSeenAt = loginAt;
-    const token = db.createSession(account.id, 30, summarizeDeviceLabel(req));
-    setSessionCookie(req, res, token);
-    res.json({ token, user: toPublicUser(account) });
+    const token = db.createSession(account.id, ttlDays, summarizeDeviceLabel(req));
+    setSessionCookie(req, res, token, rememberMe);
+    res.json({ token, user: toPublicUser(account), rememberMe });
   });
 
   // Staff first-login (or self-service) PIN change endpoint
@@ -1916,6 +2055,27 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (typeof req.body?.name === 'string' && req.body.name.trim()) {
       acc.name = req.body.name.trim().slice(0, 80);
     }
+    if (req.body?.username !== undefined) {
+      const parsedUsername = parseOptionalUsername(req.body.username);
+      if (!parsedUsername.ok) {
+        res.status(400).json({ error: parsedUsername.error });
+        return;
+      }
+      if (parsedUsername.username) {
+        const collisionByUsername = db.findAccountByUsername(parsedUsername.username);
+        const collisionByIdent = db.findAccountByIdentifierOrEmail(parsedUsername.username);
+        if (
+          (collisionByUsername && collisionByUsername.id !== acc.id) ||
+          (collisionByIdent && collisionByIdent.id !== acc.id)
+        ) {
+          res.status(409).json({ error: 'This username is already taken. Please choose another.' });
+          return;
+        }
+        acc.username = parsedUsername.username;
+      } else {
+        acc.username = undefined;
+      }
+    }
     if (typeof req.body?.email === 'string') {
       const nextEmail = req.body.email.trim().toLowerCase();
       if (nextEmail && !nextEmail.includes('@')) {
@@ -1935,7 +2095,15 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
     if (typeof req.body?.phone === 'string') {
-      acc.phone = req.body.phone.trim().slice(0, 32) || undefined;
+      const nextPhone = req.body.phone.trim().slice(0, 32);
+      if (nextPhone) {
+        const phoneCollision = db.findAccountByIdentifierOrEmail(nextPhone);
+        if (phoneCollision && phoneCollision.id !== acc.id) {
+          res.status(409).json({ error: 'Another account already uses that phone number.' });
+          return;
+        }
+      }
+      acc.phone = nextPhone || undefined;
     }
     if (typeof req.body?.jobTitle === 'string' && req.body.jobTitle.trim() && (acc.role === 'owner' || acc.role === 'merchant')) {
       acc.jobTitle = req.body.jobTitle.trim().slice(0, 80);

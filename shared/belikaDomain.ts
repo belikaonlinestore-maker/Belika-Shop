@@ -984,6 +984,7 @@ export type AuthUser = {
   id: string;
   name: string;
   identifier: string;
+  username?: string;
   phone?: string;
   email?: string;
   role: UserRole;

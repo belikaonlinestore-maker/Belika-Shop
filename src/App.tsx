@@ -374,10 +374,12 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'claim-owner'>('signin');
   const [authName, setAuthName] = useState('');
+  const [authUsername, setAuthUsername] = useState('');
   const [authIdentifier, setAuthIdentifier] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authConfirmPassword, setAuthConfirmPassword] = useState('');
   const [authPasscode, setAuthPasscode] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showOtpStep, setShowOtpStep] = useState(false);
@@ -2646,6 +2648,7 @@ export default function App() {
     setOtpCode('');
     setDevOtpHint(null);
     setPendingOtpEmail('');
+    setAuthUsername('');
     setAuthPassword('');
     setAuthPasscode('');
     setAuthError(null);
@@ -2684,8 +2687,8 @@ export default function App() {
     if (!authIdentifier.trim() || !authPassword) {
       setAuthError(
         language === 'en'
-          ? 'Enter your phone or email and password.'
-          : 'ስልክ ወይም ኢሜይል እና የይለፍ ቃል ያስገቡ።',
+          ? 'Enter your username, phone, or email and password.'
+          : 'የተጠቃሚ ስም፣ ስልክ ወይም ኢሜይል እና የይለፍ ቃል ያስገቡ።',
       );
       return;
     }
@@ -2735,8 +2738,10 @@ export default function App() {
           body: JSON.stringify({
             email: emailInput,
             name: authName.trim() || (authMode === 'claim-owner' ? 'Belika Owner' : 'Customer'),
+            username: authMode === 'signup' ? authUsername.trim() || undefined : undefined,
             identifier: emailInput,
             password: authPassword,
+            rememberMe,
             isOwner: authMode === 'claim-owner',
             passcode: authMode === 'claim-owner' ? authPasscode.trim() || undefined : undefined,
           }),
@@ -2764,16 +2769,20 @@ export default function App() {
               identifier: authIdentifier.trim(),
               password: authPassword,
               passcode: authPasscode.trim() || undefined,
+              rememberMe,
             }
           : authMode === 'signup'
             ? {
                 name: authName.trim(),
+                username: authUsername.trim() || undefined,
                 identifier: authIdentifier.trim(),
                 password: authPassword,
+                rememberMe,
               }
             : {
                 identifier: authIdentifier.trim(),
                 password: authPassword,
+                rememberMe,
               };
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -2816,6 +2825,7 @@ export default function App() {
         body: JSON.stringify({
           email: pendingOtpEmail,
           code: cleanCode,
+          rememberMe,
         }),
       });
       const rawText = await res.text();
@@ -2860,18 +2870,18 @@ export default function App() {
   const handleRequestResetOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    const clean = resetIdentifier.trim().toLowerCase();
+    const clean = resetIdentifier.trim();
     if (!clean) {
       setAuthError(
         language === 'en'
-          ? 'Enter your registered email or phone number.'
-          : 'የተመዘገበ ኢሜይል ወይም ስልክ ያስገቡ።',
+          ? 'Enter your username, phone number, or email.'
+          : 'የተጠቃሚ ስም፣ ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።',
       );
       return;
     }
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetch('/api/auth/otp/request', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -2917,9 +2927,11 @@ export default function App() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({
+          identifier: resetEmail.trim().toLowerCase(),
           email: resetEmail.trim().toLowerCase(),
           code: resetCode.trim(),
           newPassword: resetNewPassword,
+          rememberMe,
         }),
       });
       const rawText = await res.text();
@@ -5977,10 +5989,12 @@ export default function App() {
         authMode={authMode}
         authStatus={authStatus}
         authName={authName}
+        authUsername={authUsername}
         authIdentifier={authIdentifier}
         authPassword={authPassword}
         authConfirmPassword={authConfirmPassword}
         authPasscode={authPasscode}
+        rememberMe={rememberMe}
         authLoading={authLoading}
         authError={authError}
         ordersCount={orders.length}
@@ -6049,10 +6063,12 @@ export default function App() {
           setResetStep(null);
         }}
         onSetAuthName={setAuthName}
+        onSetAuthUsername={setAuthUsername}
         onSetAuthIdentifier={setAuthIdentifier}
         onSetAuthPassword={setAuthPassword}
         onSetAuthConfirmPassword={setAuthConfirmPassword}
         onSetAuthPasscode={setAuthPasscode}
+        onSetRememberMe={setRememberMe}
         onSubmit={handleAuthSubmit}
         onSignOut={handleSignOut}
         onGoToStaff={() => {

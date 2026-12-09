@@ -430,10 +430,12 @@ interface AuthAccountModalProps {
   authMode: 'signin' | 'signup' | 'claim-owner';
   authStatus: { hasOwner: boolean; ownerIdentifier?: string | null; passcodeRequired: boolean };
   authName: string;
+  authUsername?: string;
   authIdentifier: string;
   authPassword: string;
   authConfirmPassword?: string;
   authPasscode: string;
+  rememberMe?: boolean;
   authLoading: boolean;
   authError: string | null;
   showOtpStep?: boolean;
@@ -460,10 +462,12 @@ interface AuthAccountModalProps {
   onClose: () => void;
   onSetAuthMode: (mode: 'signin' | 'signup' | 'claim-owner') => void;
   onSetAuthName: (val: string) => void;
+  onSetAuthUsername?: (val: string) => void;
   onSetAuthIdentifier: (val: string) => void;
   onSetAuthPassword: (val: string) => void;
   onSetAuthConfirmPassword?: (val: string) => void;
   onSetAuthPasscode: (val: string) => void;
+  onSetRememberMe?: (val: boolean) => void;
   onSetOtpCode?: (code: string) => void;
   onVerifyOtp?: (e: React.FormEvent) => void;
   onCancelOtp?: () => void;
@@ -531,10 +535,12 @@ export function AuthAccountModal({
   authMode,
   authStatus,
   authName,
+  authUsername = '',
   authIdentifier,
   authPassword,
   authConfirmPassword,
   authPasscode,
+  rememberMe = true,
   authLoading,
   authError,
   showOtpStep = false,
@@ -561,10 +567,12 @@ export function AuthAccountModal({
   onClose,
   onSetAuthMode,
   onSetAuthName,
+  onSetAuthUsername,
   onSetAuthIdentifier,
   onSetAuthPassword,
   onSetAuthConfirmPassword,
   onSetAuthPasscode,
+  onSetRememberMe,
   onSetOtpCode,
   onVerifyOtp,
   onCancelOtp,
@@ -739,16 +747,26 @@ export function AuthAccountModal({
         </div>
 
         {resetStep === 'request' ? (
-          <form onSubmit={onRequestResetOtp} className="mt-4 space-y-3">
+          <form autoComplete="on" onSubmit={onRequestResetOtp} className="mt-4 space-y-3">
             <p className="text-xs text-[#52525B]">
               {language === 'en'
-                ? 'Enter the email address or phone linked to your Belika account to receive a 6-digit password reset code.'
-                : 'የ6 አሃዝ የይለፍ ቃል መቀየሪያ ኮድ ለማግኘት የተመዘገበ ኢሜይል ወይም ስልክ ያስገቡ።'}
+                ? 'Enter your username, +251 / 09... / 07... phone number, or email linked to your Belika account to receive a 6-digit code.'
+                : 'የ6 አሃዝ ማረጋገጫ ኮድ ለማግኘት የተጠቃሚ ስም፣ +251 / 09... / 07... ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።'}
             </p>
             <input
+              name="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={resetIdentifier}
               onChange={(e) => onSetResetIdentifier?.(e.target.value)}
-              placeholder={language === 'en' ? 'Email or registered phone' : 'ኢሜይል ወይም ስልክ'}
+              placeholder={
+                language === 'en'
+                  ? 'Username, +251 / 09... / 07... or Email'
+                  : 'የተጠቃሚ ስም፣ +251 / 09... / 07... ወይም ኢሜይል'
+              }
               autoFocus
               className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
             />
@@ -789,13 +807,18 @@ export function AuthAccountModal({
             )}
           </form>
         ) : resetStep === 'passcode' ? (
-          <form onSubmit={onCompleteOwnerPasscodeReset} className="mt-4 space-y-3">
+          <form autoComplete="on" onSubmit={onCompleteOwnerPasscodeReset} className="mt-4 space-y-3">
             <div className="border border-accent-border bg-accent-soft p-3 text-xs text-[#7C2D12]">
               {language === 'en'
                 ? 'Enter your Owner login email, your Admin Setup Passcode, and a new password to sign in immediately.'
                 : 'የባለቤት ኢሜይልዎን፣ የአስተዳዳሪ ሚስጥር ቃልን እና አዲስ የይለፍ ቃል ያስገቡ።'}
             </div>
             <input
+              name="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={resetIdentifier}
               onChange={(e) => onSetResetIdentifier?.(e.target.value)}
               placeholder={authStatus.ownerIdentifier || (language === 'en' ? 'Owner email' : 'የባለቤት ኢሜይል')}
@@ -804,6 +827,7 @@ export function AuthAccountModal({
             <div className="relative">
               <input
                 type={showOwnerResetPasscode ? 'text' : 'password'}
+                autoComplete="off"
                 value={resetOwnerPasscode}
                 onChange={(e) => onSetResetOwnerPasscode?.(e.target.value)}
                 placeholder={language === 'en' ? 'Admin Setup Passcode' : 'የአስተዳዳሪ ሚስጥር ቃል'}
@@ -821,7 +845,9 @@ export function AuthAccountModal({
             </div>
             <div className="relative">
               <input
+                name="password"
                 type={showResetPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={resetNewPassword}
                 onChange={(e) => onSetResetNewPassword?.(e.target.value)}
                 placeholder={language === 'en' ? 'New Owner Password (10+ chars)' : 'አዲስ የይለፍ ቃል (10+)'}
@@ -860,7 +886,7 @@ export function AuthAccountModal({
             </button>
           </form>
         ) : resetStep === 'verify' ? (
-          <form onSubmit={onCompleteResetPassword} className="mt-4 space-y-3">
+          <form autoComplete="on" onSubmit={onCompleteResetPassword} className="mt-4 space-y-3">
             <div className="border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
               <div className="flex items-center gap-2 font-semibold text-charcoal">
                 <Mail className="h-4 w-4 text-accent-strong" />
@@ -878,6 +904,8 @@ export function AuthAccountModal({
             </div>
             <input
               type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               value={resetCode}
               onChange={(e) => onSetResetCode?.(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="123456"
@@ -887,7 +915,9 @@ export function AuthAccountModal({
             />
             <div className="relative">
               <input
+                name="password"
                 type={showResetPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={resetNewPassword}
                 onChange={(e) => onSetResetNewPassword?.(e.target.value)}
                 placeholder={language === 'en' ? 'New Password (10+ chars)' : 'አዲስ የይለፍ ቃል (10+)'}
@@ -926,7 +956,14 @@ export function AuthAccountModal({
             </button>
           </form>
         ) : showOtpStep ? (
-          <div className="mt-4 space-y-4">
+          <form
+            autoComplete="on"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onVerifyOtp?.(e);
+            }}
+            className="mt-4 space-y-4"
+          >
             <div className="border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
               <div className="flex items-center gap-2 font-semibold text-charcoal">
                 <Mail className="h-4 w-4 text-accent-strong" />
@@ -950,6 +987,8 @@ export function AuthAccountModal({
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={otpCode}
                 onChange={(e) => onSetOtpCode?.(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="123456"
@@ -966,9 +1005,8 @@ export function AuthAccountModal({
             )}
 
             <button
-              type="button"
+              type="submit"
               disabled={authLoading}
-              onClick={onVerifyOtp}
               className="min-h-[44px] w-full bg-charcoal text-sm font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
             >
               {authLoading
@@ -984,9 +1022,9 @@ export function AuthAccountModal({
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Back to registration details' : 'ወደ መለያ መሙያ ተመለስ'}</span>
             </button>
-          </div>
+          </form>
         ) : (
-          <form onSubmit={onSubmit} className="mt-4 space-y-3">
+          <form autoComplete="on" onSubmit={onSubmit} className="mt-4 space-y-3">
             <div className="flex border border-[#E5E7EB] bg-background p-1">
               <button
                 type="button"
@@ -1040,50 +1078,186 @@ export function AuthAccountModal({
             )}
 
             {(authMode === 'signup' || authMode === 'claim-owner') && (
-              <input
-                value={authName}
-                onChange={(e) => onSetAuthName(e.target.value)}
-                placeholder={language === 'en' ? 'Full Name' : 'ሙሉ ስም'}
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
-              />
+              <div>
+                <label
+                  htmlFor="belika-auth-name"
+                  className="mb-1 block text-[11px] font-semibold text-[#52525B]"
+                >
+                  {language === 'en' ? 'Full Name' : 'ሙሉ ስም'}
+                </label>
+                <input
+                  id="belika-auth-name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={authName}
+                  onChange={(e) => onSetAuthName(e.target.value)}
+                  placeholder={language === 'en' ? 'Full Name' : 'ሙሉ ስም'}
+                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                />
+              </div>
             )}
-            <input
-              value={authIdentifier}
-              onChange={(e) => onSetAuthIdentifier(e.target.value)}
-              placeholder={
-                language === 'en'
-                  ? 'Phone number (09...) or Email'
-                  : 'ስልክ ቁጥር (09...) ወይም ኢሜይል'
-              }
-              className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
-            />
-            <div className="relative">
+            {authMode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="belika-signup-username"
+                  className="mb-1 block text-[11px] font-semibold text-[#52525B]"
+                >
+                  {language === 'en'
+                    ? 'Username (optional — sign in with @username anytime)'
+                    : 'የተጠቃሚ ስም (አማራጭ — በ@username ለመግባት)'}
+                </label>
+                <input
+                  id="belika-signup-username"
+                  name="nickname"
+                  type="text"
+                  autoComplete="nickname"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={authUsername}
+                  onChange={(e) => onSetAuthUsername?.(e.target.value)}
+                  placeholder={language === 'en' ? 'e.g. selamstyle' : 'ምሳሌ፡ selamstyle'}
+                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+            <div>
+              <label
+                htmlFor="belika-auth-username"
+                className="mb-1 block text-[11px] font-semibold text-[#52525B]"
+              >
+                {authMode === 'signin'
+                  ? language === 'en'
+                    ? 'Username, +251 Phone, or Email'
+                    : 'የተጠቃሚ ስም፣ +251 ስልክ ቁጥር ወይም ኢሜይል'
+                  : language === 'en'
+                    ? 'Phone Number (+251 / 09 / 07) or Email'
+                    : 'ስልክ ቁጥር (+251 / 09 / 07) ወይም ኢሜይል'}
+              </label>
               <input
-                type={showPassword ? 'text' : 'password'}
-                value={authPassword}
-                onChange={(e) => onSetAuthPassword(e.target.value)}
+                id="belika-auth-username"
+                name="username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                value={authIdentifier}
+                onChange={(e) => onSetAuthIdentifier(e.target.value)}
                 placeholder={
                   authMode === 'signin'
                     ? language === 'en'
-                      ? 'Password / Merchant PIN'
-                      : 'የይለፍ ቃል / ፒን'
+                      ? 'Username, +251 / 09... / 07... or Email'
+                      : 'የተጠቃሚ ስም፣ +251 / 09... / 07... ወይም ኢሜይል'
                     : language === 'en'
-                      ? 'Password (10+ characters)'
-                      : 'የይለፍ ቃል (10+ ቁምፊ)'
+                      ? '+251 9... / 09... / 07... or Email'
+                      : '+251 9... / 09... / 07... ወይም ኢሜይል'
                 }
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-background pl-3.5 pr-10 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-charcoal"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
             </div>
-            {authMode === 'signin' && onStartForgotPassword && (
-              <div className="flex justify-end">
+            <div>
+              <label
+                htmlFor="belika-auth-password"
+                className="mb-1 block text-[11px] font-semibold text-[#52525B]"
+              >
+                {authMode === 'signin'
+                  ? language === 'en'
+                    ? 'Password / Merchant PIN'
+                    : 'የይለፍ ቃል / ፒን'
+                  : language === 'en'
+                    ? 'Password (10+ characters)'
+                    : 'የይለፍ ቃል (10+ ቁምፊ)'}
+              </label>
+              <div className="relative">
+                <input
+                  id="belika-auth-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                  required
+                  value={authPassword}
+                  onChange={(e) => onSetAuthPassword(e.target.value)}
+                  placeholder={
+                    authMode === 'signin'
+                      ? language === 'en'
+                        ? 'Password / Merchant PIN'
+                        : 'የይለፍ ቃል / ፒን'
+                      : language === 'en'
+                        ? 'Password (10+ characters)'
+                        : 'የይለፍ ቃል (10+ ቁምፊ)'
+                  }
+                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-background pl-3.5 pr-10 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-charcoal"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            {authMode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="belika-auth-confirm-password"
+                  className="mb-1 block text-[11px] font-semibold text-[#52525B]"
+                >
+                  {language === 'en' ? 'Confirm Password' : 'የይለፍ ቃል ያረጋግጡ'}
+                </label>
+                <div className="relative">
+                  <input
+                    id="belika-auth-confirm-password"
+                    name="confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    value={authConfirmPassword}
+                    onChange={(e) => onSetAuthConfirmPassword?.(e.target.value)}
+                    placeholder={language === 'en' ? 'Confirm Password' : 'የይለፍ ቃል ያረጋግጡ'}
+                    className="min-h-[42px] w-full border border-[#E5E7EB] bg-background pl-3.5 pr-10 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-charcoal"
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
+            {authMode === 'claim-owner' && authStatus.passcodeRequired && (
+              <input
+                type="password"
+                autoComplete="off"
+                value={authPasscode}
+                onChange={(e) => onSetAuthPasscode(e.target.value)}
+                placeholder="Admin setup passcode"
+                className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm"
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#52525B] select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => onSetRememberMe?.(e.target.checked)}
+                  className="h-4 w-4 accent-charcoal"
+                />
+                <span>
+                  {language === 'en'
+                    ? 'Keep me signed in (30 days)'
+                    : 'ለ30 ቀናት እንደገባሁ አቆየኝ'}
+                </span>
+              </label>
+              {authMode === 'signin' && onStartForgotPassword && (
                 <button
                   type="button"
                   onClick={onStartForgotPassword}
@@ -1091,36 +1265,8 @@ export function AuthAccountModal({
                 >
                   {language === 'en' ? 'Forgot password?' : 'የይለፍ ቃል ረሱ?'}
                 </button>
-              </div>
-            )}
-            {authMode === 'signup' && (
-              <div className="relative">
-                <input
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  value={authConfirmPassword}
-                  onChange={(e) => onSetAuthConfirmPassword?.(e.target.value)}
-                  placeholder={language === 'en' ? 'Confirm Password' : 'የይለፍ ቃል ያረጋግጡ'}
-                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-background pl-3.5 pr-10 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-charcoal"
-                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            )}
-            {authMode === 'claim-owner' && authStatus.passcodeRequired && (
-              <input
-                type="password"
-                value={authPasscode}
-                onChange={(e) => onSetAuthPasscode(e.target.value)}
-                placeholder="Admin setup passcode"
-                className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm"
-              />
-            )}
+              )}
+            </div>
             {authError && (
               <p className="border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#DC2626]">
                 {authError}
