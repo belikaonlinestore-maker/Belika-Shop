@@ -173,6 +173,7 @@ try {
     const externals = [
       'react',
       'react-native',
+      '@react-native-async-storage/async-storage',
       'expo',
     ];
     const args = [
@@ -204,6 +205,7 @@ const tscBin = path.join(rootDir, 'node_modules', '.bin', 'tsc');
 const hasExpoNodeModules = fs.existsSync(path.join(expoDir, 'node_modules'));
 const allowedMissingModules = new Set([
   'react-native',
+  '@react-native-async-storage/async-storage',
   'expo',
   'expo/tsconfig.base',
 ]);
