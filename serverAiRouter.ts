@@ -590,5 +590,8 @@ export async function parseTelegramChannelPostWithGemini(options: {
       // Fall through to caller fallback
     }
   }
+    }
+  }
   return null;
 }
+
