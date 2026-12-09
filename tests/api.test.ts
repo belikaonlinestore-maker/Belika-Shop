@@ -1076,15 +1076,18 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(expoZip.file('tsconfig.json')).toBeTruthy();
     expect(expoZip.file('.env.example')).toBeTruthy();
     expect(expoZip.file('assets/logo.png')).toBeTruthy();
-    expect(expoZip.file('assets/belika_logo_icon.png')).toBeTruthy();
+    expect(expoZip.file('assets/icon.png')).toBeTruthy();
+    expect(expoZip.file('assets/adaptive-icon.png')).toBeTruthy();
     expect(expoZip.file('assets/belika_logo_transparent.png')).toBeTruthy();
     expect(expoZip.file('assets/belika_logo_white_text.png')).toBeTruthy();
     expect(expoZip.file('assets/belika_logo_icon.jpg')).toBeFalsy();
     expect(expoZip.file('assets/belika_logo_splash.jpg')).toBeFalsy();
     const zippedAppJson = JSON.parse(await expoZip.file('app.json')!.async('string'));
-    expect(zippedAppJson.expo.icon).toBe('./assets/belika_logo_icon.png');
+    expect(zippedAppJson.expo.name).toBe('Belika');
+    expect(zippedAppJson.expo.icon).toBe('./assets/icon.png');
     expect(zippedAppJson.expo.splash.image).toBe('./assets/logo.png');
-    expect(zippedAppJson.expo.android.adaptiveIcon.foregroundImage).toBe('./assets/belika_logo_icon.png');
+    expect(zippedAppJson.expo.android.adaptiveIcon.foregroundImage).toBe('./assets/adaptive-icon.png');
+    expect(zippedAppJson.expo.android.adaptiveIcon.backgroundColor).toBe('#FFFFFF');
     expect(expoZip.file('src/domain.ts')).toBeFalsy();
     expect(expoZip.file('src/shared/belikaDomain.ts')).toBeFalsy();
     const zippedApp = await expoZip.file('App.tsx')!.async('string');
@@ -3688,9 +3691,9 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(html).toContain('ClothingStore');
   });
 
-  it('uses transparent PNG Belika logos and icons across public/, header, manifest.json, and expo/assets/', () => {
+  it('uses transparent and white-background PNG Belika icons, manifest short_name "Belika", and Supabase Storage S3 signing', async () => {
     const root = process.cwd();
-    const pngPaths = [
+    const transparentPngs = [
       'public/logo.png',
       'public/icon.png',
       'public/pwa-192x192.png',
@@ -3698,16 +3701,29 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       'src/assets/belika_logo_transparent.png',
       'src/assets/belika_logo_white_text.png',
       'expo/assets/logo.png',
-      'expo/assets/belika_logo_icon.png',
+      'expo/assets/adaptive-icon.png',
     ];
-    for (const rel of pngPaths) {
+    for (const rel of transparentPngs) {
       const full = path.join(root, rel);
       expect(fs.existsSync(full)).toBe(true);
       const buf = fs.readFileSync(full);
-      // Verify PNG signature & IHDR colorType=6 (RGBA with alpha channel)
       expect(buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true);
       expect(buf.toString('ascii', 12, 16)).toBe('IHDR');
       expect(buf[25]).toBe(6);
+    }
+
+    const whiteBgPngs = [
+      'public/pwa-maskable-512x512.png',
+      'public/apple-touch-icon.png',
+      'expo/assets/icon.png',
+    ];
+    for (const rel of whiteBgPngs) {
+      const full = path.join(root, rel);
+      expect(fs.existsSync(full)).toBe(true);
+      const buf = fs.readFileSync(full);
+      expect(buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true);
+      expect(buf.toString('ascii', 12, 16)).toBe('IHDR');
+      expect(buf[25]).toBe(2);
     }
 
     expect(fs.existsSync(path.join(root, 'public/icon.svg'))).toBe(false);
@@ -3715,11 +3731,14 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(fs.existsSync(path.join(root, 'expo/assets/belika_logo_splash.jpg'))).toBe(false);
 
     const manifestJson = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.json'), 'utf8'));
+    expect(manifestJson.short_name).toBe('Belika');
     expect(Array.isArray(manifestJson.icons)).toBe(true);
-    for (const icon of manifestJson.icons) {
-      expect(icon.type).toBe('image/png');
-      expect(icon.src.endsWith('.png')).toBe(true);
-    }
+    const iconAny192 = manifestJson.icons.find((i: { src: string }) => i.src === '/pwa-192x192.png');
+    const iconAny512 = manifestJson.icons.find((i: { src: string }) => i.src === '/pwa-512x512.png');
+    const iconMaskable = manifestJson.icons.find((i: { src: string }) => i.src === '/pwa-maskable-512x512.png');
+    expect(iconAny192?.purpose).toBe('any');
+    expect(iconAny512?.purpose).toBe('any');
+    expect(iconMaskable?.purpose).toBe('maskable');
 
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     expect(html).toContain('/logo.png');
@@ -3729,6 +3748,43 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     const brandIconsSrc = fs.readFileSync(path.join(root, 'src/components/BrandIcons.tsx'), 'utf8');
     expect(brandIconsSrc).toContain('belika_logo_white_text.png');
     expect(brandIconsSrc).not.toMatch(/\bbg-white\b(?!\/)/);
+
+    // Verify Supabase Storage S3 endpoint & eu-west-1 AWS4 signing in BelikaMediaStore
+    const prevEnv = {
+      R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+      R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+      R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+      R2_BUCKET: process.env.R2_BUCKET,
+      R2_PUBLIC_URL: process.env.R2_PUBLIC_URL,
+    };
+    const originalFetch = global.fetch;
+    let capturedUrl = '';
+    let capturedAuth = '';
+    try {
+      process.env.R2_ACCOUNT_ID = 'supaproj123';
+      process.env.R2_ACCESS_KEY_ID = 'accesskey123';
+      process.env.R2_SECRET_ACCESS_KEY = 'secretkey123';
+      process.env.R2_BUCKET = 'belika-media';
+      process.env.R2_PUBLIC_URL = 'https://supaproj123.supabase.co/storage/v1/object/public/belika-media';
+      // @ts-ignore
+      global.fetch = async (url: string, init?: RequestInit) => {
+        capturedUrl = String(url);
+        capturedAuth = String((init?.headers as Record<string, string>)?.Authorization || '');
+        return { ok: true, status: 200 };
+      };
+      const store = new BelikaMediaStore(tempDir);
+      const tinyPng = fs.readFileSync(path.join(root, 'public/pwa-192x192.png'));
+      const res = await store.storeDataUrl(`data:image/png;base64,${tinyPng.toString('base64')}`);
+      expect(res.ok).toBe(true);
+      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\.storage\.supabase\.co\/storage\/v1\/s3\/belika-media\/products\/[a-f0-9]{64}\.png$/);
+      expect(capturedAuth).toContain('/eu-west-1/s3/aws4_request');
+    } finally {
+      global.fetch = originalFetch;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 
   it('enforces underpaid rejection in Chapa payment verification and lifetime SQL promo usage counts', async () => {

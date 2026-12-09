@@ -71,11 +71,11 @@ async function putObjectToR2(
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const dateStamp = amzDate.slice(0, 8);
-  const region = 'auto';
+  const region = 'eu-west-1';
   const service = 's3';
-  const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
+  const host = `${cfg.accountId}.storage.supabase.co`;
   const cleanKey = objectKey.replace(/^\/+/, '');
-  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${cleanKey
+  const canonicalUri = `/storage/v1/s3/${encodeURIComponent(cfg.bucket)}/${cleanKey
     .split('/')
     .map((seg) => encodeURIComponent(seg))
     .join('/')}`;

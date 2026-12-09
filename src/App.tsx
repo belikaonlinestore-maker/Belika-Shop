@@ -4661,7 +4661,7 @@ export default function App() {
                         openProductDetails(currentHeroSlide.featuredProduct);
                       }
                     }}
-                    className={`group relative col-span-6 min-h-[380px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-7 lg:min-h-[480px] ${
+                    className={`group relative col-span-6 min-h-[300px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-7 lg:min-h-[350px] ${
                       currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                     }`}
                   >

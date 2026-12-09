@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "Belika Store",
+    "name": "Belika",
     "slug": "belika-store",
     "version": "2.5.0",
     "orientation": "portrait",
     "scheme": "belika",
     "userInterfaceStyle": "light",
-    "icon": "./assets/belika_logo_icon.png",
+    "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/logo.png",
       "resizeMode": "contain",
@@ -26,8 +26,8 @@
       "package": "com.belikashop.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/belika_logo_icon.png",
-        "backgroundColor": "#FAF8F5"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
         "android.permission.INTERNET",
