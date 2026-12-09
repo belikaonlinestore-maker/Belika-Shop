@@ -29,9 +29,24 @@ import {
   hasFreeEmailProviderConfigured,
   sendFreeExpoPushNotification,
   sendFreeTelegramAlert,
+  sendFreeTelegramAlertWithResult,
   sendFreeTransactionalEmail,
 } from './serverNotify.ts';
 import {
+  escapeTgHtml,
+  getTelegramStaffChatId,
+  getTelegramWebhookSecret,
+  isTelegramBotConfigured,
+  pollTelegramUpdatesOnce,
+  processTelegramUpdate,
+  startTelegramPollingLoop,
+  telegramApiCall,
+  verifyTelegramWebhookSecret,
+  type TelegramRuntimeDeps,
+} from './serverTelegram.ts';
+import {
+  BELIKA_TELEGRAM_BOT_URL,
+  BELIKA_TELEGRAM_BOT_USERNAME,
   calculateDeliveryFee,
   createDefaultBankAccounts,
   DEFAULT_BRANCHES,
@@ -371,6 +386,8 @@ export async function createApp(options: CreateAppOptions = {}) {
             : 'Customer'),
       avatarUrl: acc.avatarUrl,
       emailVerified: Boolean(acc.emailVerified),
+      telegramChatId: acc.telegramChatId,
+      telegramUsername: acc.telegramUsername,
       mustChangePin: Boolean(acc.mustChangePin),
       permissions: acc.permissions,
       preferences: acc.preferences,
@@ -1611,6 +1628,375 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.status(201).json({ token, user: toPublicUser(account) });
   });
 
+  // Free Telegram OTP Sign-Up, Account Linking & Password Reset via @Belikastore_bot
+  app.post('/api/auth/telegram/start', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`tg-auth-start:${ip}`, 12, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many Telegram verification requests. Please wait 15 minutes.' });
+      return;
+    }
+    const rawPurpose = String(req.body?.purpose ?? 'register').trim().toLowerCase();
+    const purpose: 'register' | 'link' | 'reset-password' =
+      rawPurpose === 'link'
+        ? 'link'
+        : rawPurpose === 'reset-password' || rawPurpose === 'reset'
+          ? 'reset-password'
+          : 'register';
+
+    const challengeId = crypto.randomBytes(16).toString('hex');
+    const initialPlaceholderCode = crypto.randomInt(100000, 1000000).toString();
+
+    if (purpose === 'link') {
+      const caller = getAuthAccount(req);
+      if (!caller) {
+        res.status(401).json({ error: 'Sign in first before linking your Telegram account.' });
+        return;
+      }
+      db.saveTelegramAuthSession({
+        token: challengeId,
+        purpose: 'link',
+        code: initialPlaceholderCode,
+        payload: { accountId: caller.id },
+      });
+      res.json({
+        ok: true,
+        challengeId,
+        purpose: 'link',
+        botUsername: BELIKA_TELEGRAM_BOT_USERNAME,
+        botUrl: `${BELIKA_TELEGRAM_BOT_URL}?start=link_${challengeId}`,
+        directSent: false,
+        expiresInSec: 600,
+      });
+      return;
+    }
+
+    if (purpose === 'reset-password') {
+      const rawIdent = String(
+        req.body?.identifier ?? req.body?.username ?? req.body?.phone ?? req.body?.email ?? '',
+      ).trim();
+      const account = rawIdent
+        ? db.findAccountByIdentifierOrEmail(rawIdent) ||
+          db.findAccountByTelegramUsername(rawIdent)
+        : null;
+
+      db.saveTelegramAuthSession({
+        token: challengeId,
+        purpose: 'reset-password',
+        code: initialPlaceholderCode,
+        payload: account ? { accountId: account.id } : {},
+      });
+
+      let directSent = false;
+      if (account?.telegramChatId) {
+        const otpCode = String(crypto.randomInt(100000, 1000000));
+        db.attachTelegramUserToAuthSession(challengeId, {
+          chatId: account.telegramChatId,
+          telegramUsername: account.telegramUsername,
+          telegramName: account.name,
+          code: otpCode,
+        });
+        const sendRes = await telegramApiCall('sendMessage', {
+          chat_id: account.telegramChatId,
+          parse_mode: 'HTML',
+          text: [
+            `<b>🔐 Belika Boutique · Password Reset Code</b>`,
+            ``,
+            `Use this 6-digit code to reset your Belika Store password:`,
+            ``,
+            `<code>${otpCode}</code>`,
+            ``,
+            `<i>Expires in 10 minutes. Ignore if you did not request a reset.</i>`,
+          ].join('\n'),
+        });
+        directSent = sendRes.ok;
+      }
+
+      res.json({
+        ok: true,
+        challengeId,
+        purpose: 'reset-password',
+        botUsername: BELIKA_TELEGRAM_BOT_USERNAME,
+        botUrl: `${BELIKA_TELEGRAM_BOT_URL}?start=reset_${challengeId}`,
+        directSent,
+        expiresInSec: 600,
+      });
+      return;
+    }
+
+    // purpose === 'register'
+    const name = String(req.body?.name ?? '').trim().slice(0, 80);
+    if (!name) {
+      res.status(400).json({ error: 'Full name is required.' });
+      return;
+    }
+    const rawPassword = String(req.body?.password ?? '');
+    if (rawPassword.length < 10) {
+      res.status(400).json({ error: 'Password must be at least 10 characters.' });
+      return;
+    }
+    const parsedUsername = parseOptionalUsername(req.body?.username);
+    if (!parsedUsername.ok) {
+      res.status(400).json({ error: parsedUsername.error });
+      return;
+    }
+    if (
+      parsedUsername.username &&
+      (db.findAccountByUsername(parsedUsername.username) ||
+        db.findAccountByIdentifierOrEmail(parsedUsername.username))
+    ) {
+      res.status(409).json({ error: 'This username is already taken. Please choose another.' });
+      return;
+    }
+    const rawPhone = String(req.body?.phone ?? '').trim().slice(0, 32);
+    if (rawPhone && db.findAccountByIdentifierOrEmail(rawPhone)) {
+      res.status(409).json({ error: 'An account with this phone number already exists. Please sign in.' });
+      return;
+    }
+    const rawEmail = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 120);
+    if (rawEmail) {
+      if (!rawEmail.includes('@')) {
+        res.status(400).json({ error: 'Enter a valid email address or leave email blank.' });
+        return;
+      }
+      if (db.findAccountByIdentifierOrEmail(rawEmail)) {
+        res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+        return;
+      }
+    }
+
+    const wantsOwner = Boolean(req.body?.isOwner);
+    const adminPasscode = getAdminPasscode();
+    if (wantsOwner) {
+      if (!adminPasscode) {
+        res.status(403).json({ error: 'Admin setup passcode is not configured on this server.' });
+        return;
+      }
+      const provided = String(req.body?.passcode ?? req.body?.ownerPin ?? '').trim();
+      if (!verifyPasscodeMatch(provided, adminPasscode)) {
+        res.status(403).json({ error: 'Valid admin setup passcode is required to register as Owner Admin.' });
+        return;
+      }
+    }
+
+    const rememberMe = parseRememberMe(req.body);
+    const { salt, hash } = await hashSecret(rawPassword);
+
+    db.saveTelegramAuthSession({
+      token: challengeId,
+      purpose: 'register',
+      code: initialPlaceholderCode,
+      payload: {
+        name,
+        username: parsedUsername.username,
+        phone: rawPhone || undefined,
+        email: rawEmail || undefined,
+        rememberMe,
+        passwordSalt: salt,
+        passwordHash: hash,
+        isOwner: wantsOwner,
+      },
+    });
+
+    res.json({
+      ok: true,
+      challengeId,
+      purpose: 'register',
+      botUsername: BELIKA_TELEGRAM_BOT_USERNAME,
+      botUrl: `${BELIKA_TELEGRAM_BOT_URL}?start=reg_${challengeId}`,
+      directSent: false,
+      expiresInSec: 600,
+    });
+  });
+
+  app.get('/api/auth/telegram/status/:challengeId', (req, res) => {
+    const sess = db.getTelegramAuthSession(req.params.challengeId);
+    if (!sess) {
+      res.status(404).json({ error: 'Verification link expired or not found.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      purpose: sess.purpose,
+      status: sess.status,
+      botStarted: Boolean(sess.chatId),
+      telegramUsername: sess.telegramUsername,
+      hasPhone: Boolean(sess.phone),
+      expiresAt: sess.expiresAt,
+    });
+  });
+
+  app.post('/api/auth/telegram/verify', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`tg-auth-verify:${ip}`, 15, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many Telegram verification attempts. Please wait 15 minutes.' });
+      return;
+    }
+    const challengeId = String(req.body?.challengeId ?? '').trim();
+    const code = String(req.body?.code ?? '').trim();
+    if (!challengeId || !code) {
+      res.status(400).json({ error: 'Verification challenge ID and 6-digit Telegram code are required.' });
+      return;
+    }
+
+    const verified = db.verifyAndConsumeTelegramAuthSession(challengeId, code);
+    if (!verified.ok) {
+      res.status(400).json({ error: verified.error });
+      return;
+    }
+
+    const chatId = String(verified.chatId ?? '').trim();
+    const tgUsername = verified.telegramUsername
+      ? normalizeUsername(verified.telegramUsername) || undefined
+      : undefined;
+
+    if (verified.purpose === 'link') {
+      const accountId = String(verified.payload?.accountId ?? '');
+      const account = accountId ? db.findAccountById(accountId) : null;
+      if (!account) {
+        res.status(404).json({ error: 'Account not found.' });
+        return;
+      }
+      const existingOwner = chatId ? db.findAccountByTelegramChatId(chatId) : null;
+      if (existingOwner && existingOwner.id !== account.id) {
+        res.status(409).json({
+          error: 'This Telegram account is already linked to a different Belika Store account.',
+        });
+        return;
+      }
+      account.telegramChatId = chatId || account.telegramChatId;
+      account.telegramUsername = tgUsername || account.telegramUsername;
+      if (!account.phone && verified.phone) {
+        account.phone = verified.phone;
+      }
+      db.upsertAccount(account);
+      res.json({ ok: true, user: toPublicUser(account) });
+      return;
+    }
+
+    if (verified.purpose === 'reset-password') {
+      const newPassword = String(req.body?.newPassword ?? '');
+      if (newPassword.length < 10) {
+        res.status(400).json({ error: 'New password must be at least 10 characters.' });
+        return;
+      }
+      const payloadAccId = String(verified.payload?.accountId ?? '');
+      const account =
+        (payloadAccId ? db.findAccountById(payloadAccId) : null) ||
+        (chatId ? db.findAccountByTelegramChatId(chatId) : null);
+      if (!account) {
+        res.status(404).json({
+          error: 'No Belika Store account is linked to this Telegram account yet. Please sign up first.',
+        });
+        return;
+      }
+      if (!account.telegramChatId && chatId) {
+        account.telegramChatId = chatId;
+      }
+      if (!account.telegramUsername && tgUsername) {
+        account.telegramUsername = tgUsername;
+      }
+      const { salt, hash } = await hashSecret(newPassword);
+      account.salt = salt;
+      account.passwordHash = hash;
+      account.mustChangePin = false;
+      db.upsertAccount(account);
+      db.deleteAllSessionsForAccount(account.id);
+      db.clearAuthLockout(account.identifier);
+      db.clearAuthLockout(`acct:${account.identifier}`);
+      const rememberMe = parseRememberMe(req.body);
+      const token = db.createSession(account.id, rememberMe ? 30 : 1, summarizeDeviceLabel(req));
+      setSessionCookie(req, res, token, rememberMe);
+      res.json({ ok: true, token, user: toPublicUser(account) });
+      return;
+    }
+
+    // verified.purpose === 'register'
+    const existingByTg = chatId ? db.findAccountByTelegramChatId(chatId) : null;
+    if (existingByTg) {
+      res.status(409).json({
+        error: 'This Telegram account is already registered on Belika Store. Please sign in instead.',
+      });
+      return;
+    }
+
+    const data = verified.payload || {};
+    const name = String(data.name ?? verified.telegramName ?? 'Belika Customer').trim() || 'Belika Customer';
+    const payloadPhone = typeof data.phone === 'string' && data.phone.trim() ? data.phone.trim() : undefined;
+    const finalPhone = payloadPhone || verified.phone;
+    const payloadEmail = typeof data.email === 'string' && data.email.includes('@') ? data.email.trim().toLowerCase() : undefined;
+
+    const requestedUsername = parseOptionalUsername(data.username);
+    const chosenUsername = requestedUsername.ok ? requestedUsername.username : undefined;
+    const baseTgUsername = !chosenUsername && tgUsername
+      ? parseOptionalUsername(tgUsername)
+      : { ok: true as const, username: undefined };
+    const candidateUsername =
+      chosenUsername ||
+      (baseTgUsername.ok &&
+      baseTgUsername.username &&
+      !db.findAccountByUsername(baseTgUsername.username) &&
+      !db.findAccountByIdentifierOrEmail(baseTgUsername.username)
+        ? baseTgUsername.username
+        : undefined);
+
+    if (
+      candidateUsername &&
+      (db.findAccountByUsername(candidateUsername) ||
+        db.findAccountByIdentifierOrEmail(candidateUsername))
+    ) {
+      res.status(409).json({ error: 'This username is already taken. Please sign in or choose another.' });
+      return;
+    }
+
+    const identifier = normalizeIdentifier(
+      finalPhone || payloadEmail || candidateUsername || `tg:${chatId}`,
+    );
+    if (db.findAccountByIdentifierOrEmail(identifier)) {
+      res.status(409).json({ error: 'An account with this phone number, email, or username already exists.' });
+      return;
+    }
+
+    const wantsOwner = Boolean(data.isOwner);
+    const isOwner = wantsOwner && Boolean(getAdminPasscode()) && !db.hasActiveOwner();
+    const salt = String(data.passwordSalt ?? '');
+    const hash = String(data.passwordHash ?? '');
+    if (!salt || !hash) {
+      res.status(400).json({ error: 'Registration credentials expired. Please start again.' });
+      return;
+    }
+
+    const rememberMe =
+      req.body?.rememberMe !== undefined || req.body?.keepSignedIn !== undefined
+        ? parseRememberMe(req.body)
+        : data.rememberMe !== false;
+    const ttlDays = rememberMe ? 30 : 1;
+    const nowIso = new Date().toISOString();
+
+    const account: StoredAccount = {
+      id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      identifier,
+      username: candidateUsername,
+      phone: finalPhone,
+      email: payloadEmail,
+      emailVerified: Boolean(payloadEmail),
+      telegramChatId: chatId || undefined,
+      telegramUsername: tgUsername,
+      role: isOwner ? 'owner' : 'customer',
+      assignedBranch: 'All',
+      lastLoginAt: nowIso,
+      lastSeenAt: nowIso,
+      active: true,
+      salt,
+      passwordHash: hash,
+      createdAt: nowIso,
+    };
+    db.upsertAccount(account);
+    const token = db.createSession(account.id, ttlDays, summarizeDeviceLabel(req));
+    setSessionCookie(req, res, token, rememberMe);
+    res.status(201).json({ ok: true, token, user: toPublicUser(account) });
+  });
+
   const handleAccountOtpRequest = async (req: express.Request, res: express.Response) => {
     const rawIdent = String(
       req.body?.identifier ?? req.body?.email ?? req.body?.phone ?? req.body?.username ?? '',
@@ -1629,16 +2015,54 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const neutralMessage =
-      'If an account with a verified email matches that login, a 6-digit verification code has been dispatched.';
+      'If an account with a verified email or linked Telegram matches that login, a 6-digit verification code has been dispatched.';
 
-    const account = db.findAccountByIdentifierOrEmail(rawIdent);
+    const account =
+      db.findAccountByIdentifierOrEmail(rawIdent) ||
+      db.findAccountByTelegramUsername(rawIdent);
     const targetEmail =
       account ? account.email || (account.identifier.includes('@') ? account.identifier : '') : '';
+    const preferTelegram = String(req.body?.channel ?? '').trim().toLowerCase() === 'telegram';
+
+    if (
+      account?.telegramChatId &&
+      (preferTelegram || !targetEmail || !hasFreeEmailProviderConfigured())
+    ) {
+      const code = crypto.randomInt(100000, 999999).toString();
+      db.savePendingOtp(`tg:${account.telegramChatId}`, 'reset-password', code, {
+        accountId: account.id,
+      });
+      const tgSend = await telegramApiCall('sendMessage', {
+        chat_id: account.telegramChatId,
+        parse_mode: 'HTML',
+        text: [
+          `<b>🔐 Belika Boutique · Password Reset Code</b>`,
+          ``,
+          `Use this 6-digit verification code to reset your Belika Store password:`,
+          ``,
+          `<code>${code}</code>`,
+          ``,
+          `<i>Expires in 10 minutes. Ignore if you did not request this.</i>`,
+        ].join('\n'),
+      });
+      if (tgSend.ok) {
+        res.json({
+          ok: true,
+          deliveryMethod: 'telegram',
+          telegramSent: true,
+          emailSent: false,
+          demoMode: false,
+          message: 'A 6-digit reset code was sent to your linked Telegram via @Belikastore_bot.',
+        });
+        return;
+      }
+    }
 
     if (!account || !targetEmail) {
       res.json({
         ok: true,
         emailSent: false,
+        telegramSent: false,
         demoMode: allowDemoOtp(),
         message: neutralMessage,
       });
@@ -1664,6 +2088,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const responseBody: Record<string, unknown> = {
       ok: true,
+      deliveryMethod: 'email',
       emailSent: emailRes.sent,
       demoMode: allowDemoOtp(),
       message: neutralMessage,
@@ -1698,12 +2123,20 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Login identifier, 6-digit code, and new password (10+ characters) are required.' });
       return;
     }
-    const matchedAccount = db.findAccountByIdentifierOrEmail(rawIdent);
+    const matchedAccount =
+      db.findAccountByIdentifierOrEmail(rawIdent) ||
+      db.findAccountByTelegramUsername(rawIdent);
     const otpEmailKey = matchedAccount
       ? matchedAccount.email ||
         (matchedAccount.identifier.includes('@') ? matchedAccount.identifier : rawIdent.toLowerCase())
       : rawIdent.toLowerCase();
-    const otpResult = db.verifyAndConsumeOtp(otpEmailKey, 'reset-password', code);
+
+    let otpResult = matchedAccount?.telegramChatId
+      ? db.verifyAndConsumeOtp(`tg:${matchedAccount.telegramChatId}`, 'reset-password', code)
+      : { ok: false as const, error: 'Not matched by Telegram key.' };
+    if (!otpResult.ok) {
+      otpResult = db.verifyAndConsumeOtp(otpEmailKey, 'reset-password', code);
+    }
     if (!otpResult.ok) {
       res.status(400).json({ error: otpResult.error });
       return;
@@ -2492,6 +2925,14 @@ export async function createApp(options: CreateAppOptions = {}) {
         salesPhone: String(src.salesPhone ?? base.salesPhone).trim().slice(0, 40),
         supportPhone: '',
         telegramChannel: sanitizeOptionalHttpUrl(src.telegramChannel, String(base.telegramChannel)),
+        telegramChannelId: (() => {
+          if (src.telegramChannelId === undefined) {
+            return String(base.telegramChannelId ?? DEFAULT_SERVER_BRANCHES[key]?.telegramChannelId ?? '').trim();
+          }
+          const rawId = String(src.telegramChannelId ?? '').trim();
+          if (!rawId) return '';
+          return /^-?\d{5,22}$/.test(rawId) ? rawId : String(base.telegramChannelId ?? '').trim();
+        })(),
         telegramSupport: sanitizeOptionalHttpUrl(src.telegramSupport, String(base.telegramSupport)),
         tiktokUrl: sanitizeOptionalHttpUrl(src.tiktokUrl, String(base.tiktokUrl ?? '')),
         mapsUrl: sanitizeHttpUrl(src.mapsUrl, String(base.mapsUrl)),
@@ -2574,6 +3015,164 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     db.saveBranches(nextBranches);
     res.json({ branches: nextBranches });
+  });
+
+  const telegramDeps: TelegramRuntimeDeps = {
+    db,
+    mediaStore,
+    getCatalog: getCatalogForServer,
+    saveCatalog: (products) => db.saveProducts(products),
+  };
+
+  app.post('/api/telegram/webhook', async (req, res) => {
+    const secretHeader = req.header('x-telegram-bot-api-secret-token');
+    if (!verifyTelegramWebhookSecret(secretHeader)) {
+      res.status(401).json({ error: 'Invalid Telegram webhook secret.' });
+      return;
+    }
+    try {
+      const outcome = await processTelegramUpdate(req.body, telegramDeps);
+      res.json({ ok: true, ...outcome });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to process Telegram update.',
+      });
+    }
+  });
+
+  app.get('/api/admin/telegram/status', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
+      return;
+    }
+    const botConfigured = isTelegramBotConfigured();
+    const staffChatId = getTelegramStaffChatId();
+    let webhookInfo: { url?: string; pending_update_count?: number } | undefined;
+    let botInfo: { username?: string; first_name?: string } | undefined;
+    if (botConfigured && req.query.live === '1') {
+      const [meRes, whRes] = await Promise.all([
+        telegramApiCall<{ username?: string; first_name?: string }>('getMe'),
+        telegramApiCall<{ url?: string; pending_update_count?: number }>('getWebhookInfo'),
+      ]);
+      if (meRes.ok) botInfo = meRes.result;
+      if (whRes.ok) webhookInfo = whRes.result;
+    }
+    const branches = db.getBranches();
+    res.json({
+      ok: true,
+      botConfigured,
+      botUsername: botInfo?.username || BELIKA_TELEGRAM_BOT_USERNAME,
+      staffGroupConfigured: Boolean(staffChatId),
+      staffChatId: staffChatId || undefined,
+      updateOffset: db.getTelegramUpdateOffset(),
+      webhookActive: Boolean(webhookInfo?.url),
+      webhookUrl: webhookInfo?.url || '',
+      pendingUpdates: webhookInfo?.pending_update_count ?? 0,
+      channels: {
+        Women: {
+          url: String(branches.Women?.telegramChannel || ''),
+          channelId: String(branches.Women?.telegramChannelId || ''),
+          supportUrl: String(branches.Women?.telegramSupport || ''),
+        },
+        Men: {
+          url: String(branches.Men?.telegramChannel || ''),
+          channelId: String(branches.Men?.telegramChannelId || ''),
+          supportUrl: String(branches.Men?.telegramSupport || ''),
+        },
+        Kids: {
+          url: String(branches.Kids?.telegramChannel || ''),
+          channelId: String(branches.Kids?.telegramChannelId || ''),
+          supportUrl: String(branches.Kids?.telegramSupport || ''),
+        },
+      },
+    });
+  });
+
+  app.post('/api/admin/telegram/test', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
+      return;
+    }
+    if (!isTelegramBotConfigured() || !getTelegramStaffChatId()) {
+      res.status(400).json({ error: 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be configured in Secrets.' });
+      return;
+    }
+    const sent = await sendFreeTelegramAlertWithResult({
+      heading: '✅ Belika Store Telegram Ops Test',
+      lines: [
+        `Triggered by: ${acc.name}`,
+        `Bot: @${BELIKA_TELEGRAM_BOT_USERNAME}`,
+        `Staff Ops connected & ready for support tickets, payment receipts, and 3-channel sync.`,
+      ],
+    });
+    if (!sent.ok) {
+      res.status(502).json({ error: 'Failed to send test alert to Staff Ops group.' });
+      return;
+    }
+    res.json({ ok: true, messageId: sent.messageId });
+  });
+
+  app.post('/api/admin/telegram/sync-now', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product approval or stock permission required.' });
+      return;
+    }
+    const result = await pollTelegramUpdatesOnce(telegramDeps, 0);
+    if (!result.ok) {
+      res.status(result.conflict ? 409 : 502).json({
+        error: result.conflict
+          ? 'Webhook mode is active; incoming updates arrive automatically.'
+          : result.error || 'Failed to poll Telegram updates.',
+      });
+      return;
+    }
+    res.json({ ok: true, processed: result.processed });
+  });
+
+  app.post('/api/admin/telegram/setup-webhook', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || acc.role !== 'owner') {
+      res.status(403).json({ error: 'Owner Admin access required.' });
+      return;
+    }
+    if (!isTelegramBotConfigured()) {
+      res.status(400).json({ error: 'TELEGRAM_BOT_TOKEN is not configured.' });
+      return;
+    }
+    const mode = String(req.body?.mode ?? 'webhook').trim().toLowerCase();
+    if (mode === 'polling' || mode === 'delete') {
+      const del = await telegramApiCall('deleteWebhook', { drop_pending_updates: false });
+      if (!del.ok) {
+        res.status(502).json({ error: del.description || 'Failed to delete webhook.' });
+        return;
+      }
+      res.json({ ok: true, mode: 'polling' });
+      return;
+    }
+    const host = req.get('host') || '';
+    const defaultUrl = host ? `https://${host}/api/telegram/webhook` : '';
+    const webhookUrl = sanitizeHttpUrl(req.body?.webhookUrl, defaultUrl);
+    if (!webhookUrl.startsWith('https://')) {
+      res.status(400).json({ error: 'An HTTPS webhook URL is required for Telegram webhooks.' });
+      return;
+    }
+    const setRes = await telegramApiCall('setWebhook', {
+      url: webhookUrl,
+      secret_token: getTelegramWebhookSecret(),
+      allowed_updates: ['message', 'channel_post'],
+    });
+    if (!setRes.ok) {
+      res.status(502).json({ error: setRes.description || 'Failed to register Telegram webhook.' });
+      return;
+    }
+    res.json({ ok: true, mode: 'webhook', webhookUrl });
   });
 
 
@@ -3713,6 +4312,37 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const staffChatId = getTelegramStaffChatId();
+    if (staffChatId && createdTickets.length > 0) {
+      const primaryTicket = createdTickets[0];
+      void sendFreeTelegramAlertWithResult({
+        chatId: staffChatId,
+        heading: `💳 Manual Payment Check (${targetDepts.join(', ')})`,
+        lines: [
+          `Customer: ${customerName} (${contact})`,
+          ...(linkedOrder ? [`Order: ${linkedOrder.id}`] : ['Type: Pre-checkout transfer']),
+          `Method: ${paymentMethod.toUpperCase()}`,
+          `Amount: ETB ${Math.round(orderAmount).toLocaleString('en-US')}`,
+          `Ref: ${paymentReference}`,
+          ...(proofImage || linkedOrder?.paymentProofImage ? ['Receipt photo uploaded in Belika Admin'] : []),
+          ...(note ? [`Note: ${note}`] : []),
+          `Ticket: ${primaryTicket.id}`,
+        ],
+      }).then((tgRes) => {
+        if (tgRes.ok && tgRes.messageId) {
+          db.saveTelegramSupportLink({
+            staffChatId,
+            staffMessageId: tgRes.messageId,
+            customerChatId: acc.telegramChatId || '',
+            customerName,
+            customerUsername: acc.telegramUsername,
+            supportId: primaryTicket.id,
+            department: targetDepts[0],
+          });
+        }
+      });
+    }
+
     res.status(201).json({
       ok: true,
       escalatedDepartments: targetDepts,
@@ -4790,20 +5420,22 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   }
 
-  return { app, db };
+  return { app, db, telegramDeps };
 }
 
 export async function startServer() {
   const httpServer = http.createServer();
-  const { app, db } = await createApp({ attachVite: true, httpServer });
+  const { app, db, telegramDeps } = await createApp({ attachVite: true, httpServer });
   httpServer.on('request', app);
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Belika Shop server running on http://0.0.0.0:${PORT}`);
   });
+  const stopTelegramPolling = startTelegramPollingLoop(telegramDeps);
   let shuttingDown = false;
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopTelegramPolling();
     const forceTimer = setTimeout(() => {
       try {
         db.checkpointWal();

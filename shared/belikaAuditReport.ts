@@ -130,7 +130,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   maturityStage: 'Production Candidate',
   overallScore: 96,
   executiveSummary:
-    'External v2.5.0 full-stack audit upgraded BELIKA to 96/100 after completing Items #5, #6, #9, #10, #11, plus final Chapa verification hardening (enforcing stored order.total and reservation conflict check on /api/payments/verify, rejecting underpaid amounts) and lifetime SQL promo usage counting across all non-cancelled orders. The platform spans ~68K TypeScript LOC across 150 Express API routes, 32 SQLite tables (42 indexes), a React 19 + Vite + Tailwind v4 PWA, and the clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC for 1:1 Web parity). COMPLETED: (1) 91% image reduction (8.8 MB JPG -> 795 KB WebP), (2) -64% eager JS bundle via lazy loading, (3) clean Workbox precache, (4) ETag/304 catalog caching, (5) SQL order pagination, (6) 1 MB default JSON body limit, (7) CSP cleanup, (8) full OG/JSON-LD/sitemap SEO, (9) Chapa stored total enforcement & reservation checks, and (10) SQL lifetime promo usage counts. Remaining top priority: re-publish v2.5.0 to production with Cloudflare R2 + Telegram secrets.',
+    'External v2.5.0 full-stack audit upgraded BELIKA to 96/100 after completing Items #5, #6, #9, #10, #11, plus final Chapa verification hardening (enforcing stored order.total and reservation conflict check on /api/payments/verify, rejecting underpaid amounts) and lifetime SQL promo usage counting across all non-cancelled orders. The platform spans ~68K TypeScript LOC across 150 Express API routes, 32 SQLite tables (42 indexes), a React 19 + Vite + Tailwind v4 PWA, and the clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC for 1:1 Web parity). COMPLETED: (1) 91% image reduction (8.8 MB JPG -> 795 KB WebP), (2) -64% eager JS bundle via lazy loading, (3) clean Workbox precache, (4) ETag/304 catalog caching, (5) SQL order pagination, (6) 1 MB default JSON body limit, (7) CSP cleanup, (8) full OG/JSON-LD/sitemap SEO, (9) Chapa stored total enforcement & reservation checks, and (10) SQL lifetime promo usage counts. Remaining top priority: re-publish v2.5.0 to production with Supabase Storage S3 + optional Telegram secrets.',
 
   scorecard: [
     {
@@ -245,7 +245,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       status: 'Strong',
       evidence:
         '100% green backend & Expo checks: 52/52 Vitest specs (42 API covering receipt/session/POS-hold/duplicate-ref hardening + WebP fallback, ETag/304 cache invalidation, SQL order pagination, 1 MB JSON body limit, CSP cleanup, and SEO assets + 10 encrypted backup), 15/15 verify:expo checks (0 warnings), clean tsc --noEmit & vite build, plus GitHub Actions CI. Gaps: 0 frontend component or browser E2E tests, and live prod needs v2.5.0 redeploy.',
-      unverifiedNotes: 'Live prod /api/health confirms Chapa, Maps, Email, and Gemini are active, while Cloudflare R2 and Telegram remain unconfigured.',
+      unverifiedNotes: 'Live prod /api/health confirms Chapa, Maps, Email, and Gemini are active; verify Supabase Storage S3 (r2MediaConfigured) after publishing v2.5.0, and add Telegram bot credentials if alerts are desired.',
     },
   ],
 
@@ -351,11 +351,11 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'fi-media-upsert',
       area: 'Backend, AI & Integrations',
-      feature: 'Content-addressed media upload (/uploads/products/ + optional Cloudflare R2) & single-item product upsert',
+      feature: 'Content-addressed media upload (/uploads/products/ + Supabase Storage S3) & single-item product upsert',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverMedia.ts (5 MB binary cap, pre-decode base64 size check, magic-byte validation, atomic temp+rename writes), POST /api/admin/products/upsert (used automatically by Web admin single-product edits & stock adjustments).',
-      gapNote: 'Live prod reports r2MediaConfigured=false (local disk only) until R2 credentials are added to production secrets.',
+      evidence: 'serverMedia.ts (5 MB binary cap, pre-decode base64 size check, magic-byte validation, atomic temp+rename writes, eu-west-1 Supabase S3), POST /api/admin/products/upsert (used automatically by Web admin single-product edits & stock adjustments).',
+      gapNote: 'Ensure all 5 Supabase S3 credentials (R2_*) are set in published Secrets so r2MediaConfigured=true stays active across deploys.',
     },
     {
       id: 'fi-backups',
@@ -398,13 +398,13 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       id: 'gap-prod-redeploy-r2',
       domain: 'Deployment, Durability & Expo Live URL',
       severity: 'Critical',
-      title: 'Production server needs v2.5.0 redeploy + Cloudflare R2 & BELIKA_BACKUP_KEY secrets',
+      title: 'Production server needs v2.5.0 publish + Supabase Storage S3 & BELIKA_BACKUP_KEY secrets',
       currentState:
-        'https://belikaonlinestore.ai.studio is public (HTTP 200, no login wall), with Chapa, webhook, Maps, Email, and Gemini active — but /api/health lacks version="2.5.0" (built Dec 7) and reports r2MediaConfigured=false and telegramConfigured=false. (Item #1 debug screenshot cleanup in public/assets/aistudio/ is COMPLETED.)',
+        'https://belikaonlinestore.ai.studio is public (HTTP 200, no login wall), with Chapa, webhook, Maps, Email, Gemini, and Supabase Storage S3 configured in workspace — re-publish v2.5.0 so live production includes the latest Supabase S3 endpoint, transparent launcher icons, and login UX.',
       impact:
-        'Expo WebView users see the older deployed build until re-published, uploaded product photos stay on ephemeral container disk, and staff miss instant Telegram alerts for Telebirr/CBE receipts.',
+        'Expo WebView users see the older deployed build until re-published.',
       recommendedFix:
-        'Publish the current hardened v2.5.0 build, verify BELIKA_BACKUP_KEY is configured in production Secrets, and add Cloudflare R2 + Telegram bot credentials.',
+        'Publish the current hardened v2.5.0 build, verify BELIKA_BACKUP_KEY is configured if using encrypted backups, and optionally add Telegram bot credentials.',
       files: ['serverMedia.ts', 'serverBackup.ts', '.env.example', 'expo/App.tsx'],
     },
     {
@@ -593,14 +593,14 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     },
     {
       id: 'df-scheduled-r2-backups',
-      title: 'Automated Daily Encrypted SQLite Snapshots to Cloudflare R2',
+      title: 'Automated Daily Encrypted SQLite Snapshots to Supabase Storage S3',
       tier: 'Essential',
       priority: 'High',
       problemSolved:
         'Eliminates reliance on manual backup clicks by uploading verified AES-256-GCM snapshots off-server every night.',
       whyBelikaNeedsIt:
         'Protects orders, customer addresses, and financial ledgers if the hosting container is ever recycled or reset.',
-      dependencies: 'serverBackup.ts + Cloudflare R2 credentials + BELIKA_BACKUP_KEY secret',
+      dependencies: 'serverBackup.ts + Supabase Storage S3 credentials + BELIKA_BACKUP_KEY secret',
     },
     {
       id: 'df-telegram-receipt-bot',
@@ -720,12 +720,12 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       id: 'tf-prod-stale-and-r2',
       category: 'Testing & Release',
       severity: 'Critical',
-      title: 'Live production URL is behind v2.5.0 and lacks R2 persistent media & Telegram alerts',
-      location: 'https://belikaonlinestore.ai.studio/api/health (verified 2026-12-08)',
+      title: 'Live production URL should be republished to v2.5.0 (with optional Telegram alerts)',
+      location: 'https://belikaonlinestore.ai.studio/api/health',
       rootCause:
-        'Production serves HTTP 200 publicly (no login wall; Chapa, Maps, Email, and Gemini are enabled), but was last deployed Dec 7 (missing version="2.5.0") with r2MediaConfigured=false and telegramConfigured=false.',
+        'Live production needs publishing of the latest v2.5.0 build (Supabase Storage S3 eu-west-1 endpoint, transparent Belika launcher icons, and login UX); Telegram alerts remain optional (telegramConfigured=false).',
       remediation:
-        'Re-publish the hardened v2.5.0 build to production, confirm BELIKA_BACKUP_KEY is persisted in deployment Secrets, and configure Cloudflare R2 bucket keys + Telegram ops bot credentials.',
+        'Publish the current hardened v2.5.0 build, verify all 5 Supabase Storage S3 (R2_*) keys stay present in production Secrets, and optionally add Telegram bot credentials.',
     },
     {
       id: 'tf-resolved-batch-v25',
@@ -828,7 +828,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       problemsSolved: [
         '[DONE] Deleted 29 unreferenced Termux/Expo debug screenshots (23 MB) from public/assets/aistudio/, shrinking dist/assets/ from 35 MB to ~12 MB.',
         'Deploys hardened v2.5.0 to live production (https://belikaonlinestore.ai.studio) with verified /api/health version="2.5.0".',
-        'Confirms BELIKA_BACKUP_KEY, Cloudflare R2 storage, and Telegram bot secrets in production environment.',
+        'Confirms BELIKA_BACKUP_KEY, Supabase Storage S3 media keys, and optional Telegram bot secrets in production environment.',
       ],
       affectedModules: ['serverMedia.ts', 'serverBackup.ts', '.env.example'],
       dependencies: 'None — Item #1 already complete and verified.',
@@ -891,15 +891,15 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       priority: 'Medium',
       layers: ['Database', 'Backend', 'Web'],
       objective:
-        'Add optional nightly off-server R2 backup automation now that walk-in POS soft stock holds (#7), duplicate payment reference checks (#8), and SQL order pagination (#9) are complete.',
+        'Add optional nightly off-server S3 backup automation now that walk-in POS soft stock holds (#7), duplicate payment reference checks (#8), and SQL order pagination (#9) are complete.',
       problemsSolved: [
         '[DONE] Walk-in POS recordShopSale() subtracts active 2-hour online order soft stock holds inside BEGIN IMMEDIATE and blocks overselling with HTTP 409.',
         '[DONE] Enforced canonical cross-bank duplicate paymentReference detection across Telebirr, CBE, Awash, BoA, and Dashen.',
         '[DONE] Moved branch-scoped merchant & customer GET /api/orders pagination into parameterized SQL WHERE ... LIMIT ? OFFSET ?.',
-        'Remaining: Add optional scheduled daily encrypted SQLite backup job uploading snapshots to Cloudflare R2.',
+        'Remaining: Add optional scheduled daily encrypted SQLite backup job uploading snapshots to Supabase Storage S3.',
       ],
       affectedModules: ['serverDb.ts', 'server.ts', 'serverBackup.ts', 'server/routes/posAndCatalogExtrasRoutes.ts'],
-      dependencies: 'Phase 1 (R2 credentials for automated backup upload).',
+      dependencies: 'Phase 1 (Supabase S3 credentials for automated backup upload).',
       risksAndCompatibility: 'Purely additive query/validation changes; zero breaking changes to existing orders or POS offline queue.',
       acceptanceCriteria: [
         '[DONE] Walk-in POS returns HTTP 409 when attempting to sell a unit reserved by an active 2-hour pending online order.',

@@ -57,6 +57,8 @@ export type StoredAccount = {
   jobTitle?: string;
   avatarUrl?: string;
   emailVerified?: boolean;
+  telegramChatId?: string;
+  telegramUsername?: string;
   mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
   preferences?: UserPreferences;
@@ -74,6 +76,9 @@ export type StoredSupport = {
   orderId?: string;
   customerName: string;
   contact: string;
+  telegramChatId?: string;
+  telegramUsername?: string;
+  telegramMessageId?: number;
   department?: string;
   topic: string;
   message: string;
@@ -841,6 +846,51 @@ export class BelikaStoreDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_marketing_campaigns_created ON marketing_campaigns(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS telegram_auth_sessions (
+        token TEXT PRIMARY KEY,
+        purpose TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        chat_id TEXT,
+        telegram_username TEXT,
+        telegram_name TEXT,
+        phone TEXT,
+        otp_code_hash TEXT NOT NULL,
+        otp_salt TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tg_auth_expires ON telegram_auth_sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_tg_auth_chat ON telegram_auth_sessions(chat_id);
+
+      CREATE TABLE IF NOT EXISTS telegram_support_map (
+        staff_chat_id TEXT NOT NULL,
+        staff_message_id INTEGER NOT NULL,
+        customer_chat_id TEXT NOT NULL,
+        customer_name TEXT,
+        customer_username TEXT,
+        support_id TEXT,
+        department TEXT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (staff_chat_id, staff_message_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tg_support_customer ON telegram_support_map(customer_chat_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS telegram_channel_imports (
+        channel_id TEXT NOT NULL,
+        message_id INTEGER NOT NULL,
+        media_group_id TEXT,
+        product_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (channel_id, message_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tg_channel_media_group ON telegram_channel_imports(channel_id, media_group_id, created_at DESC);
     `);
 
     const accountMigrations = [
@@ -852,6 +902,8 @@ export class BelikaStoreDatabase {
       'ALTER TABLE accounts ADD COLUMN preferences_json TEXT;',
       'ALTER TABLE accounts ADD COLUMN last_seen_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE accounts ADD COLUMN telegram_chat_id TEXT;',
+      'ALTER TABLE accounts ADD COLUMN telegram_username TEXT;',
       'ALTER TABLE accounts ADD COLUMN last_login_at TEXT;',
       'ALTER TABLE accounts ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;',
       'ALTER TABLE accounts ADD COLUMN referral_code TEXT;',
@@ -872,6 +924,12 @@ export class BelikaStoreDatabase {
     try {
       this.db.exec(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_username_lower ON accounts(lower(username)) WHERE username IS NOT NULL;',
+      );
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_accounts_telegram_chat ON accounts(telegram_chat_id) WHERE telegram_chat_id IS NOT NULL;',
+      );
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_accounts_telegram_user_lower ON accounts(lower(telegram_username)) WHERE telegram_username IS NOT NULL;',
       );
     } catch {
       // Ignore if index already exists
@@ -1116,6 +1174,8 @@ export class BelikaStoreDatabase {
       jobTitle: row.job_title ? String(row.job_title) : undefined,
       avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
       emailVerified: Boolean(row.email_verified),
+      telegramChatId: row.telegram_chat_id ? String(row.telegram_chat_id) : undefined,
+      telegramUsername: row.telegram_username ? String(row.telegram_username) : undefined,
       mustChangePin: Boolean(row.must_change_pin),
       permissions: parsedPermissions,
       preferences: parsedPreferences,
@@ -1176,6 +1236,24 @@ export class BelikaStoreDatabase {
     return this.rowToAccount(row);
   }
 
+  findAccountByTelegramChatId(chatId: string): StoredAccount | null {
+    const clean = String(chatId ?? '').trim();
+    if (!clean) return null;
+    const row = this.db
+      .prepare('SELECT * FROM accounts WHERE telegram_chat_id = ? LIMIT 1')
+      .get(clean) as Record<string, unknown> | undefined;
+    return this.rowToAccount(row);
+  }
+
+  findAccountByTelegramUsername(username: string): StoredAccount | null {
+    const clean = normalizeUsername(username).toLowerCase();
+    if (!clean) return null;
+    const row = this.db
+      .prepare('SELECT * FROM accounts WHERE lower(telegram_username) = ? LIMIT 1')
+      .get(clean) as Record<string, unknown> | undefined;
+    return this.rowToAccount(row);
+  }
+
   findAccountByIdentifierOrEmail(identifierOrEmail: string): StoredAccount | null {
     const trimmed = identifierOrEmail.trim();
     if (!trimmed) return null;
@@ -1208,10 +1286,11 @@ export class BelikaStoreDatabase {
 
   upsertAccount(acc: StoredAccount) {
     const cleanUsername = acc.username ? normalizeUsername(acc.username) || null : null;
+    const cleanTgUsername = acc.telegramUsername ? normalizeUsername(acc.telegramUsername) || null : null;
     this.db
       .prepare(
-        `INSERT INTO accounts (id, name, identifier, username, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (id, name, identifier, username, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, telegram_chat_id, telegram_username, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            identifier = excluded.identifier,
@@ -1224,6 +1303,8 @@ export class BelikaStoreDatabase {
            job_title = excluded.job_title,
            avatar_url = excluded.avatar_url,
            email_verified = excluded.email_verified,
+           telegram_chat_id = excluded.telegram_chat_id,
+           telegram_username = excluded.telegram_username,
            must_change_pin = excluded.must_change_pin,
            permissions_json = excluded.permissions_json,
            preferences_json = excluded.preferences_json,
@@ -1247,6 +1328,8 @@ export class BelikaStoreDatabase {
         acc.jobTitle ?? null,
         acc.avatarUrl ?? null,
         acc.emailVerified ? 1 : 0,
+        acc.telegramChatId ?? null,
+        cleanTgUsername,
         acc.mustChangePin ? 1 : 0,
         acc.permissions ? JSON.stringify(acc.permissions) : null,
         acc.preferences ? JSON.stringify(acc.preferences) : null,
@@ -1433,6 +1516,12 @@ export class BelikaStoreDatabase {
       .get(now) as { cnt?: number } | undefined;
     if (Number(expiredOtps?.cnt ?? 0) > 0) {
       this.db.prepare('DELETE FROM pending_otps WHERE expires_at < ?').run(now);
+    }
+    const expiredTgAuth = this.db
+      .prepare('SELECT COUNT(1) as cnt FROM telegram_auth_sessions WHERE expires_at < ?')
+      .get(now) as { cnt?: number } | undefined;
+    if (Number(expiredTgAuth?.cnt ?? 0) > 0) {
+      this.db.prepare('DELETE FROM telegram_auth_sessions WHERE expires_at < ?').run(now);
     }
     const staleRateCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
     this.db.prepare('DELETE FROM rate_limits WHERE updated_at < ?').run(staleRateCutoff);
@@ -1705,10 +1794,42 @@ export class BelikaStoreDatabase {
         typeof src.telebirrAccount === 'string'
           ? src.telebirrAccount.trim()
           : DEFAULT_BRANCHES[dep].telebirrAccount;
+      const rawChannel =
+        typeof src.telegramChannel === 'string'
+          ? src.telegramChannel.trim()
+          : DEFAULT_BRANCHES[dep].telegramChannel;
+      const normalizedChannel =
+        dep === 'Women' && rawChannel.toLowerCase() === 'https://t.me/belikawomen'
+          ? DEFAULT_BRANCHES.Women.telegramChannel
+          : rawChannel;
+      const rawSupport =
+        typeof src.telegramSupport === 'string'
+          ? src.telegramSupport.trim()
+          : DEFAULT_BRANCHES[dep].telegramSupport;
+      const legacyBroadcastUrl =
+        dep === 'Women'
+          ? 'https://t.me/belikawomen'
+          : dep === 'Men'
+            ? 'https://t.me/belikaman'
+            : 'https://t.me/belikakids';
+      const normalizedSupport =
+        !rawSupport ||
+        rawSupport.toLowerCase() === legacyBroadcastUrl ||
+        rawSupport.toLowerCase() === normalizedChannel.toLowerCase()
+          ? DEFAULT_BRANCHES[dep].telegramSupport
+          : rawSupport;
+      const normalizedChannelId =
+        typeof src.telegramChannelId === 'string' && src.telegramChannelId.trim()
+          ? src.telegramChannelId.trim()
+          : DEFAULT_BRANCHES[dep].telegramChannelId || '';
+
       const mergedBranch: Record<string, unknown> = {
         ...DEFAULT_BRANCHES[dep],
         ...src,
         department: dep,
+        telegramChannel: normalizedChannel,
+        telegramChannelId: normalizedChannelId,
+        telegramSupport: normalizedSupport,
         telebirrAccount,
         bankAccounts,
         cbeAccount: bankAccounts.cbe || '',
@@ -4728,6 +4849,357 @@ export class BelikaStoreDatabase {
       ...input,
       createdAt: now,
     };
+  }
+
+  // ===== v2.5.0: Telegram Bot Auth, 2-Way Support & 3-Channel Sync =====
+  getTelegramUpdateOffset(): number {
+    return Number(this.getKv<number>('telegram_update_offset', 0)) || 0;
+  }
+
+  setTelegramUpdateOffset(offset: number): void {
+    this.setKv('telegram_update_offset', Math.max(0, Math.floor(offset)));
+  }
+
+  saveTelegramAuthSession(input: {
+    token: string;
+    purpose: 'register' | 'link' | 'reset-password';
+    code: string;
+    payload: Record<string, unknown>;
+    ttlMs?: number;
+  }) {
+    const { salt, hash } = hashOtpCode(input.code);
+    const expiresAt = Date.now() + (input.ttlMs ?? 10 * 60 * 1000);
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO telegram_auth_sessions
+         (token, purpose, status, otp_code_hash, otp_salt, attempts, payload_json, expires_at, created_at)
+         VALUES (?, ?, 'pending', ?, ?, 0, ?, ?, ?)
+         ON CONFLICT(token) DO UPDATE SET
+           purpose = excluded.purpose,
+           status = 'pending',
+           otp_code_hash = excluded.otp_code_hash,
+           otp_salt = excluded.otp_salt,
+           attempts = 0,
+           payload_json = excluded.payload_json,
+           expires_at = excluded.expires_at,
+           created_at = excluded.created_at`,
+      )
+      .run(
+        input.token,
+        input.purpose,
+        hash,
+        salt,
+        JSON.stringify(input.payload),
+        expiresAt,
+        now,
+      );
+    this.checkpointWal();
+  }
+
+  getTelegramAuthSession(token: string): {
+    token: string;
+    purpose: 'register' | 'link' | 'reset-password';
+    status: string;
+    chatId?: string;
+    telegramUsername?: string;
+    telegramName?: string;
+    phone?: string;
+    attempts: number;
+    expiresAt: number;
+    payload: Record<string, unknown>;
+  } | null {
+    const cleanToken = String(token ?? '').trim();
+    if (!cleanToken) return null;
+    const row = this.db
+      .prepare('SELECT * FROM telegram_auth_sessions WHERE token = ?')
+      .get(cleanToken) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    if (Date.now() > Number(row.expires_at ?? 0)) {
+      this.db.prepare('DELETE FROM telegram_auth_sessions WHERE token = ?').run(cleanToken);
+      return null;
+    }
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(String(row.payload_json || '{}')) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+    return {
+      token: String(row.token),
+      purpose: String(row.purpose) as 'register' | 'link' | 'reset-password',
+      status: String(row.status),
+      chatId: row.chat_id ? String(row.chat_id) : undefined,
+      telegramUsername: row.telegram_username ? String(row.telegram_username) : undefined,
+      telegramName: row.telegram_name ? String(row.telegram_name) : undefined,
+      phone: row.phone ? String(row.phone) : undefined,
+      attempts: Number(row.attempts ?? 0),
+      expiresAt: Number(row.expires_at ?? 0),
+      payload,
+    };
+  }
+
+  attachTelegramUserToAuthSession(
+    token: string,
+    info: {
+      chatId: string;
+      telegramUsername?: string;
+      telegramName?: string;
+      phone?: string;
+      code?: string;
+    },
+  ): boolean {
+    const sess = this.getTelegramAuthSession(token);
+    if (!sess) return false;
+    const otpOverride = info.code ? hashOtpCode(info.code) : null;
+    if (otpOverride) {
+      this.db
+        .prepare(
+          `UPDATE telegram_auth_sessions
+           SET status = 'bot_started',
+               chat_id = ?,
+               telegram_username = COALESCE(?, telegram_username),
+               telegram_name = COALESCE(?, telegram_name),
+               phone = COALESCE(?, phone),
+               otp_code_hash = ?,
+               otp_salt = ?,
+               attempts = 0
+           WHERE token = ?`,
+        )
+        .run(
+          info.chatId,
+          info.telegramUsername ?? null,
+          info.telegramName ?? null,
+          info.phone ?? null,
+          otpOverride.hash,
+          otpOverride.salt,
+          token,
+        );
+    } else {
+      this.db
+        .prepare(
+          `UPDATE telegram_auth_sessions
+           SET status = 'bot_started',
+               chat_id = ?,
+               telegram_username = COALESCE(?, telegram_username),
+               telegram_name = COALESCE(?, telegram_name),
+               phone = COALESCE(?, phone)
+           WHERE token = ?`,
+        )
+        .run(
+          info.chatId,
+          info.telegramUsername ?? null,
+          info.telegramName ?? null,
+          info.phone ?? null,
+          token,
+        );
+    }
+    this.checkpointWal();
+    return true;
+  }
+
+  attachTelegramContactPhoneByChatId(chatId: string, phone: string): string | null {
+    const cleanChat = String(chatId ?? '').trim();
+    const cleanPhone = String(phone ?? '').trim().slice(0, 32);
+    if (!cleanChat || !cleanPhone) return null;
+    const row = this.db
+      .prepare(
+        `SELECT token FROM telegram_auth_sessions
+         WHERE chat_id = ? AND expires_at >= ?
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(cleanChat, Date.now()) as { token?: string } | undefined;
+    if (!row?.token) return null;
+    this.db
+      .prepare('UPDATE telegram_auth_sessions SET phone = ? WHERE token = ?')
+      .run(cleanPhone, row.token);
+    this.checkpointWal();
+    return row.token;
+  }
+
+  verifyAndConsumeTelegramAuthSession(
+    token: string,
+    code: string,
+    expectedPurpose?: 'register' | 'link' | 'reset-password',
+  ):
+    | {
+        ok: true;
+        purpose: 'register' | 'link' | 'reset-password';
+        chatId?: string;
+        telegramUsername?: string;
+        telegramName?: string;
+        phone?: string;
+        payload: Record<string, unknown>;
+      }
+    | { ok: false; error: string } {
+    const cleanToken = String(token ?? '').trim();
+    const row = this.db
+      .prepare('SELECT * FROM telegram_auth_sessions WHERE token = ?')
+      .get(cleanToken) as Record<string, unknown> | undefined;
+
+    if (!row || Date.now() > Number(row.expires_at ?? 0)) {
+      if (cleanToken) {
+        this.db.prepare('DELETE FROM telegram_auth_sessions WHERE token = ?').run(cleanToken);
+      }
+      return {
+        ok: false,
+        error: 'Telegram verification session expired. Please request a new code.',
+      };
+    }
+
+    if (expectedPurpose && String(row.purpose) !== expectedPurpose) {
+      return { ok: false, error: 'Verification challenge purpose mismatch.' };
+    }
+
+    if (Number(row.attempts ?? 0) >= 5) {
+      this.db.prepare('DELETE FROM telegram_auth_sessions WHERE token = ?').run(cleanToken);
+      return {
+        ok: false,
+        error: 'Too many failed code attempts. Please start Telegram verification again.',
+      };
+    }
+
+    if (!row.chat_id) {
+      return {
+        ok: false,
+        error:
+          'Tap "Open @Belikastore_bot" and press Start in Telegram first so our bot can send your 6-digit code.',
+      };
+    }
+
+    const valid = verifyOtpCode(
+      code.trim(),
+      String(row.otp_salt),
+      String(row.otp_code_hash),
+    );
+    if (!valid) {
+      this.db
+        .prepare('UPDATE telegram_auth_sessions SET attempts = attempts + 1 WHERE token = ?')
+        .run(cleanToken);
+      return {
+        ok: false,
+        error: 'Incorrect verification code. Check the 6-digit code sent by @Belikastore_bot.',
+      };
+    }
+
+    this.db.prepare('DELETE FROM telegram_auth_sessions WHERE token = ?').run(cleanToken);
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(String(row.payload_json || '{}')) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+    this.checkpointWal();
+    return {
+      ok: true,
+      purpose: String(row.purpose) as 'register' | 'link' | 'reset-password',
+      chatId: row.chat_id ? String(row.chat_id) : undefined,
+      telegramUsername: row.telegram_username ? String(row.telegram_username) : undefined,
+      telegramName: row.telegram_name ? String(row.telegram_name) : undefined,
+      phone: row.phone ? String(row.phone) : undefined,
+      payload,
+    };
+  }
+
+  saveTelegramSupportLink(input: {
+    staffChatId: string;
+    staffMessageId: number;
+    customerChatId: string;
+    customerName?: string;
+    customerUsername?: string;
+    supportId?: string;
+    department?: string;
+  }) {
+    if (!input.staffChatId || !Number.isFinite(input.staffMessageId)) return;
+    this.db
+      .prepare(
+        `INSERT INTO telegram_support_map
+         (staff_chat_id, staff_message_id, customer_chat_id, customer_name, customer_username, support_id, department, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(staff_chat_id, staff_message_id) DO UPDATE SET
+           customer_chat_id = excluded.customer_chat_id,
+           support_id = COALESCE(excluded.support_id, telegram_support_map.support_id)`,
+      )
+      .run(
+        String(input.staffChatId),
+        Math.floor(input.staffMessageId),
+        String(input.customerChatId || ''),
+        input.customerName ?? null,
+        input.customerUsername ?? null,
+        input.supportId ?? null,
+        input.department ?? null,
+        new Date().toISOString(),
+      );
+  }
+
+  findTelegramSupportLink(staffChatId: string, staffMessageId: number): {
+    customerChatId: string;
+    customerName?: string;
+    customerUsername?: string;
+    supportId?: string;
+    department?: string;
+  } | null {
+    const row = this.db
+      .prepare('SELECT * FROM telegram_support_map WHERE staff_chat_id = ? AND staff_message_id = ?')
+      .get(String(staffChatId), Math.floor(staffMessageId)) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      customerChatId: String(row.customer_chat_id || ''),
+      customerName: row.customer_name ? String(row.customer_name) : undefined,
+      customerUsername: row.customer_username ? String(row.customer_username) : undefined,
+      supportId: row.support_id ? String(row.support_id) : undefined,
+      department: row.department ? String(row.department) : undefined,
+    };
+  }
+
+  findLatestSupportMessageByTelegramChatId(chatId: string): StoredSupport | null {
+    const clean = String(chatId ?? '').trim();
+    if (!clean) return null;
+    const rows = this.getSupportMessages();
+    return rows.find((m) => m.telegramChatId === clean) ?? null;
+  }
+
+  hasTelegramChannelImport(channelId: string, messageId: number): boolean {
+    const row = this.db
+      .prepare('SELECT product_id FROM telegram_channel_imports WHERE channel_id = ? AND message_id = ?')
+      .get(String(channelId), Math.floor(messageId)) as { product_id?: string } | undefined;
+    return Boolean(row?.product_id);
+  }
+
+  findProductIdByTelegramMediaGroup(channelId: string, mediaGroupId: string): string | null {
+    if (!mediaGroupId) return null;
+    const row = this.db
+      .prepare(
+        `SELECT product_id FROM telegram_channel_imports
+         WHERE channel_id = ? AND media_group_id = ?
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(String(channelId), String(mediaGroupId)) as { product_id?: string } | undefined;
+    return row?.product_id ? String(row.product_id) : null;
+  }
+
+  recordTelegramChannelImport(input: {
+    channelId: string;
+    messageId: number;
+    mediaGroupId?: string;
+    productId: string;
+    status: string;
+  }) {
+    this.db
+      .prepare(
+        `INSERT INTO telegram_channel_imports (channel_id, message_id, media_group_id, product_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(channel_id, message_id) DO NOTHING`,
+      )
+      .run(
+        String(input.channelId),
+        Math.floor(input.messageId),
+        input.mediaGroupId ?? null,
+        input.productId,
+        input.status,
+        new Date().toISOString(),
+      );
+    this.checkpointWal();
   }
 
   getAllTableCounts() {

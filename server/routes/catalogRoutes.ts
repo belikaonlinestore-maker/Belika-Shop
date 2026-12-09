@@ -13,6 +13,7 @@ import {
   sendFreeExpoPushNotification,
   sendFreeTelegramAlert,
 } from "../../serverNotify.ts";
+import { publishProductToTelegramChannel } from "../../serverTelegram.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
 export function registerCatalogRoutes(ctx: ServerRouteContext): void {
@@ -479,7 +480,30 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       });
     }
 
-    res.json({ ok: true, product: normalized, count: nextCatalog.length });
+    let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
+    if (
+      req.body?.postToTelegram === true &&
+      normalized.status !== 'draft' &&
+      normalizeApprovalStatus(normalized.approvalStatus) === 'approved'
+    ) {
+      const dept = String(normalized.department || 'Women');
+      const branch = db.getBranches()[dept] || {};
+      const host = req.get('host') || '';
+      const proto = req.protocol || 'https';
+      telegramPublish = await publishProductToTelegramChannel({
+        product: normalized,
+        branch,
+        mediaStore,
+        publicOrigin: host ? `${proto}://${host}` : undefined,
+      });
+    }
+
+    res.json({
+      ok: true,
+      product: normalized,
+      count: nextCatalog.length,
+      ...(telegramPublish ? { telegramPublish } : {}),
+    });
   });
 
   app.put('/api/admin/products', async (req, res) => {
@@ -656,7 +680,78 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       }),
     });
 
-    res.json({ ok: true, product: updatedProduct, products: getCatalogForServer() });
+    let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
+    if (decision === 'approved' && req.body?.postToTelegram === true) {
+      const branch = db.getBranches()[dept] || {};
+      const host = req.get('host') || '';
+      const proto = req.protocol || 'https';
+      telegramPublish = await publishProductToTelegramChannel({
+        product: updatedProduct,
+        branch,
+        mediaStore,
+        publicOrigin: host ? `${proto}://${host}` : undefined,
+      });
+    }
+
+    res.json({
+      ok: true,
+      product: updatedProduct,
+      products: getCatalogForServer(),
+      ...(telegramPublish ? { telegramPublish } : {}),
+    });
+  });
+
+  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+      res.status(403).json({ error: 'Merchant or Owner access required.' });
+      return;
+    }
+    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+      res.status(403).json({ error: 'Product or stock permission required to publish to Telegram.' });
+      return;
+    }
+    const productId = req.params.id;
+    const fullCatalog = getCatalogForServer();
+    const target = fullCatalog.find((p) => String(p.id) === productId);
+    if (!target) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    if (!merchantCanAccessProduct(acc, target)) {
+      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+      return;
+    }
+    if (
+      acc.role !== 'owner' &&
+      !isProductPubliclyApproved({
+        status: target.status === 'draft' ? 'draft' : 'published',
+        approvalStatus: normalizeApprovalStatus(target.approvalStatus),
+      })
+    ) {
+      res.status(400).json({ error: 'Only approved and published products can be posted to Telegram channels.' });
+      return;
+    }
+    const dept = String(target.department || 'Women');
+    const branch = db.getBranches()[dept] || {};
+    const host = req.get('host') || '';
+    const proto = req.protocol || 'https';
+    const result = await publishProductToTelegramChannel({
+      product: target,
+      branch,
+      mediaStore,
+      publicOrigin: host ? `${proto}://${host}` : undefined,
+    });
+    if (!result.ok) {
+      res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      channelId: result.channelId,
+      messageId: result.messageId,
+      department: dept,
+    });
   });
 
   app.delete('/api/admin/products/:id', (req, res) => {

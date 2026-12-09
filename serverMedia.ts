@@ -272,6 +272,56 @@ export class BelikaMediaStore {
     };
   }
 
+  public async storeImageBuffer(
+    buffer: Buffer,
+    folder: 'products' | 'receipts' = 'products',
+  ): Promise<{ ok: true; url: string; storage: 'r2' | 'disk'; bytes: number } | { ok: false; error: string }> {
+    const detected = detectImageMagic(buffer);
+    if (!detected) {
+      return {
+        ok: false,
+        error: 'Unsupported or oversized image binary (max 5 MB WebP, JPEG, PNG, or GIF).',
+      };
+    }
+    if (folder === 'receipts' && detected.ext === 'gif') {
+      return {
+        ok: false,
+        error: 'GIF files are not accepted for payment receipts.',
+      };
+    }
+
+    const hash = sha256Hex(buffer);
+    const fileName = `${hash}.${detected.ext}`;
+
+    const r2Cfg = getR2Config();
+    if (r2Cfg) {
+      const objectKey = `${folder}/${fileName}`;
+      const cacheCtrl =
+        folder === 'receipts'
+          ? 'private, max-age=31536000, immutable'
+          : 'public, max-age=31536000, immutable';
+      const url = await putObjectToR2(r2Cfg, objectKey, buffer, detected.mime, cacheCtrl);
+      return { ok: true, url, storage: 'r2', bytes: buffer.length };
+    }
+
+    const targetDir = folder === 'receipts' ? this.receiptsDir : this.productsDir;
+    const targetPath = path.resolve(targetDir, fileName);
+    if (!targetPath.startsWith(targetDir + path.sep)) {
+      return { ok: false, error: 'Invalid storage path.' };
+    }
+    if (!fs.existsSync(targetPath)) {
+      const tmpPath = `${targetPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      await fs.promises.writeFile(tmpPath, buffer, { mode: folder === 'receipts' ? 0o640 : 0o644 });
+      await fs.promises.rename(tmpPath, targetPath);
+    }
+    return {
+      ok: true,
+      url: `/uploads/${folder}/${fileName}`,
+      storage: 'disk',
+      bytes: buffer.length,
+    };
+  }
+
   public async externalizeImageRef(rawRef: string): Promise<string> {
     const trimmed = rawRef.trim();
     if (!trimmed.startsWith('data:image/')) {

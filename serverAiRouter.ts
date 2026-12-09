@@ -428,3 +428,167 @@ export async function runGeminiVision(options: {
     error: rawMsg,
   };
 }
+
+const TELEGRAM_CHANNEL_POST_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    isProductPost: { type: Type.BOOLEAN },
+    name: { type: Type.STRING },
+    nameAm: { type: Type.STRING },
+    brand: { type: Type.STRING },
+    category: { type: Type.STRING },
+    subcategory: { type: Type.STRING },
+    price: { type: Type.INTEGER },
+    compareAtPrice: { type: Type.INTEGER },
+    sizes: { type: Type.STRING },
+    colors: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: { type: Type.STRING },
+          nameAm: { type: Type.STRING },
+          hex: { type: Type.STRING },
+        },
+        required: ['name', 'nameAm', 'hex'],
+      },
+    },
+    description: { type: Type.STRING },
+    descriptionAm: { type: Type.STRING },
+    fabric: { type: Type.STRING },
+    pattern: { type: Type.STRING },
+  },
+  required: [
+    'isProductPost',
+    'name',
+    'nameAm',
+    'brand',
+    'category',
+    'subcategory',
+    'price',
+    'sizes',
+    'colors',
+    'description',
+    'descriptionAm',
+    'fabric',
+    'pattern',
+  ],
+};
+
+export type TelegramChannelPostExtraction = {
+  isProductPost: boolean;
+  name: string;
+  nameAm: string;
+  brand: string;
+  category: string;
+  subcategory: string;
+  price: number;
+  compareAtPrice?: number;
+  sizes: string;
+  colors: Array<{ name: string; nameAm: string; hex: string }>;
+  description: string;
+  descriptionAm: string;
+  fabric: string;
+  pattern: string;
+};
+
+export async function parseTelegramChannelPostWithGemini(options: {
+  caption: string;
+  department: 'Women' | 'Men' | 'Kids';
+  image?: ParsedImage;
+}): Promise<TelegramChannelPostExtraction | null> {
+  const keys = getGeminiKeys();
+  if (keys.length === 0) return null;
+
+  const prompt = [
+    `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
+    `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
+    'Decide whether this post is a fashion product upload (set isProductPost=false ONLY for pure announcements/test messages with no photo and no product description).',
+    'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
+    'If price in ETB is written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise estimate realistic Addis Ababa boutique retail price in ETB (e.g. 2500-9500).',
+    'If compareAtPrice is not mentioned, set compareAtPrice to 0.',
+    `Use sensible categories for "${options.department}" (e.g. Dresses & Kemis, Tops & Knitwear, Outerwear & Coats, Suits & Shirts, Trousers & Jeans, Girls Dresses, Boys Outfits, Footwear & Bags).`,
+    'Return comma-separated sizes if present (e.g. "S, M, L, XL" or "4y, 6y, 8y").',
+  ].join('\n');
+
+  const contentParts = options.image
+    ? [
+        { inlineData: { data: options.image.data, mimeType: options.image.mimeType } },
+        { text: prompt },
+      ]
+    : [{ text: prompt }];
+
+  for (const apiKey of keys) {
+    try {
+      const ai = createGeminiClient(apiKey);
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: GEMINI_VISION_MODEL.id,
+          contents: { parts: contentParts },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: TELEGRAM_CHANNEL_POST_SCHEMA,
+          },
+        }),
+        25_000,
+        GEMINI_VISION_MODEL.label,
+      );
+      const text = response.text?.trim();
+      if (!text) continue;
+      const parsed = extractJsonObject(text);
+      const rawColors = Array.isArray(parsed.colors) ? parsed.colors : [];
+      const colors = rawColors
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+        .map((c) => ({
+          name: String(c.name || 'Classic').trim().slice(0, 40),
+          nameAm: String(c.nameAm || c.name || 'ክላሲክ').trim().slice(0, 40),
+          hex: /^#[0-9A-Fa-f]{6}$/.test(String(c.hex || '')) ? String(c.hex) : '#1C1917',
+        }))
+        .slice(0, 6);
+      const compareVal = Number(parsed.compareAtPrice ?? 0);
+      const priceVal = Math.max(100, Math.round(Number(parsed.price ?? 3500) || 3500));
+      return {
+        isProductPost: parsed.isProductPost !== false,
+        name: String(parsed.name || `Belika ${options.department} Arrival`).trim().slice(0, 120),
+        nameAm: String(parsed.nameAm || parsed.name || 'የቤሊካ አዲስ እቃ').trim().slice(0, 120),
+        brand: String(parsed.brand || 'Belika').trim().slice(0, 60),
+        category: String(
+          parsed.category ||
+            (options.department === 'Men'
+              ? 'Suits & Shirts'
+              : options.department === 'Kids'
+                ? 'Girls Dresses'
+                : 'Dresses & Kemis'),
+        )
+          .trim()
+          .slice(0, 80),
+        subcategory: String(parsed.subcategory || 'New Arrival').trim().slice(0, 80),
+        price: priceVal,
+        compareAtPrice: compareVal > priceVal ? Math.round(compareVal) : undefined,
+        sizes: String(parsed.sizes || (options.department === 'Kids' ? '4y, 6y, 8y, 10y' : 'S, M, L, XL'))
+          .trim()
+          .slice(0, 100),
+        colors:
+          colors.length > 0
+            ? colors
+            : [{ name: 'Obsidian', nameAm: 'ጥቁር', hex: '#1C1917' }],
+        description: String(
+          parsed.description || options.caption || `Imported from Belika ${options.department} Telegram channel.`,
+        )
+          .trim()
+          .slice(0, 600),
+        descriptionAm: String(
+          parsed.descriptionAm || options.caption || 'ከቤሊካ ቴሌግራም ቻናል የገባ።',
+        )
+          .trim()
+          .slice(0, 600),
+        fabric: String(parsed.fabric || 'Premium Blend').trim().slice(0, 80),
+        pattern: String(parsed.pattern || 'Solid').trim().slice(0, 80),
+      };
+    } catch {
+      // Fall through to caller fallback
+    }
+  }
+  return null;
+}

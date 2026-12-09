@@ -9,8 +9,14 @@ import {
   buildBoutiqueEmailHtml,
   sendFreeExpoPushNotification,
   sendFreeTelegramAlert,
+  sendFreeTelegramAlertWithResult,
   sendFreeTransactionalEmail,
 } from "../../serverNotify.ts";
+import {
+  escapeTgHtml,
+  getTelegramStaffChatId,
+  telegramApiCall,
+} from "../../serverTelegram.ts";
 import type { AppNotification, BranchDepartment, Department } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
@@ -58,6 +64,7 @@ export function registerSupportWaitlistRoutes(ctx: ServerRouteContext): void {
       }
     }
 
+    const callerAcc = getAuthAccount(req);
     const created: StoredSupport = {
       id: `sup-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
       orderId,
@@ -68,6 +75,8 @@ export function registerSupportWaitlistRoutes(ctx: ServerRouteContext): void {
       message,
       status: 'open',
       createdAt: new Date().toISOString(),
+      ...(callerAcc?.telegramChatId ? { telegramChatId: callerAcc.telegramChatId } : {}),
+      ...(callerAcc?.telegramUsername ? { telegramUsername: callerAcc.telegramUsername } : {}),
     };
     db.upsertSupport(created);
 
@@ -96,6 +105,35 @@ export function registerSupportWaitlistRoutes(ctx: ServerRouteContext): void {
       actionType: 'support',
       itemSummary,
     });
+
+    const staffChatId = getTelegramStaffChatId();
+    if (staffChatId) {
+      void sendFreeTelegramAlertWithResult({
+        chatId: staffChatId,
+        heading: orderId ? `💬 Customer Support · ${orderId}` : `💬 Support Request · ${topic}`,
+        lines: [
+          `From: ${customerName} (${contact})`,
+          ...(department ? [`Department: ${department}`] : []),
+          `Ticket: ${created.id}`,
+          `Message: ${message}`,
+          ...(created.telegramChatId
+            ? [`↩️ Reply to this message in Staff Ops to reply on Telegram.`]
+            : []),
+        ],
+      }).then((tgRes) => {
+        if (tgRes.ok && tgRes.messageId) {
+          db.saveTelegramSupportLink({
+            staffChatId,
+            staffMessageId: tgRes.messageId,
+            customerChatId: created.telegramChatId || '',
+            customerName,
+            customerUsername: created.telegramUsername,
+            supportId: created.id,
+            department,
+          });
+        }
+      });
+    }
 
     res.status(201).json({ supportMessage: created });
   });
@@ -292,6 +330,21 @@ export function registerSupportWaitlistRoutes(ctx: ServerRouteContext): void {
           title: `Belika Support: ${msg.topic}`,
           body: msg.reply,
           data: { kind: 'support', orderId: msg.orderId },
+        });
+      }
+      const targetTgChatId = msg.telegramChatId || targetAcc?.telegramChatId;
+      if (targetTgChatId) {
+        void telegramApiCall('sendMessage', {
+          chat_id: targetTgChatId,
+          parse_mode: 'HTML',
+          text: [
+            `<b>💬 Belika Boutique · ${escapeTgHtml(msg.topic)}</b>`,
+            ...(msg.orderId ? [`Order: <code>${escapeTgHtml(msg.orderId)}</code>`] : []),
+            ``,
+            escapeTgHtml(msg.reply),
+            ``,
+            `<i>— ${escapeTgHtml(acc.name)}</i>`,
+          ].join('\n'),
         });
       }
     }

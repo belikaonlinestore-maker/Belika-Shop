@@ -225,6 +225,7 @@ export type BranchInfo = {
   salesPhone: string;
   supportPhone: string;
   telegramChannel: string;
+  telegramChannelId?: string;
   telegramSupport: string;
   tiktokUrl: string;
   mapsUrl: string;
@@ -993,6 +994,8 @@ export type AuthUser = {
   jobTitle?: string;
   avatarUrl?: string;
   emailVerified?: boolean;
+  telegramChatId?: string;
+  telegramUsername?: string;
   mustChangePin?: boolean;
   permissions?: Partial<StaffPermissionMatrix>;
   preferences?: UserPreferences;
@@ -1007,6 +1010,9 @@ export type SupportMessage = {
   orderId?: string;
   customerName: string;
   contact: string;
+  telegramChatId?: string;
+  telegramUsername?: string;
+  telegramMessageId?: number;
   department?: Department;
   topic: string;
   message: string;
@@ -1637,6 +1643,9 @@ export const DEFAULT_DELIVERY_PRICING: BranchDeliveryPricing = {
   },
 };
 
+export const BELIKA_TELEGRAM_BOT_USERNAME = 'Belikastore_bot';
+export const BELIKA_TELEGRAM_BOT_URL = 'https://t.me/Belikastore_bot';
+
 export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
   Women: {
     department: 'Women',
@@ -1648,8 +1657,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
     supportPhone: '',
-    telegramChannel: 'https://t.me/belikawomen',
-    telegramSupport: 'https://t.me/belikawomen',
+    telegramChannel: 'https://t.me/Belikawoman',
+    telegramChannelId: '-1005605023729',
+    telegramSupport: 'https://t.me/Belikastore_bot?start=support_women',
     tiktokUrl: 'https://www.tiktok.com/@belikawomen',
     mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
     coords: { lat: 9.0205, lng: 38.8022 },
@@ -1674,8 +1684,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
     supportPhone: '',
-    telegramChannel: 'https://t.me/belikaman',
-    telegramSupport: 'https://t.me/belikaman',
+    telegramChannel: 'https://t.me/Belikaman',
+    telegramChannelId: '-1005608603954',
+    telegramSupport: 'https://t.me/Belikastore_bot?start=support_men',
     tiktokUrl: 'https://www.tiktok.com/@belikaman',
     mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
     coords: { lat: 9.0205, lng: 38.8022 },
@@ -1700,8 +1711,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     landmarkAm: 'መገናኛ አደባባይ · ገነት ኮሜርሻል ሴንተር',
     salesPhone: '0917229698',
     supportPhone: '',
-    telegramChannel: 'https://t.me/belikakids',
-    telegramSupport: 'https://t.me/belikakids',
+    telegramChannel: 'https://t.me/Belikakids',
+    telegramChannelId: '-1005933077120',
+    telegramSupport: 'https://t.me/Belikastore_bot?start=support_kids',
     tiktokUrl: 'https://www.tiktok.com/@belikakids',
     mapsUrl: 'https://www.google.com/maps/search/?api=1&query=9.0205,38.8022',
     coords: { lat: 9.0205, lng: 38.8022 },

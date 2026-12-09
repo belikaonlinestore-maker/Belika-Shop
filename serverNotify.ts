@@ -101,14 +101,15 @@ function escapeTelegramHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export async function sendFreeTelegramAlert(params: {
+export async function sendFreeTelegramAlertWithResult(params: {
   heading: string;
   lines: string[];
-}): Promise<boolean> {
+  chatId?: string;
+}): Promise<{ ok: boolean; messageId?: number }> {
   const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+  const chatId = (params.chatId || process.env.TELEGRAM_CHAT_ID || '').trim();
   if (!botToken || !chatId) {
-    return false;
+    return { ok: false };
   }
 
   const text = [
@@ -128,10 +129,24 @@ export async function sendFreeTelegramAlert(params: {
         disable_web_page_preview: true,
       }),
     });
-    return res.ok;
+    if (!res.ok) return { ok: false };
+    const data = (await res.json().catch(() => null)) as
+      | { ok?: boolean; result?: { message_id?: number } }
+      | null;
+    const messageId =
+      typeof data?.result?.message_id === 'number' ? data.result.message_id : undefined;
+    return { ok: Boolean(data?.ok ?? true), messageId };
   } catch {
-    return false;
+    return { ok: false };
   }
+}
+
+export async function sendFreeTelegramAlert(params: {
+  heading: string;
+  lines: string[];
+}): Promise<boolean> {
+  const result = await sendFreeTelegramAlertWithResult(params);
+  return result.ok;
 }
 
 export function buildBoutiqueEmailHtml(params: {

@@ -364,7 +364,7 @@ export function TrackingReceiptModal({
 
         <div className="mt-3 flex gap-2">
           <a
-            href={telegramUrl || 'https://t.me/belikawomen'}
+            href={telegramUrl || 'https://t.me/Belikastore_bot?start=support'}
             target="_blank"
             rel="noreferrer"
             onClick={() => {
@@ -421,6 +421,17 @@ export function TrackingReceiptModal({
 }
 
 
+export interface TelegramAuthChallenge {
+  challengeId: string;
+  purpose: 'register' | 'reset-password';
+  botUsername: string;
+  botUrl: string;
+  botStarted?: boolean;
+  telegramUsername?: string;
+  hasPhone?: boolean;
+  directSent?: boolean;
+}
+
 interface AuthAccountModalProps {
   open: boolean;
   language: Language;
@@ -438,6 +449,9 @@ interface AuthAccountModalProps {
   rememberMe?: boolean;
   authLoading: boolean;
   authError: string | null;
+  signupMethod?: 'telegram' | 'email';
+  telegramChallenge?: TelegramAuthChallenge | null;
+  telegramOtpCode?: string;
   showOtpStep?: boolean;
   otpCode?: string;
   pendingOtpEmail?: string;
@@ -445,6 +459,7 @@ interface AuthAccountModalProps {
   resetStep?: 'request' | 'verify' | 'passcode' | null;
   resetIdentifier?: string;
   resetEmail?: string;
+  resetDeliveryMethod?: 'email' | 'telegram';
   resetCode?: string;
   resetNewPassword?: string;
   resetOwnerPasscode?: string;
@@ -461,6 +476,7 @@ interface AuthAccountModalProps {
   onMessageSupport?: (orderId?: string) => void;
   onClose: () => void;
   onSetAuthMode: (mode: 'signin' | 'signup' | 'claim-owner') => void;
+  onSetSignupMethod?: (method: 'telegram' | 'email') => void;
   onSetAuthName: (val: string) => void;
   onSetAuthUsername?: (val: string) => void;
   onSetAuthIdentifier: (val: string) => void;
@@ -468,6 +484,10 @@ interface AuthAccountModalProps {
   onSetAuthConfirmPassword?: (val: string) => void;
   onSetAuthPasscode: (val: string) => void;
   onSetRememberMe?: (val: boolean) => void;
+  onSetTelegramOtpCode?: (code: string) => void;
+  onVerifyTelegramChallenge?: (e: React.FormEvent) => void;
+  onCancelTelegramChallenge?: () => void;
+  onStartTelegramReset?: () => void;
   onSetOtpCode?: (code: string) => void;
   onVerifyOtp?: (e: React.FormEvent) => void;
   onCancelOtp?: () => void;
@@ -543,6 +563,9 @@ export function AuthAccountModal({
   rememberMe = true,
   authLoading,
   authError,
+  signupMethod = 'telegram',
+  telegramChallenge = null,
+  telegramOtpCode = '',
   showOtpStep = false,
   otpCode = '',
   pendingOtpEmail = '',
@@ -550,6 +573,7 @@ export function AuthAccountModal({
   resetStep = null,
   resetIdentifier = '',
   resetEmail = '',
+  resetDeliveryMethod = 'email',
   resetCode = '',
   resetNewPassword = '',
   resetOwnerPasscode = '',
@@ -566,6 +590,7 @@ export function AuthAccountModal({
   onMessageSupport,
   onClose,
   onSetAuthMode,
+  onSetSignupMethod,
   onSetAuthName,
   onSetAuthUsername,
   onSetAuthIdentifier,
@@ -573,6 +598,10 @@ export function AuthAccountModal({
   onSetAuthConfirmPassword,
   onSetAuthPasscode,
   onSetRememberMe,
+  onSetTelegramOtpCode,
+  onVerifyTelegramChallenge,
+  onCancelTelegramChallenge,
+  onStartTelegramReset,
   onSetOtpCode,
   onVerifyOtp,
   onCancelOtp,
@@ -697,42 +726,62 @@ export function AuthAccountModal({
             </div>
             <div>
               <h3 className="font-display text-lg font-bold text-charcoal">
-                {resetStep
-                  ? language === 'en'
-                    ? 'Reset Password'
-                    : 'የይለፍ ቃል ቀይር'
-                  : showOtpStep
+                {telegramChallenge
+                  ? telegramChallenge.purpose === 'reset-password'
                     ? language === 'en'
-                      ? 'Verify Email Address'
-                      : 'ኢሜይልዎን ያረጋግጡ'
-                    : authMode === 'signup'
-                      ? language === 'en'
-                        ? 'Create Customer Account'
-                        : 'የደንበኛ መለያ ይፍጠሩ'
-                      : authMode === 'claim-owner'
-                        ? language === 'en'
-                          ? 'Setup Store Owner Account'
-                          : 'የባለቤት መለያ አዘጋጅ'
-                        : language === 'en'
-                          ? 'Sign In'
-                          : 'ወደ መለያ ይግቡ'}
-              </h3>
-              <p className="text-[11px] text-[#52525B]">
-                {resetStep === 'passcode'
-                  ? language === 'en'
-                    ? 'Reset your Store Owner password using your Admin Setup Passcode'
-                      : 'የባለቤት የይለፍ ቃልዎን በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'
-                    : resetStep
-                      ? language === 'en'
-                        ? 'Verify with the 6-digit code sent to your email'
-                        : 'በኢሜይል የተላከውን የ6 አሃዝ ኮድ ያስገቡ'
+                      ? 'Reset Password via Telegram'
+                      : 'በቴሌግራም የይለፍ ቃል ቀይር'
+                    : language === 'en'
+                      ? 'Verify with @Belikastore_bot'
+                      : 'በ@Belikastore_bot ያረጋግጡ'
+                  : resetStep
+                    ? language === 'en'
+                      ? 'Reset Password'
+                      : 'የይለፍ ቃል ቀይር'
                     : showOtpStep
                       ? language === 'en'
-                        ? 'Enter the 6-digit verification code sent to your email'
-                        : 'ወደ ኢሜይልዎ የተላከውን የ6 አሃዝ ማረጋገጫ ኮድ ያስገቡ'
-                      : language === 'en'
-                        ? 'Customers & Belika Staff use the same sign-in'
-                        : 'ደንበኞች እና የበሊካ ሰራተኞች በአንድ መለያ ይገባሉ'}
+                        ? 'Verify Email Address'
+                        : 'ኢሜይልዎን ያረጋግጡ'
+                      : authMode === 'signup'
+                        ? language === 'en'
+                          ? 'Create Customer Account'
+                          : 'የደንበኛ መለያ ይፍጠሩ'
+                        : authMode === 'claim-owner'
+                          ? language === 'en'
+                            ? 'Setup Store Owner Account'
+                            : 'የባለቤት መለያ አዘጋጅ'
+                          : language === 'en'
+                            ? 'Sign In'
+                            : 'ወደ መለያ ይግቡ'}
+              </h3>
+              <p className="text-[11px] text-[#52525B]">
+                {telegramChallenge
+                  ? language === 'en'
+                    ? `Free 6-digit OTP verification via @${telegramChallenge.botUsername}`
+                    : `ነፃ የ6 አሃዝ ኮድ በ@${telegramChallenge.botUsername}`
+                  : resetStep === 'passcode'
+                    ? language === 'en'
+                      ? 'Reset your Store Owner password using your Admin Setup Passcode'
+                      : 'የባለቤት የይለፍ ቃልዎን በአስተዳዳሪ ሚስጥር ቃል ይቀይሩ'
+                    : resetStep === 'verify'
+                      ? resetDeliveryMethod === 'telegram'
+                        ? language === 'en'
+                          ? 'Verify with the 6-digit code sent by @Belikastore_bot'
+                          : 'በ@Belikastore_bot የተላከውን የ6 አሃዝ ኮድ ያስገቡ'
+                        : language === 'en'
+                          ? 'Verify with the 6-digit code sent to your email'
+                          : 'በኢሜይል የተላከውን የ6 አሃዝ ኮድ ያስገቡ'
+                      : resetStep
+                        ? language === 'en'
+                          ? 'Get a free 6-digit code via Email or @Belikastore_bot'
+                          : 'በኢሜይል ወይም በ@Belikastore_bot ነፃ ኮድ ያግኙ'
+                        : showOtpStep
+                          ? language === 'en'
+                            ? 'Enter the 6-digit verification code sent to your email'
+                            : 'ወደ ኢሜይልዎ የተላከውን የ6 አሃዝ ማረጋገጫ ኮድ ያስገቡ'
+                          : language === 'en'
+                            ? 'Customers & Belika Staff use the same sign-in'
+                            : 'ደንበኞች እና የበሊካ ሰራተኞች በአንድ መለያ ይገባሉ'}
               </p>
             </div>
           </div>
@@ -746,12 +795,142 @@ export function AuthAccountModal({
           </button>
         </div>
 
-        {resetStep === 'request' ? (
+        {telegramChallenge ? (
+          <form
+            autoComplete="on"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onVerifyTelegramChallenge?.(e);
+            }}
+            className="mt-4 space-y-3.5"
+          >
+            <div className="space-y-2.5 border border-[#BAE6FD] bg-[#F0F9FF] p-3.5 text-xs text-charcoal">
+              <div className="flex items-center gap-2 font-bold text-[#0369A1]">
+                <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
+                <span>
+                  {telegramChallenge.directSent
+                    ? language === 'en'
+                      ? `Code sent to your Telegram via @${telegramChallenge.botUsername}`
+                      : `ኮድ በ@${telegramChallenge.botUsername} ወደ ቴሌግራምዎ ተልኳል`
+                    : language === 'en'
+                      ? `Step 1: Start @${telegramChallenge.botUsername} on Telegram`
+                      : `ደረጃ 1፡ @${telegramChallenge.botUsername} በቴሌግራም ይክፈቱ`}
+                </span>
+              </div>
+
+              {!telegramChallenge.directSent && (
+                <>
+                  <p className="leading-relaxed text-[#334155]">
+                    {language === 'en'
+                      ? 'Tap the button below, press Start in Telegram, and copy the 6-digit code sent back to you (100% free — you can also share your Telegram phone number).'
+                      : 'ከታች ያለውን ቁልፍ ነክተው በቴሌግራም Start ይበሉና የተላከልዎትን የ6 አሃዝ ኮድ እዚህ ያስገቡ (ሙሉ በሙሉ ነፃ)።'}
+                  </p>
+                  <a
+                    href={telegramChallenge.botUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 bg-[#0088cc] px-4 text-xs font-bold text-white transition hover:bg-[#0369A1]"
+                  >
+                    <TelegramIcon className="h-4 w-4 text-white" />
+                    <span>
+                      {language === 'en'
+                        ? `Open @${telegramChallenge.botUsername} in Telegram`
+                        : `@${telegramChallenge.botUsername} በቴሌግራም ክፈት`}
+                    </span>
+                  </a>
+                </>
+              )}
+
+              <div className="flex items-center gap-2 border-t border-[#BAE6FD] pt-2 text-[11px]">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    telegramChallenge.botStarted ? 'bg-success' : 'animate-pulse bg-[#0088cc]'
+                  }`}
+                />
+                <span className="font-medium text-[#0F172A]">
+                  {telegramChallenge.botStarted
+                    ? language === 'en'
+                      ? `Connected${telegramChallenge.telegramUsername ? ` (@${telegramChallenge.telegramUsername})` : ''}${telegramChallenge.hasPhone ? ' · Phone verified' : ''} — enter your 6-digit code below.`
+                      : `ተገናኝቷል${telegramChallenge.telegramUsername ? ` (@${telegramChallenge.telegramUsername})` : ''} — የ6 አሃዝ ኮዱን ያስገቡ።`
+                    : language === 'en'
+                      ? `Waiting for you to tap Start in @${telegramChallenge.botUsername}…`
+                      : `በ@${telegramChallenge.botUsername} Start እስኪነኩ በመጠበቅ ላይ…`}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-charcoal">
+                {language === 'en' ? 'Step 2: 6-Digit Telegram Code' : 'ደረጃ 2፡ የ6 አሃዝ የቴሌግራም ኮድ'}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={telegramOtpCode}
+                onChange={(e) => onSetTelegramOtpCode?.(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                maxLength={6}
+                autoFocus
+                className="min-h-[44px] w-full border border-[#E5E7EB] bg-background px-3.5 text-center text-xl font-bold tracking-[6px] text-charcoal focus:border-charcoal focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {telegramChallenge.purpose === 'reset-password' && (
+              <div className="relative">
+                <input
+                  name="password"
+                  type={showResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={resetNewPassword}
+                  onChange={(e) => onSetResetNewPassword?.(e.target.value)}
+                  placeholder={language === 'en' ? 'New Password (10+ chars)' : 'አዲስ የይለፍ ቃል (10+)'}
+                  className="min-h-[42px] w-full border border-[#E5E7EB] bg-background pl-3.5 pr-10 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowResetPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#52525B] hover:text-charcoal"
+                  aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            )}
+
+            {authError && (
+              <p className="border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#DC2626]">
+                {authError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="min-h-[44px] w-full bg-charcoal text-sm font-semibold text-white transition hover:bg-accent-strong disabled:opacity-60"
+            >
+              {authLoading
+                ? (language === 'en' ? 'Verifying…' : 'እያረጋገጠ ነው…')
+                : telegramChallenge.purpose === 'reset-password'
+                  ? (language === 'en' ? 'Verify Code & Reset Password' : 'አረጋግጥና የይለፍ ቃል ቀይር')
+                  : (language === 'en' ? 'Verify & Complete Account' : 'ኮዱን አረጋግጥና መለያ ፍጠር')}
+            </button>
+
+            <button
+              type="button"
+              onClick={onCancelTelegramChallenge}
+              className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#52525B] underline hover:text-charcoal"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{language === 'en' ? 'Back' : 'ተመለስ'}</span>
+            </button>
+          </form>
+        ) : resetStep === 'request' ? (
           <form autoComplete="on" onSubmit={onRequestResetOtp} className="mt-4 space-y-3">
             <p className="text-xs text-[#52525B]">
               {language === 'en'
-                ? 'Enter your username, +251 / 09... / 07... phone number, or email linked to your Belika account to receive a 6-digit code.'
-                : 'የ6 አሃዝ ማረጋገጫ ኮድ ለማግኘት የተጠቃሚ ስም፣ +251 / 09... / 07... ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።'}
+                ? 'Enter your username, @telegram, +251 / 09... phone number, or email. Linked Telegram accounts receive the reset code directly for free!'
+                : 'የተጠቃሚ ስም፣ @telegram፣ +251 / 09... ስልክ ወይም ኢሜይል ያስገቡ። ቴሌግራም ያገናኙ መለያዎች ኮዱን በቀጥታ በ@Belikastore_bot ያገኛሉ።'}
             </p>
             <input
               name="username"
@@ -764,8 +943,8 @@ export function AuthAccountModal({
               onChange={(e) => onSetResetIdentifier?.(e.target.value)}
               placeholder={
                 language === 'en'
-                  ? 'Username, +251 / 09... / 07... or Email'
-                  : 'የተጠቃሚ ስም፣ +251 / 09... / 07... ወይም ኢሜይል'
+                  ? 'Username, @telegram, +251 / 09... or Email'
+                  : 'የተጠቃሚ ስም፣ @telegram፣ +251 / 09... ወይም ኢሜይል'
               }
               autoFocus
               className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
@@ -784,6 +963,21 @@ export function AuthAccountModal({
                 ? (language === 'en' ? 'Sending code…' : 'እየላከ ነው…')
                 : (language === 'en' ? 'Send Reset Code' : 'የመቀየሪያ ኮድ ላክ')}
             </button>
+            {onStartTelegramReset && (
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={onStartTelegramReset}
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 border border-[#BAE6FD] bg-[#F0F9FF] px-3 text-xs font-semibold text-[#0369A1] transition hover:border-[#0088cc]"
+              >
+                <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
+                <span>
+                  {language === 'en'
+                    ? 'Verify & Reset via @Belikastore_bot (Free)'
+                    : 'በ@Belikastore_bot አረጋግጥና ቀይር (ነፃ)'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onCancelReset}
@@ -889,11 +1083,19 @@ export function AuthAccountModal({
           <form autoComplete="on" onSubmit={onCompleteResetPassword} className="mt-4 space-y-3">
             <div className="border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
               <div className="flex items-center gap-2 font-semibold text-charcoal">
-                <Mail className="h-4 w-4 text-accent-strong" />
+                {resetDeliveryMethod === 'telegram' ? (
+                  <TelegramIcon className="h-4 w-4 text-[#0088cc]" />
+                ) : (
+                  <Mail className="h-4 w-4 text-accent-strong" />
+                )}
                 <span>
-                  {language === 'en'
-                    ? `Reset code sent to ${resetEmail}`
-                    : `ኮድ ወደ ${resetEmail} ተልኳል`}
+                  {resetDeliveryMethod === 'telegram'
+                    ? language === 'en'
+                      ? 'Reset code sent to your Telegram via @Belikastore_bot'
+                      : 'የመቀየሪያ ኮድ በ@Belikastore_bot ወደ ቴሌግራምዎ ተልኳል'
+                    : language === 'en'
+                      ? `Reset code sent to ${resetEmail}`
+                      : `ኮድ ወደ ${resetEmail} ተልኳል`}
                 </span>
               </div>
               {devResetHint && (
@@ -1077,6 +1279,40 @@ export function AuthAccountModal({
               </div>
             )}
 
+            {authMode === 'signup' && (
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-semibold text-[#52525B]">
+                  {language === 'en' ? 'Free Verification Method (No Paid SMS)' : 'ነፃ የማረጋገጫ ዘዴ'}
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSetSignupMethod?.('telegram')}
+                    className={`flex min-h-[38px] items-center justify-center gap-1.5 border px-2 text-xs font-semibold transition ${
+                      signupMethod === 'telegram'
+                        ? 'border-[#0088cc] bg-[#F0F9FF] text-[#0369A1]'
+                        : 'border-[#E5E7EB] bg-background text-[#52525B]'
+                    }`}
+                  >
+                    <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
+                    <span>{language === 'en' ? 'Telegram OTP (Free)' : 'ቴሌግራም OTP (ነፃ)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetSignupMethod?.('email')}
+                    className={`flex min-h-[38px] items-center justify-center gap-1.5 border px-2 text-xs font-semibold transition ${
+                      signupMethod === 'email'
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-[#E5E7EB] bg-background text-[#52525B]'
+                    }`}
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    <span>{language === 'en' ? 'Email OTP (Free)' : 'ኢሜይል OTP (ነፃ)'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {(authMode === 'signup' || authMode === 'claim-owner') && (
               <div>
                 <label
@@ -1105,8 +1341,8 @@ export function AuthAccountModal({
                   className="mb-1 block text-[11px] font-semibold text-[#52525B]"
                 >
                   {language === 'en'
-                    ? 'Username (optional — sign in with @username anytime)'
-                    : 'የተጠቃሚ ስም (አማራጭ — በ@username ለመግባት)'}
+                    ? 'Username (optional — defaults to your Telegram @username)'
+                    : 'የተጠቃሚ ስም (አማራጭ — ካልገባ የቴሌግራም ስምዎን ይወስዳል)'}
                 </label>
                 <input
                   id="belika-signup-username"
@@ -1132,19 +1368,27 @@ export function AuthAccountModal({
                   ? language === 'en'
                     ? 'Username, +251 Phone, or Email'
                     : 'የተጠቃሚ ስም፣ +251 ስልክ ቁጥር ወይም ኢሜይል'
-                  : language === 'en'
-                    ? 'Phone Number (+251 / 09 / 07) or Email'
-                    : 'ስልክ ቁጥር (+251 / 09 / 07) ወይም ኢሜይል'}
+                  : authMode === 'signup' && signupMethod === 'telegram'
+                    ? language === 'en'
+                      ? 'Phone Number (+251 / 09) or Email (optional — can share via Telegram)'
+                      : 'ስልክ ቁጥር (+251 / 09) ወይም ኢሜይል (አማራጭ — በቴሌግራም ማጋራት ይችላሉ)'
+                    : authMode === 'signup' && signupMethod === 'email'
+                      ? language === 'en'
+                        ? 'Email Address (receives 6-digit OTP)'
+                        : 'ኢሜይል አድራሻ (የ6 አሃዝ ኮድ ይቀበላል)'
+                      : language === 'en'
+                        ? 'Owner Email or Phone (+251 / 09)'
+                        : 'የባለቤት ኢሜይል ወይም ስልክ'}
               </label>
               <input
                 id="belika-auth-username"
                 name="username"
-                type="text"
+                type={authMode === 'signup' && signupMethod === 'email' ? 'email' : 'text'}
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                required
+                required={!(authMode === 'signup' && signupMethod === 'telegram')}
                 value={authIdentifier}
                 onChange={(e) => onSetAuthIdentifier(e.target.value)}
                 placeholder={
@@ -1152,9 +1396,11 @@ export function AuthAccountModal({
                     ? language === 'en'
                       ? 'Username, +251 / 09... / 07... or Email'
                       : 'የተጠቃሚ ስም፣ +251 / 09... / 07... ወይም ኢሜይል'
-                    : language === 'en'
-                      ? '+251 9... / 09... / 07... or Email'
-                      : '+251 9... / 09... / 07... ወይም ኢሜይል'
+                    : authMode === 'signup' && signupMethod === 'email'
+                      ? 'you@example.com'
+                      : language === 'en'
+                        ? 'Optional: +251 9... / 09... or Email'
+                        : 'አማራጭ፡ +251 9... / 09... ወይም ኢሜይል'
                 }
                 className="min-h-[42px] w-full border border-[#E5E7EB] bg-background px-3.5 text-sm focus:border-charcoal focus:bg-white focus:outline-none"
               />
@@ -1280,9 +1526,13 @@ export function AuthAccountModal({
               {authLoading
                 ? 'Please wait…'
                 : authMode === 'signup'
-                  ? language === 'en'
-                    ? 'Create Account'
-                    : 'መለያ ፍጠር'
+                  ? signupMethod === 'telegram'
+                    ? language === 'en'
+                      ? 'Verify with @Belikastore_bot (Free)'
+                      : 'በ@Belikastore_bot አረጋግጥ (ነፃ)'
+                    : language === 'en'
+                      ? 'Send Email OTP'
+                      : 'የኢሜይል ኮድ ላክ'
                   : authMode === 'claim-owner'
                     ? 'Activate Owner Admin'
                     : language === 'en'
@@ -1292,7 +1542,7 @@ export function AuthAccountModal({
           </form>
         )}
 
-        {!currentUser && !resetStep && !showOtpStep && onOpenTrackOrder && (
+        {!currentUser && !telegramChallenge && !resetStep && !showOtpStep && onOpenTrackOrder && (
           <div className="mt-4 border-t border-[#E5E7EB] pt-3">
             <button
               type="button"
@@ -2340,7 +2590,7 @@ export function TrackOrderLookupModal({
 
             <div className="mt-3 flex gap-2">
               <a
-                href={telegramUrl || 'https://t.me/belikawomen'}
+                href={telegramUrl || 'https://t.me/Belikastore_bot?start=support'}
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => void handleCopyReceipt()}

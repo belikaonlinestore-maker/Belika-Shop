@@ -108,6 +108,7 @@ import {
 } from './utils/adminPrintAndSound';
 import { useWaitlist, WaitlistProvider } from './components/WaitlistContext';
 import type { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
+import type { TelegramAuthChallenge } from './components/AccountAndSupportModals';
 import { ProductCard } from './components/ProductCard';
 
 const loadStaffConsole = () =>
@@ -386,9 +387,13 @@ export default function App() {
   const [otpCode, setOtpCode] = useState('');
   const [pendingOtpEmail, setPendingOtpEmail] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [signupMethod, setSignupMethod] = useState<'telegram' | 'email'>('telegram');
+  const [telegramChallenge, setTelegramChallenge] = useState<TelegramAuthChallenge | null>(null);
+  const [telegramOtpCode, setTelegramOtpCode] = useState('');
   const [resetStep, setResetStep] = useState<'request' | 'verify' | 'passcode' | null>(null);
   const [resetIdentifier, setResetIdentifier] = useState('');
   const [resetEmail, setResetEmail] = useState('');
+  const [resetDeliveryMethod, setResetDeliveryMethod] = useState<'email' | 'telegram'>('email');
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetOwnerPasscode, setResetOwnerPasscode] = useState('');
@@ -2648,6 +2653,8 @@ export default function App() {
     setOtpCode('');
     setDevOtpHint(null);
     setPendingOtpEmail('');
+    setTelegramChallenge(null);
+    setTelegramOtpCode('');
     setAuthUsername('');
     setAuthPassword('');
     setAuthPasscode('');
@@ -2681,16 +2688,72 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (!showAuthModal || !telegramChallenge) return;
+    let cancelled = false;
+    const pollChallenge = async () => {
+      try {
+        const res = await fetch(
+          `/api/auth/telegram/status/${encodeURIComponent(telegramChallenge.challengeId)}`,
+          { credentials: 'include' },
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          botStarted?: boolean;
+          telegramUsername?: string;
+          hasPhone?: boolean;
+        };
+        if (cancelled) return;
+        setTelegramChallenge((prev) =>
+          prev && prev.challengeId === telegramChallenge.challengeId
+            ? {
+                ...prev,
+                botStarted: Boolean(data.botStarted),
+                telegramUsername: data.telegramUsername || prev.telegramUsername,
+                hasPhone: Boolean(data.hasPhone),
+              }
+            : prev,
+        );
+      } catch {
+        // ignore transient poll failures
+      }
+    };
+    const timer = window.setInterval(() => {
+      void pollChallenge();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [showAuthModal, telegramChallenge?.challengeId]);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (!authIdentifier.trim() || !authPassword) {
+    const trimmedIdent = authIdentifier.trim();
+    if (authMode !== 'signup' && (!trimmedIdent || !authPassword)) {
       setAuthError(
         language === 'en'
           ? 'Enter your username, phone, or email and password.'
           : 'የተጠቃሚ ስም፣ ስልክ ወይም ኢሜይል እና የይለፍ ቃል ያስገቡ።',
       );
       return;
+    }
+    if (authMode === 'signup') {
+      if (!authName.trim()) {
+        setAuthError(
+          language === 'en' ? 'Enter your full name.' : 'እባክዎ ሙሉ ስምዎን ያስገቡ።',
+        );
+        return;
+      }
+      if (signupMethod === 'email' && !trimmedIdent.includes('@')) {
+        setAuthError(
+          language === 'en'
+            ? 'Enter a valid email address for Email OTP, or switch to Telegram OTP (Free).'
+            : 'ለኢሜይል OTP ትክክለኛ ኢሜይል ያስገቡ ወይም ቴሌግራም OTP (ነፃ) ይምረጡ።',
+        );
+        return;
+      }
     }
     if ((authMode === 'signup' || authMode === 'claim-owner') && authPassword.length < 10) {
       setAuthError(
@@ -2725,11 +2788,45 @@ export default function App() {
       }
     };
 
-    const emailInput = authIdentifier.trim().toLowerCase();
-    const isEmailRegistration = (authMode === 'signup' || authMode === 'claim-owner') && emailInput.includes('@');
+    const emailInput = trimmedIdent.toLowerCase();
+    const isEmailRegistration =
+      authMode === 'claim-owner'
+        ? emailInput.includes('@')
+        : authMode === 'signup' && signupMethod === 'email';
 
     setAuthLoading(true);
     try {
+      if (authMode === 'signup' && signupMethod === 'telegram') {
+        const res = await fetch('/api/auth/telegram/start', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+          body: JSON.stringify({
+            purpose: 'register',
+            name: authName.trim(),
+            username: authUsername.trim() || undefined,
+            phone: trimmedIdent && !trimmedIdent.includes('@') ? trimmedIdent : undefined,
+            email: emailInput.includes('@') ? emailInput : undefined,
+            password: authPassword,
+            rememberMe,
+          }),
+        });
+        const data = await parseJsonOrProxyError(res);
+        if (!res.ok || !data?.challengeId) {
+          throw new Error(data?.error || 'Could not start Telegram verification.');
+        }
+        setTelegramOtpCode('');
+        setTelegramChallenge({
+          challengeId: String(data.challengeId),
+          purpose: 'register',
+          botUsername: String(data.botUsername || 'Belikastore_bot'),
+          botUrl: String(data.botUrl),
+          botStarted: false,
+          directSent: Boolean(data.directSent),
+        });
+        return;
+      }
+
       if (isEmailRegistration && !showOtpStep) {
         const res = await fetch('/api/auth/send-otp', {
           method: 'POST',
@@ -2851,6 +2948,96 @@ export default function App() {
     }
   };
 
+  const handleVerifyTelegramChallenge = async () => {
+    if (!telegramChallenge) return;
+    setAuthError(null);
+    const cleanCode = telegramOtpCode.trim();
+    if (cleanCode.length !== 6) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter the 6-digit code sent by @Belikastore_bot.'
+          : 'በ@Belikastore_bot የተላከውን የ6 አሃዝ ኮድ ያስገቡ።',
+      );
+      return;
+    }
+    if (telegramChallenge.purpose === 'reset-password' && resetNewPassword.length < 10) {
+      setAuthError(
+        language === 'en'
+          ? 'Enter a new password (at least 10 characters).'
+          : 'አዲስ የይለፍ ቃል (ቢያንስ 10 ቁምፊ) ያስገቡ።',
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/telegram/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          challengeId: telegramChallenge.challengeId,
+          code: cleanCode,
+          ...(telegramChallenge.purpose === 'reset-password'
+            ? { newPassword: resetNewPassword }
+            : {}),
+          rememberMe,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        user?: AuthUser;
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.user || !data.token) {
+        throw new Error(data?.error || 'Telegram verification failed.');
+      }
+      if (data.user.role === 'owner') {
+        setAuthStatus((prev) => ({ ...prev, hasOwner: true }));
+      }
+      setResetStep(null);
+      setResetNewPassword('');
+      applyAuthenticatedUser(data.user, data.token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Telegram verification failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleStartTelegramReset = async () => {
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/telegram/start', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          purpose: 'reset-password',
+          identifier: resetIdentifier.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, any>;
+      if (!res.ok || !data?.challengeId) {
+        throw new Error(data?.error || 'Could not start Telegram password reset.');
+      }
+      setTelegramOtpCode('');
+      setResetNewPassword('');
+      setTelegramChallenge({
+        challengeId: String(data.challengeId),
+        purpose: 'reset-password',
+        botUsername: String(data.botUsername || 'Belikastore_bot'),
+        botUrl: String(data.botUrl),
+        botStarted: Boolean(data.directSent),
+        directSent: Boolean(data.directSent),
+      });
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not start Telegram reset.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const handleCancelOtp = () => {
     setShowOtpStep(false);
     setOtpCode('');
@@ -2861,6 +3048,7 @@ export default function App() {
   const handleStartForgotPassword = () => {
     setAuthError(null);
     setResetIdentifier(authIdentifier);
+    setResetDeliveryMethod('email');
     setResetCode('');
     setResetNewPassword('');
     setDevResetHint(null);
@@ -2874,8 +3062,8 @@ export default function App() {
     if (!clean) {
       setAuthError(
         language === 'en'
-          ? 'Enter your username, phone number, or email.'
-          : 'የተጠቃሚ ስም፣ ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።',
+          ? 'Enter your username, @telegram, phone number, or email.'
+          : 'የተጠቃሚ ስም፣ @telegram፣ ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።',
       );
       return;
     }
@@ -2893,12 +3081,14 @@ export default function App() {
       }
       const data = JSON.parse(rawText) as {
         email?: string;
+        deliveryMethod?: 'email' | 'telegram';
         devCode?: string;
         error?: string;
       };
       if (!res.ok) {
         throw new Error(data?.error || 'Could not send password reset code.');
       }
+      setResetDeliveryMethod(data.deliveryMethod === 'telegram' ? 'telegram' : 'email');
       setResetEmail((data.email || clean).trim().toLowerCase());
       setDevResetHint(data.devCode || null);
       setResetStep('verify');
@@ -6010,6 +6200,21 @@ export default function App() {
           setSupportTopic(orderId ? `Order ${orderId}` : 'Customer Support');
           setShowSupportModal(true);
         }}
+        signupMethod={signupMethod}
+        onSetSignupMethod={(m) => {
+          setSignupMethod(m);
+          setAuthError(null);
+        }}
+        telegramChallenge={telegramChallenge}
+        telegramOtpCode={telegramOtpCode}
+        onSetTelegramOtpCode={setTelegramOtpCode}
+        onVerifyTelegramChallenge={handleVerifyTelegramChallenge}
+        onCancelTelegramChallenge={() => {
+          setTelegramChallenge(null);
+          setTelegramOtpCode('');
+          setAuthError(null);
+        }}
+        onStartTelegramReset={handleStartTelegramReset}
         showOtpStep={showOtpStep}
         otpCode={otpCode}
         pendingOtpEmail={pendingOtpEmail}
@@ -6017,6 +6222,7 @@ export default function App() {
         resetStep={resetStep}
         resetIdentifier={resetIdentifier}
         resetEmail={resetEmail}
+        resetDeliveryMethod={resetDeliveryMethod}
         resetCode={resetCode}
         resetNewPassword={resetNewPassword}
         resetOwnerPasscode={resetOwnerPasscode}
@@ -6048,6 +6254,8 @@ export default function App() {
           setShowOtpStep(false);
           setOtpCode('');
           setDevOtpHint(null);
+          setTelegramChallenge(null);
+          setTelegramOtpCode('');
           setResetStep(null);
           setResetCode('');
           setResetNewPassword('');
@@ -6060,6 +6268,8 @@ export default function App() {
           setShowOtpStep(false);
           setOtpCode('');
           setDevOtpHint(null);
+          setTelegramChallenge(null);
+          setTelegramOtpCode('');
           setResetStep(null);
         }}
         onSetAuthName={setAuthName}
