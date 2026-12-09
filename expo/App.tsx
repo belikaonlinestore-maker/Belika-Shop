@@ -42,6 +42,7 @@ export default function App() {
   const [checkoutAddress, setCheckoutAddress] = useState('');
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderMessage, setOrderMessage] = useState('');
+  const [localStateReady, setLocalStateReady] = useState(false);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -98,6 +99,22 @@ export default function App() {
     setToken(''); setUser(null); setScreen('shop');
   };
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const savedCart = await AsyncStorage.getItem('belika:cart:v1');
+        const savedWishlist = await AsyncStorage.getItem('belika:wishlist:v1');
+        if (savedCart) setCart(JSON.parse(savedCart));
+        if (savedWishlist) setWishlist(JSON.parse(savedWishlist));
+      } catch { /* Ignore corrupted local cache; the customer can continue with an empty bag. */ }
+      finally { setLocalStateReady(true); }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!localStateReady) return;
+    AsyncStorage.multiSet([['belika:cart:v1', JSON.stringify(cart)], ['belika:wishlist:v1', JSON.stringify(wishlist)]]).catch(() => undefined);
+  }, [cart, wishlist, localStateReady]);
   const visibleProducts = useMemo(() => products.filter(p => {
     const inDepartment = department === 'All' || p.department === department;
     const term = query.trim().toLowerCase();
