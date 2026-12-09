@@ -999,6 +999,39 @@ export function InventoryUploadModule({
   >({});
   const [rejectingProductId, setRejectingProductId] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
+  const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
+  const [isBulkApproving, setIsBulkApproving] = useState(false);
+  const handleApproveAndPushProduct = async (p: Product, push: boolean) => {
+    if (p.price <= 0) {
+      handleStartEditingProduct(p);
+      onToast('error', isEn ? 'Set a Price (ETB) first.' : 'መጀመሪያ ዋጋ ያስገቡ።');
+      return false;
+    }
+    if (onApproveProduct && (p.approvalStatus ?? 'approved') !== 'approved') {
+      const r = await onApproveProduct(p.id, 'approved');
+      if (!r.ok) { onToast('error', r.message || 'Approve failed.'); return false; }
+    }
+    onStaffSetProducts(c => c.map(x => x.id === p.id ? { ...x, status: 'published', approvalStatus: 'approved' } : x));
+    if (push) {
+      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) onToast('error', d.error || 'Approved, but Telegram push failed.');
+    }
+    return true;
+  };
+  const handleBulkApproveDrafts = async (push: boolean) => {
+    if (!selectedDraftIds.length || isBulkApproving) return;
+    setIsBulkApproving(true);
+    let n = 0;
+    try {
+      for (const id of selectedDraftIds) {
+        const t = filteredStockProducts.find(p => p.id === id);
+        if (t && await handleApproveAndPushProduct(t, push)) n++;
+      }
+      setSelectedDraftIds([]);
+      if (n > 0) onToast('info', push ? 'Approved & pushed ' + n + ' item(s) to Telegram!' : 'Approved ' + n + ' draft(s).');
+    } finally { setIsBulkApproving(false); }
+  };
   const [approvingProductId, setApprovingProductId] = useState<string | null>(null);
 
   // Category View & Manager state
@@ -3198,6 +3231,21 @@ export function InventoryUploadModule({
               </button>
             </div>
           ) : (
+            <>
+            {((subTab as string) === 'drafts' || approvalFilter === 'pending_approval') && isOwner && filteredStockProducts.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-charcoal">
+                  <input type="checkbox" checked={filteredStockProducts.every(p => selectedDraftIds.includes(p.id))} onChange={e => setSelectedDraftIds(e.target.checked ? filteredStockProducts.map(p => p.id) : [])} className="h-4 w-4 rounded border-border accent-charcoal" />
+                  <span>{isEn ? `Select All (${selectedDraftIds.length}/${filteredStockProducts.length})` : `ሁሉንም ምረጥ (${selectedDraftIds.length}/${filteredStockProducts.length})`}</span>
+                </label>
+                {selectedDraftIds.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(false)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-success px-2.5 font-semibold text-white disabled:opacity-50">{isEn ? `Approve (${selectedDraftIds.length})` : `አጽድቅ (${selectedDraftIds.length})`}</button>
+                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(true)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-sky-600 px-2.5 font-semibold text-white">{isEn ? 'Approve & Push All' : 'ሁሉንም አጽድቅና ላክ'}</button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="space-y-2.5">
               {filteredStockProducts.map((product) => {
                 const isExpanded = Boolean(expandedProducts[product.id]);
@@ -3222,6 +3270,9 @@ export function InventoryUploadModule({
                       }}
                       className="flex cursor-pointer items-center gap-3 p-3.5 transition-colors hover:bg-background/50 sm:p-4"
                     >
+                      {((subTab as string) === 'drafts' || approvalFilter === 'pending_approval') && isOwner && (
+                        <input type="checkbox" checked={selectedDraftIds.includes(product.id)} onClick={e => e.stopPropagation()} onChange={e => setSelectedDraftIds(p => e.target.checked ? [...p, product.id] : p.filter(i => i !== product.id))} className="h-4 w-4 shrink-0 rounded border-border accent-charcoal" />
+                      )}
                       <div className="relative shrink-0">
                         {product.images?.[0] ? (
                           <img
@@ -3338,24 +3389,11 @@ export function InventoryUploadModule({
                           </button>
                         )}
 
-                        {isOwner && approval !== 'approved' && onApproveProduct && (
-                          <button
-                            type="button"
-                            disabled={approvingProductId === product.id}
-                            onClick={async () => {
-                              setApprovingProductId(product.id);
-                              const res = await onApproveProduct(product.id, 'approved');
-                              setApprovingProductId(null);
-                              onToast(
-                                res.ok ? 'info' : 'error',
-                                res.message || `Approved "${product.name}".`,
-                              );
-                            }}
-                            className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>{isEn ? 'Approve' : 'አጽድቅ'}</span>
-                          </button>
+                        {isOwner && (approval !== 'approved' || product.status === 'draft') && (
+                          <>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const ok = await handleApproveAndPushProduct(product, false); setApprovingProductId(null); if (ok) onToast('info', 'Approved "' + product.name + '".'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" /><span>{isEn ? 'Approve' : 'አጽድቅ'}</span></button>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const ok = await handleApproveAndPushProduct(product, true); setApprovingProductId(null); if (ok) onToast('info', 'Approved & pushed "' + product.name + '" to Telegram!'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"><span>{isEn ? 'Approve & Push' : 'አጽድቅና ላክ'}</span></button>
+                          </>
                         )}
 
                         {product.status === 'draft' && (isOwner || approval === 'approved') && (
@@ -3735,6 +3773,7 @@ export function InventoryUploadModule({
                 );
               })}
             </div>
+            </>
           )}
         </div>
       )}

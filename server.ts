@@ -3160,7 +3160,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, messageId: sent.messageId });
   });
 
-  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, storefrontBaseUrl: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channelId: pub.channelId, messageId: pub.messageId }); });
+  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, publicOrigin: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channelId: pub.channelId, messageId: pub.messageId }); });
 
   app.post('/api/admin/telegram/sync-now', async (req, res) => {
     const acc = getAuthAccount(req);
@@ -4934,6 +4934,19 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
       order.statusUpdatedAt = new Date().toISOString();
       db.upsertOrder(order);
+      const chatId = (order as any).telegramChatId || (order.userId ? ((db as any).findUserById?.(order.userId)?.telegramChatId || (db as any).listUsers?.()?.find?.((u: any) => u.id === order.userId)?.telegramChatId) : undefined);
+      if (chatId && (nextStatus === 'confirmed' || nextStatus === 'out-for-delivery' || nextStatus === 'completed')) {
+        const rEn = order.deliveryRiderName ? '\n🛵 Rider: ' + order.deliveryRiderName + (order.deliveryRiderPhone ? ' (' + order.deliveryRiderPhone + ')' : '') : '';
+        const rAm = order.deliveryRiderName ? '\n🛵 አድራሽ: ' + order.deliveryRiderName + (order.deliveryRiderPhone ? ' (' + order.deliveryRiderPhone + ')' : '') : '';
+        const pEn = nextStatus === 'out-for-delivery' && order.deliveryPinRequired && order.deliveryPin ? '\n🔐 Delivery PIN: *' + order.deliveryPin + '*' : '';
+        const pAm = nextStatus === 'out-for-delivery' && order.deliveryPinRequired && order.deliveryPin ? '\n🔐 የመረከቢያ ሚስጥር ቁጥር: *' + order.deliveryPin + '*' : '';
+        const msgs: Record<string, string> = {
+          confirmed: '✅ *Order Confirmed — Belika Store*\nOrder #' + order.id + ' is confirmed and being prepared.\n\n✅ *ትዕዛዝዎ ተረጋግጧል — ቤሊካ ስቶር*\nትዕዛዝ ቁጥር #' + order.id + ' ተረጋግጦ እየተዘጋጀ ነው።',
+          'out-for-delivery': '🚚 *Out for Delivery — Belika Store*\nOrder #' + order.id + ' is on the way!' + rEn + pEn + '\n\n🚚 *ትዕዛዝዎ በመንገድ ላይ ነው — ቤሊካ ስቶር*\nትዕዛዝ ቁጥር #' + order.id + ' ወደ እርስዎ እየመጣ ነው!' + rAm + pAm,
+          completed: '🎉 *Order Delivered — Belika Store*\nOrder #' + order.id + ' is complete. Thank you!\n\n🎉 *ትዕዛዝዎ ደርሷል — ቤሊካ ስቶር*\nትዕዛዝ ቁጥር #' + order.id + ' ተጠናቋል። እናመሰግናለን!'
+        };
+        void telegramApiCall('sendMessage', { chat_id: chatId, text: msgs[nextStatus], parse_mode: 'Markdown' }).catch(() => {});
+      }
 
       // v2.5.0: Idempotently award loyalty points when an order is delivered/completed
       let awardedPoints = 0;
