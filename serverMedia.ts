@@ -73,7 +73,7 @@ async function putObjectToR2(
   const dateStamp = amzDate.slice(0, 8);
   const region = 'eu-west-1';
   const service = 's3';
-  const host = `${cfg.accountId}.storage.supabase.co`;
+  const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i); const projectRef = refMatch ? refMatch[1] : cfg.accountId; const host = `${projectRef}.storage.supabase.co`;
   const cleanKey = objectKey.replace(/^\/+/, '');
   const canonicalUri = `/storage/v1/s3/${encodeURIComponent(cfg.bucket)}/${cleanKey
     .split('/')
@@ -334,4 +334,5 @@ export class BelikaMediaStore {
     }
   }
 }
+
 
