@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator, FlatList, Image, Pressable, RefreshControl, SafeAreaView,
   StatusBar, StyleSheet, Text, TextInput, View,
@@ -11,7 +12,8 @@ type Product = {
   thumbnail?: string; thumbnails?: string[]; images?: string[]; rating?: number;
   reviewCount?: number; badge?: string; status?: string; approvalStatus?: string;
 };
-type Screen = 'shop' | 'wishlist' | 'cart' | 'product';
+type Screen = 'shop' | 'wishlist' | 'cart' | 'product' | 'account';
+type PublicUser = { id: string; name: string; identifier?: string; phone?: string; email?: string; role?: string };
 
 const API_BASE = 'https://belikaonlinestore.ai.studio';
 const DEPARTMENTS: Department[] = ['All', 'Women', 'Men', 'Kids'];
@@ -29,6 +31,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [token, setToken] = useState('');
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   const loadProducts = useCallback(async () => {
     try {
@@ -46,7 +54,44 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => { loadProducts(); }, [loadProducts]);
+  useEffect(() => {
+    loadProducts();
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem('belika:auth:token');
+        if (!saved) return;
+        const response = await fetch(API_BASE + '/api/auth/me', { headers: { Authorization: 'Bearer ' + saved } });
+        if (!response.ok) { await AsyncStorage.removeItem('belika:auth:token'); return; }
+        const payload = await response.json();
+        setToken(saved);
+        setUser(payload.user ?? null);
+      } catch { /* Store browsing remains available while signed out/offline. */ }
+    })();
+  }, [loadProducts]);
+
+  const signIn = async () => {
+    if (!loginIdentifier.trim() || !loginPassword) { setAuthError('Enter your phone, username or email and password/PIN.'); return; }
+    setAuthBusy(true); setAuthError('');
+    try {
+      const response = await fetch(API_BASE + '/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: loginIdentifier.trim(), password: loginPassword, rememberMe: true }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.token) throw new Error(payload.error || 'Sign in failed.');
+      await AsyncStorage.setItem('belika:auth:token', payload.token);
+      setToken(payload.token); setUser(payload.user ?? null); setLoginPassword(''); setAuthError('');
+    } catch (e) { setAuthError(e instanceof Error ? e.message : 'Could not sign in.'); }
+    finally { setAuthBusy(false); }
+  };
+
+  const signOut = async () => {
+    try {
+      if (token) await fetch(API_BASE + '/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    } catch { /* Clear local credentials even if the network is unavailable. */ }
+    await AsyncStorage.removeItem('belika:auth:token');
+    setToken(''); setUser(null); setScreen('shop');
+  };
 
   const visibleProducts = useMemo(() => products.filter(p => {
     const inDepartment = department === 'All' || p.department === department;
@@ -101,12 +146,34 @@ export default function App() {
           <Text style={styles.tagline}>STYLE THAT SPEAKS</Text>
         </View>
         <View style={styles.headerActions}>
+          <Pressable onPress={() => setScreen('account')} style={styles.headerButton}><Text style={styles.headerIcon}>{user ? 'Account' : 'Sign in'}</Text></Pressable>
           <Pressable onPress={() => setScreen('wishlist')} style={styles.headerButton}><Text style={styles.headerIcon}>♡</Text></Pressable>
           <Pressable onPress={() => setScreen('cart')} style={styles.headerButton}><Text style={styles.headerIcon}>Bag {cartCount}</Text></Pressable>
         </View>
       </View>
 
-      {screen === 'product' && selected ? (
+      {screen === 'account' ? (
+        <View style={styles.account}>
+          <Text style={styles.detailName}>Your Belika account</Text>
+          {user ? (
+            <>
+              <Text style={styles.accountName}>{user.name}</Text>
+              <Text style={styles.detailMeta}>{user.phone || user.email || user.identifier || ''}</Text>
+              <Text style={styles.muted}>Signed in to your Belika Store account.</Text>
+              <Pressable style={styles.primaryButton} onPress={signOut}><Text style={styles.primaryButtonText}>SIGN OUT</Text></Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={styles.muted}>Sign in with your Belika phone number, username or email.</Text>
+              <TextInput value={loginIdentifier} onChangeText={setLoginIdentifier} autoCapitalize="none" placeholder="Phone, username or email" placeholderTextColor="#8A8580" style={styles.formInput} />
+              <TextInput value={loginPassword} onChangeText={setLoginPassword} secureTextEntry placeholder="Password or PIN" placeholderTextColor="#8A8580" style={styles.formInput} />
+              {!!authError && <Text style={styles.error}>{authError}</Text>}
+              <Pressable style={styles.primaryButton} onPress={signIn} disabled={authBusy}><Text style={styles.primaryButtonText}>{authBusy ? 'SIGNING IN…' : 'SIGN IN'}</Text></Pressable>
+              <Text style={styles.muted}>Customer registration and OTP verification are not yet connected in this native screen.</Text>
+            </>
+          )}
+        </View>
+      ) : screen === 'product' && selected ? (
         <View style={styles.detail}>
           <Pressable onPress={() => setScreen('shop')}><Text style={styles.back}>‹  Back to shop</Text></Pressable>
           {imageFor(selected) ? <Image source={{ uri: imageFor(selected) }} style={styles.detailImage} resizeMode="cover" /> : null}
@@ -200,6 +267,9 @@ const styles = StyleSheet.create({
   navText: { color: '#81766D', fontSize: 12, fontWeight: '600' },
   navActive: { color: '#9A5D39', fontSize: 12, fontWeight: '900' },
   detail: { flex: 1, padding: 20 },
+  account: { flex: 1, padding: 22, gap: 12 },
+  accountName: { color: '#29262A', fontSize: 18, fontWeight: '800', marginTop: 18 },
+  formInput: { borderWidth: 1, borderColor: '#DED5CB', borderRadius: 9, padding: 13, color: '#29262A', backgroundColor: '#FFFDFC', fontSize: 14, marginTop: 10 },
   back: { color: '#8D6247', fontWeight: '700', marginBottom: 16 },
   detailImage: { width: '100%', height: 340, backgroundColor: '#EEE7E0', borderRadius: 12 },
   detailName: { color: '#29262A', fontSize: 23, fontWeight: '800', marginTop: 18 },
