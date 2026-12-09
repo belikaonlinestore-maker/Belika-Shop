@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+﻿import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export type ParsedImage = {
   data: string;
@@ -11,8 +11,8 @@ export type AiSourceMeta = {
 };
 
 const GEMINI_VISION_MODEL = {
-  id: 'gemini-4-hydrogen',
-  label: 'Gemini 4 Flash',
+  id: 'gemini-2.5-flash',
+  label: 'Gemini 2.5 Flash',
 } as const;
 
 function isQuotaError(err: unknown): boolean {
@@ -99,7 +99,7 @@ function extractJsonObject(rawText: string): Record<string, unknown> {
 }
 
 function getGeminiKeys(): string[] {
-  const k = (process.env.GEMINI_API_KEY || '').trim();
+  const k = ((process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || process.env.API_KEY) || '').trim();
   if (k && !/^(MY_|YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(k)) {
     return [k];
   }
@@ -502,7 +502,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
 
   const prompt = [
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
-    `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
+    `Channel post caption: """${options.caption || '(No caption â€” analyze the garment photo directly)'}"""`,
     'Decide whether this post is a fashion product upload (set isProductPost=false ONLY for pure announcements/test messages with no photo and no product description).',
     'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
     'If price in ETB is written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise estimate realistic Addis Ababa boutique retail price in ETB (e.g. 2500-9500).',
@@ -542,7 +542,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
         .map((c) => ({
           name: String(c.name || 'Classic').trim().slice(0, 40),
-          nameAm: String(c.nameAm || c.name || 'ክላሲክ').trim().slice(0, 40),
+          nameAm: String(c.nameAm || c.name || 'áŠ­áˆ‹áˆ²áŠ­').trim().slice(0, 40),
           hex: /^#[0-9A-Fa-f]{6}$/.test(String(c.hex || '')) ? String(c.hex) : '#1C1917',
         }))
         .slice(0, 6);
@@ -551,7 +551,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
       return {
         isProductPost: parsed.isProductPost !== false,
         name: String(parsed.name || `Belika ${options.department} Arrival`).trim().slice(0, 120),
-        nameAm: String(parsed.nameAm || parsed.name || 'የቤሊካ አዲስ እቃ').trim().slice(0, 120),
+        nameAm: String(parsed.nameAm || parsed.name || 'á‹¨á‰¤áˆŠáŠ« áŠ á‹²áˆµ áŠ¥á‰ƒ').trim().slice(0, 120),
         brand: String(parsed.brand || 'Belika').trim().slice(0, 60),
         category: String(
           parsed.category ||
@@ -572,14 +572,14 @@ export async function parseTelegramChannelPostWithGemini(options: {
         colors:
           colors.length > 0
             ? colors
-            : [{ name: 'Obsidian', nameAm: 'ጥቁር', hex: '#1C1917' }],
+            : [{ name: 'Obsidian', nameAm: 'áŒ¥á‰áˆ­', hex: '#1C1917' }],
         description: String(
           parsed.description || options.caption || `Imported from Belika ${options.department} Telegram channel.`,
         )
           .trim()
           .slice(0, 600),
         descriptionAm: String(
-          parsed.descriptionAm || options.caption || 'ከቤሊካ ቴሌግራም ቻናል የገባ።',
+          parsed.descriptionAm || options.caption || 'áŠ¨á‰¤áˆŠáŠ« á‰´áˆŒáŒáˆ«áˆ á‰»áŠ“áˆ á‹¨áŒˆá‰£á¢',
         )
           .trim()
           .slice(0, 600),
@@ -588,8 +588,6 @@ export async function parseTelegramChannelPostWithGemini(options: {
       };
     } catch {
       // Fall through to caller fallback
-    }
-  }
     }
   }
   return null;
