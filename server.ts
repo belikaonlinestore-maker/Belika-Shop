@@ -3157,8 +3157,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.json({ ok: true, mode: 'polling' });
       return;
     }
-    const host = req.get('host') || '';
-    const defaultUrl = host ? `https://${host}/api/telegram/webhook` : '';
+    const forwardedHost = String(req.header('x-forwarded-host') || '').split(',')[0].trim();
+    const host = forwardedHost || req.get('host') || '';
+    const basePublicUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    const defaultUrl = basePublicUrl ? `${basePublicUrl}/api/telegram/webhook` : host ? `https://${host}/api/telegram/webhook` : '';
     const webhookUrl = sanitizeHttpUrl(req.body?.webhookUrl, defaultUrl);
     if (!webhookUrl.startsWith('https://')) {
       res.status(400).json({ error: 'An HTTPS webhook URL is required for Telegram webhooks.' });
