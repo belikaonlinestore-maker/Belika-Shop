@@ -1,5 +1,6 @@
 import React from 'react';
 import belikaLogoTransparent from '../assets/belika_logo_transparent.png';
+import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 
 interface IconProps extends React.SVGProps<SVGSVGElement> {
   className?: string;
@@ -65,7 +66,8 @@ export function GoogleMapsIcon({ className = 'h-4 w-4', size, ...props }: IconPr
 
 /**
  * Protected official BELIKA brand lockup using the original, unaltered
- * `src/assets/belika_logo_transparent.png` image asset paired with a separate
+ * transparent logo PNG assets (`belika_logo_transparent.png` on light surfaces
+ * and `belika_logo_white_text.png` on dark surfaces) paired with a separate
  * "Online Store" text element. Never redraws, recolors, crops, or distorts the logo.
  */
 export function BelikaWordmark({
@@ -127,7 +129,7 @@ export function BelikaWordmark({
 
   const logoImg = (
     <img
-      src={belikaLogoTransparent}
+      src={variant === 'dark' ? belikaLogoWhiteText : belikaLogoTransparent}
       alt="BELIKA"
       className={`${imgHeight} w-auto shrink-0 object-contain`}
       draggable={false}
@@ -144,13 +146,7 @@ export function BelikaWordmark({
             : 'items-center gap-2 sm:gap-2.5'
       } ${className}`}
     >
-      {variant === 'dark' ? (
-        <span className="inline-flex shrink-0 items-center rounded-[4px] bg-white px-2 py-1 shadow-xs">
-          {logoImg}
-        </span>
-      ) : (
-        logoImg
-      )}
+      {logoImg}
       {showSubtitle && (
         <>
           <span

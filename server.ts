@@ -4748,7 +4748,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       const distDir = path.resolve(__dirname, 'dist');
       const hashedAssetPattern = /[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/i;
       const workboxPattern = /[\\/]workbox-[A-Za-z0-9_-]+\.js$/i;
-      const noCachePattern = /[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/i;
+      const noCachePattern = /[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest|manifest\.json)$/i;
       app.use(
         express.static(distDir, {
           etag: true,

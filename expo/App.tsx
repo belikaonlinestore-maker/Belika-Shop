@@ -54,7 +54,7 @@ const LOCAL_LAN_EXAMPLE = 'http://10.34.200.137:3000';
 const STORAGE_KEY_URL = 'belika:webview:store_url';
 const STORAGE_KEY_LANG = 'belika:webview:lang';
 
-const LOGO_TRANSPARENT = require('./assets/belika_logo_transparent.png');
+const LOGO_TRANSPARENT = require('./assets/logo.png');
 
 const EXTERNAL_SCHEMES = new Set([
   'tel:',

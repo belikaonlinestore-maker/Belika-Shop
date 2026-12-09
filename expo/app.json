@@ -6,11 +6,11 @@
     "orientation": "portrait",
     "scheme": "belika",
     "userInterfaceStyle": "light",
-    "icon": "./assets/belika_logo_icon.jpg",
+    "icon": "./assets/belika_logo_icon.png",
     "splash": {
-      "image": "./assets/belika_logo_splash.jpg",
+      "image": "./assets/logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#FAF8F5"
     },
     "ios": {
       "bundleIdentifier": "com.belikashop.app",
@@ -26,8 +26,8 @@
       "package": "com.belikashop.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/belika_logo_icon.jpg",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/belika_logo_icon.png",
+        "backgroundColor": "#FAF8F5"
       },
       "permissions": [
         "android.permission.INTERNET",

@@ -1075,10 +1075,16 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(expoZip.file('metro.config.js')).toBeTruthy();
     expect(expoZip.file('tsconfig.json')).toBeTruthy();
     expect(expoZip.file('.env.example')).toBeTruthy();
-    expect(expoZip.file('assets/belika_logo_icon.jpg')).toBeTruthy();
-    expect(expoZip.file('assets/belika_logo_splash.jpg')).toBeTruthy();
+    expect(expoZip.file('assets/logo.png')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_icon.png')).toBeTruthy();
     expect(expoZip.file('assets/belika_logo_transparent.png')).toBeTruthy();
     expect(expoZip.file('assets/belika_logo_white_text.png')).toBeTruthy();
+    expect(expoZip.file('assets/belika_logo_icon.jpg')).toBeFalsy();
+    expect(expoZip.file('assets/belika_logo_splash.jpg')).toBeFalsy();
+    const zippedAppJson = JSON.parse(await expoZip.file('app.json')!.async('string'));
+    expect(zippedAppJson.expo.icon).toBe('./assets/belika_logo_icon.png');
+    expect(zippedAppJson.expo.splash.image).toBe('./assets/logo.png');
+    expect(zippedAppJson.expo.android.adaptiveIcon.foregroundImage).toBe('./assets/belika_logo_icon.png');
     expect(expoZip.file('src/domain.ts')).toBeFalsy();
     expect(expoZip.file('src/shared/belikaDomain.ts')).toBeFalsy();
     const zippedApp = await expoZip.file('App.tsx')!.async('string');
@@ -3680,6 +3686,49 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(html).toContain('/og-cover.jpg');
     expect(html).toContain('application/ld+json');
     expect(html).toContain('ClothingStore');
+  });
+
+  it('uses transparent PNG Belika logos and icons across public/, header, manifest.json, and expo/assets/', () => {
+    const root = process.cwd();
+    const pngPaths = [
+      'public/logo.png',
+      'public/icon.png',
+      'public/pwa-192x192.png',
+      'public/pwa-512x512.png',
+      'src/assets/belika_logo_transparent.png',
+      'src/assets/belika_logo_white_text.png',
+      'expo/assets/logo.png',
+      'expo/assets/belika_logo_icon.png',
+    ];
+    for (const rel of pngPaths) {
+      const full = path.join(root, rel);
+      expect(fs.existsSync(full)).toBe(true);
+      const buf = fs.readFileSync(full);
+      // Verify PNG signature & IHDR colorType=6 (RGBA with alpha channel)
+      expect(buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true);
+      expect(buf.toString('ascii', 12, 16)).toBe('IHDR');
+      expect(buf[25]).toBe(6);
+    }
+
+    expect(fs.existsSync(path.join(root, 'public/icon.svg'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'expo/assets/belika_logo_icon.jpg'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'expo/assets/belika_logo_splash.jpg'))).toBe(false);
+
+    const manifestJson = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.json'), 'utf8'));
+    expect(Array.isArray(manifestJson.icons)).toBe(true);
+    for (const icon of manifestJson.icons) {
+      expect(icon.type).toBe('image/png');
+      expect(icon.src.endsWith('.png')).toBe(true);
+    }
+
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    expect(html).toContain('/logo.png');
+    expect(html).toContain('/icon.png');
+    expect(html).not.toContain('/icon.svg');
+
+    const brandIconsSrc = fs.readFileSync(path.join(root, 'src/components/BrandIcons.tsx'), 'utf8');
+    expect(brandIconsSrc).toContain('belika_logo_white_text.png');
+    expect(brandIconsSrc).not.toMatch(/\bbg-white\b(?!\/)/);
   });
 
   it('enforces underpaid rejection in Chapa payment verification and lifetime SQL promo usage counts', async () => {
