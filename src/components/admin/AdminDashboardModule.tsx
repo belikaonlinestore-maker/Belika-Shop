@@ -380,7 +380,11 @@ export function AdminDashboardModule({
       stock: number;
     }> = [];
     for (const product of scopedProducts) {
-      for (const variant of product.variants ?? []) {
+      if (product.isSample || product.status === 'draft' || product.approvalStatus === 'pending_approval') continue;
+      const variants = product.variants ?? [];
+      const totalProductStock = variants.reduce((sum, v) => sum + v.stock, 0);
+      if (totalProductStock > DEFAULT_LOW_STOCK_LIMIT && variants.every((v) => v.stock > 0)) continue;
+      for (const variant of variants) {
         if (variant.stock <= DEFAULT_LOW_STOCK_LIMIT) {
           items.push({
             product,

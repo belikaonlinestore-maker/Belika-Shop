@@ -655,6 +655,50 @@ export async function createApp(options: CreateAppOptions = {}) {
   let cachedCatalogVersion = -1;
   let cachedCatalogRows: Array<Record<string, unknown>> | null = null;
 
+  const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (!baseUrl || !secretKey) return;
+    try {
+      await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          apikey: secretKey,
+          'Content-Type': 'application/json',
+          'x-upsert': 'true',
+        },
+        body: JSON.stringify(items),
+      });
+    } catch {
+      // Ignore background cloud backup errors
+    }
+  };
+
+  const origSaveProducts = db.saveProducts.bind(db);
+  db.saveProducts = (items: Array<Record<string, unknown>>) => {
+    origSaveProducts(items);
+    void syncCatalogBackupToCloud(items);
+  };
+
+  // Restore catalog from Supabase backup on cold start if SQLite is empty
+  if (!Array.isArray(db.getProducts())) {
+    const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+    if (publicBase) {
+      fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((cloudItems) => {
+          if (Array.isArray(cloudItems) && cloudItems.length > 0) {
+            origSaveProducts(cloudItems);
+            cachedCatalogRows = null;
+            console.log(`Restored ${cloudItems.length} products from Supabase catalog backup`);
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   function getCatalogForServer(): Array<Record<string, unknown>> {
     if (cachedCatalogRows && cachedCatalogVersion === db.catalogVersion) {
       return cachedCatalogRows;
