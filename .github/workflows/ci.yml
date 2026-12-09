@@ -29,6 +29,9 @@ jobs:
     - name: Run TypeScript typecheck
       run: npx tsc --noEmit
 
+    - name: Verify native Expo app configuration and code
+      run: npm run verify:expo
+
     - name: Run backend automated test suite
       run: npm test
 
