@@ -38,6 +38,7 @@ import {
   getTelegramWebhookSecret,
   isTelegramBotConfigured,
   pollTelegramUpdatesOnce,
+  publishProductToTelegramChannel,
   processTelegramUpdate,
   startTelegramPollingLoop,
   telegramApiCall,
@@ -3114,6 +3115,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     res.json({ ok: true, messageId: sent.messageId });
   });
+
+  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, storefrontBaseUrl: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channelId: pub.channelId, messageId: pub.messageId }); });
 
   app.post('/api/admin/telegram/sync-now', async (req, res) => {
     const acc = getAuthAccount(req);

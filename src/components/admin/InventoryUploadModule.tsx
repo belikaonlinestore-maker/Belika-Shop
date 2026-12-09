@@ -1100,8 +1100,8 @@ export function InventoryUploadModule({
       }
 
       const approval = p.approvalStatus ?? 'approved';
-      if (approvalFilter === 'pending_approval' && approval !== 'pending_approval') return false;
-      if (approvalFilter === 'rejected' && approval !== 'rejected') return false;
+      const isDraft = p.status === 'draft' || approval === 'pending_approval';
+      if (approvalFilter === 'pending_approval') { if (!isDraft) return false; } else if (approvalFilter === 'rejected') { if (approval !== 'rejected') return false; } else { if (isDraft || approval === 'rejected') return false; }
 
       const totalStock = (p.variants ?? []).reduce((s, v) => s + v.stock, 0);
       if (lowStockOnly && totalStock > 2) return false;
@@ -2677,6 +2677,7 @@ export function InventoryUploadModule({
                 </p>
               </div>
 
+              <div className='flex flex-wrap items-center gap-1.5'><button type='button' onClick={() => setApprovalFilter((prev) => prev === 'pending_approval' ? 'all' : 'pending_approval')} className={min-h-[34px] rounded-lg border px-2.5 text-xs font-semibold }>{isEn ? 'Drafts (' + pendingApprovalProducts.length + ')' : '???? (' + pendingApprovalProducts.length + ')'}</button><button type='button' onClick={async () => { const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST' }); const d = await r.json().catch(() => ({})); onToast('info', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.')); }} className='min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800'>{isEn ? 'Pull Telegram' : '?????? ???'}</button></div>
               {/* View Mode Switcher: Department / Category */}
               <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5">
                 <button
@@ -3377,7 +3378,7 @@ export function InventoryUploadModule({
                           type="button"
                           onClick={() => {
                             setExpandedCardMenuId(null);
-                            handleLoadIntoStudio(product);
+                            handleLoadIntoStudio(product); }} className='hidden' /><button type='button' onClick={async () => { setExpandedCardMenuId(null); const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST' }); const d = await r.json().catch(() => ({})); onToast(r.ok ? 'info' : 'error', r.ok ? 'Pushed to Telegram!' : (d.error || 'Push failed.')); }} className='inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 font-semibold text-sky-800'>{isEn ? 'Push Telegram' : '?? ????? ??'}</button><button type='button' onClick={() => { setExpandedCardMenuId(null); handleLoadIntoStudio(product);
                           }}
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-white px-2.5 font-semibold text-charcoal hover:border-accent-strong"
                         >
