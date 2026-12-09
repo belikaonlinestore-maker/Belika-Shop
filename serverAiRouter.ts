@@ -504,8 +504,8 @@ export async function parseTelegramChannelPostWithGemini(options: {
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
     `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
     'IMPORTANT: Analyze the garment PHOTO visually as your primary source for item type, category, subcategory, colors, fabric, pattern, and rich bilingual descriptions. From the caption, extract ONLY the product name, price in ETB, and useful garment hints (sizes/material)�completely ignore phone numbers, addresses, delivery text, links, hashtags, and promo boilerplate. Set isProductPost=false ONLY for pure announcements/test messages with no photo and no product info.',
-    'COLOR DETECTION RULE (CRITICAL): For each photo, identify ONLY the single dominant colorway of the garment or shoe (e.g., "White / Black" or "Black / Charcoal"). NEVER list secondary accents—such as a white sole, black laces, logo, or trim—as separate color options. Only return multiple entries in colors when multiple distinct colorways of the item are actually shown across the photos.
-    'Extract or generate accurate bilingual English + Amharic fashion boutique details.',',
+    "COLOR DETECTION RULE: For each photo, identify ONLY the single dominant colorway (e.g. \"White / Black\" or \"Black / Charcoal\"). NEVER split secondary accents like a white sole, laces, or logo into separate color options. Only return multiple colors when distinct colorways are actually shown across photos.",
+    'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
     'If price in ETB is written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise estimate realistic Addis Ababa boutique retail price in ETB (e.g. 2500-9500).',
     'If compareAtPrice is not mentioned, set compareAtPrice to 0.',
     `Use sensible categories for "${options.department}" (e.g. Dresses & Kemis, Tops & Knitwear, Outerwear & Coats, Suits & Shirts, Trousers & Jeans, Girls Dresses, Boys Outfits, Footwear & Bags).`,
