@@ -37,6 +37,11 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [checkoutName, setCheckoutName] = useState('');
+  const [checkoutPhone, setCheckoutPhone] = useState('');
+  const [checkoutAddress, setCheckoutAddress] = useState('');
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderMessage, setOrderMessage] = useState('');
 
   const loadProducts = useCallback(async () => {
     try {
@@ -112,6 +117,24 @@ export default function App() {
       ? products.filter(p => (cart[p.id] || 0) > 0)
       : visibleProducts;
 
+  const placeOrder = async () => {
+    if (!token || !user) { setOrderMessage('Please sign in before placing an order.'); setScreen('account'); return; }
+    if (!checkoutName.trim() || !checkoutPhone.trim() || !checkoutAddress.trim()) { setOrderMessage('Enter your name, phone number and delivery address.'); return; }
+    const items = products.filter(p => (cart[p.id] || 0) > 0).map(p => ({ productId: p.id, quantity: cart[p.id], size: 'Standard', color: 'Default' }));
+    if (!items.length) { setOrderMessage('Your bag is empty.'); return; }
+    setOrderBusy(true); setOrderMessage('');
+    try {
+      const response = await fetch(API_BASE + '/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'Idempotency-Key': 'belika-mobile-' + Date.now() },
+        body: JSON.stringify({ customerName: checkoutName.trim(), customerPhone: checkoutPhone.trim(), deliveryCity: 'Addis Ababa', deliveryAddress: checkoutAddress.trim(), fulfillment: 'delivery', paymentMethod: 'cod', department: 'Women', items }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.order) throw new Error(payload.error || 'Order could not be placed.');
+      setCart({}); setOrderMessage('Order received: ' + payload.order.id + '. The store will contact you to confirm delivery.');
+    } catch (e) { setOrderMessage(e instanceof Error ? e.message : 'Could not place the order.'); }
+    finally { setOrderBusy(false); }
+  };
   const openProduct = (product: Product) => { setSelected(product); setScreen('product'); };
   const title = screen === 'wishlist' ? 'Your wishlist' : screen === 'cart' ? 'Your bag' : 'Discover Belika';
 
@@ -210,7 +233,16 @@ export default function App() {
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadProducts(); }} />}
               ListEmptyComponent={<Text style={styles.empty}>Nothing here yet. Explore the collection.</Text>}
               renderItem={({ item }) => <ProductCard item={item} />}
-              ListFooterComponent={screen === 'cart' ? <View style={styles.total}><Text style={styles.totalLabel}>Bag subtotal</Text><Text style={styles.totalPrice}>{money(cartTotal)}</Text><Text style={styles.muted}>Checkout and payment will be connected after the native commerce API integration is completed.</Text></View> : null}
+              ListFooterComponent={screen === 'cart' ? <View style={styles.total}>
+                <Text style={styles.totalLabel}>Bag subtotal</Text>
+                <Text style={styles.totalPrice}>{money(cartTotal)}</Text>
+                <TextInput value={checkoutName} onChangeText={setCheckoutName} placeholder="Full name" placeholderTextColor="#8A8580" style={styles.formInput} />
+                <TextInput value={checkoutPhone} onChangeText={setCheckoutPhone} keyboardType="phone-pad" placeholder="Phone number" placeholderTextColor="#8A8580" style={styles.formInput} />
+                <TextInput value={checkoutAddress} onChangeText={setCheckoutAddress} placeholder="Delivery address in Addis Ababa" placeholderTextColor="#8A8580" style={styles.formInput} />
+                {!!orderMessage && <Text style={styles.orderMessage}>{orderMessage}</Text>}
+                <Pressable style={styles.primaryButton} onPress={placeOrder} disabled={orderBusy || cartCount === 0}><Text style={styles.primaryButtonText}>{orderBusy ? 'PLACING ORDER…' : 'PLACE CASH-ON-DELIVERY ORDER'}</Text></Pressable>
+                <Text style={styles.muted}>Prices and stock are rechecked by the store server. Chapa and bank-transfer checkout are not enabled in this native screen yet.</Text>
+              </View> : null}
             />
           }
         </>
@@ -280,6 +312,7 @@ const styles = StyleSheet.create({
   secondaryButton: { borderWidth: 1, borderColor: '#CDBFB1', padding: 14, borderRadius: 8, alignItems: 'center', marginTop: 9 },
   secondaryButtonText: { color: '#55483E', fontSize: 13, fontWeight: '700' },
   total: { padding: 18, backgroundColor: '#F1E9DF', borderRadius: 12, marginVertical: 12 },
+  orderMessage: { color: '#8A4C2C', fontSize: 13, lineHeight: 19, marginTop: 10 },
   totalLabel: { color: '#5F5751', fontSize: 13 },
   totalPrice: { color: '#29262A', fontSize: 22, fontWeight: '900', marginTop: 5 },
 });
