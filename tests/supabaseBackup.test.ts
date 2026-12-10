@@ -66,14 +66,19 @@ describe('Supabase encrypted full-database backup', () => {
   });
 
   it('removes expired remote archives while preserving the current backup', async () => {
-    const expiredCreatedAt = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    const retainedMinimumCreatedAt = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    let uploadedArchiveName = '';
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);
       if (url.includes('/object/list/')) {
         return new Response(JSON.stringify([
-          { name: 'retained-minimum.sqlite.enc', created_at: expiredCreatedAt },
+          { name: uploadedArchiveName, created_at: new Date().toISOString() },
+          { name: 'retained-minimum.sqlite.enc', created_at: retainedMinimumCreatedAt },
           { name: 'expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
         ]), { status: 200 });
+      }
+      if (url.includes('/state/backups/') && init?.method === 'POST') {
+        uploadedArchiveName = decodeURIComponent(url.split('/').pop() || '');
       }
       if (init?.method === 'DELETE') {
         const body = JSON.parse(String(init.body)) as { prefixes: string[] };
