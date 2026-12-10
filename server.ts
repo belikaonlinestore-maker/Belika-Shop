@@ -682,20 +682,43 @@ export async function createApp(options: CreateAppOptions = {}) {
     void syncCatalogBackupToCloud(items);
   };
 
-  // Restore catalog from Supabase backup on cold start if SQLite is empty
+  // Restore catalog from Supabase backup on cold start BEFORE seeding defaults
   if (!Array.isArray(db.getProducts())) {
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-    if (publicBase) {
-      fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((cloudItems) => {
+    let restoredFromCloud = false;
+    if (baseUrl && secretKey) {
+      try {
+        const r = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json?t=${Date.now()}`, {
+          headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
+        });
+        if (r.ok) {
+          const cloudItems = await r.json();
           if (Array.isArray(cloudItems) && cloudItems.length > 0) {
             origSaveProducts(cloudItems);
             cachedCatalogRows = null;
-            console.log(`Restored ${cloudItems.length} products from Supabase catalog backup`);
+            restoredFromCloud = true;
+            console.log(`Restored ${cloudItems.length} products from authenticated Supabase backup`);
           }
-        })
-        .catch(() => {});
+        }
+      } catch (err) {
+        console.warn('Authenticated Supabase catalog restore failed:', err);
+      }
+    }
+    if (!restoredFromCloud && publicBase) {
+      try {
+        const r = await fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`);
+        if (r.ok) {
+          const cloudItems = await r.json();
+          if (Array.isArray(cloudItems) && cloudItems.length > 0) {
+            origSaveProducts(cloudItems);
+            cachedCatalogRows = null;
+            console.log(`Restored ${cloudItems.length} products from public Supabase catalog backup`);
+          }
+        }
+      } catch {}
     }
   }
 
@@ -706,7 +729,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     let saved = db.getProducts();
     if (!Array.isArray(saved)) {
       saved = DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>;
-      db.saveProducts(saved);
+      // Seed local SQLite only; NEVER overwrite state/catalog.json in Supabase with demo defaults
+      origSaveProducts(saved);
     }
     const groupedReviews = db.getAllReviewsGrouped();
     const assembled = saved.map((prod) => {
