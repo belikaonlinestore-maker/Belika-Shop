@@ -691,7 +691,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         branches: db.getBranches(),
         accounts: typeof (db as any).getAllAccounts === 'function' ? (db as any).getAllAccounts() : [],
       };
-      await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
+      const stateResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${secretKey}`,
