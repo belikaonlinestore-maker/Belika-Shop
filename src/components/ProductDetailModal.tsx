@@ -626,7 +626,7 @@ export function ProductDetailModal({
         ref={modalScrollRef}
         onScroll={handleScroll}
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto overflow-x-hidden rounded-[3px] border border-[#E5E7EB] bg-white shadow-2xl md:max-h-[92vh]"
+        className="relative max-h-[95vh] w-full max-w-5xl overflow-y-auto lg:max-w-6xl xl:max-w-7xl overflow-x-hidden rounded-[3px] border border-[#E5E7EB] bg-white shadow-2xl md:max-h-[92vh]"
       >
         {/* Single Sticky Top Header (zero top blank gap; swaps cleanly to mini buy bar on scroll) */}
         <div className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
@@ -737,7 +737,7 @@ export function ProductDetailModal({
         <div className="grid gap-4 p-3 sm:gap-6 sm:p-6 lg:grid-cols-12 lg:gap-8">
           {/* Left Hero Gallery Column */}
           <div className="lg:col-span-6">
-            <div className="lg:sticky lg:top-16">
+            <div className="lg:sticky lg:top-16 lg:flex lg:items-start lg:gap-3.5">{product.images&&product.images.length>1&&(<div className="hidden lg:flex lg:w-16 lg:shrink-0 lg:flex-col lg:gap-2">{product.images.map((_,idx)=>(<button key={'pr-'+idx} type="button" onClick={()=>{setSelectedImageIndex(idx);setZoomLevel(1);setZoomOffset({x:0,y:0});}} className={'aspect-[3/4] w-full overflow-hidden rounded-[2px] border-2 '+(selectedImageIndex===idx?'border-charcoal':'border-border opacity-75 hover:opacity-100')}><img src={getProductThumbnail(product,idx)} alt={product.name} className="h-full w-full object-cover object-top"/></button>))}</div>)}<div className="min-w-0 flex-1">
               {/* Main Full-Bleed Carousel / Photo Frame with Pinch & Wheel Zoom */}
               <div
                 ref={imageContainerRef}
@@ -776,7 +776,7 @@ export function ProductDetailModal({
                   setIsDraggingZoom(false);
                   dragStartRef.current = null;
                 }}
-                className={`group relative aspect-[3/4] w-full max-h-[62vh] sm:max-h-[540px] overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background select-none ${
+                className={`group relative aspect-[3/4] w-full max-h-[62vh] sm:max-h-[540px] lg:max-h-[640px] overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-background select-none ${
                   zoomLevel > 1 ? 'cursor-grab touch-none active:cursor-grabbing' : ''
                 }`}
               >
@@ -979,6 +979,7 @@ export function ProductDetailModal({
                     : 'ጨርቁን ለማየት በ2 ጣት ይቆንጥጡ ወይም +/- ይጠቀሙ። ፎቶዎችን ለማየት ያንሸራትቱ።'}
               </p>
             </div>
+</div>
           </div>
 
           {/* Right Contiguous Purchase & Details Module */}

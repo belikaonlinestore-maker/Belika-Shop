@@ -1375,7 +1375,7 @@ export default function App() {
         return bNew - aNew;
       })
       .filter((p) => deptPool.length <= 4 || p.id !== heroId);
-    const newArrivalShelfItems = newestPool.slice(0, 4);
+    const newArrivalShelfItems = newestPool.slice(0, 6);
     const newArrivalSet = new Set(newArrivalShelfItems.map((p) => p.id));
 
     const dealsPool = deptPool
@@ -4735,10 +4735,10 @@ export default function App() {
                 </div>
 
                 {/* Tablet & Desktop Asymmetric Split Campaign Hero (sm+) */}
-                <div className="hidden overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] sm:grid sm:grid-cols-12 sm:items-stretch">
+                <div className="hidden overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] sm:grid sm:grid-cols-12 sm:items-stretch lg:h-[410px] xl:h-[440px]">
                   {/* Editorial Copy Column */}
                   <div
-                    className={`relative col-span-6 flex flex-col bg-gradient-to-br from-[#FFFFFF] via-background to-accent-soft/45 p-7 lg:col-span-5 lg:p-11 ${
+                    className={`relative col-span-6 flex flex-col bg-gradient-to-br from-[#FFFFFF] via-background to-accent-soft/45 p-7 lg:col-span-4 lg:p-8 xl:p-9 ${
                       department === 'All' ? 'justify-between' : 'justify-center'
                     }`}
                   >
@@ -4748,7 +4748,7 @@ export default function App() {
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-3 font-display text-[2.25rem] leading-[1.05] font-semibold tracking-tight text-charcoal lg:text-[3.15rem]">
+                      <h1 className="mt-3 font-display mt-2.5 line-clamp-2 font-display text-[2.25rem] leading-[1.06] font-semibold tracking-tight text-charcoal lg:text-[2.35rem] xl:text-[2.75rem]">
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -4851,7 +4851,7 @@ export default function App() {
                         openProductDetails(currentHeroSlide.featuredProduct);
                       }
                     }}
-                    className={`group relative col-span-6 min-h-[300px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-7 lg:min-h-[350px] ${
+                    className={`group relative col-span-6 min-h-[300px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-8 lg:h-full ${
                       currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                     }`}
                   >
@@ -4871,11 +4871,9 @@ export default function App() {
                           fetchPriority="high"
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImageErrorId(currentHeroSlide.id)}
-                          className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                          className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03] lg:hidden"/><div onClick={(e)=>e.stopPropagation()} className="hidden h-full w-full grid-cols-3 gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4">{[currentHeroSlide.featuredProduct,...publishedProducts.filter(p=>p.id!==currentHeroSlide.featuredProduct?.id&&(currentHeroSlide.department==='All'||p.department===currentHeroSlide.department)).slice(0,2)].filter(Boolean).slice(0,3).map((it,i)=>(<button key={'hc-'+it!.id+'-'+i} type="button" onClick={()=>openProductDetails(it!)} className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"><img src={getProductThumbnail(it!,0)} alt={it!.name} className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/c:scale-105"/><div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5"><p className="truncate text-[11px] font-medium text-white/90">{language==='en'?it!.name:it!.nameAm}</p><span className="mt-1 inline-block rounded-full bg-white/95 px-2.5 py-0.5 font-mono text-[11px] font-bold text-charcoal">ETB {it!.price.toLocaleString('en-US')}</span></div></button>))}</div>{/*
                         />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
+                        */}<div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
                         />
                       </>
                     )}
@@ -5075,7 +5073,7 @@ export default function App() {
 
                 <div
                   ref={newArrivalsRailRef}
-                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden"
+                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden lg:grid lg:grid-cols-5 xl:grid-cols-6 lg:overflow-visible"
                 >
                   {newArrivalShelfItems.map((item) => {
                     const pct =
@@ -5088,7 +5086,7 @@ export default function App() {
                     return (
                       <div
                         key={`new-shelf-${item.id}`}
-                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none"
+                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none lg:w-full"
                       >
                         <button
                           type="button"
@@ -5229,7 +5227,7 @@ export default function App() {
 
                 <div
                   ref={flashRailRef}
-                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden"
+                  className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scroll-smooth scrollbar-none after:block after:w-1 after:shrink-0 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 sm:after:hidden lg:grid lg:grid-cols-5 xl:grid-cols-6 lg:overflow-visible"
                 >
                   {flashDealsShelfItems.map((item) => {
                     const pct =
@@ -5242,7 +5240,7 @@ export default function App() {
                     return (
                       <div
                         key={`flash-${item.id}`}
-                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none"
+                        className="group relative flex w-[43vw] min-w-[148px] max-w-[178px] shrink-0 snap-start flex-col overflow-hidden rounded-[4px] border border-border bg-white transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_10px_24px_-14px_rgba(36,36,44,0.18)] sm:w-[204px] sm:max-w-none lg:w-full"
                       >
                         <button
                           type="button"
@@ -5345,7 +5343,7 @@ export default function App() {
                   className="group flex w-[80px] shrink-0 flex-col items-center gap-2 text-center sm:w-[92px]"
                 >
                   <div
-                    className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-[transform,border-color,background-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] ${
+                    className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 transition-[transform,border-color,background-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] lg:h-[82px] lg:w-[82px] ${
                       selectedCategory === 'All'
                         ? 'border-charcoal bg-charcoal text-white ring-2 ring-accent-strong/20 ring-offset-2 ring-offset-background'
                         : 'border-border bg-[#FFFFFF] text-charcoal group-hover:border-accent'
@@ -5382,7 +5380,7 @@ export default function App() {
                         setSelectedCategory(isSelected ? 'All' : cat.name);
                         setSelectedSubcategory('All');
                       }}
-                      className="group flex w-[82px] shrink-0 flex-col items-center gap-2 text-center sm:w-[94px]"
+                      className="group flex w-[82px] shrink-0 flex-col items-center gap-2 text-center sm:w-[94px] lg:w-auto lg:flex-1 lg:min-w-[96px]"
                     >
                       <div
                         className={`h-16 w-16 overflow-hidden rounded-full border-2 bg-surface-subtle transition-[transform,border-color] duration-200 group-hover:scale-105 sm:h-[74px] sm:w-[74px] ${
@@ -5533,7 +5531,7 @@ export default function App() {
               aria-busy="true"
               aria-label="Loading Belika collection"
               className={`grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-3 ${
-                gridColumns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+                gridColumns === 4 ? 'lg:grid-cols-5 xl:grid-cols-6' : 'lg:grid-cols-4'
               }`}
             >
               {Array.from({ length: 8 }).map((_, idx) => (
