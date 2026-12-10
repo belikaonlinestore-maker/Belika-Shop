@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "Belika",
     "slug": "belika-store",
@@ -7,11 +7,6 @@
     "scheme": "belika",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/logo.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FAF8F5"
-    },
     "ios": {
       "bundleIdentifier": "com.belikashop.app",
       "buildNumber": "1",
@@ -38,6 +33,17 @@
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#FAF8F5",
+          "imageWidth": 200
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "0ff66a4d-6799-4cd0-a049-9f7860ec2189"
