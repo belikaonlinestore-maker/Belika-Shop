@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createEncryptedBackup, pruneExpiredBackups } from './serverBackup.ts';
+import {
+  createEncryptedBackup,
+  listBackups,
+  pruneExpiredBackups,
+  resolveDatabasePaths,
+  restoreEncryptedBackup,
+} from './serverBackup.ts';
 
 export type SupabaseFullBackupOptions = {
   dbPath: string;
@@ -24,9 +30,24 @@ export type SupabaseFullBackupResult = {
   createdAt: string;
 };
 
+export type RestoreLatestSupabaseBackupOptions = {
+  projectRoot: string;
+  dbPath?: string;
+  supabaseUrl: string;
+  serviceRoleKey: string;
+  bucket?: string;
+  backupDir?: string;
+  keyFile?: string;
+  fetchImpl?: typeof fetch;
+};
+
+export type RestoreLatestSupabaseBackupResult =
+  | { restored: true; backupFileName: string; backupId: string; targetDbPath: string }
+  | { restored: false; reason: 'database-not-fresh' | 'no-cloud-backup' | 'not-configured'; targetDbPath: string };
+
 function normalizeSupabaseUrl(value: string): string {
-  const url = value.trim().replace(/\/+$/, '');
-  if (!/^https:\/\//i.test(url)) {
+  const url = value.trim().replace(/\\/+$/, '');
+  if (!/^https:\\/\\//i.test(url)) {
     throw new Error('SUPABASE_URL must be an HTTPS project URL.');
   }
   return url;
@@ -133,9 +154,7 @@ async function pruneSupabaseBackupHistory(
 
     const remove = archives
       .filter((archive) => !keep.has(archive.name))
-      .flatMap((archive) => [
-        `state/backups/${archive.name}`,
-      ]);
+      .map((archive) => `state/backups/${archive.name}`);
     for (let offset = 0; offset < remove.length; offset += 100) {
       const prefixes = remove.slice(offset, offset + 100);
       const deleteResponse = await fetchImpl(
@@ -225,4 +244,108 @@ export async function uploadEncryptedFullDatabaseBackup(
     // Keep the encrypted local archive as a second recovery copy. Never delete
     // or overwrite it merely because the remote upload succeeded or failed.
   }
+}
+
+/**
+ * On an ephemeral host's cold start, restores the newest encrypted Supabase
+ * snapshot only when the local SQLite file is absent or zero bytes. Existing
+ * databases are never replaced by this automatic recovery path.
+ */
+export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
+  options: RestoreLatestSupabaseBackupOptions,
+): Promise<RestoreLatestSupabaseBackupResult> {
+  const dbPaths = resolveDatabasePaths({
+    baseDir: options.projectRoot,
+    dbPath: options.dbPath,
+  });
+  if (dbPaths.exists && dbPaths.dbBytes > 0) {
+    return { restored: false, reason: 'database-not-fresh', targetDbPath: dbPaths.dbPath };
+  }
+
+  const supabaseUrl = normalizeSupabaseUrl(options.supabaseUrl);
+  const serviceRoleKey = options.serviceRoleKey.trim();
+  const bucket = (options.bucket || 'belika-media').trim();
+  if (!serviceRoleKey || !/^[A-Za-z0-9_-]{1,100}$/.test(bucket)) {
+    return { restored: false, reason: 'not-configured', targetDbPath: dbPaths.dbPath };
+  }
+
+  const backupDir = path.resolve(
+    options.backupDir || process.env.BELIKA_BACKUP_DIR || path.join(os.tmpdir(), 'belika-backups'),
+  );
+  fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+  const fetchImpl = options.fetchImpl || fetch;
+
+  const listResponse = await fetchImpl(
+    `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prefix: 'state/backups',
+        limit: 1000,
+        offset: 0,
+        sortBy: { column: 'created_at', order: 'desc' },
+      }),
+    },
+  );
+  if (!listResponse.ok) {
+    throw new Error(`Could not list Supabase database backups (HTTP ${listResponse.status}).`);
+  }
+
+  const listed = await listResponse.json() as Array<{ name?: string; created_at?: string }>;
+  const latest = listed
+    .filter((item) => typeof item.name === 'string' && item.name.endsWith('.sqlite.enc'))
+    .map((item) => ({ name: item.name as string, createdAt: Date.parse(String(item.created_at || '')) }))
+    .filter((item) => Number.isFinite(item.createdAt))
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+
+  if (!latest) {
+    return { restored: false, reason: 'no-cloud-backup', targetDbPath: dbPaths.dbPath };
+  }
+
+  const objectPath = `state/backups/${latest.name}`;
+  const downloadResponse = await fetchImpl(
+    `${supabaseUrl}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${objectPath.split('/').map(encodeURIComponent).join('/')}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+        'Cache-Control': 'no-store',
+      },
+    },
+  );
+  if (!downloadResponse.ok) {
+    throw new Error(`Could not download latest Supabase database backup (HTTP ${downloadResponse.status}).`);
+  }
+
+  const encryptedBytes = Buffer.from(await downloadResponse.arrayBuffer());
+  if (encryptedBytes.length === 0) {
+    throw new Error('Latest Supabase database backup is empty; refusing automatic restore.');
+  }
+  const backupFilePath = path.join(backupDir, latest.name);
+  fs.writeFileSync(backupFilePath, encryptedBytes, { mode: 0o600 });
+
+  const restored = await restoreEncryptedBackup({
+    baseDir: options.projectRoot,
+    projectRoot: options.projectRoot,
+    dbPath: dbPaths.dbPath,
+    backupDir,
+    ...(options.keyFile ? { keyFile: options.keyFile } : {}),
+    ...(process.env.BELIKA_BACKUP_KEY ? { keyHex: process.env.BELIKA_BACKUP_KEY } : {}),
+    backupFilePath,
+    createSafetyBackup: false,
+    applyRetention: false,
+  });
+
+  return {
+    restored: restored.restored,
+    backupFileName: latest.name,
+    backupId: restored.backupId,
+    targetDbPath: dbPaths.dbPath,
+  };
 }
