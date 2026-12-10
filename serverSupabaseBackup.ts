@@ -3,7 +3,6 @@ import path from 'node:path';
 import os from 'node:os';
 import {
   createEncryptedBackup,
-  listBackups,
   pruneExpiredBackups,
   resolveDatabasePaths,
   restoreEncryptedBackup,
@@ -113,9 +112,9 @@ async function pruneSupabaseBackupHistory(
 
     const listed = (await listResponse.json()) as Array<{ name?: string; created_at?: string }>;
     const archives = listed
-      .filter((item) => typeof item.name === 'string' && item.name.endsWith('.sqlite.enc'))
+      .filter((item) => typeof item.name === 'string' && /^belika-backup-[A-Za-z0-9._-]+\.sqlite\.enc$/.test(path.basename(item.name)))
       .map((item) => ({
-        name: item.name as string,
+        name: path.basename(item.name as string),
         createdAt: Date.parse(String(item.created_at || '')),
       }))
       .filter((item) => Number.isFinite(item.createdAt))
@@ -298,8 +297,8 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
 
   const listed = await listResponse.json() as Array<{ name?: string; created_at?: string }>;
   const latest = listed
-    .filter((item) => typeof item.name === 'string' && item.name.endsWith('.sqlite.enc'))
-    .map((item) => ({ name: item.name as string, createdAt: Date.parse(String(item.created_at || '')) }))
+    .filter((item) => typeof item.name === 'string' && /^belika-backup-[A-Za-z0-9._-]+\.sqlite\.enc$/.test(path.basename(item.name)))
+    .map((item) => ({ name: path.basename(item.name as string), createdAt: Date.parse(String(item.created_at || '')) }))
     .filter((item) => Number.isFinite(item.createdAt))
     .sort((a, b) => b.createdAt - a.createdAt)[0];
 
