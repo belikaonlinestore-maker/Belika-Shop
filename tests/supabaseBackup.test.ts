@@ -58,7 +58,7 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
 
-    expect(result.objectPath).toMatch(/^state\\/backups\\/belika-backup-.*\\.sqlite\\.enc$/);
+    expect(result.objectPath).toMatch(/^state\/backups\/belika-backup-.*\.sqlite\.enc$/);
     expect(result.ciphertextBytes).toBeGreaterThan(0);
     expect(result.plaintextBytes).toBeGreaterThan(0);
     expect(result.keyFingerprint).toMatch(/^[a-f0-9]{12}$/);
@@ -127,7 +127,7 @@ describe('Supabase encrypted full-database backup', () => {
         serviceRoleKey: 'test-service-role-key',
         fetchImpl: fetchMock,
       }),
-    ).rejects.toThrow(/Supabase Storage upload failed \\(503\\)/);
+    ).rejects.toThrow(/Supabase Storage upload failed \(503\)/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fs.readdirSync(backupDir).some((name) => name.endsWith('.sqlite.enc'))).toBe(true);
   });
