@@ -46,8 +46,8 @@ export type RestoreLatestSupabaseBackupResult =
   | { restored: false; reason: 'database-not-fresh' | 'no-cloud-backup' | 'not-configured'; targetDbPath: string };
 
 function normalizeSupabaseUrl(value: string): string {
-  const url = value.trim().replace(/\\/+$/, '');
-  if (!/^https:\\/\\//i.test(url)) {
+  const url = value.trim().replace(/\/+$/, '');
+  if (!/^https:\/\//i.test(url)) {
     throw new Error('SUPABASE_URL must be an HTTPS project URL.');
   }
   return url;
