@@ -5637,7 +5637,12 @@ export async function createApp(options: CreateAppOptions = {}) {
   }
 
   if (supabaseBackupUrl && supabaseBackupKey) {
-    void queueEncryptedFullDatabaseBackup('server-startup');
+    // Defer the first synchronous SQLite snapshot until the server has returned
+    // from createApp and begun accepting traffic.
+    const startupBackupTimer = setTimeout(() => {
+      void queueEncryptedFullDatabaseBackup('server-startup');
+    }, 30_000);
+    startupBackupTimer.unref?.();
     const fullBackupTimer = setInterval(() => {
       void queueEncryptedFullDatabaseBackup('scheduled-daily-backup');
     }, 24 * 60 * 60 * 1000);
