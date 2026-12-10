@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createEncryptedBackup } from './serverBackup.ts';
+import { createEncryptedBackup, pruneExpiredBackups } from './serverBackup.ts';
 
 export type SupabaseFullBackupOptions = {
   dbPath: string;
@@ -49,7 +49,7 @@ async function uploadObject(
       'x-upsert': 'true',
       'Cache-Control': 'no-store',
     },
-    body,
+    body: body as unknown as BodyInit,
   });
   if (!response.ok) {
     let detail = '';
@@ -59,6 +59,107 @@ async function uploadObject(
       // The HTTP status remains sufficient to report the upload failure.
     }
     throw new Error(`Supabase Storage upload failed (${response.status})${detail ? `: ${detail}` : ''}.`);
+  }
+}
+
+async function pruneSupabaseBackupHistory(
+  fetchImpl: typeof fetch,
+  supabaseUrl: string,
+  bucket: string,
+  serviceRoleKey: string,
+): Promise<void> {
+  try {
+    const listResponse = await fetchImpl(
+      `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prefix: 'state/backups',
+          limit: 1000,
+          offset: 0,
+          sortBy: { column: 'created_at', order: 'desc' },
+        }),
+      },
+    );
+    if (!listResponse.ok) {
+      console.warn('[cloud-backup] Could not list Supabase backup history for retention:', listResponse.status);
+      return;
+    }
+
+    const listed = (await listResponse.json()) as Array<{ name?: string; created_at?: string }>;
+    const archives = listed
+      .filter((item) => typeof item.name === 'string' && item.name.endsWith('.sqlite.enc'))
+      .map((item) => ({
+        name: item.name as string,
+        createdAt: Date.parse(String(item.created_at || '')),
+      }))
+      .filter((item) => Number.isFinite(item.createdAt))
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    const keep = new Set<string>();
+    const dailyKeys = new Set<string>();
+    const weeklyKeys = new Set<string>();
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const isoWeekKey = (date: Date) => {
+      const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+      const day = utc.getUTCDay() || 7;
+      utc.setUTCDate(utc.getUTCDate() + 4 - day);
+      const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+      const week = Math.ceil((((utc.getTime() - yearStart.getTime()) / dayMs) + 1) / 7);
+      return `${utc.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+    };
+
+    for (const [index, archive] of archives.entries()) {
+      const ageDays = Math.max(0, Math.floor((now - archive.createdAt) / dayMs));
+      const date = new Date(archive.createdAt);
+      const dayKey = date.toISOString().slice(0, 10);
+      const weekKey = isoWeekKey(date);
+      if (index < 2) {
+        keep.add(archive.name);
+      } else if (ageDays < 14 && !dailyKeys.has(dayKey)) {
+        dailyKeys.add(dayKey);
+        keep.add(archive.name);
+      } else if (ageDays >= 14 && ageDays < 42 && !weeklyKeys.has(weekKey)) {
+        weeklyKeys.add(weekKey);
+        keep.add(archive.name);
+      }
+    }
+
+    const remove = archives
+      .filter((archive) => !keep.has(archive.name))
+      .flatMap((archive) => [
+        `state/backups/${archive.name}`,
+        `state/backups/${archive.name}.meta.json`,
+      ]);
+    for (let offset = 0; offset < remove.length; offset += 100) {
+      const prefixes = remove.slice(offset, offset + 100);
+      const deleteResponse = await fetchImpl(
+        `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${serviceRoleKey}`,
+            apikey: serviceRoleKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ prefixes }),
+        },
+      );
+      if (!deleteResponse.ok) {
+        console.warn('[cloud-backup] Supabase backup retention delete failed:', deleteResponse.status);
+        return;
+      }
+    }
+  } catch (err) {
+    // Retention failure must never turn a successfully uploaded backup into a failed backup.
+    console.warn('[cloud-backup] Supabase backup retention check failed:', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -114,6 +215,17 @@ export async function uploadEncryptedFullDatabaseBackup(
       metadataBytes,
       'application/json',
     );
+    await pruneSupabaseBackupHistory(fetchImpl, supabaseUrl, bucket, serviceRoleKey);
+    try {
+      pruneExpiredBackups({
+        baseDir: options.projectRoot,
+        projectRoot: options.projectRoot,
+        backupDir,
+        retentionPolicy: { keepMinimumLatest: 2, keepDailyDays: 14, keepWeeklyWeeks: 4 },
+      });
+    } catch (err) {
+      console.warn('[cloud-backup] Local encrypted backup retention failed:', err instanceof Error ? err.message : String(err));
+    }
     return {
       backupId: backup.backupId,
       objectPath,
