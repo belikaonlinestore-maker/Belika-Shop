@@ -23,6 +23,8 @@ import {
   type StoredWaitlist,
 } from './serverDb.ts';
 import { BelikaMediaStore } from './serverMedia.ts';
+import { resolveDefaultKeyFilePath } from './serverBackup.ts';
+import { uploadEncryptedFullDatabaseBackup } from './serverSupabaseBackup.ts';
 import {
   buildBoutiqueEmailHtml,
   buildOtpEmailHtml,
@@ -652,6 +654,52 @@ export async function createApp(options: CreateAppOptions = {}) {
     return 'approved';
   }
 
+  let fullDbBackupInFlight = false;
+  let fullDbBackupPending = false;
+  let fullDbBackupKeyWarningShown = false;
+  const supabaseBackupUrl = (process.env.SUPABASE_URL || '').trim();
+  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
+  const hasBackupEncryptionKey = Boolean(
+    process.env.BELIKA_BACKUP_KEY?.trim() ||
+    fs.existsSync(resolveDefaultKeyFilePath()),
+  );
+
+  const queueEncryptedFullDatabaseBackup = async (reason: string) => {
+    if (!supabaseBackupUrl || !supabaseBackupKey) return;
+    if (!hasBackupEncryptionKey) {
+      if (!fullDbBackupKeyWarningShown) {
+        console.warn('[cloud-backup] Full database backup is disabled: configure BELIKA_BACKUP_KEY or BELIKA_BACKUP_KEY_FILE. The encryption key is never uploaded.');
+        fullDbBackupKeyWarningShown = true;
+      }
+      return;
+    }
+    if (fullDbBackupInFlight) {
+      fullDbBackupPending = true;
+      return;
+    }
+    fullDbBackupInFlight = true;
+    try {
+      const result = await uploadEncryptedFullDatabaseBackup({
+        dbPath: db.dbFilePath,
+        projectRoot: __dirname,
+        supabaseUrl: supabaseBackupUrl,
+        serviceRoleKey: supabaseBackupKey,
+        bucket: supabaseBackupBucket,
+        reason,
+      });
+      console.info('[cloud-backup] Encrypted full database backup uploaded:', result.objectPath, result.ciphertextBytes, 'bytes');
+    } catch (err) {
+      console.error('[cloud-backup] Encrypted full database backup failed:', err instanceof Error ? err.message : String(err));
+    } finally {
+      fullDbBackupInFlight = false;
+      if (fullDbBackupPending) {
+        fullDbBackupPending = false;
+        void queueEncryptedFullDatabaseBackup('coalesced-data-change');
+      }
+    }
+  };
+
   let cachedCatalogVersion = -1;
   let cachedCatalogRows: Array<Record<string, unknown>> | null = null;
 
@@ -661,7 +709,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
     try {
-      await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
+      const catalogResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${secretKey}`,
@@ -671,8 +719,12 @@ export async function createApp(options: CreateAppOptions = {}) {
         },
         body: JSON.stringify(items),
       });
-    } catch {
-      // Ignore background cloud backup errors
+      if (!catalogResp.ok) {
+        throw new Error(`Catalog backup upload failed with HTTP ${catalogResp.status}.`);
+      }
+      void queueEncryptedFullDatabaseBackup('catalog-change');
+    } catch (err) {
+      console.warn('[cloud-backup] Catalog JSON backup failed:', err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -702,8 +754,11 @@ export async function createApp(options: CreateAppOptions = {}) {
         body: JSON.stringify(statePayload),
       });
       if (!stateResp.ok) console.warn('[cloud-backup] store-state upload failed:', stateResp.status);
-    } catch {} finally {
+    } catch (err) {
+      console.warn('[cloud-backup] Store-state JSON backup failed:', err instanceof Error ? err.message : String(err));
+    } finally {
       storeSyncInFlight = false;
+      void queueEncryptedFullDatabaseBackup('store-state-change');
       if (storeSyncPending) { storeSyncPending = false; void syncStoreStateBackupToCloud(); }
     }
   };
@@ -5569,6 +5624,14 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
       app.use(vite.middlewares);
     }
+  }
+
+  if (supabaseBackupUrl && supabaseBackupKey) {
+    void queueEncryptedFullDatabaseBackup('server-startup');
+    const fullBackupTimer = setInterval(() => {
+      void queueEncryptedFullDatabaseBackup('scheduled-six-hour-backup');
+    }, 6 * 60 * 60 * 1000);
+    fullBackupTimer.unref?.();
   }
 
   return { app, db, telegramDeps };
