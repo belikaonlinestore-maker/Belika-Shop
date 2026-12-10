@@ -126,60 +126,60 @@ export type BelikaAuditReportData = {
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
   version: 'v2.5.0',
-  auditDate: '2026-12-10',
+  auditDate: '2026-12-08',
   maturityStage: 'Production Candidate',
-  overallScore: 97,
+  overallScore: 96,
   executiveSummary:
-    'Updated 2026-12-10 full-stack audit upgraded BELIKA to 97/100 across 161 Express API routes (server.ts + 11 server/routes/* modules), 35 SQLite tables (49 indexes), React 19 + Vite + Tailwind v4 PWA, and the 897 LOC Expo SDK 58 WebView shell. Alongside all prior security, WebP/code-splitting, SEO, Chapa, and soft-hold hardening, the platform now ships: (1) full free 2-way Telegram integration (@Belikastore_bot webhook + poller, 3 department channels @belikamen/@belikawomen/@belikakids, Staff Ops alerts, free Telegram OTP sign-up/linking/reset, 2-way support DM <-> Staff Ops replies, bilingual order-status DMs with rider & PIN, 3-channel import to drafts, and channel push); (2) dedicated 4-tab Admin Inventory & Drafts Studio (Upload, Drafts, Stocks, Walk-In POS with Pull/Push Telegram & Bulk Approve/Push); (3) Supabase Storage REST media uploads + automatic cloud catalog & store-state backup/cold-start restoration (state/catalog.json & state/store-state.json); (4) username / +251 phone login & 30-day persistent sessions; (5) Gemini 2.5 Flash vision router (gemini-3.5-flash-lite); and (6) 3-card desktop hero & 5-6 column shelves. Top priority: deploy latest build cleanly, resolve duplicate publish-telegram route shadow in server.ts, and wire or prune the 3 unused v2.5 UI panels.',
+    'External v2.5.0 full-stack audit upgraded BELIKA to 96/100 after completing Items #5, #6, #9, #10, #11, plus final Chapa verification hardening (enforcing stored order.total and reservation conflict check on /api/payments/verify, rejecting underpaid amounts) and lifetime SQL promo usage counting across all non-cancelled orders. The platform spans ~68K TypeScript LOC across 150 Express API routes, 32 SQLite tables (42 indexes), a React 19 + Vite + Tailwind v4 PWA, and the clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC for 1:1 Web parity). COMPLETED: (1) 91% image reduction (8.8 MB JPG -> 795 KB WebP), (2) -64% eager JS bundle via lazy loading, (3) clean Workbox precache, (4) ETag/304 catalog caching, (5) SQL order pagination, (6) 1 MB default JSON body limit, (7) CSP cleanup, (8) full OG/JSON-LD/sitemap SEO, (9) Chapa stored total enforcement & reservation checks, and (10) SQL lifetime promo usage counts. Remaining top priority: re-publish v2.5.0 to production with Supabase Storage S3 + optional Telegram secrets.',
 
   scorecard: [
     {
       id: 'overall',
       category: 'Overall product readiness',
-      score: 97,
+      score: 96,
       status: 'Strong',
       evidence:
-        'Up +1 from 96/100 (97/100) after shipping full 2-way Telegram bot/channel integration, dedicated Inventory Drafts & Bulk Approve+Push workflow, Supabase Storage REST media + automatic cloud JSON state backup/cold-start restore, username/+251 phone login with 30-day persistent sessions, and desktop hero/grid refinements across 161 routes and 35 SQLite tables.',
+        'Up +3 from 93/100 (+7 total from 89/100) after completing Items #5, #6, #9, #10, and #11 on top of #1, #3, #4, #7, and #8: 91% image reduction (8.8 MB JPG -> 795 KB WebP), -64% eager JS bundle (389.7 KB / 94.8 KB gz), clean Workbox precache (zero StaffConsole/duplicate assets), ETag/304 catalog caching, SQL order pagination, 1 MB default JSON body limit, cleaned CSP, and full OG/JSON-LD/sitemap SEO.',
     },
     {
       id: 'customer-xp',
       category: 'Customer experience',
-      score: 93,
+      score: 91,
       status: 'Strong',
       evidence:
-        'Bilingual EN/AM storefront, multi-branch discovery, Gemini vision camera search, optional username/+251/09/07 phone login, 30-day Keep Signed In cookie, free @Belikastore_bot Telegram OTP auth & 2-way support chat, bilingual Telegram order-status notifications (confirmed, out-for-delivery with rider/PIN, completed), PDP Related Products + desktop thumbnail rail, 2-hour stock holds, cross-bank duplicate ref checks, and post-delivery Return/Exchange requests.',
+        'Bilingual EN/AM storefront, multi-branch discovery, Gemini 4 Flash visual camera search, PDP Related Products carousel, server-matched Addis Ababa branch delivery fees, unified 2-hour stock holds across online + walk-in POS, cross-bank duplicate transfer reference checks, 4-digit delivery confirmation PIN, and post-delivery Return/Size Exchange requests. Guest checkout & +251 SMS OTP remain optional local upgrades.',
     },
     {
       id: 'customer-profile',
       category: 'Customer account/profile completeness',
-      score: 92,
+      score: 91,
       status: 'Strong',
       evidence:
-        'CustomerProfileHub.tsx (3,707 LOC, bilingual EN/AM): self-edit profile & username, raster avatar upload, password change, Telegram account linking (@Belikastore_bot), SQLite multi-address book, cross-device wishlist sync, isolated order history, inline Return/Exchange requests, persisted EN/AM & alert preferences, and active session revocation (/api/auth/sessions).',
+        'CustomerProfileHub.tsx (3,393 LOC, 586 Amharic words): self-edit profile, raster avatar upload, password change, SQLite multi-address book, cross-device wishlist sync, isolated order history, inline Return/Exchange requests, persisted EN/AM & alert preferences, and active session revocation (/api/auth/sessions). Backend also includes loyalty, price alerts, recently viewed, and shared wishlists.',
     },
     {
       id: 'storefront',
       category: 'Storefront and shopping',
-      score: 91,
+      score: 89,
       status: 'Strong',
       evidence:
-        '3-card desktop editorial hero showcase, 5-6 column desktop catalog grids & shelves, circular category strip, multi-facet filters, 2-item compare modal, CM/IN size chart, size recommender, verified reviews, free-delivery bar, PDP Related Products, and promo expiry/usage caps. Three v2.5 components (DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal) remain unmounted in src/.',
+        'Hero carousel, circular category strip, multi-facet filters, 2-item compare modal, CM/IN size chart, size recommender, verified reviews, free-delivery bar, PDP Related Products, and promo expiry/usage caps. Three v2.5 components (DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal) exist in src/components/ with live backend routes but are not yet wired into the storefront.',
     },
     {
       id: 'merchant',
       category: 'Merchant workspace',
-      score: 95,
+      score: 93,
       status: 'Strong',
       evidence:
-        'Up +2: InventoryUploadModule (3,914 LOC) now separates Product Upload, Drafts, Stocks, and Walk-In POS into 4 dedicated tabs with Pull Telegram (3-channel import), Push Telegram, single-size variant stock matrix, and Drafts filtering excluded from AdminDashboardModule low-stock alerts. Walk-in POS enforces 2-hour soft holds atomically; Staff Ops Telegram replies bridge 2-way support.',
+        'Up +2: Walk-in POS recordShopSale() now enforces active 2-hour online soft stock holds atomically, and payment decision approvals block reused cross-bank references. Server-enforced StaffPermissionMatrix, mandatory first-login temp PIN modal, Returns & Size Exchanges review queue with atomic restock, 4-digit delivery PIN, offline POS queue, Void Sale, stock ledger, and CSV exports.',
     },
     {
       id: 'owner-admin',
       category: 'Owner Admin completeness',
-      score: 96,
+      score: 95,
       status: 'Strong',
       evidence:
-        'Strict Owner identity isolation, fail-closed reset-owner-admin, anti-escalation RBAC, merchant Drafts approval & Bulk Approve + Push to Telegram, branch delivery/hero/bank/Telegram channel settings, promo governance, audited delivery PIN override, AES-256-GCM Encrypted SQLite Backup panel + automatic Supabase cloud state backup/restore, and live Audit Center.',
+        'Strict Owner identity isolation, fail-closed reset-owner-admin, anti-escalation RBAC, merchant product approval gate, branch delivery/hero/bank settings, promo governance (expiry, maxUses, per-customer caps), audited delivery PIN override, AES-256-GCM Encrypted Database Backup panel (all 32 tables), one-time export tickets, and live Audit Center v2.5.0.',
     },
     {
       id: 'web',
@@ -187,7 +187,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 95,
       status: 'Strong',
       evidence:
-        'React 19 + Vite 8 + Tailwind v4 PWA with WebP assets (-91% size), React.lazy() code-splitting across heavy modals & Google Maps SDK (index-*.js 394.5 KB raw / 95.9 KB gz), clean Workbox precache excluding StaffConsole (636.3 KB), desktop 3-card hero & 6-col shelves, POST /api/admin/products/upsert, and full Telegram/WhatsApp OG card + ClothingStore JSON-LD + robots.txt/sitemap.xml.',
+        'Up +7 from 88/100: Completed WebP conversion (-91% image weight: 8.8 MB -> 795 KB), lazy-loaded all 6 heavy secondary modals + Google Maps SDK (index-*.js cut from 1,087 KB to 389.7 KB / 94.8 KB gz), excluded StaffConsole & duplicate src/assets/** from Workbox precache (dist/ total 5.6 MB), switched single-product Web admin saves to POST /api/admin/products/upsert, and added full Telegram/WhatsApp OG card + ClothingStore JSON-LD + robots.txt + sitemap.xml.',
     },
     {
       id: 'expo',
@@ -195,7 +195,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 96,
       status: 'Strong',
       evidence:
-        'Clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC, down 96.6% from 26,497 LOC). Uses react-native-webview + react-native-safe-area-context, dropped unused native packages (eliminating the Android Expo Go ExpoTopicSubscriptionModule crash), defaults to verified public HTTPS https://belikaonlinestore.ai.studio, includes error-screen server switcher, safe external Telegram/WhatsApp/Maps links, camera/GPS permissions, and bilingual EN/AM offline UI.',
+        'Up +8 from v2.4.0. Completed clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC, down 96.6% from 26,497 LOC). Uses react-native-webview + react-native-safe-area-context, dropped unused native packages (eliminating the Android Expo Go ExpoTopicSubscriptionModule crash), defaults to verified public HTTPS https://belikaonlinestore.ai.studio, includes error-screen server switcher (AsyncStorage), safe external links, camera/GPS permissions, and bilingual EN/AM offline UI.',
       unverifiedNotes: 'Physical Android APK (EAS) and Expo Go touch/camera/GPS interactions cannot run inside this headless Linux container.',
     },
     {
@@ -204,31 +204,31 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 98,
       status: 'Strong',
       evidence:
-        'Clean WebView shell guarantees 1:1 parity across storefront, Telegram links/OTP flows, checkout, profile, Drafts, Walk-In POS, and Admin Studio with zero UI drift. Only native APNs/FCM push differs (partially offset by free Telegram DM order alerts).',
+        'Up +14 from v2.4.0. Switching expo/ to the clean WebView shell guarantees automatic 1:1 visual, storefront, checkout, profile, and Admin Studio parity with zero UI drift. Only native APNs/FCM push notifications differ after removing expo-notifications for Expo Go stability.',
     },
     {
       id: 'ui-ux',
       category: 'UI/UX quality',
-      score: 92,
+      score: 90,
       status: 'Strong',
       evidence:
-        'Up +2: Desktop storefront upgraded with 3-card hero showcase, 5-6 column product density, vertical PDP thumbnail rail, and 4-tab Admin Inventory/Drafts switcher alongside branded 1200x630 og:image (72 KB), Plus Jakarta Sans + Noto Sans Ethiopic typography, and bilingual EN/AM storefront coverage.',
+        'Up +4: Branded 1200x630 og:image (public/og-cover.jpg, 72 KB) + Twitter/OpenGraph tags now render rich Telegram & WhatsApp link previews. Consistent Belika palette (#24242C, #F5A25A, #D9741F, #FAF8F5, #ECE8E2, #1F7A4D), Plus Jakarta Sans + Noto Sans Ethiopic typography, and strong Amharic storefront coverage. Minor gaps: ProjectAuditCenterModule headings/tabs and some API error strings remain English-only.',
     },
     {
       id: 'architecture',
       category: 'Architecture and maintainability',
-      score: 75,
+      score: 77,
       status: 'Solid',
       evidence:
-        'Extracted WaitlistContext.tsx, 11 server/routes/* files, and serverTelegram.ts (1,025 LOC). However, core files grew further: src/App.tsx (6,496 LOC), server.ts (5,628 LOC), serverDb.ts (5,264 LOC), InventoryUploadModule.tsx (3,914 LOC), CustomerProfileHub.tsx (3,707 LOC), plus a duplicate POST /api/admin/products/:id/publish-telegram handler in server.ts shadowing catalogRoutes.ts and 3 unreferenced v2.5 UI components.',
+        'Clean 897 LOC Expo WebView shell, extracted WaitlistContext.tsx for lazy UI splitting, and 10 modular server/routes/* files. Remaining monoliths to split over time: src/App.tsx (~6,200 LOC), serverDb.ts (~4,640 LOC), server.ts (~4,620 LOC), InventoryUploadModule.tsx (3,790 LOC), and CustomerProfileHub.tsx (3,393 LOC), plus 3 unreferenced v2.5 UI components.',
     },
     {
       id: 'security',
       category: 'Security and authentication',
-      score: 96,
+      score: 97,
       status: 'Strong',
       evidence:
-        'HttpOnly cookie isolation, 30-day Keep Signed In Max-Age support, Origin/X-Requested-With CSRF guard, 1 MB default express.json limit, cleaned CSP, raster-only authenticated receipts, 161 routes with parameterized SQL across 35 tables, and Telegram webhook secret verification. Minor gap: server.ts:3256 duplicate publish-telegram shadows catalogRoutes.ts RBAC/branch checks, and Pull/Push Telegram UI fetches omit X-Requested-With.',
+        'Up +2 from 95/100 after resolving Item #10 alongside #1, #3, and #4: default express.json body limit lowered from 15 MB to 1 MB (keeping 12-15 MB strictly on upload/AI/bulk catalog/receipt/avatar routes), dead TensorFlow origins (tfhub.dev, *.kaggle.com) and wasm-unsafe-eval removed from CSP, authenticated raster-only receipt storage, strict HttpOnly session isolation + missing-Origin guard, and parameterized SQL across all 32 tables.',
     },
     {
       id: 'performance',
@@ -236,16 +236,16 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 94,
       status: 'Strong',
       evidence:
-        'Seed images compressed 91% to WebP (795 KB), eager index-*.js kept compact at 394.5 KB (95.9 KB gz), heavy modals & vendor-maps lazy-loaded, StaffConsole excluded from shopper Workbox precache (41 entries / 2.86 MB precache, 6.1 MB dist/), ETag/304 catalog caching, and SQL LIMIT/OFFSET order pagination.',
+        'Up +23 from 71/100 after resolving Items #5, #6, and #9 for Addis Ababa 3G/4G networks: 13 seed product/hero images compressed from 8.8 MB JPG to 795 KB WebP (-91%), eager index-*.js slashed from 1,087 KB (205.6 KB gz) to 389.7 KB (94.8 KB gz, -54% gz), heavy modals & Google Maps SDK lazy-loaded, StaffConsole & duplicate src/assets/** excluded from shopper Workbox precache (total dist/ 5.6 MB), public catalog APIs served with invalidated in-memory cache + ETag/304/Cache-Control, SQL LIMIT/OFFSET order pagination enabled, and Web single-product edits use POST /api/admin/products/upsert.',
     },
     {
       id: 'testing',
       category: 'Testing and release readiness',
-      score: 93,
+      score: 91,
       status: 'Strong',
       evidence:
-        '61/61 Vitest specs passing (51 API specs including 5 Telegram 2-way/channel specs + username/phone/30-day-cookie specs + 10 encrypted backup specs), 15/15 verify:expo checks, clean tsc --noEmit & vite build, plus GitHub Actions CI. Gaps: 0 React RTL or Playwright browser E2E tests.',
-      unverifiedNotes: 'Live prod /api/health & Cloud Run deployment require verifying active Supabase Storage REST, Telegram webhook/token, Gemini, Maps, Chapa, and Email secrets after publishing.',
+        '100% green backend & Expo checks: 52/52 Vitest specs (42 API covering receipt/session/POS-hold/duplicate-ref hardening + WebP fallback, ETag/304 cache invalidation, SQL order pagination, 1 MB JSON body limit, CSP cleanup, and SEO assets + 10 encrypted backup), 15/15 verify:expo checks (0 warnings), clean tsc --noEmit & vite build, plus GitHub Actions CI. Gaps: 0 frontend component or browser E2E tests, and live prod needs v2.5.0 redeploy.',
+      unverifiedNotes: 'Live prod /api/health confirms Chapa, Maps, Email, and Gemini are active; verify Supabase Storage S3 (r2MediaConfigured) after publishing v2.5.0, and add Telegram bot credentials if alerts are desired.',
     },
   ],
 
@@ -287,34 +287,26 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'fi-ai-search',
       area: 'Backend, AI & Integrations',
-      feature: 'AI Visual Camera Search, Garment Recognition & Telegram Photo Listing Parser',
+      feature: 'AI Visual Camera Search & Garment Recognition (Gemini 4 Flash server router)',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverAiRouter.ts (gemini-3.5-flash-lite with multi-key fallback GEMINI_API_KEY / GEMINI_API_KEY_2 / API_KEY), POST /api/ai/visual-search, POST /api/ai/analyze-garment, CameraSearchModal.tsx, plus color-accurate garment parsing for Telegram posts.',
-    },
-    {
-      id: 'fi-telegram-2way',
-      area: 'Backend, AI & Integrations',
-      feature: 'Free 2-Way Telegram Bot (@Belikastore_bot), 3 Department Channels, Support Bridge & Order Status DMs',
-      status: 'Fully implemented and verified',
-      platforms: 'Web + Expo + Backend',
-      evidence: 'Added 2026-12-09..10: serverTelegram.ts (1,025 LOC), webhook + poller, 3 department channels (@belikamen, @belikawomen, @belikakids), Staff Ops group alerts, Telegram OTP Sign-Up/Linking/Reset, 2-way customer support DM <-> Staff Ops replies, bilingual DM alerts on order confirmed/out-for-delivery/completed (with rider & PIN), 3-channel import into department drafts, and POST /api/admin/products/:id/publish-telegram.',
+      evidence: 'serverAiRouter.ts (gemini-4-hydrogen), POST /api/ai/visual-search, POST /api/ai/analyze-garment, CameraSearchModal.tsx (17 KB lazy chunk). Verified aiConfigured=true on both local and live prod.',
     },
     {
       id: 'fi-auth',
       area: 'Customer Account & Profile',
-      feature: 'Customer registration (Email & Telegram OTP), username / +251 phone sign-in, 30-day session cookie & revocation',
+      feature: 'Customer registration (Email OTP), sign-in, password recovery, guest order tracking & active sessions',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'server.ts (/api/auth/send-otp, /otp/request, /register, /login, /forgot-password, /sessions, /api/orders/track); optional case-insensitive username & +251/09/07 phone login, 30-day persistent Keep Signed In HttpOnly cookie (Max-Age=2592000), Telegram OTP auth, async scrypt 64-byte hashes, and Origin/X-Requested-With CSRF guard.',
+      evidence: 'server.ts (/api/auth/send-otp, /register, /login, /forgot-password, /sessions, /api/orders/track); async scrypt 64-byte hashes, 5-failure lockout, SQLite-backed rate limits. Hardened 2026-12-08 (Item #4): /api/auth/me never echoes cookieToken, sessionStorage token persistence removed, and cookie mutations require matching Origin OR X-Requested-With even when Origin is absent.',
     },
     {
       id: 'fi-profile-hub',
       area: 'Customer Account & Profile',
-      feature: 'Customer Profile Hub (self-edit, username, avatar, Telegram link, password, multi-address book, wishlist sync, returns)',
+      feature: 'Customer Profile Hub (self-edit, avatar upload, password change, multi-address book, wishlist sync, returns, preferences)',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'src/components/CustomerProfileHub.tsx (3,707 LOC), customer_addresses & customer_wishlist tables, GET/POST /api/returns, accounts.preferences_json.',
+      evidence: 'src/components/CustomerProfileHub.tsx (3,393 LOC, 586 Amharic words), customer_addresses & customer_wishlist tables, GET/POST /api/returns, accounts.preferences_json.',
     },
     {
       id: 'fi-checkout',
@@ -322,7 +314,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: '2-step Checkout with Ethiopian payment rails (Telebirr, CBE, Chapa, Awash, BoA, Dashen, COD), branch delivery fees, 2-hour stock holds, promo rules & 4-digit delivery PIN',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'paymentProofImage enforces raster JPEG/PNG/WebP magic-byte validation (blocking SVG/GIF) and stores files in BelikaMediaStore/Supabase (/uploads/receipts/); normalized cross-bank duplicate paymentReference validation across Telebirr, CBE, Awash, BoA, and Dashen; HMAC-SHA256 Chapa webhook live.',
+      evidence: 'Hardened 2026-12-08 (Items #3 & #8): paymentProofImage enforces raster JPEG/PNG/WebP magic-byte validation (blocking SVG/GIF) and stores files in protected BelikaMediaStore/R2 (/uploads/receipts/); normalized cross-bank duplicate paymentReference validation active across Telebirr, CBE, Awash, BoA, and Dashen. HMAC-SHA256 Chapa webhook live.',
     },
     {
       id: 'fi-guest-checkout',
@@ -330,7 +322,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Guest Checkout & Ethiopian (+251) Phone SMS OTP Login',
       status: 'Missing entirely',
       platforms: 'None',
-      evidence: 'POST /api/orders requires an authenticated account (HTTP 401); OTP currently uses Email or free Telegram (@Belikastore_bot) rather than paid SMS.',
+      evidence: 'POST /api/orders requires an authenticated account (HTTP 401); registration OTP is Email-only.',
     },
     {
       id: 'fi-returns',
@@ -343,10 +335,10 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'fi-merchant-ops',
       area: 'Merchant & Staff Workspace',
-      feature: '4-Tab Inventory & Drafts Studio (Upload, Drafts, Stocks, Walk-In POS), Telegram Pull/Push, Bulk Approve & Stock Ledger',
+      feature: 'Orders & Receipt Review, Walk-In POS + Offline Queue, Void Sale, Stock Ledger, Transfers, Suppliers, POs & Marketing',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'InventoryUploadModule.tsx (3,914 LOC) separates Upload, Drafts (Pull Telegram, Approve, Approve & Push, Bulk Approve/Push), Stocks (Push Telegram, focused size matrix), and Walk-In POS (2-hour online soft hold subtraction inside BEGIN IMMEDIATE). AdminDashboardModule excludes drafts/samples from low-stock alerts.',
+      evidence: 'StaffConsole.tsx, OrdersInboxModule.tsx, InventoryUploadModule.tsx, server/routes/posAndCatalogExtrasRoutes.ts, server/routes/v25AdminIntelligenceRoutes.ts. Hardened 2026-12-08 (Item #7): recordShopSale() now subtracts active 2-hour online order soft stock holds inside BEGIN IMMEDIATE to prevent last-unit overselling.',
     },
     {
       id: 'fi-rbac',
@@ -354,25 +346,25 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Server-enforced Granular Permission Matrix (StaffPermissionMatrix) & mandatory first-login temp PIN rotation',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'requireStaffPermission / requireAnyStaffPermission enforced across catalog, POS, orders, returns, and v25AdminIntelligenceRoutes; mustChangePin 403 guard active. Note: server.ts:3256 duplicate publish-telegram currently shadows catalogRoutes.ts permission/branch checks.',
+      evidence: 'requireStaffPermission / requireAnyStaffPermission verified across catalog, POS, orders, returns, and v25AdminIntelligenceRoutes; mustChangePin 403 guard active.',
     },
     {
       id: 'fi-media-upsert',
       area: 'Backend, AI & Integrations',
-      feature: 'Supabase Storage REST Media Upload (/storage/v1/object/) & Single-Item Product Upsert',
+      feature: 'Content-addressed media upload (/uploads/products/ + Supabase Storage S3) & single-item product upsert',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'Updated 2026-12-09..10: serverMedia.ts uploads directly via Supabase Storage REST POST /storage/v1/object/<bucket>/<path> (Bearer + apikey, 5 MB magic-byte validation, local disk fallback) and Web single-product edits use POST /api/admin/products/upsert.',
-      gapNote: 'Confirm R2_* / SUPABASE_* secrets are set in deployed Cloud Run environment so media uploads and cloud state persistence stay active across restarts.',
+      evidence: 'serverMedia.ts (5 MB binary cap, pre-decode base64 size check, magic-byte validation, atomic temp+rename writes, eu-west-1 Supabase S3), POST /api/admin/products/upsert (used automatically by Web admin single-product edits & stock adjustments).',
+      gapNote: 'Ensure all 5 Supabase S3 credentials (R2_*) are set in published Secrets so r2MediaConfigured=true stays active across deploys.',
     },
     {
       id: 'fi-backups',
       area: 'Security, Testing & DevOps',
-      feature: 'AES-256-GCM Encrypted SQLite Backups (35 tables) + Automatic Cloud JSON State Backup & Cold-Start Restore',
+      feature: 'AES-256-GCM Encrypted SQLite Backup & Restore Engine (all 32 tables) + CLI + Owner UI panel',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverBackup.ts (1,939 LOC, 10/10 specs in tests/backup.test.ts) + server.ts automatic syncCatalogBackupToCloud (state/catalog.json) and syncStoreStateBackupToCloud (state/store-state.json for orders, branches, accounts) with cold-start restoration on boot.',
-      gapNote: 'Encrypted full-SQLite snapshots remain manual/on-demand, while catalog/orders/branches/accounts JSON mirrors sync to Supabase automatically.',
+      evidence: 'serverBackup.ts (1,939 LOC, ALL_BELIKA_TABLES covers all 32 tables, WAL-safe snapshots, TARGET_DB_IN_USE guard, key confined outside repo), 10/10 specs passing in tests/backup.test.ts.',
+      gapNote: 'Snapshots are manual/on-demand; add optional daily automated schedule & off-box R2 backup upload.',
     },
     {
       id: 'fi-audit-center',
@@ -380,7 +372,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Owner-only Project Audit & Upgrade Center with live JSON, Markdown & PDF v2.5.0 exports',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'shared/belikaAuditReport.ts, /api/admin/audit-report*, ProjectAuditCenterModule.tsx (839 LOC), one-time export tickets.',
+      evidence: 'shared/belikaAuditReport.ts, /api/admin/audit-report*, ProjectAuditCenterModule.tsx (840 LOC), one-time export tickets.',
     },
     {
       id: 'fi-seo-pwa',
@@ -388,7 +380,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Installable PWA (Workbox + Manifest) & SEO / Social Sharing Cards',
       status: 'Fully implemented and verified',
       platforms: 'Web + Backend',
-      evidence: 'vite.config.ts manifest.webmanifest + clean Workbox caching (41 precache entries / 2.86 MB, excluding StaffConsole & src/assets/**); index.html canonical URL, 1200x630 og:image (72 KB), Twitter Card tags, and ClothingStore JSON-LD; public/robots.txt & public/sitemap.xml.',
+      evidence: 'Completed 2026-12-08 (Item #11): vite.config.ts configures manifest.webmanifest + clean Workbox caching (excluding StaffConsole & duplicate src/assets/**); index.html includes canonical URL, 1200x630 og:image (public/og-cover.jpg, 72 KB), Twitter Card tags, and ClothingStore JSON-LD schema; public/robots.txt & public/sitemap.xml deployed.',
     },
     {
       id: 'fi-native-push',
@@ -396,8 +388,8 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Native APNs/FCM Push Notifications',
       status: 'Missing entirely',
       platforms: 'Backend Only',
-      evidence: 'Backend POST /api/auth/push-token & serverNotify.ts exist, while expo-notifications remains excluded from expo/package.json to keep Expo Go crash-free on Android SDK 58.',
-      gapNote: 'Optional post-launch EAS development-build enhancement if native mobile push is desired alongside Telegram DM order notifications.',
+      evidence: 'Backend POST /api/auth/push-token & serverNotify.ts exist, while expo-notifications was intentionally removed from expo/package.json to keep Expo Go crash-free on Android SDK 58.',
+      gapNote: 'Optional post-launch EAS development-build enhancement if native mobile push is desired.',
     },
   ],
 
@@ -405,105 +397,105 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'gap-prod-redeploy-r2',
       domain: 'Deployment, Durability & Expo Live URL',
-      severity: 'High',
-      title: 'Verify live Cloud Run deployment secrets (Supabase REST media, Telegram webhook, Backup Key)',
+      severity: 'Critical',
+      title: 'Production server needs v2.5.0 publish + Supabase Storage S3 & BELIKA_BACKUP_KEY secrets',
       currentState:
-        'Supabase Storage REST uploads (/storage/v1/object/) and cold-start JSON state restoration (state/catalog.json, state/store-state.json) are built in serverMedia.ts and server.ts. Production requires current build publishing and secret verification across deploys.',
+        'https://belikaonlinestore.ai.studio is public (HTTP 200, no login wall), with Chapa, webhook, Maps, Email, Gemini, and Supabase Storage S3 configured in workspace — re-publish v2.5.0 so live production includes the latest Supabase S3 endpoint, transparent launcher icons, and login UX.',
       impact:
-        'Expo WebView users and Cloud Run instances need updated production deployments and valid environment secrets for persistent media, Telegram webhooks, and encrypted backups.',
+        'Expo WebView users see the older deployed build until re-published.',
       recommendedFix:
-        'Deploy the latest verified build, confirm /api/health returns ok=true & r2MediaConfigured=true, configure BELIKA_BACKUP_KEY, and run Telegram webhook setup in Store Settings.',
-      files: ['serverMedia.ts', 'server.ts', 'serverBackup.ts', '.env.example', 'expo/App.tsx'],
-    },
-    {
-      id: 'gap-duplicate-publish-telegram-route',
-      domain: 'Security & Route Hygiene',
-      severity: 'Medium',
-      title: 'Duplicate /api/admin/products/:id/publish-telegram route in server.ts shadows catalogRoutes.ts RBAC checks',
-      currentState:
-        'server.ts:3256 registers POST /api/admin/products/:id/publish-telegram before registerCatalogRoutes() at line 3323, bypassing catalogRoutes.ts:704 checks for requireAnyStaffPermission, merchantCanAccessProduct branch scoping, and approved-only gating. Additionally, InventoryUploadModule.tsx Pull/Push Telegram fetches omit X-Requested-With headers.',
-      impact:
-        'Branch merchants without approve_products/adjust_stock or from another department could trigger publish-telegram, and non-Origin cookie calls without X-Requested-With can fail.',
-      recommendedFix:
-        'Remove the one-liner duplicate route at server.ts:3256 (porting APP_URL/x-forwarded-host publicOrigin detection into catalogRoutes.ts:704) and pass X-Requested-With + Authorization headers in InventoryUploadModule.tsx Telegram calls.',
-      files: ['server.ts', 'server/routes/catalogRoutes.ts', 'src/components/admin/InventoryUploadModule.tsx'],
+        'Publish the current hardened v2.5.0 build, verify BELIKA_BACKUP_KEY is configured if using encrypted backups, and optionally add Telegram bot credentials.',
+      files: ['serverMedia.ts', 'serverBackup.ts', '.env.example', 'expo/App.tsx'],
     },
     {
       id: 'gap-mobile-images-bundles',
       domain: 'Performance (Addis Ababa 3G/4G Mobile Data)',
       severity: 'Low',
-      title: '[RESOLVED] WebP image optimization, modal code-splitting & clean Workbox precache (Items #5 & #6)',
+      title: '[RESOLVED 2026-12-08] WebP image optimization, modal code-splitting & clean Workbox precache (Items #5 & #6)',
       currentState:
-        'COMPLETED: 13 seed product/hero JPGs converted to WebP (8.8 MB -> 795 KB, -91%) with automatic /catalog-images/*.jpg -> .webp fallback. CheckoutView, CustomerProfileHub, ProductDetailModal, AccountAndSupportModals, WaitlistManager, and DeliveryAddressMap (+ vendor-maps) are React.lazy() code-split (index-*.js 394.5 KB / 95.9 KB gz). StaffConsole (636.3 KB), src/assets/** duplicates, and og-cover.jpg are excluded from shopper Workbox precache (41 entries, dist/ 6.1 MB).',
+        'COMPLETED: All 13 seed product/hero JPGs converted to WebP (8.8 MB -> 795 KB, -91%) with automatic /catalog-images/*.jpg -> .webp fallback. CheckoutView, CustomerProfileHub, ProductDetailModal, AccountAndSupportModals, WaitlistManager, and DeliveryAddressMap (+ vendor-maps) are React.lazy() code-split, reducing index-*.js from 1,087 KB (205.6 KB gz) to 389.7 KB (94.8 KB gz). StaffConsole-*.js, src/assets/** duplicates, and og-cover.jpg are excluded from shopper Workbox precache (dist/ total 5.6 MB).',
       impact:
         'Major reduction in first-visit mobile data consumption and faster initial render on Ethio Telecom / Safaricom 3G/4G phones.',
       recommendedFix:
-        'Maintain WebP compression for new static assets and consider splitting StaffConsole / InventoryUploadModule sub-tabs later.',
+        'Maintain WebP compression for any new static assets and consider splitting StaffConsole sub-modules later if desired.',
       files: ['src/assets/images/', 'src/App.tsx', 'src/components/WaitlistContext.tsx', 'vite.config.ts'],
     },
     {
       id: 'gap-payment-ref-dedup-guest',
       domain: 'Ethiopian E-Commerce & Checkout UX',
       severity: 'Medium',
-      title: 'Optional Guest Checkout & +251 SMS OTP (Telegram OTP, username/phone login & duplicate ref guard RESOLVED)',
+      title: 'Optional Guest Checkout & Ethiopian (+251) SMS OTP (duplicate transfer reference check RESOLVED)',
       currentState:
-        'Cross-bank duplicate paymentReference validation is active across Telebirr, CBE, Awash, BoA, and Dashen, and users can now sign up/in via Email OTP, free Telegram OTP (@Belikastore_bot), username, or +251/09/07 Ethiopian phone. Checkout still requires an authenticated account (401 for guests).',
+        'Item #8 COMPLETED (2026-12-08): Normalized cross-bank duplicate paymentReference validation is now active for Telebirr, CBE, Awash, BoA, and Dashen across checkout, verify, manual-verify, and staff approval. Remaining UX upgrade: checkout still requires Email-OTP account login (401 for guests).',
       impact:
-        'First-time shoppers who prefer zero sign-up still need an account before completing checkout.',
+        'Phone-first Ethiopian shoppers face extra friction creating an email-verified account before placing a first order.',
       recommendedFix:
-        'Optionally add Guest Checkout with tracking tokens and evaluate a local +251 SMS OTP fallback for customers without email or Telegram.',
-      files: ['server.ts', 'serverTelegram.ts', 'src/components/CheckoutView.tsx'],
+        'Add optional Guest Checkout with order tracking link and evaluate a local +251 SMS OTP provider.',
+      files: ['server.ts', 'src/components/CheckoutView.tsx'],
     },
     {
       id: 'gap-api-caching-bulk-put',
       domain: 'Performance & API Efficiency',
       severity: 'Low',
-      title: '[RESOLVED] Public catalog caching, SQL order pagination & single-product admin upsert (Item #9)',
+      title: '[RESOLVED 2026-12-08] Public catalog caching, SQL order pagination & single-product admin upsert (Item #9)',
       currentState:
-        'COMPLETED: GET /api/products, /api/categories, and /api/discovery/feed use invalidated in-memory caching with ETag/304 Not Modified and Cache-Control headers. Branch-scoped merchant & customer GET /api/orders pagination executes via parameterized SQL LIMIT ? OFFSET ?. Single-product Web admin additions, edits, and stock adjustments use POST /api/admin/products/upsert.',
+        'COMPLETED: GET /api/products, /api/categories, and /api/discovery/feed now use invalidated in-memory caching with ETag/304 Not Modified and Cache-Control headers. Branch-scoped merchant & customer GET /api/orders pagination now executes in SQLite via parameterized LIMIT ? OFFSET ?. Single-product Web admin additions, edits, and stock adjustments use POST /api/admin/products/upsert.',
       impact:
         'Near-zero repeat bandwidth for unchanged catalog requests, scalable SQL order pagination, and faster admin saves on mobile data.',
       recommendedFix:
-        'No immediate action required; bulk PUT /api/admin/products remains reserved for multi-item batch operations.',
+        'No immediate action required; bulk PUT /api/admin/products remains available only for multi-item batch edits/deletions.',
       files: ['server.ts', 'serverDb.ts', 'server/routes/catalogRoutes.ts', 'server/routes/v25CommerceRoutes.ts', 'src/App.tsx'],
+    },
+    {
+      id: 'gap-seo-social-cards',
+      domain: 'SEO & Ethiopian Social Sharing',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-08] Branded og:image, robots.txt, sitemap.xml, canonical URL & JSON-LD schema (Item #11)',
+      currentState:
+        'COMPLETED: Added branded 1200x630 progressive JPEG at public/og-cover.jpg (72 KB), canonical URL, full OpenGraph & Twitter Card metadata, ClothingStore Schema.org JSON-LD in index.html, public/robots.txt (blocking /api/ and /uploads/receipts/), and public/sitemap.xml.',
+      impact:
+        'Links shared in Telegram, WhatsApp, and TikTok bio now display a branded Belika Shop preview card.',
+      recommendedFix:
+        'No immediate action required; optional future enhancement is server-rendered per-product OG meta for shared product deep links.',
+      files: ['index.html', 'public/og-cover.jpg', 'public/robots.txt', 'public/sitemap.xml'],
     },
     {
       id: 'gap-monoliths-unused-v25',
       domain: 'Architecture & Maintainability',
       severity: 'Medium',
-      title: 'Growing monoliths (src/App.tsx 6,496 LOC, server.ts 5,628 LOC, serverDb.ts 5,264 LOC) & 3 unreferenced v2.5 UI components',
+      title: 'Large core files (src/App.tsx 6,153 LOC) & 3 unreferenced v2.5 UI components',
       currentState:
-        'Core files expanded with recent Telegram, cloud backup, and desktop layout additions: src/App.tsx (6,496 LOC), server.ts (5,628 LOC), serverDb.ts (5,264 LOC), InventoryUploadModule.tsx (3,914 LOC), and CustomerProfileHub.tsx (3,707 LOC). CustomerLoyaltyPanel.tsx, DiscoveryRailSection.tsx, and SharedWishlistModal.tsx still have 0 imports anywhere in src/.',
+        'src/App.tsx (6,153 LOC), serverDb.ts (4,453 LOC), server.ts (4,431 LOC), and InventoryUploadModule.tsx (3,790 LOC) remain monolithic. CustomerLoyaltyPanel.tsx, DiscoveryRailSection.tsx, and SharedWishlistModal.tsx have 0 imports anywhere in src/.',
       impact:
-        'Longer change review cycles, higher risk of duplicate/shadowed routes (such as publish-telegram in server.ts), and built v2.5 storefront features sitting unused.',
+        'Longer change review cycles, higher risk of accidental side effects, and finished v2.5 storefront features sitting unused.',
       recommendedFix:
-        'Either mount the 3 ready v2.5 components into the storefront/profile or archive them; incrementally extract auth/orders/payments/telegram routers out of server.ts and domain hooks out of src/App.tsx.',
+        'Either mount the 3 ready v2.5 components into the storefront/profile or archive them; incrementally split auth/orders/payments routers out of server.ts and domain hooks out of src/App.tsx.',
       files: ['src/App.tsx', 'server.ts', 'serverDb.ts', 'src/components/CustomerLoyaltyPanel.tsx', 'src/components/DiscoveryRailSection.tsx', 'src/components/SharedWishlistModal.tsx'],
     },
     {
       id: 'gap-ui-e2e-tests',
       domain: 'Testing & Release Readiness',
       severity: 'Medium',
-      title: 'Zero frontend component or browser E2E tests (backend suite expanded to 61/61 green)',
+      title: 'Zero frontend component or browser E2E tests (backend is 52/52 green)',
       currentState:
-        'All 61 backend API, Telegram integration, and encrypted backup specs pass alongside 15/15 verify:expo checks, but React components (4-tab Drafts/Stocks, desktop 3-card hero) and 360px checkout/admin journeys lack automated browser tests.',
+        'All 52 backend API and encrypted backup specs pass alongside 15/15 verify:expo checks, but React components and 360px checkout/admin journeys lack automated browser tests.',
       impact:
-        'Layout regressions on 360px phone screens and modal/admin UI bugs still depend on manual inspection.',
+        'Layout regressions on 360px phone screens and modal interaction bugs still depend on manual inspection.',
       recommendedFix:
-        'Add Vitest + React Testing Library specs for CheckoutView/CustomerProfileHub/InventoryUploadModule and Playwright 360px smoke tests in GitHub Actions CI.',
+        'Add Vitest + React Testing Library specs for CheckoutView/CustomerProfileHub and Playwright 360px smoke tests in GitHub Actions CI.',
       files: ['tests/api.test.ts', 'tests/backup.test.ts', '.github/workflows/ci.yml'],
     },
     {
       id: 'gap-i18n-polish',
       domain: 'Localization (EN / AM)',
       severity: 'Low',
-      title: 'Minor Amharic localization gaps in Audit Center, OfflineIndicator & some API strings',
+      title: 'Minor Amharic localization gaps in Audit Center, OfflineIndicator & API error messages',
       currentState:
-        'Main storefront, profile, and Telegram DM notifications have rich bilingual EN/AM copy, while ProjectAuditCenterModule tabs/headings, OfflineIndicator.tsx, and several server error strings remain English-only.',
+        'Main storefront and profile modules have rich Amharic copy (586 words in CustomerProfileHub, 282 in StoreSettingsModule), while ProjectAuditCenterModule tabs/headings, OfflineIndicator.tsx, and server validation strings remain mostly English.',
       impact:
-        'Amharic-speaking shoppers occasionally see English server validation notices during checkout or network drops.',
+        'Amharic-speaking customers occasionally see English server error notices during checkout or network drops.',
       recommendedFix:
-        'Localize OfflineIndicator.tsx and map machine-readable API error codes to EN/AM strings on the client.',
+        'Localize OfflineIndicator.tsx and return machine-readable error codes from key checkout/auth routes mapped to EN/AM strings on the client.',
       files: ['src/components/OfflineIndicator.tsx', 'src/components/admin/ProjectAuditCenterModule.tsx', 'server.ts'],
     },
   ],
@@ -589,36 +581,47 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
 
   discoveredFeatures: [
     {
-      id: 'df-telegram-2way-suite',
-      title: '[SHIPPED 2026-12-10] Free 2-Way Telegram Bot (@Belikastore_bot), 3 Channels & Drafts Workflow',
+      id: 'df-webp-image-pipeline',
+      title: 'Automated WebP / Responsive Thumbnail Pipeline for Addis Ababa Mobile Data',
       tier: 'Essential',
       priority: 'High',
       problemSolved:
-        'Connects Men/Women/Kids Telegram channels, Staff Ops support replies, bilingual order-status customer DMs, and free Telegram OTP login in one zero-cost workflow.',
+        'Shrinks 500-837 KB seed JPGs and newly uploaded admin product photos by ~75% before serving to mobile shoppers.',
       whyBelikaNeedsIt:
-        'Now live via serverTelegram.ts, webhook/poller, and InventoryUploadModule 4-tab Drafts/Stocks Pull & Push Telegram actions.',
-      dependencies: 'TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_WEBHOOK_SECRET in server Secrets',
+        'Cuts homepage image downloads from ~5-6 MB down to ~1 MB, dramatically boosting conversion on Ethio Telecom / Safaricom 3G & 4G plans.',
+      dependencies: 'src/assets/images/ conversion + optional client/server resize in InventoryUploadModule / serverMedia.ts',
     },
     {
       id: 'df-scheduled-r2-backups',
-      title: 'Automated Daily Encrypted SQLite Snapshots to Supabase Storage REST (JSON State Sync SHIPPED)',
+      title: 'Automated Daily Encrypted SQLite Snapshots to Supabase Storage S3',
       tier: 'Essential',
       priority: 'High',
       problemSolved:
-        'Catalog, orders, branches, and accounts JSON backups already sync automatically on mutation; adding nightly AES-256-GCM full SQLite uploads protects analytics, reviews, waitlist, and POS ledgers too.',
+        'Eliminates reliance on manual backup clicks by uploading verified AES-256-GCM snapshots off-server every night.',
       whyBelikaNeedsIt:
-        'Eliminates manual SQLite backup clicks before Cloud Run container recycles.',
-      dependencies: 'serverBackup.ts + Supabase Storage REST credentials + BELIKA_BACKUP_KEY secret',
+        'Protects orders, customer addresses, and financial ledgers if the hosting container is ever recycled or reset.',
+      dependencies: 'serverBackup.ts + Supabase Storage S3 credentials + BELIKA_BACKUP_KEY secret',
+    },
+    {
+      id: 'df-telegram-receipt-bot',
+      title: 'Instant Telegram Ops Alert on Telebirr / CBE Receipt Uploads',
+      tier: 'Recommended',
+      priority: 'High',
+      problemSolved:
+        'Notifies branch staff immediately on Telegram when a customer submits bank transfer proof so orders ship faster.',
+      whyBelikaNeedsIt:
+        'The backend integration is already built; live prod simply needs TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID configured in deployment Secrets.',
+      dependencies: 'serverNotify.ts + deployment environment secrets',
     },
     {
       id: 'df-guest-sms-checkout',
-      title: 'Optional Guest Checkout + Ethiopian (+251) Phone SMS OTP Fallback',
+      title: 'Optional Guest Checkout + Ethiopian (+251) Phone SMS OTP',
       tier: 'Recommended',
       priority: 'Medium',
       problemSolved:
-        'Removes mandatory account sign-up before checkout (alongside existing Email OTP and free Telegram OTP).',
+        'Removes mandatory Email-OTP sign-up friction before placing a first order.',
       whyBelikaNeedsIt:
-        'Converts walk-in or Telegram shoppers who do not wish to register via Email or Telegram bot first.',
+        'Many local shoppers in Ethiopia primarily use phone numbers (+251 9x / +251 7x) and Telegram rather than email.',
       dependencies: 'POST /api/orders guest token support + rate-limited SMS gateway (e.g. AfroMessage / GeeZ SMS)',
     },
     {
@@ -633,36 +636,25 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       dependencies: 'src/components/DiscoveryRailSection.tsx, CustomerLoyaltyPanel.tsx, SharedWishlistModal.tsx',
     },
     {
-      id: 'df-playwright-e2e',
-      title: '360px Storefront + Admin Drafts Browser E2E Regression Suite',
-      tier: 'Recommended',
-      priority: 'Medium',
-      problemSolved:
-        'Protects 3-card hero, 6-col desktop grid, 360px checkout, and 4-tab Drafts/POS flows against UI regressions.',
-      whyBelikaNeedsIt:
-        'Backend has 61 passing specs while React UI flows currently rely on manual checks and tsc/vite builds.',
-      dependencies: 'Playwright / Vitest + React Testing Library in .github/workflows/ci.yml',
-    },
-    {
       id: 'df-telegram-og-cards',
-      title: '[SHIPPED] Rich Telegram / WhatsApp / TikTok Social Share Cards (OG Image + Product Meta)',
+      title: 'Rich Telegram / WhatsApp / TikTok Social Share Cards (OG Image + Product Meta)',
       tier: 'Optional',
       priority: 'Low',
       problemSolved:
         'Displays a branded Belika banner, price in ETB, and description when store links are pasted in chat apps.',
       whyBelikaNeedsIt:
-        'Already live in index.html + public/og-cover.jpg; optional future enhancement is per-product SSR OG tags.',
+        'A huge share of Ethiopian boutique traffic arrives via Telegram channels and WhatsApp shares.',
       dependencies: 'index.html og:image + public/og-cover.jpg + public/robots.txt & sitemap.xml',
     },
   ],
 
   webVsExpoComparison: {
     summary:
-      'Architecture milestone maintained: Web/Expo parity stands at 98/100 via the 897 LOC Expo SDK 58 WebView shell. Every storefront update — including desktop 3-card hero/6-col shelves, free Telegram OTP & 2-way support links, Drafts/Stocks tabs, and username/+251 login — stays 1:1 synchronized automatically.',
+      'Architecture milestone COMPLETED on 2026-12-08: Web/Expo parity jumped from 84/100 to 98/100 after replacing the legacy 19,071 LOC native React Native app with a clean, purpose-built 897 LOC Expo SDK 58 WebView shell. Every storefront screen, checkout rail, bilingual label, customer profile flow, and Admin Studio panel now renders 1:1 from the live Web build automatically with zero UI drift.',
     sharedLogicAnalysis:
-      'There is a single codebase (src/ + shared/belikaDomain.ts + server/) serving Chrome Web, installable PWA, Expo Go, and the EAS Android APK. The legacy expo/src/ directory and duplicate media remain deleted, keeping belika-expo-bundle.zip tiny and fast to extract.',
+      'There is now a single codebase (src/ + shared/belikaDomain.ts + server/) serving Chrome Web, installable PWA, Expo Go, and the EAS Android APK. The legacy expo/src/ directory, 13 duplicate product JPGs, and duplicate payment PNGs were deleted, keeping belika-expo-bundle.zip tiny and fast to extract in Termux.',
     architectureRecommendation:
-      'Maintain the unified WebView shell permanently. Keep EXPO_PUBLIC_WEB_URL pointing to the public HTTPS production store (https://belikaonlinestore.ai.studio — verified HTTP 200 with no AI Studio login wall). Always publish updates to production before building final APKs.',
+      'Maintain the unified WebView shell permanently. Keep EXPO_PUBLIC_WEB_URL pointing to the public HTTPS production store (https://belikaonlinestore.ai.studio — verified HTTP 200 with no AI Studio login wall). Note that the Shared Preview URL (ais-pre-*.run.app) triggers an AI Studio cookie-check interstitial (HTTP 302), so always publish changes to production before testing final APKs. Only add native plugins later if APNs/FCM push notifications are needed via an EAS dev build.',
     rows: [
       {
         area: 'Code Structure & Bundle Footprint',
@@ -673,10 +665,10 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       },
       {
         area: 'Storefront, Hero, Footer & Payment Badges',
-        webState: 'Responsive boutique layout with 3-card desktop hero, 5-6 col grids, and Telebirr, CBE, Chapa, Awash, BoA, Dashen badges.',
+        webState: 'Full responsive boutique layout with Telebirr, CBE, Chapa, Awash, BoA, Dashen badges.',
         expoState: 'Identical pixel-for-pixel rendering inside react-native-webview.',
         parityStatus: 'Matched',
-        recommendation: 'Publish latest build to belikaonlinestore.ai.studio whenever updating storefront visuals.',
+        recommendation: 'Re-publish v2.5.0 to belikaonlinestore.ai.studio whenever updating storefront visuals.',
       },
       {
         area: 'Expo Go Stability (Android SDK 58)',
@@ -688,37 +680,37 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       {
         area: 'Live URL & Error Recovery',
         webState: 'Direct HTTPS origin + OfflineIndicator banner.',
-        expoState: 'Defaults to https://belikaonlinestore.ai.studio + AsyncStorage server switcher on bilingual EN/AM error screen + clean <WebView key> remount + Android BackHandler.',
+        expoState: 'Defaults to https://belikaonlinestore.ai.studio (verified HTTP 200, no login wall) + AsyncStorage server switcher on bilingual EN/AM error screen + clean <WebView key> remount + Android BackHandler.',
         parityStatus: 'Matched',
         recommendation: 'Use HTTPS for release APKs; plain http:// LAN URLs are for Expo Go dev testing only.',
       },
       {
-        area: 'External Links & Telegram 2-Way Bot',
-        webState: 'Direct @Belikastore_bot OTP/support links, 3 channels, TikTok, WhatsApp, Maps.',
+        area: 'External Links (Telegram, TikTok, WhatsApp, Maps, Phone)',
+        webState: 'Standard browser anchor navigation.',
         expoState: 'Strict allowlisted Linking.openURL interception in onShouldStartLoadWithRequest (tel:, mailto:, sms:, geo:, tg:, whatsapp:, t.me, tiktok.com, wa.me, Google Maps); blocks javascript:/vbscript:/file:.',
         parityStatus: 'Matched',
         recommendation: 'Verify embedded map iframes stay in-app (guarded via isTopFrame !== false).',
       },
       {
         area: 'Camera Search, Receipt Upload & GPS Pin-Drop',
-        webState: 'Embedded Google Maps pin-drop + file/camera input + Gemini 2.5 Flash search.',
-        expoState: 'Same interactive map & camera flows via allowFileAccess, geolocationEnabled, mediaCapturePermissionGrantType, plus Android/iOS permissions.',
+        webState: 'Embedded Google Maps pin-drop + file/camera input + Gemini 4 Flash search.',
+        expoState: 'Same interactive map & camera flows via allowFileAccess, geolocationEnabled, mediaCapturePermissionGrantType, plus Android CAMERA/READ_MEDIA_IMAGES/READ_EXTERNAL_STORAGE/LOCATION permissions & iOS Info.plist.',
         parityStatus: 'Matched',
         recommendation: 'Test photo picker, camera capture, and GPS prompt on a physical Android device.',
       },
       {
-        area: 'Customer Profile, Drafts, Returns & Admin Studio',
-        webState: 'CustomerProfileHub, 4-tab Inventory/Drafts Studio, Pull/Push Telegram, Returns queue, Walk-In POS + offline queue, Analytics, Encrypted Backups & Audit Center.',
+        area: 'Customer Profile, Returns & Admin Studio',
+        webState: 'Full CustomerProfileHub, Returns queue, Walk-In POS + offline queue, Analytics, Encrypted Backups & Audit Center.',
         expoState: '100% identical access inside WebView including offline POS queue (IndexedDB/localStorage) and backup panel.',
         parityStatus: 'Matched',
-        recommendation: 'Split InventoryUploadModule/StaffConsole sub-tabs later to shrink staff chunk size.',
+        recommendation: 'Optimize StaffConsole chunk splitting so staff screens load quickly over mobile data.',
       },
       {
-        area: 'Order Status Alerts & Native Push',
-        webState: 'In-app notification feed + bilingual Telegram DM alerts (@Belikastore_bot) on confirmed/out-for-delivery/completed.',
-        expoState: 'In-app notification feed + Telegram DM alerts; native expo-notifications excluded for Expo Go stability.',
-        parityStatus: 'Matched',
-        recommendation: 'Optional future upgrade: add Web Push (VAPID) or EAS dev-build FCM/APNs push if needed beyond Telegram DMs.',
+        area: 'Native Push Notifications (APNs / FCM)',
+        webState: 'In-app notification polling feed (no Web Push VAPID yet).',
+        expoState: 'In-app notification feed; native expo-notifications removed to keep Expo Go compatible.',
+        parityStatus: 'Missing Both',
+        recommendation: 'Optional future upgrade: add Web Push (VAPID) for PWA and/or EAS dev-build push bridge if required.',
       },
     ],
   },
@@ -727,68 +719,90 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'tf-prod-stale-and-r2',
       category: 'Testing & Release',
-      severity: 'High',
-      title: 'Verify Cloud Run production publish with latest Supabase REST, Telegram & Backup secrets',
-      location: 'serverMedia.ts, server.ts, serverTelegram.ts, /api/health',
+      severity: 'Critical',
+      title: 'Live production URL should be republished to v2.5.0 (with optional Telegram alerts)',
+      location: 'https://belikaonlinestore.ai.studio/api/health',
       rootCause:
-        'Storage switched from S3 HMAC signing to Supabase Storage REST POST /storage/v1/object/, plus cold-start JSON state restore (state/catalog.json, state/store-state.json) and 2-way Telegram webhook handlers.',
+        'Live production needs publishing of the latest v2.5.0 build (Supabase Storage S3 eu-west-1 endpoint, transparent Belika launcher icons, and login UX); Telegram alerts remain optional (telegramConfigured=false).',
       remediation:
-        'Deploy the latest verified build, confirm /api/health reports r2MediaConfigured=true and telegramConfigured=true, and register the HTTPS Telegram webhook in Store Settings.',
-    },
-    {
-      id: 'tf-duplicate-publish-telegram',
-      category: 'Security & Auth',
-      severity: 'Medium',
-      title: 'Duplicate publish-telegram route in server.ts:3256 shadows catalogRoutes.ts:704 RBAC checks',
-      location: 'server.ts:3256 vs server/routes/catalogRoutes.ts:704, InventoryUploadModule.tsx:1016',
-      rootCause:
-        'server.ts defines app.post(\'/api/admin/products/:id/publish-telegram\') before registerCatalogRoutes(routeCtx) at line 3323, shadowing requireAnyStaffPermission, merchantCanAccessProduct, and approved-only checks. InventoryUploadModule.tsx Telegram fetches also omit X-Requested-With headers.',
-      remediation:
-        'Consolidate onto catalogRoutes.ts:704 (with APP_URL/x-forwarded-host publicOrigin fallback), delete the duplicate handler at server.ts:3256, and attach X-Requested-With / Bearer headers in InventoryUploadModule.tsx.',
+        'Publish the current hardened v2.5.0 build, verify all 5 Supabase Storage S3 (R2_*) keys stay present in production Secrets, and optionally add Telegram bot credentials.',
     },
     {
       id: 'tf-resolved-batch-v25',
       category: 'Security & Auth',
       severity: 'Low',
-      title: '[RESOLVED] Audit Items #1, #3, #4, #7, #8 & #10 completed & regression-tested',
-      location: 'server.ts, serverDb.ts, serverMedia.ts, src/App.tsx',
+      title: '[RESOLVED 2026-12-08] Audit Items #1, #3, #4, #7, and #8 completed & regression-tested',
+      location: 'server.ts, serverDb.ts, serverMedia.ts, src/App.tsx, public/assets/aistudio/ (deleted)',
       rootCause:
-        'Previously open security/consistency items: debug screenshots in public/assets/aistudio/, SVG receipts, cookieToken echo + sessionStorage mirror, POS ignoring 2-hour holds, cross-bank duplicate payment references, and 15 MB global JSON limit.',
+        'Previously open items: 23 MB debug screenshots in public/assets/aistudio/, inline SVG-permitting receipts, cookieToken echo + sessionStorage mirror + missing-Origin gap, POS ignoring 2-hour holds, and cross-bank/separator-variant duplicate payment references.',
       remediation:
-        'RESOLVED: Deleted public/assets/aistudio/; restricted paymentProofImage to JPEG/PNG/WebP in BelikaMediaStore/Supabase; enforced Origin OR X-Requested-With; lowered default JSON limit to 1 MB; subtracted 2-hour soft holds in recordShopSale(); added canonical cross-bank duplicate paymentReference checks.',
+        'RESOLVED: Deleted public/assets/aistudio/ & dist/assets/aistudio/; restricted paymentProofImage strictly to JPEG/PNG/WebP with magic-byte checks stored via BelikaMediaStore/R2 behind authenticated /uploads/receipts/; removed cookieToken from /api/auth/me and sessionStorage persistence; enforced Origin OR X-Requested-With on all cookie mutations; subtracted 2-hour soft holds inside recordShopSale(); added canonical cross-bank duplicate paymentReference checks.',
     },
     {
-      id: 'tf-telegram-and-drafts-v251',
-      category: 'Data Integrity & Checkout',
+      id: 'tf-raw-jpg-payload',
+      category: 'Performance & Offline',
       severity: 'Low',
-      title: '[SHIPPED 2026-12-10] Free 2-way Telegram integration, Drafts separation & Supabase REST media/state sync',
-      location: 'serverTelegram.ts, serverMedia.ts, server.ts, serverAiRouter.ts, InventoryUploadModule.tsx, AdminDashboardModule.tsx',
+      title: '[RESOLVED 2026-12-08] Item #5 — 13 product/hero JPGs converted to WebP (8.8 MB -> 795 KB) & Workbox cleaned',
+      location: 'src/assets/images/*.webp, src/data/belikaCatalog.ts, serverCatalogSeed.ts, vite.config.ts, server.ts (/catalog-images)',
       rootCause:
-        'Previously drafts lived inside Stock lists, Telegram alerts/sync/OTP were absent, and media uploads used S3 HMAC signing.',
+        'Previously 13 uncompressed JPGs (500-837 KB each, 8.8 MB total) plus unbundled dist/src/assets/** copies inflated mobile downloads and caused duplicate Workbox precache entries.',
       remediation:
-        'SHIPPED: Added 1,025-LOC serverTelegram.ts (@Belikastore_bot OTP, 3 channels, Staff Ops support bridge, order status DMs), 4-tab Upload/Drafts/Stocks/POS workspace with Pull/Push & Bulk Approve/Push, Supabase Storage REST uploads + state/catalog.json & state/store-state.json auto-backup/restore, and gemini-3.5-flash-lite vision router.',
+        'RESOLVED: Converted all 13 seed product/hero JPGs to WebP (21.6-94.8 KB each, 795 KB total, -91%), updated all code imports, added automatic /catalog-images/*.jpg -> .webp fallback with 30-day cache headers for legacy DB rows, and excluded src/assets/** and og-cover.jpg from Workbox precache.',
+    },
+    {
+      id: 'tf-eager-js-bundle',
+      category: 'Performance & Offline',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-08] Item #6 — Heavy secondary modals lazy-loaded (-64% raw / -54% gz) & StaffConsole excluded from shopper SW',
+      location: 'src/App.tsx, src/components/WaitlistContext.tsx, AccountAndSupportModals.tsx, CheckoutView.tsx, StoreSettingsModule.tsx, vite.config.ts',
+      rootCause:
+        'Previously index-*.js loaded 1,087 KB raw (205.6 KB gz) eagerly along with vendor-maps, and Workbox precached StaffConsole on every regular customer device.',
+      remediation:
+        'RESOLVED: Lazy-loaded CheckoutView (55.6 KB), CustomerProfileHub (117.3 KB), ProductDetailModal (74.8 KB), AccountAndSupportModals (79.7 KB, guarded by open flags), WaitlistManager (29.5 KB via extracted WaitlistContext), and DeliveryAddressMap (24.5 KB + 79.8 KB vendor-maps). Eager index-*.js fell to 389.7 KB raw (94.8 KB gz). Added **/StaffConsole*.js to workbox.globIgnores while preserving background prefetch solely for authenticated staff/owner accounts.',
+    },
+    {
+      id: 'tf-global-body-limit-csp',
+      category: 'Security & Auth',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-08] Item #10 — Default express.json lowered to 1 MB & dead TensorFlow CSP entries removed',
+      location: 'server.ts (CSP_HEADER_VALUE & route-scoped express.json parsers)',
+      rootCause:
+        'Previously a 15 MB JSON body limit applied globally across all 150 routes and CSP retained unused tfhub.dev, *.kaggle.com, and wasm-unsafe-eval entries.',
+      remediation:
+        'RESOLVED: Lowered global express.json limit from 15 MB to 1 MB (returning HTTP 413 for >1 MB payloads on standard routes like /api/auth/login), preserving 12-15 MB strictly on upload/AI/bulk-catalog/receipt/avatar/backup-verify routes. Removed tfhub.dev, *.kaggle.com, and wasm-unsafe-eval from CSP.',
+    },
+    {
+      id: 'tf-api-cache-inmemory-slice',
+      category: 'Performance & Offline',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-08] Item #9 — Invalidated catalog cache (ETag/304), SQL order pagination & single-product upsert',
+      location: 'serverDb.ts, server.ts, server/routes/catalogRoutes.ts, server/routes/v25CommerceRoutes.ts, src/App.tsx',
+      rootCause:
+        'Previously public catalog GET routes reloaded tables with no ETag/Cache-Control, branch/customer GET /api/orders sliced arrays in memory, and Web admin edits used bulk PUT /api/admin/products.',
+      remediation:
+        'RESOLVED: Added db.catalogVersion/categoriesVersion/ordersVersion invalidation counters, cached getCatalogForServer(), wrapped GET /api/products, /api/categories, and /api/discovery/feed with ETag + 304 Not Modified + Cache-Control, moved branch & customer order pagination to parameterized SQL LIMIT ? OFFSET ?, and switched single-product Web admin edits/stock adjustments to POST /api/admin/products/upsert.',
     },
     {
       id: 'tf-monoliths-dead-components',
       category: 'Architecture & Maintainability',
       severity: 'Medium',
-      title: 'Core monoliths expanded (src/App.tsx 6,496 LOC, server.ts 5,628 LOC, serverDb.ts 5,264 LOC) + 3 unreferenced v2.5 components',
-      location: 'src/App.tsx (6,496), server.ts (5,628), serverDb.ts (5,264), InventoryUploadModule.tsx (3,914), CustomerLoyaltyPanel/DiscoveryRailSection/SharedWishlistModal',
+      title: 'Large core files remain (src/App.tsx 6,153 LOC) + 3 unreferenced v2.5 UI components',
+      location: 'src/App.tsx (6,153), serverDb.ts (4,453), server.ts (4,431), CustomerLoyaltyPanel/DiscoveryRailSection/SharedWishlistModal',
       rootCause:
-        'Rapid additions (Telegram, cloud state restore, Drafts tabs, desktop 3-card hero) grew root modules further, while 3 built v2.5 components still have zero imports in src/.',
+        'Expo was cleanly simplified to 897 LOC (-96.6%), but Web root state and server auth/order/payment handlers remain large. Three v2.5 components have zero imports in src/.',
       remediation:
-        'Wire or delete the 3 unreferenced v2.5 components, remove the duplicate route at server.ts:3256, extract auth/orders/payments/telegram routers out of server.ts, and split state hooks from src/App.tsx incrementally.',
+        'Wire or delete the 3 unreferenced v2.5 components, extract auth/orders/payments routes from server.ts into server/routes/, and split state hooks from src/App.tsx incrementally.',
     },
     {
       id: 'tf-build-time-dep-audit',
       category: 'Security & Auth',
       severity: 'Low',
-      title: 'Build-time Workbox glob/minimatch advisories (0 runtime production vulnerabilities)',
-      location: 'package.json / vite-plugin-pwa -> workbox-build',
+      title: '4 moderate build-time advisories in Workbox glob/minimatch (0 runtime vulnerabilities)',
+      location: 'bun.lock (vite-plugin-pwa -> workbox-build -> glob@11.1.0, minimatch@10.2.6 / 5.1.9)',
       rootCause:
-        'Transitive build dependencies inside vite-plugin-pwa/workbox-build pin older glob/minimatch versions; these packages do not execute in the production server or browser runtime.',
+        'Transitive build dependencies inside vite-plugin-pwa/workbox-build pin older glob and minimatch versions; these packages do not execute in the production server or browser runtime.',
       remediation:
-        'Upgrade vite-plugin-pwa when an upstream release updates workbox-build.',
+        'Upgrade vite-plugin-pwa when an upstream release updates workbox-build past glob 13.0.7 and minimatch 11.0.8.',
     },
     {
       id: 'tf-expo-preview-interstitial',
@@ -797,119 +811,123 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       title: 'Shared preview URL triggers cookie-check redirect; production URL is verified direct public',
       location: 'expo/App.tsx (PRODUCTION_URL vs SHARED_PREVIEW_URL)',
       rootCause:
-        'https://belikaonlinestore.ai.studio returns HTTP 200 directly with Belika HTML, while https://ais-pre-*.run.app returns HTTP 302 to /__cookie_check.html.',
+        'Verified via curl: https://belikaonlinestore.ai.studio returns HTTP 200 directly with Belika HTML, while https://ais-pre-*.run.app returns HTTP 302 to /__cookie_check.html.',
       remediation:
-        'Keep https://belikaonlinestore.ai.studio as expo/App.tsx default for Expo Go and APK builds.',
+        'Keep https://belikaonlinestore.ai.studio as expo/App.tsx default for Expo Go and APK builds; only use Shared/Dev preview presets or local LAN for internal developer testing.',
     },
   ],
 
   upgradeRoadmap: [
     {
       phaseNumber: 1,
-      title: 'Production Deployment, Duplicate Route Cleanup & Secret Verification',
+      title: 'Production v2.5.0 Publish & Secrets (Item #1 Cleanup COMPLETED)',
       priority: 'Critical',
       layers: ['Web', 'Backend', 'Expo', 'QA/DevOps'],
       objective:
-        'Publish the current build with Supabase Storage REST, Telegram 2-way bot/webhook, and cloud state backup/restore verified, while removing the duplicate publish-telegram shadow route in server.ts.',
+        'Publish the cleaned, hardened v2.5.0 build to belikaonlinestore.ai.studio so Expo WebView and Chrome shoppers run the latest release. (Item #1: 29 debug screenshots / 23 MB already deleted from public/assets/aistudio/ and dist/.)',
       problemsSolved: [
-        '[DONE] Migrated serverMedia.ts to Supabase Storage REST and added state/catalog.json & state/store-state.json auto-sync/cold-start restore.',
-        '[DONE] Shipped @Belikastore_bot 2-way support, OTP auth, 3-channel Draft import, Push Telegram, and order-status DMs.',
-        'Remaining: Remove duplicate publish-telegram handler at server.ts:3256 (preserve APP_URL/x-forwarded-host in catalogRoutes.ts:704) and add X-Requested-With headers in InventoryUploadModule.tsx.',
-        'Remaining: Publish to Cloud Run / production and confirm r2MediaConfigured=true, telegramConfigured=true, and BELIKA_BACKUP_KEY.',
+        '[DONE] Deleted 29 unreferenced Termux/Expo debug screenshots (23 MB) from public/assets/aistudio/, shrinking dist/assets/ from 35 MB to ~12 MB.',
+        'Deploys hardened v2.5.0 to live production (https://belikaonlinestore.ai.studio) with verified /api/health version="2.5.0".',
+        'Confirms BELIKA_BACKUP_KEY, Supabase Storage S3 media keys, and optional Telegram bot secrets in production environment.',
       ],
-      affectedModules: ['server.ts', 'server/routes/catalogRoutes.ts', 'src/components/admin/InventoryUploadModule.tsx', 'serverMedia.ts'],
-      dependencies: 'None.',
-      risksAndCompatibility: 'Zero breaking UI or API changes; closes a branch-permission bypass on publish-telegram.',
+      affectedModules: ['serverMedia.ts', 'serverBackup.ts', '.env.example'],
+      dependencies: 'None — Item #1 already complete and verified.',
+      risksAndCompatibility: 'Zero breaking UI or API changes.',
       acceptanceCriteria: [
-        'Only one POST /api/admin/products/:id/publish-telegram handler exists (inside catalogRoutes.ts with full RBAC & branch scoping).',
-        'Production /api/health returns ok=true, version="2.5.0", r2MediaConfigured=true, telegramConfigured=true.',
-        'Expo WebView opens the updated storefront with zero login wall.',
+        '[DONE] dist/assets/aistudio/ is absent after npm run build.',
+        'https://belikaonlinestore.ai.studio/api/health returns ok=true, version="2.5.0", r2MediaConfigured=true.',
+        'Expo WebView opens the live v2.5.0 storefront with zero login wall.',
       ],
     },
     {
       phaseNumber: 2,
-      title: 'Security & Auth Hardening [COMPLETED — Items #3, #4, #10 + Telegram/30-Day Auth]',
+      title: 'Security & Auth Hardening [COMPLETED — Items #3, #4 & #10]',
       priority: 'Low',
       layers: ['Backend', 'Web'],
       objective:
-        'Core security hardening plus username/+251 phone login, Telegram OTP auth/linking, and 30-day persistent sessions completed.',
+        'All security & auth hardening items completed on 2026-12-08 (Items #3, #4, and #10).',
       problemsSolved: [
-        '[DONE] Restricted paymentProofImage to JPEG/PNG/WebP with magic-byte checks stored in BelikaMediaStore/Supabase (/uploads/receipts/).',
-        '[DONE] Stopped echoing HttpOnly cookieToken in GET /api/auth/me and enforced Origin OR X-Requested-With CSRF guards.',
-        '[DONE] Lowered default express.json limit to 1 MB and cleaned CSP entries.',
-        '[DONE] Added optional case-insensitive username, +251/09/07 phone login, free @Belikastore_bot OTP auth, and 30-day Max-Age=2592000 session cookie.',
+        '[DONE] Restricted paymentProofImage strictly to JPEG/PNG/WebP with magic-byte checks (blocking SVG/GIF with HTTP 400) and offloaded receipts from SQLite to protected BelikaMediaStore/R2 storage (/uploads/receipts/).',
+        '[DONE] Stopped echoing HttpOnly cookieToken in GET /api/auth/me and removed belika_session_token_v1 from window.sessionStorage.',
+        '[DONE] Required matching Origin OR X-Requested-With on all cookie-authenticated mutations even when Origin is absent.',
+        '[DONE] Lowered default express.json body limit from 15 MB to 1 MB (keeping 12-15 MB strictly on upload/AI/bulk catalog/receipt/avatar routes) and removed dead tfhub.dev, *.kaggle.com, and wasm-unsafe-eval from CSP.',
       ],
-      affectedModules: ['server.ts', 'serverTelegram.ts', 'serverMedia.ts', 'src/App.tsx', 'tests/api.test.ts'],
+      affectedModules: ['server.ts', 'serverMedia.ts', 'src/App.tsx', 'tests/api.test.ts'],
       dependencies: 'None — complete.',
-      risksAndCompatibility: 'Historical orders remain fully readable.',
+      risksAndCompatibility: 'Historical orders with inline raster base64 paymentProofImage remain fully readable.',
       acceptanceCriteria: [
-        '[DONE] POST /api/orders and /api/payments/manual-verify reject SVG receipts with HTTP 400.',
+        '[DONE] POST /api/orders and /api/payments/manual-verify reject data:image/svg+xml with HTTP 400.',
+        '[DONE] window.sessionStorage stores no session token during normal Web login.',
         '[DONE] Cookie-based mutation without Origin or X-Requested-With returns HTTP 401.',
-        '[DONE] 30-day persistent session and username/+251 login specs pass in tests/api.test.ts.',
+        '[DONE] Oversized >1 MB payloads to /api/auth/login return HTTP 413.',
       ],
     },
     {
       phaseNumber: 3,
-      title: 'Mobile Data Performance & Desktop Editorial Layout [COMPLETED — Items #5, #6 & #9]',
+      title: 'Addis Ababa 3G/4G Mobile Performance & Data Savings [COMPLETED — Items #5, #6 & #9]',
       priority: 'Low',
       layers: ['Web', 'Backend'],
       objective:
-        'WebP compression (-91%), modal lazy-loading, clean Workbox precache, ETag catalog caching, and desktop 3-card hero / 6-column shelf upgrades completed.',
+        'Completed on 2026-12-08: cut image payload by 91% and initial eager JS by 64% raw / 54% gzip for budget Android phones and Expo WebView.',
       problemsSolved: [
-        '[DONE] Converted 13 seed hero/product JPGs (8.8 MB -> 795 KB WebP) with /catalog-images/*.jpg fallback.',
-        '[DONE] Lazy-loaded CheckoutView, CustomerProfileHub, ProductDetailModal, AccountAndSupportModals, WaitlistManager, and DeliveryAddressMap + vendor-maps (index-*.js 394.5 KB / 95.9 KB gz).',
-        '[DONE] Excluded StaffConsole (636.3 KB) and duplicate assets from customer Workbox precache (41 entries / 2.86 MB).',
-        '[DONE] Upgraded desktop hero showcase (3 cards), 5-6 col product grids, and vertical PDP thumbnail rail.',
+        '[DONE] Converted 13 seed hero/product JPGs (8.8 MB total) to optimized WebP (795 KB total, -91%) with legacy /catalog-images/*.jpg -> .webp fallback.',
+        '[DONE] Lazy-loaded CheckoutView (55.6 KB), CustomerProfileHub (117.3 KB), ProductDetailModal (74.8 KB), AccountAndSupportModals (79.7 KB), WaitlistManager (29.5 KB), and DeliveryAddressMap (24.5 KB + 79.8 KB vendor-maps).',
+        '[DONE] Excluded StaffConsole-*.js (618.6 KB), duplicate src/assets/** files, and og-cover.jpg from customer Workbox precache.',
+        '[DONE] Added invalidated catalog cache + ETag/304/Cache-Control on public catalog GET routes and migrated Web single-product admin edits to POST /api/admin/products/upsert.',
       ],
-      affectedModules: ['src/assets/images/', 'src/App.tsx', 'src/components/ProductDetailModal.tsx', 'vite.config.ts'],
+      affectedModules: ['src/assets/images/', 'src/App.tsx', 'src/components/WaitlistContext.tsx', 'vite.config.ts', 'server/routes/catalogRoutes.ts', 'server/routes/v25CommerceRoutes.ts'],
       dependencies: 'None — complete.',
-      risksAndCompatibility: 'Verified via vite build and 360px/desktop responsive classes.',
+      risksAndCompatibility: 'StaffConsole instant prefetch remains active strictly for authenticated Owner/Staff sessions; Workbox runtime caching continues working offline.',
       acceptanceCriteria: [
-        '[DONE] Initial shopper index-*.js gzip size is 95.92 KB and vendor-maps loads lazily.',
-        '[DONE] dist/sw.js precache excludes StaffConsole-*.js.',
+        '[DONE] Initial shopper index-*.js gzip size dropped 53.9% (205.6 KB -> 94.8 KB gz) and vendor-maps loads lazily.',
+        '[DONE] All 13 seed images total 795 KB (< 1.5 MB target, down from 8.8 MB).',
+        '[DONE] dist/sw.js precache contains 0 src/assets/** duplicates and excludes StaffConsole-*.js.',
+        '[DONE] Single product save & stock adjustment on Web send POST /api/admin/products/upsert.',
       ],
     },
     {
       phaseNumber: 4,
-      title: 'Inventory Consistency, Drafts Studio & Cloud State Sync [COMPLETED + Nightly SQLite Snapshot]',
+      title: 'Inventory Consistency, Duplicate Receipt Guard & SQL Pagination (Items #7, #8 & #9 COMPLETED)',
       priority: 'Medium',
       layers: ['Database', 'Backend', 'Web'],
       objective:
-        'Walk-in POS soft holds, cross-bank duplicate payment checks, SQL pagination, Drafts separation, and cloud JSON state sync/restore are complete; optionally add nightly encrypted full-SQLite off-box backups.',
+        'Add optional nightly off-server S3 backup automation now that walk-in POS soft stock holds (#7), duplicate payment reference checks (#8), and SQL order pagination (#9) are complete.',
       problemsSolved: [
-        '[DONE] Walk-in POS recordShopSale() subtracts active 2-hour online soft holds inside BEGIN IMMEDIATE (HTTP 409 on conflict).',
-        '[DONE] Separated 4-tab Upload/Drafts/Stocks/POS workspace with Pull/Push Telegram & Bulk Approve/Push; excluded drafts from low-stock alerts.',
-        '[DONE] Added automatic state/catalog.json & state/store-state.json Supabase cloud backup & cold-start restoration.',
-        'Remaining: Schedule optional nightly AES-256-GCM full SQLite snapshot upload across all 35 tables.',
+        '[DONE] Walk-in POS recordShopSale() subtracts active 2-hour online order soft stock holds inside BEGIN IMMEDIATE and blocks overselling with HTTP 409.',
+        '[DONE] Enforced canonical cross-bank duplicate paymentReference detection across Telebirr, CBE, Awash, BoA, and Dashen.',
+        '[DONE] Moved branch-scoped merchant & customer GET /api/orders pagination into parameterized SQL WHERE ... LIMIT ? OFFSET ?.',
+        'Remaining: Add optional scheduled daily encrypted SQLite backup job uploading snapshots to Supabase Storage S3.',
       ],
-      affectedModules: ['serverDb.ts', 'server.ts', 'serverBackup.ts', 'src/components/admin/InventoryUploadModule.tsx'],
-      dependencies: 'Phase 1.',
-      risksAndCompatibility: 'Purely additive automation.',
+      affectedModules: ['serverDb.ts', 'server.ts', 'serverBackup.ts', 'server/routes/posAndCatalogExtrasRoutes.ts'],
+      dependencies: 'Phase 1 (Supabase S3 credentials for automated backup upload).',
+      risksAndCompatibility: 'Purely additive query/validation changes; zero breaking changes to existing orders or POS offline queue.',
       acceptanceCriteria: [
-        '[DONE] Walk-in POS blocks selling reserved 2-hour pending order stock with HTTP 409.',
-        '[DONE] 3-channel Telegram drafts import, deduplicate, and bulk-approve cleanly.',
-        'Nightly AES-256-GCM snapshot passes serverBackup verify across all 35 tables.',
+        '[DONE] Walk-in POS returns HTTP 409 when attempting to sell a unit reserved by an active 2-hour pending online order.',
+        '[DONE] Reusing a Telebirr/CBE/Awash/BoA/Dashen reference (including case/hyphen variants or cross-bank) returns HTTP 409.',
+        '[DONE] Branch & customer GET /api/orders paginate accurately via SQL LIMIT/OFFSET.',
+        'Nightly AES-256-GCM snapshot passes serverBackup verify check across all 32 tables.',
       ],
     },
     {
       phaseNumber: 5,
-      title: 'Customer Conversion, Guest Checkout & v2.5 Feature Activation',
+      title: 'Ethiopian Customer Conversion, SEO (Item #11 COMPLETED) & v2.5 Feature Activation',
       priority: 'Medium',
       layers: ['Web', 'Backend', 'Shared'],
       objective:
-        'SEO/OG cards and Telegram 2-way flows are live; remaining follow-ups cover wiring the 3 unused v2.5 components, Amharic error polish, and optional Guest Checkout / SMS OTP.',
+        'SEO & Telegram/WhatsApp social share cards completed (Item #11); optional follow-ups remain for wiring v2.5 components, Amharic polish, and Guest Checkout.',
       problemsSolved: [
-        '[DONE] Added 1200x630 og:image, ClothingStore JSON-LD, robots.txt, sitemap.xml, and free Telegram OTP/support/status alerts.',
+        '[DONE] Added 1200x630 branded public/og-cover.jpg (72 KB), canonical URL, ClothingStore JSON-LD schema, public/robots.txt, and public/sitemap.xml.',
         'Remaining: Wire or clean up the 3 unused v2.5 components (DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal).',
         'Remaining: Localize OfflineIndicator.tsx, key server error codes, and Audit Center labels into Amharic.',
-        'Remaining: Optionally introduce Guest Checkout and local +251 SMS OTP fallback.',
+        'Remaining: Optionally introduce Guest Checkout and local +251 SMS OTP support.',
       ],
-      affectedModules: ['src/App.tsx', 'src/components/OfflineIndicator.tsx', 'src/components/CustomerProfileHub.tsx'],
+      affectedModules: ['index.html', 'public/', 'src/App.tsx', 'src/components/OfflineIndicator.tsx', 'src/components/CustomerProfileHub.tsx'],
       dependencies: 'Phase 3 (complete).',
-      risksAndCompatibility: 'Keep 360px phone layout uncluttered in both EN and AM.',
+      risksAndCompatibility: 'Keep 360px phone layout uncluttered and test both English and Amharic string wrapping.',
       acceptanceCriteria: [
+        '[DONE] index.html has 1200x630 og:image, canonical URL, Twitter Card tags, and ClothingStore JSON-LD.',
+        '[DONE] public/robots.txt and public/sitemap.xml ship in dist/ root.',
         'Zero unreferenced components remain in src/components/.',
-        'Client maps structured server error codes cleanly in English and Amharic.',
       ],
     },
     {
@@ -918,18 +936,20 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       priority: 'Low',
       layers: ['Web', 'Backend', 'QA/DevOps'],
       objective:
-        'Split growing root monoliths and add automated React/Playwright browser E2E regression tests.',
+        'Improve long-term engineering speed and add automated 360px visual/interactive regression protection.',
       problemsSolved: [
-        'Extracts remaining inline auth, orders, payments, and Telegram routes from server.ts (5,628 LOC) into server/routes/*.',
-        'Extracts custom state hooks from src/App.tsx (6,496 LOC) and query slices from serverDb.ts (5,264 LOC).',
+        'Splits inline auth, orders, and payments routes from server.ts (4,431 LOC) into server/routes/*.',
+        'Extracts custom state hooks from src/App.tsx (6,153 LOC) and query slices from serverDb.ts (4,453 LOC).',
         'Adds Vitest + React Testing Library specs and Playwright 360px phone smoke tests in CI.',
+        'Upgrades vite-plugin-pwa once upstream resolves the 4 moderate build-time glob/minimatch advisories.',
       ],
       affectedModules: ['server.ts', 'serverDb.ts', 'src/App.tsx', 'tests/', '.github/workflows/ci.yml'],
       dependencies: 'Phases 1-5.',
-      risksAndCompatibility: 'Refactor incrementally behind the 61-spec backend test suite with zero behavior changes.',
+      risksAndCompatibility: 'Refactor incrementally behind the existing 43-spec backend test suite with zero behavior changes.',
       acceptanceCriteria: [
-        'CI runs all 61+ backend specs, RTL component tests, and Playwright 360px smoke tests.',
+        'CI runs backend tests, RTL component tests, and Playwright 360px checkout smoke test.',
         'No single runtime source file exceeds ~3,000 LOC.',
+        'bun audit reports 0 moderate/high advisories.',
       ],
     },
     {
@@ -938,13 +958,13 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       priority: 'Low',
       layers: ['Expo', 'Backend', 'Web'],
       objective:
-        'Restore optional native Android/iOS push alerts beyond Telegram DM alerts without re-introducing Expo Go crashes.',
+        'Restore optional native Android/iOS push alerts without re-introducing Expo Go crashes.',
       problemsSolved: [
         'Re-enables order status & delivery alerts via FCM/APNs inside standalone EAS builds (plus optional Web Push VAPID for PWA).',
       ],
       affectedModules: ['expo/App.tsx', 'expo/app.json', 'serverNotify.ts'],
       dependencies: 'Standalone EAS build setup (kept out of Expo Go).',
-      risksAndCompatibility: 'Only pursue if email + @Belikastore_bot Telegram DMs + in-app feeds are insufficient.',
+      risksAndCompatibility: 'Only pursue after APK rollout if email/Telegram + in-app notifications are insufficient.',
       acceptanceCriteria: [
         'Expo Go continues launching with 0 native module crashes.',
         'Standalone Android APK receives order-confirmed and out-for-delivery notifications.',
@@ -955,25 +975,35 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   testResultsAndLimitations: {
     verifiedCommands: [
       {
-        command: 'npm test (vitest run — full 61-spec backend, Telegram & backup suite)',
-        result: 'Passed (61/61 specs, 0 failures)',
-        scope: '51 specs in tests/api.test.ts (auth, username/+251 login, 30-day session cookie, HttpOnly isolation & CSRF guard, RBAC, promo rules, delivery PIN, returns & restock, synced preferences, active sessions, branch delivery pricing, 2-hour soft holds across online + walk-in POS, raster-only receipts, cross-bank duplicate paymentReference checks, WebP fallback, ETag/304 caching, SQL order pagination, 1 MB JSON body limit, CSP cleanup, SEO assets, encrypted backup API, Chapa webhooks, Expo ZIP export, Audit Center, Maps proxy, BelikaMediaStore, and 5 free Telegram 2-way/OTP/channel specs) + 10 specs in tests/backup.test.ts.',
+        command: 'npm test (vitest run — full 52-spec backend & backup suite)',
+        result: 'Passed (52/52 specs, 0 failures)',
+        scope: '42 specs in tests/api.test.ts (auth, HttpOnly cookie isolation & missing-Origin guard, RBAC, promo rules, delivery PIN, returns & restock, synced preferences, active sessions, branch delivery pricing, 2-hour soft stock holds across online + walk-in POS, raster-only authenticated receipt storage, cross-bank duplicate paymentReference rejection, WebP fallback, ETag/304 cache invalidation, SQL order pagination, 1 MB JSON body limit, CSP cleanup, SEO assets, encrypted backup API, Chapa webhooks, Expo WebView ZIP export, Audit Center v2.5.0, Maps proxy rate limits, media uploads) + 10 specs in tests/backup.test.ts.',
       },
       {
         command: 'npm run lint (tsc --noEmit) & npm run build (vite build)',
         result: 'Passed with 0 errors',
-        scope: 'TypeScript check across Web, Backend, and Shared + Workbox PWA build (index 394.51 KB / 95.92 KB gz; vendor-react 394.88 KB / 120.54 KB gz; lazy chunks: CustomerProfileHub 127.65 KB, AccountAndSupportModals 94.46 KB, vendor-maps 79.76 KB, ProductDetailModal 75.66 KB, CheckoutView 55.63 KB, ProfileSettingsModule 38.87 KB, WaitlistManager 29.51 KB, PaymentLogoBadge 28.15 KB; StaffConsole 636.32 KB excluded from shopper SW; 41 precache entries / 2.86 MB; total dist/ 6.1 MB).',
+        scope: 'TypeScript check across Web, Backend, and Shared + Workbox PWA build (index 389.7 KB / 94.8 KB gz down from 1,087 KB / 205.6 KB gz; lazy chunks: CustomerProfileHub 117.3 KB, AccountAndSupportModals 79.7 KB, vendor-maps 79.8 KB, ProductDetailModal 74.8 KB, CheckoutView 55.6 KB, WaitlistManager 29.5 KB, DeliveryAddressMap 24.5 KB; StaffConsole 618.6 KB excluded from shopper SW; total dist/ 5.6 MB).',
       },
       {
         command: 'npm run verify:expo (node scripts/verifyExpoConfig.mjs)',
         result: 'Passed (15/15 checks, 0 warnings)',
         scope: 'Validates expo/app.json Android/iOS IDs & camera/media/location permissions, expo/eas.json, logo assets, version 2.5.0 consistency, react-native-webview & safe-area-context dependencies, esbuild bundling, and Expo TypeScript check.',
       },
+      {
+        command: 'bun audit (read-only dependency scan)',
+        result: '4 moderate build-time advisories, 0 runtime production vulnerabilities',
+        scope: 'Flagged glob@11.1.0 and minimatch@10.2.6/5.1.9 under vite-plugin-pwa -> workbox-build (dev/build tooling only).',
+      },
+      {
+        command: 'Live URL check (curl -sIL https://belikaonlinestore.ai.studio & /api/health)',
+        result: 'HTTP/2 200 direct public storefront (no login wall); Chapa, Maps, Email & Gemini active',
+        scope: 'Confirmed production loads cleanly for Expo WebView, while ais-pre-*.run.app redirects HTTP 302 to /__cookie_check.html. Production awaits v2.5.0 redeploy + R2/Telegram secrets.',
+      },
     ],
     unverifiableAreas: [
       'Physical Android APK (EAS) and Expo Go device tests (camera picker, gallery receipt upload, GPS permission dialog, Android hardware back button, external Telegram/TikTok/WhatsApp/Maps handoff) cannot run inside this headless Linux container.',
       'Real-device Ethio Telecom / Safaricom 3G & 4G latency, Lighthouse score, Chrome Add to Home Screen prompt, and 360px touch scrolling require manual phone testing.',
-      'End-to-end live payment settlements (Chapa live card/Telebirr checkout, SMS/bank transfer receipt verification) and live Telegram Bot API delivery against deployed Cloud Run secrets require manual verification post-publish.',
+      'End-to-end live payment settlements (Chapa live card/Telebirr checkout, SMS/bank transfer receipt verification) cannot be charged in automated tests.',
     ],
   },
 };
