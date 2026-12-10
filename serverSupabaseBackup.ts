@@ -18,7 +18,6 @@ export type SupabaseFullBackupOptions = {
 export type SupabaseFullBackupResult = {
   backupId: string;
   objectPath: string;
-  metadataObjectPath: string;
   ciphertextBytes: number;
   plaintextBytes: number;
   keyFingerprint: string;
@@ -136,7 +135,6 @@ async function pruneSupabaseBackupHistory(
       .filter((archive) => !keep.has(archive.name))
       .flatMap((archive) => [
         `state/backups/${archive.name}`,
-        `state/backups/${archive.name}.meta.json`,
       ]);
     for (let offset = 0; offset < remove.length; offset += 100) {
       const prefixes = remove.slice(offset, offset + 100);
@@ -165,8 +163,7 @@ async function pruneSupabaseBackupHistory(
 
 /**
  * Creates a WAL-consistent SQLite snapshot, encrypts and locally verifies it,
- * then uploads only the encrypted archive and its non-sensitive verification
- * sidecar to a private Supabase Storage bucket. The encryption key is never
+ * then uploads only the encrypted archive to Supabase Storage. The encryption key is never
  * uploaded and is supplied by BELIKA_BACKUP_KEY or BELIKA_BACKUP_KEY_FILE.
  */
 export async function uploadEncryptedFullDatabaseBackup(
@@ -193,27 +190,17 @@ export async function uploadEncryptedFullDatabaseBackup(
 
   const fileName = path.basename(backup.backupFilePath);
   const objectPath = `state/backups/${fileName}`;
-  const metadataObjectPath = `${objectPath}.meta.json`;
   const encodedObjectPath = objectPath.split('/').map(encodeURIComponent).join('/');
-  const encodedMetadataPath = metadataObjectPath.split('/').map(encodeURIComponent).join('/');
   const fetchImpl = options.fetchImpl || fetch;
 
   try {
     const encryptedBytes = fs.readFileSync(backup.backupFilePath);
-    const metadataBytes = fs.readFileSync(backup.metadataFilePath);
     await uploadObject(
       fetchImpl,
       `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedObjectPath}`,
       serviceRoleKey,
       encryptedBytes,
       'application/octet-stream',
-    );
-    await uploadObject(
-      fetchImpl,
-      `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedMetadataPath}`,
-      serviceRoleKey,
-      metadataBytes,
-      'application/json',
     );
     await pruneSupabaseBackupHistory(fetchImpl, supabaseUrl, bucket, serviceRoleKey);
     try {
@@ -229,7 +216,6 @@ export async function uploadEncryptedFullDatabaseBackup(
     return {
       backupId: backup.backupId,
       objectPath,
-      metadataObjectPath,
       ciphertextBytes: backup.ciphertextBytes,
       plaintextBytes: backup.plaintextBytes,
       keyFingerprint: backup.keyFingerprint,
