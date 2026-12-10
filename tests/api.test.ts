@@ -825,8 +825,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
         new Response(
           JSON.stringify(
             verifyShouldSucceed
-              ? { status: 'success', data: { status: 'success', amount: 4500, tx_ref: 'BL-CHAPA-TEST-99' } }
-              : { status: 'pending', data: { status: 'pending', amount: 0, tx_ref: 'BL-CHAPA-TEST-99' } },
+              ? { status: 'success', data: { status: 'success', amount: 4500, currency: 'ETB', tx_ref: 'BL-CHAPA-TEST-99' } }
+              : { status: 'pending', data: { status: 'pending', amount: 0, currency: 'ETB', tx_ref: 'BL-CHAPA-TEST-99' } },
           ),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )) as typeof fetch;
