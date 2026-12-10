@@ -15,7 +15,10 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -243,7 +246,10 @@ export default function App() {
       } catch {
         // Proceed with defaults if storage is unavailable
       } finally {
-        if (mounted) setHydrated(true);
+        if (mounted) {
+          setHydrated(true);
+          SplashScreen.hideAsync().catch(() => {});
+        }
       }
     })();
     return () => {
@@ -282,6 +288,12 @@ export default function App() {
   }, []);
 
   useEffect(() => { if (!isLoading) return; const t = setTimeout(() => setIsLoading(false), 4000); return () => clearTimeout(t); }, [isLoading, reloadKey]);
+  useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => setIsLoading(false), 3500);
+    return () => clearTimeout(timer);
+  }, [isLoading, reloadKey]);
+
   const triggerReload = useCallback((nextUrl?: string) => {
     if (nextUrl) {
       setActiveUrl(nextUrl);
@@ -567,6 +579,9 @@ export default function App() {
               allowsInlineMediaPlayback
               allowsBackForwardNavigationGestures
               pullToRefreshEnabled
+              setBuiltInZoomControls={false}
+              setDisplayZoomControls={false}
+              scalesPageToFit={false}
               mixedContentMode="compatibility"
               setSupportMultipleWindows={false}
               onShouldStartLoadWithRequest={handleShouldStartLoad}
