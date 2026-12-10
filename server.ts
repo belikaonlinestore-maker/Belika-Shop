@@ -215,16 +215,19 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
   const deriveSupabaseRestUrl = () => {
-    const raw = (process.env.SUPABASE_URL || process.env.R2_ENDPOINT || '').trim();
-    if (raw) {
-      return raw
+    const explicit = (process.env.SUPABASE_URL || '').trim();
+    if (explicit && !/^https:\/\/supabase\.co\/?$/i.test(explicit)) {
+      return explicit
         .replace(/\.storage\.supabase\.co/i, '.supabase.co')
         .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
         .replace(/\/s3\/?$/i, '')
         .replace(/\/+$/, '');
     }
+    const pubUrl = (process.env.R2_PUBLIC_URL || '').trim();
+    const refMatch = pubUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
     const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
-    return accountId ? `https://${accountId}.supabase.co` : '';
+    const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(accountId) ? accountId : 'wjxbuazbuluzwptoecbg');
+    return `https://${projectRef}.supabase.co`;
   };
   const supabaseBackupUrl = deriveSupabaseRestUrl();
   const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.R2_SECRET_ACCESS_KEY || '').trim();
