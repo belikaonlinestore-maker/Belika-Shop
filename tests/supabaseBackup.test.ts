@@ -45,13 +45,12 @@ describe('Supabase encrypted full-database backup', () => {
     });
 
     expect(result.objectPath).toMatch(/^state\/backups\/belika-backup-.*\.sqlite\.enc$/);
-    expect(result.metadataObjectPath).toBe(`${result.objectPath}.meta.json`);
     expect(result.ciphertextBytes).toBeGreaterThan(0);
     expect(result.plaintextBytes).toBeGreaterThan(0);
     expect(result.keyFingerprint).toMatch(/^[a-f0-9]{12}$/);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    const [archiveCall, metadataCall] = fetchMock.mock.calls;
+    const [archiveCall] = fetchMock.mock.calls;
     expect(String(archiveCall[0])).toBe(
       `https://example.supabase.co/storage/v1/object/belika-media/${result.objectPath}`,
     );
@@ -59,8 +58,6 @@ describe('Supabase encrypted full-database backup', () => {
     expect(new Headers(archiveCall[1]?.headers).get('x-upsert')).toBe('true');
     expect(new Headers(archiveCall[1]?.headers).get('content-type')).toBe('application/octet-stream');
     expect(Buffer.isBuffer(archiveCall[1]?.body)).toBe(true);
-    expect(String(metadataCall[0])).toContain(result.metadataObjectPath);
-    expect(new Headers(metadataCall[1]?.headers).get('content-type')).toBe('application/json');
 
     const uploadedCiphertext = archiveCall[1]?.body as Buffer;
     expect(uploadedCiphertext.subarray(0, 8).toString('ascii')).toBe('BELIKAB1');
@@ -74,13 +71,13 @@ describe('Supabase encrypted full-database backup', () => {
       const url = String(input);
       if (url.includes('/object/list/')) {
         return new Response(JSON.stringify([
-          { name: 'expired.sqlite.enc', created_at: expiredCreatedAt },
+          { name: 'retained-minimum.sqlite.enc', created_at: expiredCreatedAt },
+          { name: 'expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
         ]), { status: 200 });
       }
       if (init?.method === 'DELETE') {
         const body = JSON.parse(String(init.body)) as { prefixes: string[] };
         expect(body.prefixes).toContain('state/backups/expired.sqlite.enc');
-        expect(body.prefixes).toContain('state/backups/expired.sqlite.enc.meta.json');
         return new Response(null, { status: 200 });
       }
       return new Response(null, { status: 200 });
@@ -96,8 +93,8 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(fetchMock.mock.calls[3]?.[1]?.method).toBe('DELETE');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe('DELETE');
   });
 
   it('fails closed when Supabase rejects the encrypted archive upload', async () => {
