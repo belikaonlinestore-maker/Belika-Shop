@@ -31,7 +31,7 @@ describe('Supabase encrypted full-database backup', () => {
     fs.rmSync(rootDir, { recursive: true, force: true });
   });
 
-  it('uploads a locally verified encrypted SQLite archive and its metadata sidecar', async () => {
+  it('uploads a locally verified encrypted SQLite archive without uploading its metadata', async () => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/') ? new Response('[]', { status: 200 }) : new Response(null, { status: 200 }));
     const result = await uploadEncryptedFullDatabaseBackup({
       dbPath,
