@@ -357,13 +357,13 @@ export default function App() {
     const onUrl = (raw: string | null) => {
       if (!raw || !raw.toLowerCase().startsWith('belika://')) return;
       const p = raw.replace(/^belika:\/\//i, '').replace(/^\/+/, '');
-      const b = (storeUrl || DEFAULT_WEB_URL).replace(/\/+$/, '');
+      const b = (activeUrl || DEFAULT_WEB_URL).replace(/\/+$/, '');
       triggerReload(p ? `${b}/${p}` : b);
     };
     Linking.getInitialURL().then(onUrl).catch(() => {});
     const sub = Linking.addEventListener('url', (ev) => onUrl(ev.url));
     return () => sub.remove();
-  }, [storeUrl, triggerReload]);
+  }, [activeUrl, triggerReload]);
 
   const isDraftPlainHttp = draftUrl.trim().toLowerCase().startsWith('http://');
 
