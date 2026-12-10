@@ -665,8 +665,18 @@ export async function createApp(options: CreateAppOptions = {}) {
     fs.existsSync(resolveDefaultKeyFilePath()),
   );
 
+  let fullBackupDebounceTimer: NodeJS.Timeout | null = null;
   const queueEncryptedFullDatabaseBackup = async (reason: string) => {
     if (!supabaseBackupUrl || !supabaseBackupKey) return;
+    if (reason !== 'server-startup' && !reason.startsWith('scheduled-') && reason !== 'coalesced-data-change') {
+      if (fullBackupDebounceTimer) clearTimeout(fullBackupDebounceTimer);
+      fullBackupDebounceTimer = setTimeout(() => {
+        fullBackupDebounceTimer = null;
+        void queueEncryptedFullDatabaseBackup('debounced-data-change');
+      }, 10 * 60 * 1000);
+      fullBackupDebounceTimer.unref?.();
+      return;
+    }
     if (!hasBackupEncryptionKey) {
       if (!fullDbBackupKeyWarningShown) {
         console.warn('[cloud-backup] Full database backup is disabled: configure BELIKA_BACKUP_KEY or BELIKA_BACKUP_KEY_FILE. The encryption key is never uploaded.');
@@ -704,6 +714,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   let cachedCatalogRows: Array<Record<string, unknown>> | null = null;
 
   const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
+    void queueEncryptedFullDatabaseBackup('catalog-change');
     const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
@@ -722,7 +733,6 @@ export async function createApp(options: CreateAppOptions = {}) {
       if (!catalogResp.ok) {
         throw new Error(`Catalog backup upload failed with HTTP ${catalogResp.status}.`);
       }
-      void queueEncryptedFullDatabaseBackup('catalog-change');
     } catch (err) {
       console.warn('[cloud-backup] Catalog JSON backup failed:', err instanceof Error ? err.message : String(err));
     }
@@ -5629,8 +5639,8 @@ export async function createApp(options: CreateAppOptions = {}) {
   if (supabaseBackupUrl && supabaseBackupKey) {
     void queueEncryptedFullDatabaseBackup('server-startup');
     const fullBackupTimer = setInterval(() => {
-      void queueEncryptedFullDatabaseBackup('scheduled-six-hour-backup');
-    }, 6 * 60 * 60 * 1000);
+      void queueEncryptedFullDatabaseBackup('scheduled-daily-backup');
+    }, 24 * 60 * 60 * 1000);
     fullBackupTimer.unref?.();
   }
 
