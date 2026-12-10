@@ -680,9 +680,6 @@ export async function createApp(options: CreateAppOptions = {}) {
   let fullDbBackupInFlight = false;
   let fullDbBackupPending = false;
   let fullDbBackupKeyWarningShown = false;
-  const supabaseBackupUrl = (process.env.SUPABASE_URL || '').trim();
-  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
   const hasBackupEncryptionKey = Boolean(
     process.env.BELIKA_BACKUP_KEY?.trim() ||
     fs.existsSync(resolveDefaultKeyFilePath()),
