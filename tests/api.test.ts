@@ -1086,7 +1086,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     const zippedAppJson = JSON.parse(await expoZip.file('app.json')!.async('string'));
     expect(zippedAppJson.expo.name).toBe('Belika');
     expect(zippedAppJson.expo.icon).toBe('./assets/icon.png');
-    expect(zippedAppJson.expo.splash.image).toBe('./assets/logo.png');
+    const splashPlugin = (zippedAppJson.expo.plugins || []).find((entry: unknown) => Array.isArray(entry) && entry[0] === 'expo-splash-screen');
+    expect(splashPlugin?.[1]?.image).toBe('./assets/logo.png');
     expect(zippedAppJson.expo.android.adaptiveIcon.foregroundImage).toBe('./assets/adaptive-icon.png');
     expect(zippedAppJson.expo.android.adaptiveIcon.backgroundColor).toBe('#FFFFFF');
     expect(expoZip.file('src/domain.ts')).toBeFalsy();

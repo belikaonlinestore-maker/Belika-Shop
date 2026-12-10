@@ -214,8 +214,20 @@ export async function createApp(options: CreateAppOptions = {}) {
   };
 
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
-  const supabaseBackupUrl = (process.env.SUPABASE_URL || '').trim();
-  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const deriveSupabaseRestUrl = () => {
+    const raw = (process.env.SUPABASE_URL || process.env.R2_ENDPOINT || '').trim();
+    if (raw) {
+      return raw
+        .replace(/\.storage\.supabase\.co/i, '.supabase.co')
+        .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
+        .replace(/\/s3\/?$/i, '')
+        .replace(/\/+$/, '');
+    }
+    const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
+    return accountId ? `https://${accountId}.supabase.co` : '';
+  };
+  const supabaseBackupUrl = deriveSupabaseRestUrl();
+  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.R2_SECRET_ACCESS_KEY || '').trim();
   const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
   let fullDbBackupKeyWarningShown = false;
   const hasBackupEncryptionKey = Boolean(
@@ -744,7 +756,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
     void queueEncryptedFullDatabaseBackup('catalog-change');
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
+    const baseUrl = deriveSupabaseRestUrl();
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
