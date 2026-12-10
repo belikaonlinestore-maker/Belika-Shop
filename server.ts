@@ -24,7 +24,7 @@ import {
 } from './serverDb.ts';
 import { BelikaMediaStore } from './serverMedia.ts';
 import { resolveDefaultKeyFilePath } from './serverBackup.ts';
-import { uploadEncryptedFullDatabaseBackup } from './serverSupabaseBackup.ts';
+import { restoreLatestEncryptedDatabaseBackupFromSupabase, uploadEncryptedFullDatabaseBackup } from './serverSupabaseBackup.ts';
 import {
   buildBoutiqueEmailHtml,
   buildOtpEmailHtml,
@@ -214,6 +214,29 @@ export async function createApp(options: CreateAppOptions = {}) {
   };
 
   const resolvedDbPath = options.dbPath ?? (process.env.BELIKA_DB_PATH?.trim() || undefined);
+  const supabaseBackupUrl = (process.env.SUPABASE_URL || '').trim();
+  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
+  if (supabaseBackupUrl && supabaseBackupKey) {
+    try {
+      const recovery = await restoreLatestEncryptedDatabaseBackupFromSupabase({
+        projectRoot: __dirname,
+        dbPath: resolvedDbPath,
+        supabaseUrl: supabaseBackupUrl,
+        serviceRoleKey: supabaseBackupKey,
+        bucket: supabaseBackupBucket,
+        keyFile: resolveDefaultKeyFilePath(),
+      });
+      if (recovery.restored) {
+        console.info('[cloud-backup] Restored fresh local SQLite from Supabase:', recovery.backupFileName);
+      } else if (recovery.reason === 'no-cloud-backup') {
+        console.info('[cloud-backup] No remote database snapshot exists yet; starting with a fresh BELIKA database.');
+      }
+    } catch (err) {
+      console.error('[cloud-backup] Cold-start database restore failed; refusing to start with an empty database:', err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  }
   const db = new BelikaStoreDatabase(__dirname, DEFAULT_SERVER_BRANCHES, STORE_DATA_FILE, resolvedDbPath);
   const mediaStore = new BelikaMediaStore(__dirname);
 
