@@ -342,7 +342,7 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   });
 
   return {
-    restored: restored.restored,
+    restored: true,
     backupFileName: latest.name,
     backupId: restored.backupId,
     targetDbPath: dbPaths.dbPath,
