@@ -8,8 +8,6 @@
     "jsx": "react-native",
     "moduleResolution": "bundler",
     "allowJs": true,
-    "esModuleInterop": true,
-    "resolveJsonModule": true,
     "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
@@ -23,5 +21,6 @@
   ],
   "exclude": [
     "node_modules"
-  ]
+  ],
+  "extends": "expo/tsconfig.base"
 }
