@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -454,7 +454,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({
         name: 'Evening Linen',
-        nameAm: 'የምሽት ሊነን',
+        nameAm: 'á‹¨áˆáˆ½á‰µ áˆŠáŠáŠ•',
         department: 'Women',
         subcategories: ['Kaftans'],
       });
@@ -597,11 +597,11 @@ describe('Belika Store API security, checkout, payment verification, and stock l
             department: 'Women', // must be clamped to Men
             category: 'Outerwear',
             name: 'Tailored Men Linen Blazer',
-            nameAm: 'የወንዶች ሊነን ኮት',
+            nameAm: 'á‹¨á‹ˆáŠ•á‹¶á‰½ áˆŠáŠáŠ• áŠ®á‰µ',
             price: 6200,
-            sizes: 'M–XL',
+            sizes: 'Mâ€“XL',
             sizeGuidance: 'Tailored fit',
-            sizeGuidanceAm: 'መደበኛ መጠን',
+            sizeGuidanceAm: 'áˆ˜á‹°á‰ áŠ› áˆ˜áŒ áŠ•',
             tint: '#ECE7DF',
             status: 'published',
             approvalStatus: 'approved', // server must downgrade to pending_approval
@@ -977,7 +977,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       },
       'en',
     );
-    expect(withShopLines.secondaryLine).toBe('Shop No. 204 · Jemo, Addis Ababa');
+    expect(withShopLines.secondaryLine).toBe('Shop No. 204 Â· Jemo, Addis Ababa');
 
     const ownerToken = await claimOwner();
     const updatedBranches = {
@@ -1268,7 +1268,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     );
     expect(mdRes.status).toBe(200);
     expect(mdRes.headers['content-type']).toContain('text/markdown');
-    expect(mdRes.text).toContain('# BELIKA — PROJECT AUDIT & UPGRADE CENTER');
+    expect(mdRes.text).toContain('# BELIKA â€” PROJECT AUDIT & UPGRADE CENTER');
     expect(mdRes.text).toContain('## 9. Prioritized Master Upgrade Roadmap');
 
     // Single-use ticket cannot be reused
@@ -2609,7 +2609,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
             value: 15,
             expiresAt: '2020-01-01',
             label: 'Expired Promo',
-            labelAm: 'ጊዜው ያለፈበት',
+            labelAm: 'áŒŠá‹œá‹ á‹«áˆˆáˆá‰ á‰µ',
             active: true,
           },
           {
@@ -2621,7 +2621,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
             maxUses: 2,
             perCustomerLimit: 1,
             label: 'ETB 500 Off Limited',
-            labelAm: '500 ብር ቅናሽ',
+            labelAm: '500 á‰¥áˆ­ á‰…áŠ“áˆ½',
             active: true,
           },
         ],
@@ -3777,7 +3777,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       const tinyPng = fs.readFileSync(path.join(root, 'public/pwa-192x192.png'));
       const res = await store.storeDataUrl(`data:image/png;base64,${tinyPng.toString('base64')}`);
       expect(res.ok).toBe(true);
-      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\\.supabase\.co\/storage\/v1\/(?:object|s3)\/belika-media\/products\/[a-f0-9]{64}\.png$/);
+      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\.supabase\.co\/storage\/v1\/(?:object|s3)\/belika-media\/products\/[a-f0-9]{64}\.png$/);
       expect(capturedAuth).toMatch(/aws4_request|Bearer secretkey123/);
     } finally {
       global.fetch = originalFetch;
