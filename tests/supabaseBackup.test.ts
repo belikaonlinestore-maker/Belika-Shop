@@ -186,6 +186,7 @@ describe('Supabase encrypted full-database backup', () => {
     });
 
     expect(restored.restored).toBe(true);
+    if (!restored.restored) throw new Error('Expected the cloud backup to be restored.');
     expect(restored.backupFileName).toBe(path.basename(sourceBackup.objectPath));
     expect(fs.existsSync(targetDbPath)).toBe(true);
     const reopened = new BelikaStoreDatabase(path.dirname(targetDbPath), defaultBranches, undefined, targetDbPath);
@@ -204,6 +205,7 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
     expect(restored.restored).toBe(false);
+    if (restored.restored) throw new Error('An existing local database must not be replaced.');
     expect(restored.reason).toBe('database-not-fresh');
     expect(fetchMock).not.toHaveBeenCalled();
   });
