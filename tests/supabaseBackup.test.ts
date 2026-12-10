@@ -86,8 +86,8 @@ describe('Supabase encrypted full-database backup', () => {
       if (url.includes('/object/list/')) {
         return new Response(JSON.stringify([
           { name: uploadedArchiveName, created_at: new Date().toISOString() },
-          { name: 'retained-minimum.sqlite.enc', created_at: retainedMinimumCreatedAt },
-          { name: 'expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
+          { name: 'belika-backup-retained-minimum.sqlite.enc', created_at: retainedMinimumCreatedAt },
+          { name: 'belika-backup-expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
         ]), { status: 200 });
       }
       if (url.includes('/state/backups/') && init?.method === 'POST') {
@@ -95,7 +95,7 @@ describe('Supabase encrypted full-database backup', () => {
       }
       if (init?.method === 'DELETE') {
         const body = JSON.parse(String(init.body)) as { prefixes: string[] };
-        expect(body.prefixes).toContain('state/backups/expired.sqlite.enc');
+        expect(body.prefixes).toContain('state/backups/belika-backup-expired.sqlite.enc');
         return new Response(null, { status: 200 });
       }
       return new Response(null, { status: 200 });
