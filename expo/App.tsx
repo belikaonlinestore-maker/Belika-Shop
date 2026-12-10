@@ -204,7 +204,7 @@ function openExternalSafely(url: string): void {
 }
 
 const ENV_WEB_URL = sanitizeStoreUrl(process.env.EXPO_PUBLIC_WEB_URL);
-const DEFAULT_WEB_URL = ENV_WEB_URL || PRODUCTION_URL;
+const DEFAULT_WEB_URL = ENV_WEB_URL || SHARED_PREVIEW_URL;
 
 export default function App() {
   const webViewRef = useRef<any>(null);
@@ -233,7 +233,7 @@ export default function App() {
         ]);
         if (!mounted) return;
         const validSaved = sanitizeStoreUrl(savedUrl);
-        if (validSaved) {
+        if (validSaved && !validSaved.includes('ai.studio')) {
           setActiveUrl(validSaved);
           setDraftUrl(validSaved);
         }
@@ -281,6 +281,7 @@ export default function App() {
     AsyncStorage.setItem(STORAGE_KEY_LANG, next).catch(() => {});
   }, []);
 
+  useEffect(() => { if (!isLoading) return; const t = setTimeout(() => setIsLoading(false), 4000); return () => clearTimeout(t); }, [isLoading, reloadKey]);
   const triggerReload = useCallback((nextUrl?: string) => {
     if (nextUrl) {
       setActiveUrl(nextUrl);
