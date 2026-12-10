@@ -32,7 +32,7 @@ describe('Supabase encrypted full-database backup', () => {
   });
 
   it('uploads a locally verified encrypted SQLite archive and its metadata sidecar', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
+    const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/') ? new Response('[]', { status: 200 }) : new Response(null, { status: 200 }));
     const result = await uploadEncryptedFullDatabaseBackup({
       dbPath,
       projectRoot,
@@ -49,7 +49,7 @@ describe('Supabase encrypted full-database backup', () => {
     expect(result.ciphertextBytes).toBeGreaterThan(0);
     expect(result.plaintextBytes).toBeGreaterThan(0);
     expect(result.keyFingerprint).toMatch(/^[a-f0-9]{12}$/);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
 
     const [archiveCall, metadataCall] = fetchMock.mock.calls;
     expect(String(archiveCall[0])).toBe(
@@ -66,6 +66,38 @@ describe('Supabase encrypted full-database backup', () => {
     expect(uploadedCiphertext.subarray(0, 8).toString('ascii')).toBe('BELIKAB1');
     expect(uploadedCiphertext.includes(Buffer.from('encrypted-backup-test'))).toBe(false);
     expect(fs.existsSync(path.join(backupDir, path.basename(result.objectPath)))).toBe(true);
+  });
+
+  it('removes expired remote archives while preserving the current backup', async () => {
+    const expiredCreatedAt = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/object/list/')) {
+        return new Response(JSON.stringify([
+          { name: 'expired.sqlite.enc', created_at: expiredCreatedAt },
+        ]), { status: 200 });
+      }
+      if (init?.method === 'DELETE') {
+        const body = JSON.parse(String(init.body)) as { prefixes: string[] };
+        expect(body.prefixes).toContain('state/backups/expired.sqlite.enc');
+        expect(body.prefixes).toContain('state/backups/expired.sqlite.enc.meta.json');
+        return new Response(null, { status: 200 });
+      }
+      return new Response(null, { status: 200 });
+    });
+
+    await uploadEncryptedFullDatabaseBackup({
+      dbPath,
+      projectRoot,
+      backupDir,
+      keyFile,
+      supabaseUrl: 'https://example.supabase.co',
+      serviceRoleKey: 'test-service-role-key',
+      fetchImpl: fetchMock,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3]?.[1]?.method).toBe('DELETE');
   });
 
   it('fails closed when Supabase rejects the encrypted archive upload', async () => {
