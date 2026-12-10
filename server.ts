@@ -217,24 +217,38 @@ export async function createApp(options: CreateAppOptions = {}) {
   const supabaseBackupUrl = (process.env.SUPABASE_URL || '').trim();
   const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
+  let fullDbBackupKeyWarningShown = false;
+  const hasBackupEncryptionKey = Boolean(
+    process.env.BELIKA_BACKUP_KEY?.trim() ||
+    fs.existsSync(resolveDefaultKeyFilePath()),
+  );
   if (supabaseBackupUrl && supabaseBackupKey) {
-    try {
-      const recovery = await restoreLatestEncryptedDatabaseBackupFromSupabase({
-        projectRoot: __dirname,
-        dbPath: resolvedDbPath,
-        supabaseUrl: supabaseBackupUrl,
-        serviceRoleKey: supabaseBackupKey,
-        bucket: supabaseBackupBucket,
-        keyFile: resolveDefaultKeyFilePath(),
-      });
-      if (recovery.restored) {
-        console.info('[cloud-backup] Restored fresh local SQLite from Supabase:', recovery.backupFileName);
-      } else if (recovery.reason === 'no-cloud-backup') {
-        console.info('[cloud-backup] No remote database snapshot exists yet; starting with a fresh BELIKA database.');
+    if (!hasBackupEncryptionKey) {
+      console.warn('[cloud-backup] Cold-start encrypted database restore skipped: configure BELIKA_BACKUP_KEY or BELIKA_BACKUP_KEY_FILE. The encryption key is never uploaded.');
+      fullDbBackupKeyWarningShown = true;
+    } else {
+      try {
+        const recovery = await restoreLatestEncryptedDatabaseBackupFromSupabase({
+          projectRoot: __dirname,
+          dbPath: resolvedDbPath,
+          supabaseUrl: supabaseBackupUrl,
+          serviceRoleKey: supabaseBackupKey,
+          bucket: supabaseBackupBucket,
+          keyFile: resolveDefaultKeyFilePath(),
+        });
+        if (recovery.restored) {
+          console.info('[cloud-backup] Restored fresh local SQLite from Supabase:', recovery.backupFileName);
+        } else if (recovery.reason === 'no-cloud-backup') {
+          console.info('[cloud-backup] No remote database snapshot exists yet; starting with a fresh BELIKA database.');
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (process.env.BELIKA_STRICT_CLOUD_BACKUP_RESTORE === 'true') {
+          console.error('[cloud-backup] Cold-start database restore failed; refusing to start with an empty database:', message);
+          throw err;
+        }
+        console.warn('[cloud-backup] Cold-start encrypted database restore failed; continuing startup with fallback/fresh SQLite:', message);
       }
-    } catch (err) {
-      console.error('[cloud-backup] Cold-start database restore failed; refusing to start with an empty database:', err instanceof Error ? err.message : String(err));
-      // Non-fatal: continue startup with fallback catalog/state restore if encrypted backup is unavailable yet
     }
   }
   const db = new BelikaStoreDatabase(__dirname, DEFAULT_SERVER_BRANCHES, STORE_DATA_FILE, resolvedDbPath);
@@ -679,11 +693,6 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   let fullDbBackupInFlight = false;
   let fullDbBackupPending = false;
-  let fullDbBackupKeyWarningShown = false;
-  const hasBackupEncryptionKey = Boolean(
-    process.env.BELIKA_BACKUP_KEY?.trim() ||
-    fs.existsSync(resolveDefaultKeyFilePath()),
-  );
 
   let fullBackupDebounceTimer: NodeJS.Timeout | null = null;
   const queueEncryptedFullDatabaseBackup = async (reason: string) => {
@@ -720,7 +729,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
       console.info('[cloud-backup] Encrypted full database backup uploaded:', result.objectPath, result.ciphertextBytes, 'bytes');
     } catch (err) {
-      console.error('[cloud-backup] Encrypted full database backup failed:', err instanceof Error ? err.message : String(err));
+      console.warn('[cloud-backup] Encrypted full database backup deferred (local encrypted snapshot saved):', err instanceof Error ? err.message : String(err));
     } finally {
       fullDbBackupInFlight = false;
       if (fullDbBackupPending) {
@@ -735,13 +744,14 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
     void queueEncryptedFullDatabaseBackup('catalog-change');
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
     try {
       const catalogResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: `Bearer ${secretKey}`,
           apikey: secretKey,
@@ -763,7 +773,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (storeSyncInFlight) { storeSyncPending = true; return; }
     storeSyncInFlight = true;
 
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
@@ -775,6 +785,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       };
       const stateResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: `Bearer ${secretKey}`,
           apikey: secretKey,
@@ -815,12 +826,13 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   // Restore Orders, Accounts & Branches from Supabase if local orders table is empty on cold start
   if (db.getOrders(1).length === 0 || (typeof (db as any).getAllAccounts === "function" && (db as any).getAllAccounts().length <= 1)) {
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (baseUrl && secretKey) {
       try {
         const sr = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json?t=${Date.now()}`, {
+          signal: AbortSignal.timeout(5_000),
           headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
         });
         if (sr.ok) {
@@ -846,7 +858,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   // Restore catalog from Supabase backup on cold start BEFORE seeding defaults
   if (!Array.isArray(db.getProducts())) {
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
@@ -854,6 +866,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (baseUrl && secretKey) {
       try {
         const r = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json?t=${Date.now()}`, {
+          signal: AbortSignal.timeout(5_000),
           headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
         });
         if (r.ok) {
@@ -871,7 +884,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     if (!restoredFromCloud && publicBase) {
       try {
-        const r = await fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`);
+        const r = await fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`, {
+          signal: AbortSignal.timeout(5_000),
+        });
         if (r.ok) {
           const cloudItems = await r.json();
           if (Array.isArray(cloudItems) && cloudItems.length > 0) {
@@ -5717,5 +5732,8 @@ const isEntryPoint =
   path.resolve(process.argv[1]) === __filename;
 
 if (isEntryPoint) {
-  void startServer();
+  startServer().catch((err) => {
+    console.error('[belika:server] Fatal startup error:', err);
+    process.exit(1);
+  });
 }

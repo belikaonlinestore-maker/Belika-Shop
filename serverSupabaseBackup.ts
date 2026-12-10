@@ -45,11 +45,47 @@ export type RestoreLatestSupabaseBackupResult =
   | { restored: false; reason: 'database-not-fresh' | 'no-cloud-backup' | 'not-configured'; targetDbPath: string };
 
 function normalizeSupabaseUrl(value: string): string {
-  const url = value.trim().replace(/\/+$/, '');
+  const url = value
+    .trim()
+    .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
+    .replace(/\/+$/, '');
   if (!/^https:\/\//i.test(url)) {
     throw new Error('SUPABASE_URL must be an HTTPS project URL.');
   }
   return url;
+}
+
+function formatFetchError(err: unknown): Error {
+  if (!(err instanceof Error)) {
+    return new Error(String(err));
+  }
+  const cause = (err as Error & { cause?: unknown }).cause;
+  let causeDetail = '';
+  if (cause instanceof Error) {
+    const code = (cause as Error & { code?: string }).code;
+    causeDetail = [code, cause.message].filter(Boolean).join(': ');
+  } else if (cause && typeof cause === 'object') {
+    const c = cause as { code?: string; message?: string };
+    causeDetail = [c.code, c.message].filter(Boolean).join(': ');
+  } else if (cause !== undefined) {
+    causeDetail = String(cause);
+  }
+  if (!causeDetail || err.message.includes(causeDetail)) {
+    return err;
+  }
+  return new Error(`${err.message} (${causeDetail})`);
+}
+
+async function fetchWithTimeoutDetail(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (err) {
+    throw formatFetchError(err);
+  }
 }
 
 async function uploadObject(
@@ -59,17 +95,38 @@ async function uploadObject(
   body: Buffer,
   contentType: string,
 ): Promise<void> {
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${serviceRoleKey}`,
-      apikey: serviceRoleKey,
-      'Content-Type': contentType,
-      'x-upsert': 'true',
-      'Cache-Control': 'no-store',
-    },
-    body: body as unknown as BodyInit,
-  });
+  const maxAttempts = fetchImpl === fetch ? 2 : 1;
+  let response: Response | null = null;
+  let lastNetworkErr: Error | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          'Content-Type': contentType,
+          'x-upsert': 'true',
+          'Cache-Control': 'no-store',
+        },
+        body: body as unknown as BodyInit,
+      });
+      lastNetworkErr = null;
+      break;
+    } catch (err) {
+      lastNetworkErr = formatFetchError(err);
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    }
+  }
+
+  if (lastNetworkErr || !response) {
+    throw lastNetworkErr ?? new Error('Supabase Storage upload failed before receiving a response.');
+  }
+
   if (!response.ok) {
     let detail = '';
     try {
@@ -92,6 +149,7 @@ async function pruneSupabaseBackupHistory(
       `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: `Bearer ${serviceRoleKey}`,
           apikey: serviceRoleKey,
@@ -160,6 +218,7 @@ async function pruneSupabaseBackupHistory(
         `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`,
         {
           method: 'DELETE',
+          signal: AbortSignal.timeout(10_000),
           headers: {
             Authorization: `Bearer ${serviceRoleKey}`,
             apikey: serviceRoleKey,
@@ -274,10 +333,12 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   const fetchImpl = options.fetchImpl || fetch;
 
-  const listResponse = await fetchImpl(
+  const listResponse = await fetchWithTimeoutDetail(
+    fetchImpl,
     `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
     {
       method: 'POST',
+      signal: AbortSignal.timeout(6_000),
       headers: {
         Authorization: `Bearer ${serviceRoleKey}`,
         apikey: serviceRoleKey,
@@ -307,10 +368,12 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   }
 
   const objectPath = `state/backups/${latest.name}`;
-  const downloadResponse = await fetchImpl(
+  const downloadResponse = await fetchWithTimeoutDetail(
+    fetchImpl,
     `${supabaseUrl}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${objectPath.split('/').map(encodeURIComponent).join('/')}`,
     {
       method: 'GET',
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${serviceRoleKey}`,
         apikey: serviceRoleKey,

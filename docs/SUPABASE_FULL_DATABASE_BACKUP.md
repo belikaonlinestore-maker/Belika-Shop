@@ -28,7 +28,7 @@ When both Supabase credentials and a backup encryption key are configured, BELIK
 2. Schedules another backup every 24 hours.
 3. Coalesces catalog and store-state changes into a backup 10 minutes after the latest change.
 4. Before opening SQLite on startup, checks whether the local SQLite database and its WAL/SHM files are absent or empty. If so, it downloads the newest encrypted archive from `state/backups/`, verifies/decrypts it, runs the existing isolated restore validation, and restores it before BELIKA initializes the database. Existing non-empty local databases are never replaced by this automatic path.
-5. If a configured cloud restore fails, server startup stops rather than silently launching an empty store.
+5. If a configured cloud restore fails (or no backup key is configured), the error/warning is logged and startup continues with fallback/fresh SQLite so health checks pass unless `BELIKA_STRICT_CLOUD_BACKUP_RESTORE=true` is set.
 6. Keeps a minimum of the newest two remote archives, up to 14 daily restore points, and up to four weekly restore points. The same retention policy is applied to local encrypted archives.
 
 Objects are stored under `state/backups/` in the configured bucket. Existing `state/catalog.json` and `state/store-state.json` behavior remains separate.

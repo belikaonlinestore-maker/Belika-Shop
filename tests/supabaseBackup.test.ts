@@ -209,4 +209,94 @@ describe('Supabase encrypted full-database backup', () => {
     expect(restored.reason).toBe('database-not-fresh');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('starts the HTTP app cleanly when Supabase env is set without a backup key or with a failing endpoint', async () => {
+    const request = (await import('supertest')).default;
+    const { createApp } = await import('../server.ts');
+
+    const envKeys = [
+      'SUPABASE_URL',
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'BELIKA_BACKUP_KEY',
+      'BELIKA_BACKUP_KEY_FILE',
+      'BELIKA_STRICT_CLOUD_BACKUP_RESTORE',
+      'R2_ENDPOINT',
+      'R2_SECRET_ACCESS_KEY',
+      'R2_PUBLIC_URL',
+    ] as const;
+    const prevEnv: Partial<Record<(typeof envKeys)[number], string | undefined>> = {};
+    for (const k of envKeys) prevEnv[k] = process.env[k];
+
+    try {
+      process.env.SUPABASE_URL = 'https://unreachable-supabase.invalid';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake-service-role-key';
+      delete process.env.BELIKA_BACKUP_KEY;
+      process.env.BELIKA_BACKUP_KEY_FILE = path.join(rootDir, 'missing.key');
+      delete process.env.BELIKA_STRICT_CLOUD_BACKUP_RESTORE;
+      delete process.env.R2_ENDPOINT;
+      delete process.env.R2_SECRET_ACCESS_KEY;
+      delete process.env.R2_PUBLIC_URL;
+
+      const freshDbPath = path.join(rootDir, 'startup-no-key', 'belika.db');
+      const { app, db } = await createApp({ dbPath: freshDbPath, attachVite: false });
+      try {
+        const healthRes = await request(app).get('/api/health');
+        expect(healthRes.status).toBe(200);
+        expect(healthRes.body.ok).toBe(true);
+      } finally {
+        db.close();
+      }
+
+      process.env.BELIKA_BACKUP_KEY = fs.readFileSync(keyFile, 'utf8').trim();
+      const freshDbPathWithKey = path.join(rootDir, 'startup-failing-endpoint', 'belika.db');
+      const { app: app2, db: db2 } = await createApp({ dbPath: freshDbPathWithKey, attachVite: false });
+      try {
+        const healthRes2 = await request(app2).get('/api/health');
+        expect(healthRes2.status).toBe(200);
+        expect(healthRes2.body.ok).toBe(true);
+      } finally {
+        db2.close();
+      }
+    } finally {
+      for (const k of envKeys) {
+        if (prevEnv[k] === undefined) delete process.env[k];
+        else process.env[k] = prevEnv[k];
+      }
+    }
+  });
+
+  it('normalizes Supabase S3 endpoint suffixes and preserves fetch cause details on network errors', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/')
+      ? new Response('[]', { status: 200 })
+      : new Response(null, { status: 200 }));
+    const result = await uploadEncryptedFullDatabaseBackup({
+      dbPath,
+      projectRoot,
+      backupDir,
+      keyFile,
+      supabaseUrl: 'https://example.supabase.co/storage/v1/s3/',
+      serviceRoleKey: 'test-service-role-key',
+      fetchImpl: fetchMock,
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      `https://example.supabase.co/storage/v1/object/belika-media/${result.objectPath}`,
+    );
+
+    const networkErr = new TypeError('fetch failed') as TypeError & { cause?: unknown };
+    networkErr.cause = Object.assign(new Error('getaddrinfo ENOTFOUND example.supabase.co'), { code: 'ENOTFOUND' });
+    const failingFetch = vi.fn<typeof fetch>(async () => {
+      throw networkErr;
+    });
+    await expect(
+      uploadEncryptedFullDatabaseBackup({
+        dbPath,
+        projectRoot,
+        backupDir,
+        keyFile,
+        supabaseUrl: 'https://example.supabase.co',
+        serviceRoleKey: 'test-service-role-key',
+        fetchImpl: failingFetch,
+      }),
+    ).rejects.toThrow(/ENOTFOUND/);
+  });
 });
