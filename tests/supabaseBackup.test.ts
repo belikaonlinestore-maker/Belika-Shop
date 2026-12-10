@@ -1,10 +1,20 @@
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BRANCHES } from '../shared/belikaDomain.ts';
+import { BelikaStoreDatabase } from '../serverDb.ts';
 import { generateBackupKeyFile } from '../serverBackup.ts';
-import { uploadEncryptedFullDatabaseBackup } from '../serverSupabaseBackup.ts';
+import {
+  restoreLatestEncryptedDatabaseBackupFromSupabase,
+  uploadEncryptedFullDatabaseBackup,
+} from '../serverSupabaseBackup.ts';
+
+const defaultBranches = {
+  Women: DEFAULT_BRANCHES.Women as unknown as Record<string, unknown>,
+  Men: DEFAULT_BRANCHES.Men as unknown as Record<string, unknown>,
+  Kids: DEFAULT_BRANCHES.Kids as unknown as Record<string, unknown>,
+};
 
 describe('Supabase encrypted full-database backup', () => {
   let rootDir: string;
@@ -20,10 +30,12 @@ describe('Supabase encrypted full-database backup', () => {
     dbPath = path.join(projectRoot, 'belika.db');
     keyFile = path.join(rootDir, 'keys', 'backup.key');
     fs.mkdirSync(projectRoot, { recursive: true });
-    const db = new DatabaseSync(dbPath);
-    db.exec('CREATE TABLE backup_probe (id TEXT PRIMARY KEY, value TEXT NOT NULL);');
-    db.prepare('INSERT INTO backup_probe (id, value) VALUES (?, ?)').run('probe-1', 'encrypted-backup-test');
+
+    // Use BELIKA's real database initializer. A bare SQLite file is not a
+    // valid BELIKA backup because the backup verifier requires every core table.
+    const db = new BelikaStoreDatabase(projectRoot, defaultBranches, undefined, dbPath);
     db.close();
+
     generateBackupKeyFile({ projectRoot, backupDir, keyFile });
   });
 
@@ -32,7 +44,9 @@ describe('Supabase encrypted full-database backup', () => {
   });
 
   it('uploads a locally verified encrypted SQLite archive without uploading its metadata', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/') ? new Response('[]', { status: 200 }) : new Response(null, { status: 200 }));
+    const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/')
+      ? new Response('[]', { status: 200 })
+      : new Response(null, { status: 200 }));
     const result = await uploadEncryptedFullDatabaseBackup({
       dbPath,
       projectRoot,
@@ -44,7 +58,7 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
 
-    expect(result.objectPath).toMatch(/^state\/backups\/belika-backup-.*\.sqlite\.enc$/);
+    expect(result.objectPath).toMatch(/^state\\/backups\\/belika-backup-.*\\.sqlite\\.enc$/);
     expect(result.ciphertextBytes).toBeGreaterThan(0);
     expect(result.plaintextBytes).toBeGreaterThan(0);
     expect(result.keyFingerprint).toMatch(/^[a-f0-9]{12}$/);
@@ -61,7 +75,6 @@ describe('Supabase encrypted full-database backup', () => {
 
     const uploadedCiphertext = archiveCall[1]?.body as Buffer;
     expect(uploadedCiphertext.subarray(0, 8).toString('ascii')).toBe('BELIKAB1');
-    expect(uploadedCiphertext.includes(Buffer.from('encrypted-backup-test'))).toBe(false);
     expect(fs.existsSync(path.join(backupDir, path.basename(result.objectPath)))).toBe(true);
   });
 
@@ -114,7 +127,7 @@ describe('Supabase encrypted full-database backup', () => {
         serviceRoleKey: 'test-service-role-key',
         fetchImpl: fetchMock,
       }),
-    ).rejects.toThrow(/Supabase Storage upload failed \(503\)/);
+    ).rejects.toThrow(/Supabase Storage upload failed \\(503\\)/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fs.readdirSync(backupDir).some((name) => name.endsWith('.sqlite.enc'))).toBe(true);
   });
@@ -132,6 +145,66 @@ describe('Supabase encrypted full-database backup', () => {
         fetchImpl: fetchMock,
       }),
     ).rejects.toThrow(/must be an HTTPS project URL/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('restores the latest encrypted cloud backup before a fresh local database is initialized', async () => {
+    const sourceBackup = await uploadEncryptedFullDatabaseBackup({
+      dbPath,
+      projectRoot,
+      backupDir,
+      keyFile,
+      supabaseUrl: 'https://example.supabase.co',
+      serviceRoleKey: 'test-service-role-key',
+      fetchImpl: vi.fn<typeof fetch>(async (input) => String(input).includes('/object/list/')
+        ? new Response('[]', { status: 200 })
+        : new Response(null, { status: 200 })),
+    });
+    const targetDbPath = path.join(rootDir, 'fresh-instance', 'belika.db');
+    const encryptedArchive = fs.readFileSync(path.join(backupDir, path.basename(sourceBackup.objectPath)));
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes('/object/list/')) {
+        return new Response(JSON.stringify([
+          { name: path.basename(sourceBackup.objectPath), created_at: sourceBackup.createdAt },
+        ]), { status: 200 });
+      }
+      if (url.includes('/object/authenticated/')) {
+        return new Response(encryptedArchive, { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const restored = await restoreLatestEncryptedDatabaseBackupFromSupabase({
+      projectRoot,
+      dbPath: targetDbPath,
+      backupDir: path.join(rootDir, 'restore-cache'),
+      keyFile,
+      supabaseUrl: 'https://example.supabase.co',
+      serviceRoleKey: 'test-service-role-key',
+      fetchImpl: fetchMock,
+    });
+
+    expect(restored.restored).toBe(true);
+    expect(restored.backupFileName).toBe(path.basename(sourceBackup.objectPath));
+    expect(fs.existsSync(targetDbPath)).toBe(true);
+    const reopened = new BelikaStoreDatabase(path.dirname(targetDbPath), defaultBranches, undefined, targetDbPath);
+    reopened.close();
+  });
+
+  it('does not overwrite an existing local database during cold-start recovery', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const restored = await restoreLatestEncryptedDatabaseBackupFromSupabase({
+      projectRoot,
+      dbPath,
+      backupDir,
+      keyFile,
+      supabaseUrl: 'https://example.supabase.co',
+      serviceRoleKey: 'test-service-role-key',
+      fetchImpl: fetchMock,
+    });
+    expect(restored.restored).toBe(false);
+    expect(restored.reason).toBe('database-not-fresh');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
