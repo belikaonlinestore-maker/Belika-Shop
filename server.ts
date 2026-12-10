@@ -702,7 +702,6 @@ export async function createApp(options: CreateAppOptions = {}) {
         body: JSON.stringify(statePayload),
       });
       if (!stateResp.ok) console.warn('[cloud-backup] store-state upload failed:', stateResp.status);
-      if (!stateResp.ok) console.warn('[cloud-backup] store-state upload failed:', stateResp.status);
     } catch {} finally {
       storeSyncInFlight = false;
       if (storeSyncPending) { storeSyncPending = false; void syncStoreStateBackupToCloud(); }
