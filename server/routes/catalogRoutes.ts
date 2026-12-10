@@ -734,24 +734,21 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     }
     const dept = String(target.department || 'Women');
     const branch = db.getBranches()[dept] || {};
-    const host = req.get('host') || '';
-    const proto = req.protocol || 'https';
-    const result = await publishProductToTelegramChannel({
-      product: target,
-      branch,
-      mediaStore,
-      publicOrigin: host ? `${proto}://${host}` : undefined,
-    });
+    const fwdHost = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+    const proto = String(req.header('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+    const publicOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (fwdHost ? `${proto}://${fwdHost}` : undefined);
+    const result = await publishProductToTelegramChannel({ product: target, branch, mediaStore, publicOrigin });
     if (!result.ok) {
       res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
       return;
     }
     res.json({
       ok: true,
+      channel: String((branch as Record<string, unknown>).name || 'Belika ' + dept),
       channelId: result.channelId,
       messageId: result.messageId,
       department: dept,
-      channel: branch.name || `Belika ${dept}`,
+
     });
   });
 

@@ -676,16 +676,20 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   };
 
+  let storeSyncInFlight = false, storeSyncPending = false;
   const syncStoreStateBackupToCloud = async () => {
+    if (storeSyncInFlight) { storeSyncPending = true; return; }
+    storeSyncInFlight = true;
+
     const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     if (!baseUrl || !secretKey) return;
     try {
       const statePayload = {
-        orders: db.getOrders(2000),
+        orders: db.getOrders(10000),
         branches: db.getBranches(),
-        accounts: ((db as any).listAccounts?.() || (db as any).listUsers?.() || []),
+        accounts: typeof (db as any).getAllAccounts === 'function' ? (db as any).getAllAccounts() : [],
       };
       await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
         method: 'POST',
@@ -697,7 +701,10 @@ export async function createApp(options: CreateAppOptions = {}) {
         },
         body: JSON.stringify(statePayload),
       });
-    } catch {}
+    } catch {} finally {
+      storeSyncInFlight = false;
+      if (storeSyncPending) { storeSyncPending = false; void syncStoreStateBackupToCloud(); }
+    }
   };
 
   const origUpsertOrder = db.upsertOrder.bind(db);
@@ -721,7 +728,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   }
 
   // Restore Orders, Accounts & Branches from Supabase if local orders table is empty on cold start
-  if (db.getOrders(1).length === 0) {
+  if (db.getOrders(1).length === 0 || (typeof (db as any).getAllAccounts === "function" && (db as any).getAllAccounts().length <= 1)) {
     const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
@@ -3253,8 +3260,6 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, messageId: sent.messageId });
   });
 
-  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, publicOrigin: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channel: String(branch.name || 'Belika ' + dept), channelId: pub.channelId, messageId: pub.messageId }); });
-
   app.post('/api/admin/telegram/sync-now', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) {
@@ -4575,9 +4580,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       const paidAmount = Number(verifyPayload?.data?.amount ?? NaN);
       const verifiedTxRef = String(verifyPayload?.data?.tx_ref ?? '').trim();
       const verifiedCurrency = verifyPayload?.data?.currency;
-      const currencyValid =
-        verifiedCurrency === undefined ||
-        String(verifiedCurrency).trim().toUpperCase() === 'ETB';
+      const currencyValid = String(verifiedCurrency ?? '').trim().toUpperCase() === 'ETB';
       const refMatches = verifiedTxRef.length === 0 ? false : verifiedTxRef === txRef;
       const exactAmountMatches =
         Number.isFinite(paidAmount) && Math.abs(paidAmount - verif.expectedAmount) <= 0.01;
@@ -4633,39 +4636,30 @@ export async function createApp(options: CreateAppOptions = {}) {
           freshOrder.paymentVerifiedBy = 'Chapa Webhook';
           if (freshOrder.status === 'requested') {
             const currentCatalog = db.getProducts() ?? catalogSnapshot;
-            const enoughStock = freshOrder.items.every((line) => {
-              const prod = currentCatalog.find((p) => p.id === line.productId);
-              const variants = Array.isArray((prod as { variants?: unknown[] } | undefined)?.variants)
-                ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants)
-                : [];
-              const variant = variants.find((v) => v.id === line.variantId);
-              return Boolean(variant && Number(variant.stock ?? 0) >= line.quantity);
+            const demandByVariant = new Map();
+            for (const line of freshOrder.items) {
+              const k = `${line.productId}::${line.variantId}`;
+              demandByVariant.set(k, (demandByVariant.get(k) ?? 0) + Number(line.quantity ?? 0));
+            }
+            const enoughStock = Array.from(demandByVariant.entries()).every(([k, qty]) => {
+              const [pid, vid] = k.split('::');
+              const prod = currentCatalog.find((p) => p.id === pid);
+              const vs = Array.isArray((prod as { variants?: unknown[] } | undefined)?.variants) ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants) : [];
+              const v = vs.find((x) => x.id === vid);
+              return Boolean(v && Number(v.stock ?? 0) >= qty);
             });
             if (enoughStock) {
               const updatedProducts = currentCatalog.map((prod) => {
-                const variants = Array.isArray((prod as { variants?: unknown[] }).variants)
-                  ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants)
-                  : null;
-                if (!variants) return prod;
+                const vs = Array.isArray((prod as { variants?: unknown[] }).variants) ? ((prod as { variants: Array<{ id?: string; stock?: number }> }).variants) : null;
+                if (!vs) return prod;
                 return {
                   ...prod,
-                  variants: variants.map((variant) => {
-                    const line = freshOrder.items.find(
-                      (item) => item.productId === prod.id && item.variantId === variant.id,
-                    );
-                    if (!line) return variant;
+                  variants: vs.map((variant) => {
+                    const qty = demandByVariant.get(`${prod.id}::${variant.id}`) ?? 0;
+                    if (qty <= 0) return variant;
                     const prevStock = Number(variant.stock ?? 0);
-                    const nextStock = Math.max(0, prevStock - line.quantity);
-                    db.addStockMovement({
-                      productId: String(prod.id),
-                      variantId: String(variant.id),
-                      kind: 'order',
-                      quantity: -line.quantity,
-                      previousStock: prevStock,
-                      newStock: nextStock,
-                      reason: `Order ${freshOrder.id} (Chapa confirmed)`,
-                      staffLabel: 'Chapa Webhook',
-                    });
+                    const nextStock = Math.max(0, prevStock - qty);
+                    db.addStockMovement({ productId: String(prod.id), variantId: String(variant.id), kind: 'order', quantity: -qty, previousStock: prevStock, newStock: nextStock, reason: `Order ${freshOrder.id} (Chapa confirmed)`, staffLabel: 'Chapa Webhook' });
                     return { ...variant, stock: nextStock };
                   }),
                 };
