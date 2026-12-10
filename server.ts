@@ -659,7 +659,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
-    if (!baseUrl || !secretKey) return;
+    if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
     try {
       await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
         method: 'POST',
@@ -684,7 +684,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
     const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
     const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
-    if (!baseUrl || !secretKey) return;
+    if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
     try {
       const statePayload = {
         orders: db.getOrders(10000),
@@ -701,6 +701,8 @@ export async function createApp(options: CreateAppOptions = {}) {
         },
         body: JSON.stringify(statePayload),
       });
+      if (!stateResp.ok) console.warn('[cloud-backup] store-state upload failed:', stateResp.status);
+      if (!stateResp.ok) console.warn('[cloud-backup] store-state upload failed:', stateResp.status);
     } catch {} finally {
       storeSyncInFlight = false;
       if (storeSyncPending) { storeSyncPending = false; void syncStoreStateBackupToCloud(); }

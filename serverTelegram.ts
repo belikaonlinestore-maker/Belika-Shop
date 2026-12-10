@@ -968,14 +968,13 @@ export async function pollTelegramUpdatesOnce(
   let maxUpdateId = offset - 1;
   let processed = 0;
   for (const upd of updates) {
-    if (typeof upd.update_id === 'number' && upd.update_id > maxUpdateId) {
-      maxUpdateId = upd.update_id;
-    }
     try {
       await processTelegramUpdate(upd, deps);
       processed += 1;
+      if (typeof upd.update_id === 'number' && upd.update_id > maxUpdateId) maxUpdateId = upd.update_id;
     } catch (err) {
       console.warn('Telegram update processing error:', err);
+      break;
     }
   }
   if (maxUpdateId >= offset) {
