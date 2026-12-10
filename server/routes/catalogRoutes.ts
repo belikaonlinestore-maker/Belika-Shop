@@ -290,6 +290,9 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     newlySubmittedForApproval: Array<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> => {
     const pid = String(item.id);
+    if (isScopedMerchant && existing && existing.department && existing.department !== acc.assignedBranch) {
+      throw Object.assign(new Error('Cross-branch product modification denied.'), { statusCode: 403 });
+    }
     const rawDept =
       item.department === 'Men' || item.department === 'Women' || item.department === 'Kids'
         ? item.department

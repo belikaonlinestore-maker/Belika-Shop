@@ -1013,7 +1013,7 @@ export function InventoryUploadModule({
     }
     onStaffSetProducts(c => c.map(x => x.id === p.id ? { ...x, status: 'published', approvalStatus: 'approved' } : x));
     if (push) {
-      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST' });
+      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) onToast('error', d.error || 'Approved, but Telegram push failed.');
     }
@@ -2773,7 +2773,7 @@ export function InventoryUploadModule({
               <button
                 type="button"
                 onClick={async () => {
-                  const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST' });
+                  const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                   const d = await r.json().catch(() => ({}));
                   onToast('info', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.'));
                 }}
@@ -3486,7 +3486,7 @@ export function InventoryUploadModule({
                           type="button"
                           onClick={async () => {
                             setExpandedCardMenuId(null);
-                            const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST' });
+                            const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                             const d = await r.json().catch(() => ({}));
                             onToast(r.ok ? 'info' : 'error', r.ok ? 'Pushed to Telegram!' : (d.error || 'Push failed.'));
                           }}
