@@ -257,7 +257,7 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
     baseDir: options.projectRoot,
     dbPath: options.dbPath,
   });
-  if (dbPaths.exists && dbPaths.dbBytes > 0) {
+  if (dbPaths.totalBytes > 0) {
     return { restored: false, reason: 'database-not-fresh', targetDbPath: dbPaths.dbPath };
   }
 
