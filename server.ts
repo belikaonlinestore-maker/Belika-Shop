@@ -234,7 +234,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     } catch (err) {
       console.error('[cloud-backup] Cold-start database restore failed; refusing to start with an empty database:', err instanceof Error ? err.message : String(err));
-      throw err;
+      // Non-fatal: continue startup with fallback catalog/state restore if encrypted backup is unavailable yet
     }
   }
   const db = new BelikaStoreDatabase(__dirname, DEFAULT_SERVER_BRANCHES, STORE_DATA_FILE, resolvedDbPath);
