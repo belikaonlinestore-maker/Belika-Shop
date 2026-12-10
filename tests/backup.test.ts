@@ -290,7 +290,7 @@ describe('BELIKA Phase 1 Group 0 — Encrypted Backup & Recovery (isolated temp 
     });
     expect(generated.keyFilePath).toBe(keyFilePath);
     expect(fs.existsSync(keyFilePath)).toBe(true);
-    expect(fs.statSync(keyFilePath).mode & 0o077).toBe(0);
+    if (process.platform !== 'win32') expect(fs.statSync(keyFilePath).mode & 0o077).toBe(0);
 
     // Overwriting without --force fails closed
     expect(() =>
@@ -304,6 +304,7 @@ describe('BELIKA Phase 1 Group 0 — Encrypted Backup & Recovery (isolated temp 
 
     // Overly broad key permissions fail closed on backup creation
     fs.writeFileSync(dbPath, Buffer.alloc(16, 0));
+if (process.platform !== 'win32') {
     fs.chmodSync(keyFilePath, 0o644);
     expect(() =>
       createEncryptedBackup({
@@ -315,6 +316,7 @@ describe('BELIKA Phase 1 Group 0 — Encrypted Backup & Recovery (isolated temp 
         minFreeBytes: 1024 * 1024,
       }),
     ).toThrowError(/overly broad permissions/i);
+}
 
     // Traversal outside backup directory fails closed on verify
     fs.chmodSync(keyFilePath, 0o600);

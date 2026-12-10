@@ -676,6 +676,75 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   };
 
+  const syncStoreStateBackupToCloud = async () => {
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (!baseUrl || !secretKey) return;
+    try {
+      const statePayload = {
+        orders: db.getOrders(2000),
+        branches: db.getBranches(),
+        accounts: ((db as any).listAccounts?.() || (db as any).listUsers?.() || []),
+      };
+      await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          apikey: secretKey,
+          'Content-Type': 'application/json',
+          'x-upsert': 'true',
+        },
+        body: JSON.stringify(statePayload),
+      });
+    } catch {}
+  };
+
+  const origUpsertOrder = db.upsertOrder.bind(db);
+  db.upsertOrder = (order: any) => {
+    origUpsertOrder(order);
+    void syncStoreStateBackupToCloud();
+  };
+
+  const origSaveBranches = db.saveBranches.bind(db);
+  db.saveBranches = (b: Record<string, Record<string, unknown>>) => {
+    origSaveBranches(b);
+    void syncStoreStateBackupToCloud();
+  };
+
+  if (typeof (db as any).upsertAccount === 'function') {
+    const origUpsertAccount = (db as any).upsertAccount.bind(db);
+    (db as any).upsertAccount = (acc: any) => {
+      origUpsertAccount(acc);
+      void syncStoreStateBackupToCloud();
+    };
+  }
+
+  // Restore Orders, Accounts & Branches from Supabase if local orders table is empty on cold start
+  if (db.getOrders(1).length === 0) {
+    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/s3\/?$/, '').replace(/\/+$/, '');
+    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (baseUrl && secretKey) {
+      try {
+        const sr = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json?t=${Date.now()}`, {
+          headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
+        });
+        if (sr.ok) {
+          const st = await sr.json();
+          if (st?.branches && typeof st.branches === 'object') origSaveBranches(st.branches);
+          if (Array.isArray(st?.accounts) && typeof (db as any).upsertAccount === 'function') {
+            for (const a of st.accounts) if (a?.id) (db as any).upsertAccount(a);
+          }
+          if (Array.isArray(st?.orders)) {
+            for (const o of st.orders) if (o?.id) origUpsertOrder(o);
+            if (st.orders.length > 0) console.log(`Restored ${st.orders.length} orders from Supabase backup`);
+          }
+        }
+      } catch {}
+    }
+  }
+
   const origSaveProducts = db.saveProducts.bind(db);
   db.saveProducts = (items: Array<Record<string, unknown>>) => {
     origSaveProducts(items);
@@ -3184,7 +3253,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true, messageId: sent.messageId });
   });
 
-  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, publicOrigin: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channelId: pub.channelId, messageId: pub.messageId }); });
+  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => { const acc = getAuthAccount(req); if (!acc || (acc.role !== 'owner' && acc.role !== 'merchant')) { res.status(403).json({ error: 'Access denied.' }); return; } const product = getCatalogForServer().find((x) => String(x.id) === String(req.params.id || '').trim()); if (!product) { res.status(404).json({ error: 'Product not found.' }); return; } const dept = (String(product.department || 'Women') as 'Women' | 'Men' | 'Kids'); const branches = db.getBranches(); const branch = branches[dept] || branches.Women; const host = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim(); const baseUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (host ? 'https://' + host : ''); const pub = await publishProductToTelegramChannel({ product, branch, publicOrigin: baseUrl, mediaStore }); if (!pub.ok) { res.status(502).json({ error: pub.error || 'Telegram push failed.' }); return; } res.json({ ok: true, channel: String(branch.name || 'Belika ' + dept), channelId: pub.channelId, messageId: pub.messageId }); });
 
   app.post('/api/admin/telegram/sync-now', async (req, res) => {
     const acc = getAuthAccount(req);

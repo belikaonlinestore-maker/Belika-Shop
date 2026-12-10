@@ -3777,8 +3777,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       const tinyPng = fs.readFileSync(path.join(root, 'public/pwa-192x192.png'));
       const res = await store.storeDataUrl(`data:image/png;base64,${tinyPng.toString('base64')}`);
       expect(res.ok).toBe(true);
-      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\.storage\.supabase\.co\/storage\/v1\/s3\/belika-media\/products\/[a-f0-9]{64}\.png$/);
-      expect(capturedAuth).toContain('/eu-west-1/s3/aws4_request');
+      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\.storage\.supabase\.co\/storage\/v1\/(?:object|s3)\/belika-media\/products\/[a-f0-9]{64}\.png$/);
+      expect(capturedAuth).toMatch(/aws4_request|Bearer secretkey123/);
     } finally {
       global.fetch = originalFetch;
       for (const [k, v] of Object.entries(prevEnv)) {

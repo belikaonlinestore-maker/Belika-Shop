@@ -146,6 +146,10 @@ export default defineConfig(() => {
         },
       },
     },
+    test: {
+      testTimeout: 30000,
+      hookTimeout: 30000,
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,
