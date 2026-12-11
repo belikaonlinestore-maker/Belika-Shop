@@ -541,9 +541,9 @@ export async function parseTelegramChannelPostWithGemini(options: {
         .map((c) => ({
           name: String(c.name || '').trim().slice(0, 40),
           nameAm: String(c.nameAm || '').trim().slice(0, 40),
-          hex: /^#[0-9A-Fa-f]{6}$/.test(String(c.hex || '')) ? String(c.hex) : '#1C1917',
+          hex: String(c.hex || ''),
         }))
-        .filter((c) => c.name.length > 0)
+        .filter((c) => c.name.length > 0 && /^#[0-9A-Fa-f]{6}$/.test(c.hex))
         .slice(0, 6);
       const compareVal = Number(parsed.compareAtPrice ?? 0);
       const rawPrice = Number(parsed.price ?? 0);
@@ -562,12 +562,12 @@ export async function parseTelegramChannelPostWithGemini(options: {
         sizes: String(parsed.sizes || '').trim().slice(0, 100),
         colors,
         description: String(
-          parsed.description || options.caption || `Imported from Belika ${options.department} Telegram channel.`,
+          parsed.description || options.caption || '',
         )
           .trim()
           .slice(0, 600),
         descriptionAm: String(
-          parsed.descriptionAm || options.caption || 'ከቤሊካ ቴሌግራም ቻናል የገባ።',
+          parsed.descriptionAm || '',
         )
           .trim()
           .slice(0, 600),
