@@ -366,7 +366,7 @@ async function handleIncomingChannelPost(
     return { handled: true, action: 'skipped_announcement' };
   }
 
-  const fallback = parseCaptionFallback(caption, department);
+  const fallback = parseCaptionFallback(caption);
   const name = aiParsed?.name || fallback.name || `Telegram import ${post.message_id} — needs review`;
   const nameAm = aiParsed?.nameAm || '';
   // Price is accepted only from an explicit caption amount, never from visual AI.
