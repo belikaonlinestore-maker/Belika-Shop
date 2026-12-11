@@ -4043,9 +4043,32 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const body = req.body || {};
-    const amount = Number(body.amount);
+    const requestedOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    let boundOrder: StoredOrder | null = null;
+    if (requestedOrderId) {
+      boundOrder = db.getOrderById(requestedOrderId);
+      if (!boundOrder) {
+        res.status(404).json({ error: 'Order not found for Chapa checkout.' });
+        return;
+      }
+      if (boundOrder.userId !== acc.id) {
+        res.status(403).json({ error: 'You cannot initialize payment for another customer order.' });
+        return;
+      }
+      if (boundOrder.status === 'cancelled' || boundOrder.paymentStatus === 'gateway_verified') {
+        res.status(409).json({ error: 'This order is already paid or cancelled.' });
+        return;
+      }
+    }
+
+    const clientAmount = Number(body.amount);
+    const amount = boundOrder ? Number(boundOrder.total) : clientAmount;
     if (!Number.isFinite(amount) || amount < 1 || amount > 5_000_000) {
       res.status(400).json({ error: 'Valid order total amount (ETB) is required.' });
+      return;
+    }
+    if (boundOrder && Number.isFinite(clientAmount) && clientAmount > 0 && Math.abs(clientAmount - amount) > 1) {
+      res.status(400).json({ error: 'Checkout amount does not match the authoritative order total.' });
       return;
     }
 
@@ -4095,6 +4118,15 @@ export async function createApp(options: CreateAppOptions = {}) {
         res.status(502).json({ error: msg });
         return;
       }
+
+      db.reserveOrUpdatePaymentVerification({
+        paymentMethod: 'chapa',
+        referenceNormalized: txRef,
+        orderId: boundOrder ? boundOrder.id : `pending-chapa:${acc.id}`,
+        userId: acc.id,
+        expectedAmount: Math.round(amount),
+        status: 'pending_merchant_review',
+      });
 
       res.json({
         checkoutUrl: payload.data.checkout_url,
@@ -5137,7 +5169,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
       order.statusUpdatedAt = new Date().toISOString();
       db.upsertOrder(order);
-      const chatId = (order as any).telegramChatId || (order.userId ? ((db as any).findUserById?.(order.userId)?.telegramChatId || (db as any).listUsers?.()?.find?.((u: any) => u.id === order.userId)?.telegramChatId) : undefined);
+      const chatId = (order as any).telegramChatId || (order.userId ? (db.findAccountById(order.userId) as (StoredAccount & { telegramChatId?: string }) | null)?.telegramChatId : undefined);
       if (chatId && (nextStatus === 'confirmed' || nextStatus === 'out-for-delivery' || nextStatus === 'completed')) {
         const rEn = order.deliveryRiderName ? '\n🛵 Rider: ' + order.deliveryRiderName + (order.deliveryRiderPhone ? ' (' + order.deliveryRiderPhone + ')' : '') : '';
         const rAm = order.deliveryRiderName ? '\n🛵 አድራሽ: ' + order.deliveryRiderName + (order.deliveryRiderPhone ? ' (' + order.deliveryRiderPhone + ')' : '') : '';

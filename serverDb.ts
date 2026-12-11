@@ -1051,6 +1051,72 @@ export class BelikaStoreDatabase {
         INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
         VALUES (lower(hex(randomblob(12))), 'DELETE', 'accounts', OLD.id, json_object('role', OLD.role), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
       END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_products_insert AFTER INSERT ON products
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'products', NEW.id, json_object('department', NEW.department, 'status', NEW.status, 'approvalStatus', NEW.approval_status, 'price', NEW.price), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_products_update AFTER UPDATE ON products
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'products', NEW.id, json_object('status', NEW.status, 'approvalStatus', NEW.approval_status, 'price', NEW.price), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_products_delete AFTER DELETE ON products
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'DELETE', 'products', OLD.id, json_object('department', OLD.department), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_variants_update AFTER UPDATE OF stock ON product_variants
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'product_variants', NEW.id, json_object('productId', NEW.product_id, 'prevStock', OLD.stock, 'stock', NEW.stock), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_shopsales_insert AFTER INSERT ON shop_sales
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'shop_sales', NEW.id, json_object('productId', NEW.product_id, 'variantId', NEW.variant_id, 'quantity', NEW.quantity, 'total', NEW.total_amount), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_shopsales_update AFTER UPDATE OF voided ON shop_sales
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'shop_sales', NEW.id, json_object('voided', NEW.voided), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_stockmov_insert AFTER INSERT ON stock_movements
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'stock_movements', NEW.id, json_object('productId', NEW.product_id, 'variantId', NEW.variant_id, 'kind', NEW.kind, 'quantity', NEW.quantity, 'newStock', NEW.new_stock), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_returns_insert AFTER INSERT ON return_requests
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'return_requests', NEW.id, json_object('orderId', NEW.order_id, 'status', NEW.status), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_returns_update AFTER UPDATE ON return_requests
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'UPDATE', 'return_requests', NEW.id, json_object('orderId', NEW.order_id, 'prevStatus', OLD.status, 'status', NEW.status, 'restocked', NEW.restocked), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_categories_insert AFTER INSERT ON categories
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'categories', NEW.id, json_object('department', NEW.department), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_categories_delete AFTER DELETE ON categories
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'DELETE', 'categories', OLD.id, json_object('department', OLD.department), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
     `);
   }
 
