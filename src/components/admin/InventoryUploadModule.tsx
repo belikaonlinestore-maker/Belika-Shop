@@ -257,6 +257,8 @@ export function InventoryUploadModule({
   const [aiNote, setAiNote] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiBatchLoading, setAiBatchLoading] = useState(false);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [pullingTelegram, setPullingTelegram] = useState(false);
   const [aiResult, setAiResult] = useState<AiGarmentAnalysis | null>(null);
   const [autoSplitSummary, setAutoSplitSummary] = useState<{
     totalProducts: number;
@@ -383,8 +385,9 @@ export function InventoryUploadModule({
           thumbnail: item.thumbnailUrl || item.fullUrl || pairs[idx].thumbnail,
         }));
       }
+      onToast('error', isEn ? 'Cloud media upload failed; using local compressed preview.' : 'የፎቶ ክላውድ መጫን አልተሳካም፤ ጊዜያዊ ቅጂ ጥቅም ላይ ውሏል።');
     } catch {
-      // Fallback to compressed data URLs if network/server storage is temporarily unreachable
+      onToast('error', isEn ? 'Media upload server unreachable; using local compressed preview.' : 'የፎቶ ሰርቨር አልተገኘም፤ ጊዜያዊ ቅጂ ጥቅም ላይ ውሏል።');
     }
     return pairs.map((p) => ({ full: p.full, thumbnail: p.thumbnail }));
   };
@@ -848,6 +851,7 @@ export function InventoryUploadModule({
   };
 
   const handleSaveProduct = (publishMode: 'draft' | 'published') => {
+    if (savingProduct) return;
     const cleanName = newName.trim();
     const parsedPrice = Number(newPrice);
     if (!cleanName) {
@@ -963,8 +967,13 @@ export function InventoryUploadModule({
       createdAt: new Date().toISOString(),
     };
 
-    onStaffSetProducts((prev) => [newProduct, ...prev]);
-    resetUploadForm();
+    setSavingProduct(true);
+    try {
+      onStaffSetProducts((prev) => [newProduct, ...prev]);
+      resetUploadForm();
+    } finally {
+      window.setTimeout(() => setSavingProduct(false), 500);
+    }
     onToast(
       'info',
       publishMode === 'draft'
@@ -1013,7 +1022,9 @@ export function InventoryUploadModule({
     }
     onStaffSetProducts(c => c.map(x => x.id === p.id ? { ...x, status: 'published', approvalStatus: 'approved' } : x));
     if (push) {
-      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (authToken) tgH.Authorization = 'Bearer ' + authToken;
+      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: tgH });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) onToast('error', d.error || 'Approved, but Telegram push failed.');
     }
@@ -2733,15 +2744,17 @@ export function InventoryUploadModule({
             <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
+                disabled={savingProduct}
                 onClick={() => handleSaveProduct('draft')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-bold text-charcoal hover:border-charcoal"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-bold text-charcoal hover:border-charcoal disabled:opacity-50"
               >
                 <span>{t.addDraft}</span>
               </button>
               <button
                 type="button"
+                disabled={savingProduct}
                 onClick={() => handleSaveProduct('published')}
-                className="inline-flex min-h-[44px] flex-[2] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong"
+                className="inline-flex min-h-[44px] flex-[2] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
                 <span>{isOwner ? t.publishNow : t.verifyPublish}</span>
@@ -2772,14 +2785,30 @@ export function InventoryUploadModule({
 
               <button
                 type="button"
+                disabled={pullingTelegram}
                 onClick={async () => {
-                  const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-                  const d = await r.json().catch(() => ({}));
-                  onToast('info', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.'));
+                  if (pullingTelegram) return;
+                  setPullingTelegram(true);
+                  try {
+                    const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+                    if (authToken) tgH.Authorization = 'Bearer ' + authToken;
+                    const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST', credentials: 'include', headers: tgH });
+                    const d = await r.json().catch(() => ({}));
+                    if (r.ok && (d.processed ?? 0) > 0) {
+                      const cRes = await fetch('/api/products?includeDrafts=1', { credentials: 'include', headers: tgH });
+                      const cData = await cRes.json().catch(() => ({}));
+                      if (cRes.ok && Array.isArray(cData?.products)) onStaffSetProducts(cData.products as Product[]);
+                    }
+                    onToast(r.ok ? 'info' : 'error', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.'));
+                  } catch {
+                    onToast('error', isEn ? 'Network error syncing Telegram.' : 'ከቴሌግራም ማምጣት አልተቻለም።');
+                  } finally {
+                    setPullingTelegram(false);
+                  }
                 }}
-                className="min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                className="min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50"
               >
-                {isEn ? 'Pull Telegram' : 'ከቴሌግራም አምጣ'}
+                {pullingTelegram ? (isEn ? 'Pulling…' : 'በማምጣት ላይ…') : isEn ? 'Pull Telegram' : 'ከቴሌግራም አምጣ'}
               </button>
               {/* View Mode Switcher: Department / Category */}
               <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5">
@@ -3486,7 +3515,9 @@ export function InventoryUploadModule({
                           type="button"
                           onClick={async () => {
                             setExpandedCardMenuId(null);
-                            const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                            const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+                            if (authToken) tgH.Authorization = 'Bearer ' + authToken;
+                            const r = await fetch('/api/admin/products/' + encodeURIComponent(product.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: tgH });
                             const d = await r.json().catch(() => ({}));
                             onToast(r.ok ? 'info' : 'error', r.ok ? 'Pushed to Telegram!' : (d.error || 'Push failed.'));
                           }}

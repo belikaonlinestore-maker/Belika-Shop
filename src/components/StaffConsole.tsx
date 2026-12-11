@@ -222,6 +222,7 @@ export function StaffConsole({
   // Remote directory & export state
   const [registeredCustomers, setRegisteredCustomers] = useState<AuthUser[]>([]);
   const [customersLoading, setCustomersLoading] = useState(false);
+  const [customersTotal, setCustomersTotal] = useState<number>(0);
   const [staffCount, setStaffCount] = useState<number>(0);
   const [exportingCsvType, setExportingCsvType] = useState<'sales' | 'inventory' | null>(null);
   const [openNotificationsSignal, setOpenNotificationsSignal] = useState<number>(0);
@@ -251,6 +252,7 @@ export function StaffConsole({
       }>(res);
       if (parsed.ok && Array.isArray(parsed.data?.customers)) {
         setRegisteredCustomers(parsed.data.customers);
+        setCustomersTotal(typeof parsed.data?.pagination?.total === 'number' ? parsed.data.pagination.total : parsed.data.customers.length);
       }
     } catch {
       // ignore offline error
@@ -282,7 +284,8 @@ export function StaffConsole({
   const handleDownloadCsvReport = async (reportType: 'sales' | 'inventory') => {
     setExportingCsvType(reportType);
     try {
-      const deptParam = scopedBranch ? `?department=${encodeURIComponent(scopedBranch)}` : '';
+      const exportScope = scopedBranch ?? activeDeptScope;
+      const deptParam = exportScope ? `?department=${encodeURIComponent(exportScope)}` : '';
       const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
       const res = await fetch(`/api/admin/reports/${reportType}.csv${deptParam}`, {
@@ -307,7 +310,7 @@ export function StaffConsole({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       setFeedback({
         type: 'info',
         text:
@@ -620,6 +623,12 @@ export function StaffConsole({
             </div>
           </header>
 
+          <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto border-b border-border bg-[#FFFFFF] px-3 py-2 lg:hidden">
+            {([{ id: 'workspace' as AdminModuleTab, label: language === 'en' ? 'Workspace' : 'የስራ ማዕከል' }, ...(isOwner ? [{ id: 'staff' as AdminModuleTab, label: language === 'en' ? 'Staff & Teams' : 'ሰራተኞች' }, { id: 'audit' as AdminModuleTab, label: language === 'en' ? 'Audit Center' : 'ኦዲት' }] : [])] as const).map((pill) => (
+              <button key={'mob-q-' + pill.id} type="button" onClick={() => setStaffTab(pill.id)} className={"min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors " + (staffTab === pill.id ? "bg-charcoal text-white" : "border border-border bg-background text-charcoal hover:border-accent-strong")}>{pill.label}</button>
+            ))}
+          </div>
+
           {isModal && (
             <div className="hidden items-center justify-between border-b border-border bg-[#FFFFFF] px-6 py-2 lg:flex">
               <span className="text-xs text-[#52525B]">
@@ -713,6 +722,7 @@ export function StaffConsole({
               activeBranchFilter={effectiveBranchFilter}
               onChangeBranchFilter={isOwner ? setOwnerBranchFilter : undefined}
               registeredCustomers={registeredCustomers}
+              registeredCustomersTotal={customersTotal}
               notifications={notifications}
               movements={movements}
               waitlistPendingCount={waitlistPendingCount}

@@ -76,6 +76,7 @@ export interface AdminDashboardModuleProps {
   activeBranchFilter?: Department;
   onChangeBranchFilter?: (dep: Department) => void;
   registeredCustomers: AuthUser[];
+  registeredCustomersTotal?: number;
   notifications: AppNotification[];
   movements: StockMovement[];
   waitlistPendingCount: number;
@@ -140,6 +141,7 @@ export function AdminDashboardModule({
   activeBranchFilter = 'All',
   onChangeBranchFilter,
   registeredCustomers,
+  registeredCustomersTotal,
   notifications,
   movements,
   waitlistPendingCount,
@@ -169,6 +171,7 @@ export function AdminDashboardModule({
     lockedBranch ?? (activeBranchFilter !== 'All' ? activeBranchFilter : null);
 
   const [queueFilter, setQueueFilter] = useState<ActionQueueFilter>('all');
+  const [busyRestockKey, setBusyRestockKey] = useState<string | null>(null);
   const [hubDateRange, setHubDateRange] = useState<HubDateRange>('30d');
   const [fulfillmentOpen, setFulfillmentOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(true);
@@ -304,7 +307,8 @@ export function AdminDashboardModule({
     const uniqueBuyerContacts = new Set(
       validOrders.map((o) => (o.customerEmail || o.customerPhone || '').trim().toLowerCase()).filter(Boolean),
     );
-    const baseAudience = Math.max(registeredCustomers.length, uniqueBuyerContacts.size, 1);
+    const totalCustomerCount = typeof registeredCustomersTotal === 'number' && registeredCustomersTotal > 0 ? registeredCustomersTotal : registeredCustomers.length;
+    const baseAudience = Math.max(totalCustomerCount, uniqueBuyerContacts.size, 1);
     const conversionRate =
       validOrders.length > 0
         ? Math.min(100, Math.round((uniqueBuyerContacts.size / baseAudience) * 100))
@@ -358,7 +362,7 @@ export function AdminDashboardModule({
       uniqueBuyerCount: uniqueBuyerContacts.size,
       dailyRevenueBars,
     };
-  }, [dateFilteredOrders, dateFilteredShopSales, registeredCustomers.length, scopedOrders, scopedShopSales]);
+  }, [dateFilteredOrders, dateFilteredShopSales, registeredCustomers.length, registeredCustomersTotal, scopedOrders, scopedShopSales]);
 
   // Action-Required Queue Items
   const pendingApprovalProducts = useMemo(
@@ -531,11 +535,15 @@ export function AdminDashboardModule({
   };
 
   const handleOneTapQuickRestock = (productId: string, variantId: string, label: string) => {
-    const res = onAdjustStock(productId, variantId, 5, 'restock');
-    onToast(
-      res.ok ? 'info' : 'error',
-      res.message || (res.ok ? `Added +5 stock to ${label}.` : 'Could not adjust stock.'),
-    );
+    const key = productId + '::' + variantId;
+    if (busyRestockKey === key) return;
+    setBusyRestockKey(key);
+    try {
+      const res = onAdjustStock(productId, variantId, 5, 'restock');
+      onToast(res.ok ? 'info' : 'error', res.message || (res.ok ? ('Added +5 stock to ' + label + '.') : 'Could not adjust stock.'));
+    } finally {
+      window.setTimeout(() => setBusyRestockKey((cur) => (cur === key ? null : cur)), 600);
+    }
   };
 
   const handleNotificationTap = (alert: AppNotification) => {

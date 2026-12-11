@@ -1755,6 +1755,8 @@ export function OrdersInboxModule({
               mode="staff"
               language={language}
               products={products}
+              activeBranchFilter={effectiveBranch ?? 'All'}
+              branches={branches}
               onAdjustStock={onAdjustStock}
               onToast={(text) => onToast('info', text)}
             />

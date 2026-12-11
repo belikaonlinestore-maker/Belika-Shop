@@ -409,7 +409,7 @@ export function StoreSettingsModule({
     if (subTab === 'social' || subTab === 'system') {
       void loadTgOpsStatus();
     }
-  }, [subTab, isOwner]);
+  }, [subTab, isOwner, authToken]);
 
   useEffect(() => {
     setBranchDrafts(branches);
@@ -930,13 +930,17 @@ export function StoreSettingsModule({
     );
   };
 
+  const canManagePromos = isOwner || Boolean(currentUser.permissions?.manage_promos);
+
   const handleTogglePromo = (code: string) => {
+    if (!canManagePromos) { onToast("error", isEn ? "You do not have permission to manage promos." : "ቅናሾችን የማስተዳደር ፈቃድ የለዎትም።"); return; }
     setPromos((prev) =>
       prev.map((p) => (p.code === code ? { ...p, active: !p.active } : p)),
     );
   };
 
   const handleDeletePromo = (code: string) => {
+    if (!canManagePromos) { onToast("error", isEn ? "You do not have permission to manage promos." : "ቅናሾችን የማስተዳደር ፈቃድ የለዎትም።"); return; }
     setPromos((prev) => prev.filter((p) => p.code !== code));
     onToast('info', `Promo "${code}" deleted.`);
   };
@@ -1654,7 +1658,7 @@ export function StoreSettingsModule({
                       type="number"
                       value={currentDeliveryPricing.flatRate ?? 150}
                       onChange={(e) =>
-                        patchDeliveryPricing({ flatRate: Math.max(0, Number(e.target.value)) })
+                        patchDeliveryPricing({ flatRate: Math.max(0, Number(e.target.value) || 0) })
                       }
                       className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
@@ -1676,7 +1680,7 @@ export function StoreSettingsModule({
                       type="number"
                       value={currentDeliveryPricing.freeThreshold ?? 5000}
                       onChange={(e) =>
-                        patchDeliveryPricing({ freeThreshold: Math.max(0, Number(e.target.value)) })
+                        patchDeliveryPricing({ freeThreshold: Math.max(0, Number(e.target.value) || 0) })
                       }
                       className="min-h-[42px] w-full rounded-xl border border-[#E5E7EB] bg-white pl-12 pr-3 font-mono text-xs font-bold text-charcoal focus:border-success focus:outline-none"
                     />
@@ -1716,7 +1720,7 @@ export function StoreSettingsModule({
                         <input
                           type="number"
                           value={rate}
-                          onChange={(e) => updateAreaRate(area, Math.max(0, Number(e.target.value)))}
+                          onChange={(e) => updateAreaRate(area, Math.max(0, Number(e.target.value) || 0))}
                           className="h-8 w-20 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-xs text-charcoal text-right focus:border-success focus:outline-none"
                         />
                         <button
@@ -2905,7 +2909,8 @@ export function StoreSettingsModule({
                 <div className="flex items-end">
                   <button
                     type="submit"
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong"
+                    disabled={!canManagePromos}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4" />
                     <span>{isEn ? 'Add Promo' : 'ኮድ ጨምር'}</span>

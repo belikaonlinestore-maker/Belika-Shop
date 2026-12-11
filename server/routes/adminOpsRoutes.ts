@@ -363,15 +363,16 @@ export function registerAdminOpsRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Owner Admin authentication is required to download the audit Markdown report.' });
       return;
     }
-    const markdown = generateAuditMarkdownReport();
-    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="belika-project-audit-upgrade-report.md"',
-    );
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(markdown);
+    try {
+      const markdown = generateAuditMarkdownReport();
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="belika-project-audit-upgrade-report.md"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(markdown);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate audit Markdown report.' });
+    }
   });
 
   app.get('/api/admin/audit-report.pdf', (req, res) => {
@@ -380,15 +381,16 @@ export function registerAdminOpsRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Owner Admin authentication is required to download the audit PDF report.' });
       return;
     }
-    const pdfBuffer = Buffer.from(generateAuditPdfBytes());
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="belika-project-audit-upgrade-report.pdf"',
-    );
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(pdfBuffer);
+    try {
+      const pdfBuffer = Buffer.from(generateAuditPdfBytes());
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="belika-project-audit-upgrade-report.pdf"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(pdfBuffer);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate audit PDF report.' });
+    }
   });
 
   // Owner-only Encrypted SQLite Backup & Verify API (AES-256-GCM via serverBackup.ts)

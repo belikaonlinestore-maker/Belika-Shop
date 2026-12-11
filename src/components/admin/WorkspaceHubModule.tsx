@@ -118,6 +118,7 @@ export function WorkspaceHubModule({
   const [searchQuery, setSearchQuery] = useState('');
   const [auditOpen, setAuditOpen] = useState(true);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
 
   // Bottom-sheet task creator state
   const [creatorOpen, setCreatorOpen] = useState(false);
@@ -301,6 +302,15 @@ export function WorkspaceHubModule({
       onToast('error', 'Please enter a task title.');
       return;
     }
+    let normalizedDueAt: string | undefined;
+    if (formDueAt) {
+      const parsedDue = new Date(formDueAt);
+      if (Number.isNaN(parsedDue.getTime())) {
+        onToast('error', 'Please enter a valid due date and time.');
+        return;
+      }
+      normalizedDueAt = parsedDue.toISOString();
+    }
     setSubmitting(true);
     try {
       const status: WorkspaceTaskStatus = formPriority === 'urgent' ? 'urgent' : 'todo';
@@ -316,7 +326,7 @@ export function WorkspaceHubModule({
           status,
           assigneeId: formAssigneeId || undefined,
           branch: formBranch,
-          dueAt: formDueAt ? new Date(formDueAt).toISOString() : undefined,
+          dueAt: normalizedDueAt,
         }),
       });
       const parsed = await safeReadJsonResponse<{ task?: WorkspaceTask; error?: string }>(res);
@@ -639,17 +649,14 @@ export function WorkspaceHubModule({
                           <span>Reopen</span>
                         </button>
                       )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleDeleteTask(task)}
-                          aria-label={`Delete task ${task.title}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                      {canDelete && (confirmDeleteTaskId === task.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button type="button" disabled={isBusy} onClick={() => { setConfirmDeleteTaskId(null); void handleDeleteTask(task); }} className="inline-flex h-10 items-center justify-center rounded-xl bg-[#DC2626] px-2.5 text-[11px] font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50">Confirm</button>
+                          <button type="button" disabled={isBusy} onClick={() => setConfirmDeleteTaskId(null)} className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-2 text-[11px] font-semibold text-[#52525B]">Cancel</button>
+                        </div>
+                      ) : (
+                        <button type="button" disabled={isBusy} onClick={() => setConfirmDeleteTaskId(task.id)} aria-label={'Delete task ' + task.title} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
+                      ))}
                     </div>
                   </article>
                 );

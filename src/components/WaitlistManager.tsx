@@ -51,6 +51,8 @@ type WaitlistManagerProps =
       mode?: 'staff';
       language: Language;
       products: Product[];
+      activeBranchFilter?: 'All' | 'Women' | 'Men' | 'Kids';
+      branches?: Record<'Women' | 'Men' | 'Kids', { address?: string; landmark?: string }>;
       onAdjustStock?: (
         productId: string,
         variantId: string,
@@ -477,19 +479,30 @@ export function WaitlistManager(props: WaitlistManagerProps) {
   }
 
   // 4. STAFF CONSOLE WAITLIST MANAGER
-  const { language, onAdjustStock, onToast } = props;
+  const { language, activeBranchFilter = 'All', branches, onAdjustStock, onToast } = props;
+
+  const branchScopedWaitlist = useMemo(() => {
+    if (!activeBranchFilter || activeBranchFilter === 'All') return enrichedWaitlist;
+    return enrichedWaitlist.filter((w) => w.product?.department === activeBranchFilter);
+  }, [enrichedWaitlist, activeBranchFilter]);
+
+  const pickupHint = useMemo(() => {
+    const key = activeBranchFilter && activeBranchFilter !== 'All' ? activeBranchFilter : 'Women';
+    const info = branches?.[key];
+    return info?.address ? (info.landmark ? info.address + ' (' + info.landmark + ')' : info.address) : 'Megenagna · Genet Commercial Center';
+  }, [branches, activeBranchFilter]);
 
   const readyCount = useMemo(
-    () => enrichedWaitlist.filter((w) => w.status === 'pending' && w.isVariantInStock).length,
-    [enrichedWaitlist],
+    () => branchScopedWaitlist.filter((w) => w.status === 'pending' && w.isVariantInStock).length,
+    [branchScopedWaitlist],
   );
   const pendingTotal = useMemo(
-    () => enrichedWaitlist.filter((w) => w.status === 'pending').length,
-    [enrichedWaitlist],
+    () => branchScopedWaitlist.filter((w) => w.status === 'pending').length,
+    [branchScopedWaitlist],
   );
 
   const filteredEntries = useMemo(() => {
-    return enrichedWaitlist.filter((entry) => {
+    return branchScopedWaitlist.filter((entry) => {
       if (staffStatusFilter === 'pending' && entry.status !== 'pending') return false;
       if (staffStatusFilter === 'notified' && entry.status !== 'notified') return false;
       if (
@@ -511,7 +524,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
       }
       return true;
     });
-  }, [enrichedWaitlist, staffStatusFilter, staffQuery]);
+  }, [branchScopedWaitlist, staffStatusFilter, staffQuery]);
 
   return (
     <section className="space-y-4">
@@ -719,8 +732,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                             <button
                               type="button"
                               onClick={() => {
-                                navigator.clipboard.writeText(entry.email!);
-                                onToast?.(`Email ${entry.email} copied to clipboard!`);
+                                navigator.clipboard.writeText(entry.email!).then(() => onToast?.('Email ' + entry.email + ' copied! Pickup: ' + pickupHint)).catch(() => onToast?.(language === 'en' ? 'Clipboard unavailable.' : 'መቅዳት አልተቻለም።'));
                               }}
                               className="text-[10px] font-semibold text-[#71717A] hover:text-charcoal hover:underline"
                             >
@@ -737,8 +749,7 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  navigator.clipboard.writeText(entry.phone!);
-                                  onToast?.(`Phone ${entry.phone} copied to clipboard!`);
+                                  navigator.clipboard.writeText(entry.phone!).then(() => onToast?.('Phone ' + entry.phone + ' copied! Pickup: ' + pickupHint)).catch(() => onToast?.(language === 'en' ? 'Clipboard unavailable.' : 'መቅዳት አልተቻለም።'));
                                 }}
                                 className="text-[10px] font-semibold text-[#71717A] hover:text-charcoal hover:underline"
                               >
@@ -763,11 +774,9 @@ export function WaitlistManager(props: WaitlistManagerProps) {
                             'restock',
                           );
                           if (res.ok) {
-                            onToast?.(
-                              language === 'en'
-                                ? `Restocked ${entry.size} / ${entry.color} (+1) and notified waitlist.`
-                                : `${entry.size} / ${entry.color} (+1) ክምችት ገብቷል።`,
-                            );
+                            onToast?.(language === 'en' ? ('Restocked ' + entry.size + ' / ' + entry.color + ' (+1) and notified waitlist.') : (entry.size + ' / ' + entry.color + ' (+1) ክምችት ገብቷል።'));
+                          } else {
+                            onToast?.(res.message || (language === 'en' ? 'Could not restock item.' : 'ክምችቱን ማደስ አልተቻለም።'));
                           }
                         }}
                         className="inline-flex items-center gap-1 rounded-[2px] border border-success bg-[#DCFCE7] px-3 py-1.5 text-xs font-semibold text-success hover:bg-success hover:text-white"

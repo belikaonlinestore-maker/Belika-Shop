@@ -154,7 +154,7 @@ export function ProjectAuditCenterModule({
       });
 
       if (res.status === 401 || res.status === 403) {
-        onToast('error', 'Owner Admin authentication is required to download this report.');
+        onToast('error', language === 'en' ? 'Owner Admin authentication is required to download this report.' : 'ሪፖርቱን ለማውረድ የባለቤት ማረጋገጫ ያስፈልጋል።');
         return;
       }
       if (!res.ok) {
@@ -301,7 +301,7 @@ export function ProjectAuditCenterModule({
                 className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-charcoal transition-colors hover:border-charcoal disabled:opacity-50"
               >
                 <FileText className="h-3.5 w-3.5 text-accent-strong" />
-                <span>{downloadingFormat === 'md' ? 'Preparing…' : 'Download .md'}</span>
+                <span>{downloadingFormat === 'md' ? (language === 'en' ? 'Preparing…' : 'በማዘጋጀት ላይ…') : language === 'en' ? 'Download .md' : '.md አውርድ'}</span>
               </button>
               <button
                 type="button"
@@ -310,7 +310,7 @@ export function ProjectAuditCenterModule({
                 className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{downloadingFormat === 'pdf' ? 'Building PDF…' : 'Download .pdf'}</span>
+                <span>{downloadingFormat === 'pdf' ? (language === 'en' ? 'Building PDF…' : 'PDF በመገንባት ላይ…') : language === 'en' ? 'Download .pdf' : '.pdf አውርድ'}</span>
               </button>
             </div>
           </div>

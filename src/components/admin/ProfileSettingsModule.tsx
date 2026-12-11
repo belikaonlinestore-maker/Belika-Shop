@@ -113,6 +113,7 @@ export function ProfileSettingsModule({
   const [verifyConfirming, setVerifyConfirming] = useState(false);
   const [verifyStepOpen, setVerifyStepOpen] = useState(false);
   const [verifyCode, setVerifyCode] = useState('');
+  const [verifyTargetEmail, setVerifyTargetEmail] = useState<string | null>(null);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [verifyDevCode, setVerifyDevCode] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -193,6 +194,9 @@ export function ProfileSettingsModule({
         setAvatarUrl(previous);
         onToast('error', res.message || (isEn ? 'Could not remove photo.' : 'ፎቶውን ማስወገድ አልተቻለም።'));
       }
+    } catch {
+      setAvatarUrl(previous);
+      onToast('error', isEn ? 'Network error removing photo.' : 'ፎቶውን ማስወገድ አልተቻለም።');
     } finally {
       setSavingAvatar(false);
     }
@@ -223,6 +227,10 @@ export function ProfileSettingsModule({
         setInlineError(msg);
         onToast('error', msg);
       }
+    } catch {
+      const msg = isEn ? 'Network error updating profile.' : 'መገለጫውን ማዘመን አልተቻለም።';
+      setInlineError(msg);
+      onToast('error', msg);
     } finally {
       setSavingProfile(false);
     }
@@ -269,13 +277,17 @@ export function ProfileSettingsModule({
         setInlineError(msg);
         onToast('error', msg);
       }
+    } catch {
+      const msg = isEn ? 'Network error updating password.' : 'የይለፍ ቃል መቀየር አልተቻለም።';
+      setInlineError(msg);
+      onToast('error', msg);
     } finally {
       setSavingPassword(false);
     }
   };
 
   const handleSendOwnerVerification = async () => {
-    const targetEmail = (email || currentUser.email || (currentUser.identifier.includes('@') ? currentUser.identifier : '')).trim();
+    const targetEmail = (verifyTargetEmail || email || currentUser.email || (currentUser.identifier.includes('@') ? currentUser.identifier : '')).trim();
     if (!targetEmail || !targetEmail.includes('@')) {
       const msg = isEn
         ? 'Enter a valid email address first.'
@@ -321,6 +333,7 @@ export function ProfileSettingsModule({
         onToast('info', isEn ? 'Email is already verified.' : 'ኢሜይሉ ቀድሞ ተረጋግጧል።');
         return;
       }
+      setVerifyTargetEmail(targetEmail);
       setVerifyStepOpen(true);
       setVerifyCode('');
       setVerifyNotice(parsed.data?.message || `Verification code sent to ${targetEmail}.`);
@@ -375,6 +388,7 @@ export function ProfileSettingsModule({
       }
       onUserUpdated?.(parsed.data.user);
       setVerifyStepOpen(false);
+      setVerifyTargetEmail(null);
       setVerifyCode('');
       setVerifyNotice(null);
       setVerifyDevCode(null);

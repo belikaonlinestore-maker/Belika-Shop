@@ -144,6 +144,7 @@ export function StaffDepartmentModule({
   const [matrixDept, setMatrixDept] = useState<StaffDepartment>('Operations');
   const [savingMatrix, setSavingMatrix] = useState(false);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
 
   // Invite Staff Bottom Sheet
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -901,16 +902,14 @@ export function StaffDepartmentModule({
                             )}
                           </button>
                         )}
-                        {member.role !== 'owner' && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteStaff(member)}
-                            className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECACA] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>{isEn ? 'Remove' : 'አስወግድ'}</span>
-                          </button>
-                        )}
+                        {member.role !== 'owner' && (confirmDeleteMemberId === member.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" disabled={busyMemberId === member.id} onClick={() => { setConfirmDeleteMemberId(null); void handleDeleteStaff(member); }} className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /><span>{isEn ? 'Confirm Remove' : 'አረጋግጥ'}</span></button>
+                            <button type="button" onClick={() => setConfirmDeleteMemberId(null)} className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl border border-border bg-white px-2.5 text-xs font-semibold text-charcoal">{isEn ? 'Cancel' : 'ተው'}</button>
+                          </div>
+                        ) : (
+                          <button type="button" disabled={busyMemberId === member.id} onClick={() => setConfirmDeleteMemberId(member.id)} className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl border border-[#FECACA] px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /><span>{isEn ? 'Remove' : 'አስወግድ'}</span></button>
+                        ))}
                       </div>
                     )}
                   </article>
@@ -1030,7 +1029,7 @@ export function StaffDepartmentModule({
                         role="switch"
                         aria-checked={enabled}
                         aria-label={`${perm.label} for ${matrixDept}`}
-                        disabled={!isOwner}
+                        disabled={!isOwner || savingMatrix}
                         onClick={() => void handleTogglePermission(matrixDept, perm.key)}
                         className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
                           enabled ? 'bg-charcoal' : 'bg-[#D4D4D8]'
