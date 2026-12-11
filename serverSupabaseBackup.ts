@@ -1,413 +1,443 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import os from 'node:os';
+import path from 'node:path';
 import {
   createEncryptedBackup,
-  pruneExpiredBackups,
+  resolveBackupDirectory,
   resolveDatabasePaths,
   restoreEncryptedBackup,
 } from './serverBackup.ts';
 
-export type SupabaseFullBackupOptions = {
-  dbPath: string;
-  projectRoot: string;
-  supabaseUrl: string;
-  serviceRoleKey: string;
-  bucket?: string;
-  backupDir?: string;
-  keyFile?: string;
-  reason?: string;
-  fetchImpl?: typeof fetch;
-};
+const DEFAULT_BACKUP_PREFIX = 'backups/sqlite';
+const DEFAULT_REMOTE_RETAIN_COUNT = 14;
+const DEFAULT_CLOUD_MIN_FREE_BYTES = 10 * 1024 * 1024; // 10 MiB
 
-export type SupabaseFullBackupResult = {
-  backupId: string;
-  objectPath: string;
-  ciphertextBytes: number;
-  plaintextBytes: number;
-  keyFingerprint: string;
-  createdAt: string;
-};
-
-export type RestoreLatestSupabaseBackupOptions = {
-  projectRoot: string;
+export type UploadEncryptedSupabaseBackupOptions = {
   dbPath?: string;
+  baseDir?: string;
+  projectRoot?: string;
+  backupDir?: string;
+  keyFile?: string;
+  keyHex?: string;
   supabaseUrl: string;
   serviceRoleKey: string;
   bucket?: string;
-  backupDir?: string;
-  keyFile?: string;
-  fetchImpl?: typeof fetch;
+  prefix?: string;
+  reason?: string;
+  minFreeBytes?: number;
+  retainCount?: number;
+  env?: NodeJS.ProcessEnv;
 };
 
-export type RestoreLatestSupabaseBackupResult =
-  | { restored: true; backupFileName: string; backupId: string; targetDbPath: string }
-  | { restored: false; reason: 'database-not-fresh' | 'no-cloud-backup' | 'not-configured'; targetDbPath: string };
+export type UploadEncryptedSupabaseBackupResult = {
+  objectPath: string;
+  metaObjectPath: string;
+  backupFileName: string;
+  backupId: string;
+  ciphertextBytes: number;
+  ciphertextSha256: string;
+  plaintextBytes: number;
+};
 
-function normalizeSupabaseUrl(value: string): string {
-  const url = value
+export type RestoreEncryptedSupabaseBackupOptions = {
+  dbPath?: string;
+  baseDir?: string;
+  projectRoot?: string;
+  backupDir?: string;
+  keyFile?: string;
+  keyHex?: string;
+  supabaseUrl: string;
+  serviceRoleKey: string;
+  bucket?: string;
+  prefix?: string;
+  minFreeBytes?: number;
+  env?: NodeJS.ProcessEnv;
+};
+
+export type RestoreEncryptedSupabaseBackupResult =
+  | {
+      restored: true;
+      backupFileName: string;
+      objectPath: string;
+      backupId: string;
+    }
+  | {
+      restored: false;
+      reason: 'already-exists' | 'no-cloud-backup' | 'missing-config';
+    };
+
+function normalizeSupabaseBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl
     .trim()
+    .replace(/\.storage\.supabase\.co/i, '.supabase.co')
     .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
+    .replace(/\/s3\/?$/i, '')
     .replace(/\/+$/, '');
-  if (!/^https:\/\//i.test(url)) {
-    throw new Error('SUPABASE_URL must be an HTTPS project URL.');
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('Supabase URL must start with http:// or https://.');
   }
-  return url;
+  return trimmed;
 }
 
-function formatFetchError(err: unknown): Error {
-  if (!(err instanceof Error)) {
-    return new Error(String(err));
-  }
-  const cause = (err as Error & { cause?: unknown }).cause;
-  let causeDetail = '';
-  if (cause instanceof Error) {
-    const code = (cause as Error & { code?: string }).code;
-    causeDetail = [code, cause.message].filter(Boolean).join(': ');
-  } else if (cause && typeof cause === 'object') {
-    const c = cause as { code?: string; message?: string };
-    causeDetail = [c.code, c.message].filter(Boolean).join(': ');
-  } else if (cause !== undefined) {
-    causeDetail = String(cause);
-  }
-  if (!causeDetail || err.message.includes(causeDetail)) {
-    return err;
-  }
-  return new Error(`${err.message} (${causeDetail})`);
+function normalizePrefix(rawPrefix?: string): string {
+  return (rawPrefix ?? DEFAULT_BACKUP_PREFIX).trim().replace(/^\/+|\/+$/g, '') || DEFAULT_BACKUP_PREFIX;
 }
 
-async function fetchWithTimeoutDetail(
-  fetchImpl: typeof fetch,
-  url: string,
-  init: RequestInit,
-): Promise<Response> {
+function encodeStoragePath(objectPath: string): string {
+  return objectPath
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+}
+
+function resolveEffectiveBackupDir(options: {
+  backupDir?: string;
+  projectRoot: string;
+  baseDir: string;
+  env: NodeJS.ProcessEnv;
+}): string {
+  const explicit = options.backupDir?.trim() || options.env.BELIKA_BACKUP_DIR?.trim();
+  if (explicit) {
+    return path.resolve(explicit);
+  }
   try {
-    return await fetchImpl(url, init);
-  } catch (err) {
-    throw formatFetchError(err);
+    const candidate = resolveBackupDirectory({
+      projectRoot: options.projectRoot,
+      baseDir: options.baseDir,
+      env: options.env,
+    });
+    const candidateParent = path.dirname(candidate);
+    if (candidateParent !== '/' || fs.existsSync(candidate)) {
+      fs.mkdirSync(candidate, { recursive: true, mode: 0o700 });
+      fs.accessSync(candidate, fs.constants.W_OK);
+      return candidate;
+    }
+  } catch {
+    // Fall back to OS temp directory when parent of projectRoot (e.g. '/') is not writable in Cloud Run.
   }
+  const fallback = path.resolve(os.tmpdir(), 'belika-backups');
+  fs.mkdirSync(fallback, { recursive: true, mode: 0o700 });
+  return fallback;
 }
 
-async function uploadObject(
-  fetchImpl: typeof fetch,
-  url: string,
-  serviceRoleKey: string,
-  body: Buffer,
-  contentType: string,
-): Promise<void> {
-  const maxAttempts = fetchImpl === fetch ? 2 : 1;
-  let response: Response | null = null;
-  let lastNetworkErr: Error | null = null;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      response = await fetchImpl(url, {
-        method: 'POST',
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          Authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-          'Content-Type': contentType,
-          'x-upsert': 'true',
-          'Cache-Control': 'no-store',
-        },
-        body: body as unknown as BodyInit,
-      });
-      lastNetworkErr = null;
-      break;
-    } catch (err) {
-      lastNetworkErr = formatFetchError(err);
-      if (attempt < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, 800));
-      }
+function resolveEffectiveKeyOptions(options: {
+  keyHex?: string;
+  keyFile?: string;
+  env: NodeJS.ProcessEnv;
+}): { keyHex?: string; keyFile?: string } {
+  const inlineHex = options.keyHex?.trim();
+  if (inlineHex) {
+    return { keyHex: inlineHex };
+  }
+  const envHex = options.env.BELIKA_BACKUP_KEY?.trim();
+  const explicitFile = options.keyFile?.trim() || options.env.BELIKA_BACKUP_KEY_FILE?.trim();
+  if (envHex) {
+    // Only use BELIKA_BACKUP_KEY if no existing keyFile is overriding it;
+    // otherwise serverBackup.loadBackupKey ignores BELIKA_BACKUP_KEY when options.keyFile is defined.
+    if (explicitFile && fs.existsSync(explicitFile)) {
+      return { keyFile: explicitFile };
     }
+    return { keyHex: envHex };
   }
-
-  if (lastNetworkErr || !response) {
-    throw lastNetworkErr ?? new Error('Supabase Storage upload failed before receiving a response.');
-  }
-
-  if (!response.ok) {
-    let detail = '';
-    try {
-      detail = (await response.text()).slice(0, 500);
-    } catch {
-      // The HTTP status remains sufficient to report the upload failure.
-    }
-    throw new Error(`Supabase Storage upload failed (${response.status})${detail ? `: ${detail}` : ''}.`);
-  }
+  return explicitFile ? { keyFile: explicitFile } : {};
 }
 
-async function pruneSupabaseBackupHistory(
-  fetchImpl: typeof fetch,
-  supabaseUrl: string,
-  bucket: string,
-  serviceRoleKey: string,
-): Promise<void> {
-  try {
-    const listResponse = await fetchImpl(
-      `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
-      {
-        method: 'POST',
-        signal: AbortSignal.timeout(10_000),
-        headers: {
-          Authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prefix: 'state/backups',
-          limit: 1000,
-          offset: 0,
-          sortBy: { column: 'created_at', order: 'desc' },
-        }),
-      },
-    );
-    if (!listResponse.ok) {
-      console.warn('[cloud-backup] Could not list Supabase backup history for retention:', listResponse.status);
-      return;
-    }
-
-    const listed = (await listResponse.json()) as Array<{ name?: string; created_at?: string }>;
-    const archives = listed
-      .filter((item) => typeof item.name === 'string' && /^belika-backup-[A-Za-z0-9._-]+\.sqlite\.enc$/.test(path.basename(item.name)))
-      .map((item) => ({
-        name: path.basename(item.name as string),
-        createdAt: Date.parse(String(item.created_at || '')),
-      }))
-      .filter((item) => Number.isFinite(item.createdAt))
-      .sort((a, b) => b.createdAt - a.createdAt);
-
-    const keep = new Set<string>();
-    const dailyKeys = new Set<string>();
-    const weeklyKeys = new Set<string>();
-    const now = Date.now();
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    const isoWeekKey = (date: Date) => {
-      const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-      const day = utc.getUTCDay() || 7;
-      utc.setUTCDate(utc.getUTCDate() + 4 - day);
-      const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
-      const week = Math.ceil((((utc.getTime() - yearStart.getTime()) / dayMs) + 1) / 7);
-      return `${utc.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-    };
-
-    for (const [index, archive] of archives.entries()) {
-      const ageDays = Math.max(0, Math.floor((now - archive.createdAt) / dayMs));
-      const date = new Date(archive.createdAt);
-      const dayKey = date.toISOString().slice(0, 10);
-      const weekKey = isoWeekKey(date);
-      if (index < 2) {
-        keep.add(archive.name);
-      } else if (ageDays < 14 && !dailyKeys.has(dayKey)) {
-        dailyKeys.add(dayKey);
-        keep.add(archive.name);
-      } else if (ageDays >= 14 && ageDays < 42 && !weeklyKeys.has(weekKey)) {
-        weeklyKeys.add(weekKey);
-        keep.add(archive.name);
-      }
-    }
-
-    const remove = archives
-      .filter((archive) => !keep.has(archive.name))
-      .map((archive) => `state/backups/${archive.name}`);
-    for (let offset = 0; offset < remove.length; offset += 100) {
-      const prefixes = remove.slice(offset, offset + 100);
-      const deleteResponse = await fetchImpl(
-        `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`,
-        {
-          method: 'DELETE',
-          signal: AbortSignal.timeout(10_000),
-          headers: {
-            Authorization: `Bearer ${serviceRoleKey}`,
-            apikey: serviceRoleKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ prefixes }),
-        },
-      );
-      if (!deleteResponse.ok) {
-        console.warn('[cloud-backup] Supabase backup retention delete failed:', deleteResponse.status);
-        return;
-      }
-    }
-  } catch (err) {
-    // Retention failure must never turn a successfully uploaded backup into a failed backup.
-    console.warn('[cloud-backup] Supabase backup retention check failed:', err instanceof Error ? err.message : String(err));
-  }
-}
-
-/**
- * Creates a WAL-consistent SQLite snapshot, encrypts and locally verifies it,
- * then uploads only the encrypted archive to Supabase Storage. The encryption key is never
- * uploaded and is supplied by BELIKA_BACKUP_KEY or BELIKA_BACKUP_KEY_FILE.
- */
-export async function uploadEncryptedFullDatabaseBackup(
-  options: SupabaseFullBackupOptions,
-): Promise<SupabaseFullBackupResult> {
-  const supabaseUrl = normalizeSupabaseUrl(options.supabaseUrl);
-  const serviceRoleKey = options.serviceRoleKey.trim();
-  const bucket = (options.bucket || 'belika-media').trim();
-  if (!serviceRoleKey) throw new Error('SUPABASE_SERVICE_ROLE_KEY is required.');
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(bucket)) throw new Error('Invalid Supabase Storage bucket name.');
-
-  const backupDir = path.resolve(
-    options.backupDir || process.env.BELIKA_BACKUP_DIR || path.join(os.tmpdir(), 'belika-backups'),
-  );
-  const backup = createEncryptedBackup({
-    baseDir: options.projectRoot,
-    projectRoot: options.projectRoot,
-    dbPath: options.dbPath,
-    backupDir,
-    ...(options.keyFile ? { keyFile: options.keyFile } : {}),
-    reason: options.reason || 'automated-supabase-full-database-backup',
-    applyRetention: false,
+async function uploadStorageObject(params: {
+  baseUrl: string;
+  bucket: string;
+  serviceRoleKey: string;
+  objectPath: string;
+  contentType: string;
+  body: Buffer | string;
+}): Promise<void> {
+  const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}/${encodeStoragePath(params.objectPath)}`;
+  const payload = typeof params.body === 'string' ? Buffer.from(params.body, 'utf8') : new Uint8Array(params.body);
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    signal: AbortSignal.timeout(25_000),
+    headers: {
+      Authorization: `Bearer ${params.serviceRoleKey}`,
+      apikey: params.serviceRoleKey,
+      'Content-Type': params.contentType,
+      'x-upsert': 'true',
+    },
+    body: payload,
   });
-
-  const fileName = path.basename(backup.backupFilePath);
-  const objectPath = `state/backups/${fileName}`;
-  const encodedObjectPath = objectPath.split('/').map(encodeURIComponent).join('/');
-  const fetchImpl = options.fetchImpl || fetch;
-
-  try {
-    const encryptedBytes = fs.readFileSync(backup.backupFilePath);
-    await uploadObject(
-      fetchImpl,
-      `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedObjectPath}`,
-      serviceRoleKey,
-      encryptedBytes,
-      'application/octet-stream',
-    );
-    await pruneSupabaseBackupHistory(fetchImpl, supabaseUrl, bucket, serviceRoleKey);
-    try {
-      pruneExpiredBackups({
-        baseDir: options.projectRoot,
-        projectRoot: options.projectRoot,
-        backupDir,
-        retentionPolicy: { keepMinimumLatest: 2, keepDailyDays: 14, keepWeeklyWeeks: 4 },
-      });
-    } catch (err) {
-      console.warn('[cloud-backup] Local encrypted backup retention failed:', err instanceof Error ? err.message : String(err));
-    }
-    return {
-      backupId: backup.backupId,
-      objectPath,
-      ciphertextBytes: backup.ciphertextBytes,
-      plaintextBytes: backup.plaintextBytes,
-      keyFingerprint: backup.keyFingerprint,
-      createdAt: backup.createdAt,
-    };
-  } finally {
-    // Keep the encrypted local archive as a second recovery copy. Never delete
-    // or overwrite it merely because the remote upload succeeded or failed.
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Supabase Storage upload failed (${res.status}) for "${params.objectPath}": ${errText.slice(0, 300)}`);
   }
 }
 
-/**
- * On an ephemeral host's cold start, restores the newest encrypted Supabase
- * snapshot only when the local SQLite file is absent or zero bytes. Existing
- * databases are never replaced by this automatic recovery path.
- */
-export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
-  options: RestoreLatestSupabaseBackupOptions,
-): Promise<RestoreLatestSupabaseBackupResult> {
-  const dbPaths = resolveDatabasePaths({
-    baseDir: options.projectRoot,
-    dbPath: options.dbPath,
+async function listRemoteBackupNames(params: {
+  baseUrl: string;
+  bucket: string;
+  serviceRoleKey: string;
+  prefix: string;
+}): Promise<string[]> {
+  const endpoint = `${params.baseUrl}/storage/v1/object/list/${encodeURIComponent(params.bucket)}`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    signal: AbortSignal.timeout(12_000),
+    headers: {
+      Authorization: `Bearer ${params.serviceRoleKey}`,
+      apikey: params.serviceRoleKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prefix: params.prefix,
+      limit: 100,
+      offset: 0,
+      sortBy: { column: 'name', order: 'desc' },
+    }),
   });
-  if (dbPaths.totalBytes > 0) {
-    return { restored: false, reason: 'database-not-fresh', targetDbPath: dbPaths.dbPath };
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Supabase Storage list failed (${res.status}): ${errText.slice(0, 300)}`);
   }
+  const rows = (await res.json()) as Array<{ name?: unknown }>;
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((entry) => String(entry?.name ?? '').trim())
+    .filter((name) => /^belika-backup-.*\.sqlite\.enc$/i.test(name))
+    .sort((a, b) => b.localeCompare(a));
+}
 
-  const supabaseUrl = normalizeSupabaseUrl(options.supabaseUrl);
-  const serviceRoleKey = options.serviceRoleKey.trim();
-  const bucket = (options.bucket || 'belika-media').trim();
-  if (!serviceRoleKey || !/^[A-Za-z0-9_-]{1,100}$/.test(bucket)) {
-    return { restored: false, reason: 'not-configured', targetDbPath: dbPaths.dbPath };
-  }
-
-  const backupDir = path.resolve(
-    options.backupDir || process.env.BELIKA_BACKUP_DIR || path.join(os.tmpdir(), 'belika-backups'),
-  );
-  fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
-  const fetchImpl = options.fetchImpl || fetch;
-
-  const listResponse = await fetchWithTimeoutDetail(
-    fetchImpl,
-    `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
-    {
-      method: 'POST',
-      signal: AbortSignal.timeout(6_000),
+async function pruneRemoteBackupsBestEffort(params: {
+  baseUrl: string;
+  bucket: string;
+  serviceRoleKey: string;
+  prefix: string;
+  retainCount: number;
+  keepFileName: string;
+}): Promise<void> {
+  if (params.retainCount <= 0) return;
+  try {
+    const names = await listRemoteBackupNames({
+      baseUrl: params.baseUrl,
+      bucket: params.bucket,
+      serviceRoleKey: params.serviceRoleKey,
+      prefix: params.prefix,
+    });
+    const victims = names
+      .slice(params.retainCount)
+      .filter((name) => name !== params.keepFileName);
+    if (victims.length === 0) return;
+    const prefixes: string[] = [];
+    for (const fileName of victims) {
+      prefixes.push(`${params.prefix}/${fileName}`);
+      prefixes.push(`${params.prefix}/${fileName}.meta.json`);
+    }
+    const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}`;
+    await fetch(endpoint, {
+      method: 'DELETE',
+      signal: AbortSignal.timeout(12_000),
       headers: {
-        Authorization: `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
+        Authorization: `Bearer ${params.serviceRoleKey}`,
+        apikey: params.serviceRoleKey,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        prefix: 'state/backups',
-        limit: 1000,
-        offset: 0,
-        sortBy: { column: 'created_at', order: 'desc' },
-      }),
-    },
-  );
-  if (!listResponse.ok) {
-    throw new Error(`Could not list Supabase database backups (HTTP ${listResponse.status}).`);
+      body: JSON.stringify({ prefixes }),
+    });
+  } catch {
+    // Retention cleanup is strictly best-effort after primary upload succeeds.
+  }
+}
+
+export async function uploadEncryptedFullDatabaseBackup(
+  options: UploadEncryptedSupabaseBackupOptions,
+): Promise<UploadEncryptedSupabaseBackupResult> {
+  const env = options.env ?? process.env;
+  const baseUrl = normalizeSupabaseBaseUrl(options.supabaseUrl);
+  const serviceRoleKey = options.serviceRoleKey.trim();
+  const bucket = (options.bucket || 'belika-media').trim().toLowerCase();
+  if (!serviceRoleKey) {
+    throw new Error('Supabase serviceRoleKey is required to upload encrypted database backup.');
   }
 
-  const listed = await listResponse.json() as Array<{ name?: string; created_at?: string }>;
-  const latest = listed
-    .filter((item) => typeof item.name === 'string' && /^belika-backup-[A-Za-z0-9._-]+\.sqlite\.enc$/.test(path.basename(item.name)))
-    .map((item) => ({ name: path.basename(item.name as string), createdAt: Date.parse(String(item.created_at || '')) }))
-    .filter((item) => Number.isFinite(item.createdAt))
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const projectRoot = path.resolve(options.projectRoot ?? options.baseDir ?? process.cwd());
+  const baseDir = path.resolve(options.baseDir ?? projectRoot);
+  const backupDir = resolveEffectiveBackupDir({
+    backupDir: options.backupDir,
+    projectRoot,
+    baseDir,
+    env,
+  });
+  const keyOpts = resolveEffectiveKeyOptions({
+    keyHex: options.keyHex,
+    keyFile: options.keyFile,
+    env,
+  });
 
-  if (!latest) {
-    return { restored: false, reason: 'no-cloud-backup', targetDbPath: dbPaths.dbPath };
-  }
-
-  const objectPath = `state/backups/${latest.name}`;
-  const downloadResponse = await fetchWithTimeoutDetail(
-    fetchImpl,
-    `${supabaseUrl}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${objectPath.split('/').map(encodeURIComponent).join('/')}`,
-    {
-      method: 'GET',
-      signal: AbortSignal.timeout(15_000),
-      headers: {
-        Authorization: `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
-        'Cache-Control': 'no-store',
-      },
-    },
-  );
-  if (!downloadResponse.ok) {
-    throw new Error(`Could not download latest Supabase database backup (HTTP ${downloadResponse.status}).`);
-  }
-
-  const encryptedBytes = Buffer.from(await downloadResponse.arrayBuffer());
-  if (encryptedBytes.length === 0) {
-    throw new Error('Latest Supabase database backup is empty; refusing automatic restore.');
-  }
-  const backupFilePath = path.join(backupDir, latest.name);
-  fs.writeFileSync(backupFilePath, encryptedBytes, { mode: 0o600 });
-
-  const restored = await restoreEncryptedBackup({
-    baseDir: options.projectRoot,
-    projectRoot: options.projectRoot,
-    dbPath: dbPaths.dbPath,
+  const localBackup = createEncryptedBackup({
+    baseDir,
+    projectRoot,
+    dbPath: options.dbPath,
     backupDir,
-    ...(options.keyFile ? { keyFile: options.keyFile } : {}),
-    ...(process.env.BELIKA_BACKUP_KEY ? { keyHex: process.env.BELIKA_BACKUP_KEY } : {}),
-    backupFilePath,
-    createSafetyBackup: false,
-    applyRetention: false,
+    ...keyOpts,
+    reason: options.reason ?? 'supabase-cloud-sync',
+    minFreeBytes: options.minFreeBytes ?? DEFAULT_CLOUD_MIN_FREE_BYTES,
+    applyRetention: true,
+    env,
+  });
+
+  const prefix = normalizePrefix(options.prefix);
+  const backupFileName = path.basename(localBackup.backupFilePath);
+  const objectPath = `${prefix}/${backupFileName}`;
+  const metaObjectPath = `${objectPath}.meta.json`;
+
+  const encBuffer = fs.readFileSync(localBackup.backupFilePath);
+  await uploadStorageObject({
+    baseUrl,
+    bucket,
+    serviceRoleKey,
+    objectPath,
+    contentType: 'application/octet-stream',
+    body: encBuffer,
+  });
+
+  if (fs.existsSync(localBackup.metadataFilePath)) {
+    const metaJson = fs.readFileSync(localBackup.metadataFilePath, 'utf8');
+    await uploadStorageObject({
+      baseUrl,
+      bucket,
+      serviceRoleKey,
+      objectPath: metaObjectPath,
+      contentType: 'application/json',
+      body: metaJson,
+    });
+  }
+
+  await pruneRemoteBackupsBestEffort({
+    baseUrl,
+    bucket,
+    serviceRoleKey,
+    prefix,
+    retainCount: options.retainCount ?? DEFAULT_REMOTE_RETAIN_COUNT,
+    keepFileName: backupFileName,
   });
 
   return {
-    restored: true,
-    backupFileName: latest.name,
-    backupId: restored.backupId,
-    targetDbPath: dbPaths.dbPath,
+    objectPath,
+    metaObjectPath,
+    backupFileName,
+    backupId: localBackup.backupId,
+    ciphertextBytes: localBackup.ciphertextBytes,
+    ciphertextSha256: localBackup.ciphertextSha256,
+    plaintextBytes: localBackup.plaintextBytes,
   };
+}
+
+export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
+  options: RestoreEncryptedSupabaseBackupOptions,
+): Promise<RestoreEncryptedSupabaseBackupResult> {
+  const env = options.env ?? process.env;
+  const projectRoot = path.resolve(options.projectRoot ?? options.baseDir ?? process.cwd());
+  const baseDir = path.resolve(options.baseDir ?? projectRoot);
+
+  const dbPaths = resolveDatabasePaths({
+    baseDir,
+    dbPath: options.dbPath,
+    env,
+  });
+  if (dbPaths.exists && dbPaths.dbBytes > 0) {
+    return { restored: false, reason: 'already-exists' };
+  }
+
+  const rawUrl = options.supabaseUrl?.trim() || '';
+  const serviceRoleKey = options.serviceRoleKey?.trim() || '';
+  if (!rawUrl || !serviceRoleKey) {
+    return { restored: false, reason: 'missing-config' };
+  }
+
+  const baseUrl = normalizeSupabaseBaseUrl(rawUrl);
+  const bucket = (options.bucket || 'belika-media').trim().toLowerCase();
+  const prefix = normalizePrefix(options.prefix);
+
+  const backupNames = await listRemoteBackupNames({
+    baseUrl,
+    bucket,
+    serviceRoleKey,
+    prefix,
+  });
+  if (backupNames.length === 0) {
+    return { restored: false, reason: 'no-cloud-backup' };
+  }
+
+  const latestFileName = backupNames[0];
+  const objectPath = `${prefix}/${latestFileName}`;
+  const downloadEndpoint = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStoragePath(objectPath)}`;
+
+  const downloadRes = await fetch(downloadEndpoint, {
+    method: 'GET',
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: serviceRoleKey,
+    },
+  });
+  if (!downloadRes.ok) {
+    const errText = await downloadRes.text().catch(() => '');
+    throw new Error(`Failed to download cloud backup "${objectPath}" (${downloadRes.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const encBuffer = Buffer.from(await downloadRes.arrayBuffer());
+  if (encBuffer.length < 32) {
+    throw new Error(`Downloaded cloud backup "${objectPath}" is empty or truncated (${encBuffer.length} bytes).`);
+  }
+
+  const stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-cloud-restore-'));
+  try {
+    if (process.platform !== 'win32') {
+      fs.chmodSync(stagingDir, 0o700);
+    }
+    const localEncPath = path.join(stagingDir, latestFileName);
+    fs.writeFileSync(localEncPath, encBuffer, { mode: 0o600 });
+
+    const metaEndpoint = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStoragePath(`${objectPath}.meta.json`)}`;
+    const metaRes = await fetch(metaEndpoint, {
+      method: 'GET',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+      },
+    }).catch(() => null);
+    if (metaRes && metaRes.ok) {
+      const metaText = await metaRes.text().catch(() => '');
+      if (metaText.trim()) {
+        fs.writeFileSync(`${localEncPath}.meta.json`, metaText, { encoding: 'utf8', mode: 0o600 });
+      }
+    }
+
+    const keyOpts = resolveEffectiveKeyOptions({
+      keyHex: options.keyHex,
+      keyFile: options.keyFile,
+      env,
+    });
+
+    const restoreResult = await restoreEncryptedBackup({
+      baseDir,
+      projectRoot,
+      dbPath: dbPaths.dbPath,
+      backupDir: stagingDir,
+      backupFilePath: localEncPath,
+      ...keyOpts,
+      createSafetyBackup: false,
+      dryRunOnly: false,
+      minFreeBytes: options.minFreeBytes ?? DEFAULT_CLOUD_MIN_FREE_BYTES,
+      env,
+    });
+
+    return {
+      restored: true,
+      backupFileName: latestFileName,
+      objectPath,
+      backupId: restoreResult.backupId,
+    };
+  } finally {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+  }
 }
