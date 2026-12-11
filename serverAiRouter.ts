@@ -11,7 +11,7 @@ export type AiSourceMeta = {
 };
 
 const GEMINI_VISION_MODEL = {
-  id: 'gemini-3.5-flash-lite',
+  id: 'gemini-2.5-flash',
   label: 'Gemini 2.5 Flash',
 } as const;
 
@@ -99,11 +99,19 @@ function extractJsonObject(rawText: string): Record<string, unknown> {
 }
 
 function getGeminiKeys(): string[] {
-  const k = ((process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || process.env.API_KEY) || '').trim();
-  if (k && !/^(MY_|YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(k)) {
-    return [k];
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.API_KEY,
+  ];
+  const valid: string[] = [];
+  for (const raw of candidates) {
+    const k = (raw || '').trim();
+    if (k && !/^(MY_|YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(k) && !valid.includes(k)) {
+      valid.push(k);
+    }
   }
-  return [];
+  return valid;
 }
 
 function createGeminiClient(apiKey: string): GoogleGenAI {
@@ -483,6 +491,7 @@ export type TelegramChannelPostExtraction = {
   category: string;
   subcategory: string;
   price: number;
+  priceRequired?: boolean;
   compareAtPrice?: number;
   sizes: string;
   colors: Array<{ name: string; nameAm: string; hex: string }>;
@@ -506,7 +515,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
     'IMPORTANT: Analyze the garment PHOTO visually as your primary source for item type, category, subcategory, colors, fabric, pattern, and rich bilingual descriptions. From the caption, extract ONLY the product name, price in ETB, and useful garment hints (sizes/material)�completely ignore phone numbers, addresses, delivery text, links, hashtags, and promo boilerplate. Set isProductPost=false ONLY for pure announcements/test messages with no photo and no product info.',
     "COLOR DETECTION RULE: For each photo, identify ONLY the single dominant colorway (e.g. \"White / Black\" or \"Black / Charcoal\"). NEVER split secondary accents like a white sole, laces, or logo into separate color options. Only return multiple colors when distinct colorways are actually shown across photos.",
     'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
-    'If price in ETB is written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise estimate realistic Addis Ababa boutique retail price in ETB (e.g. 2500-9500).',
+    'If price in ETB is explicitly written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise return 0 (never guess or invent a price).',
     'If compareAtPrice is not mentioned, set compareAtPrice to 0.',
     `Use sensible categories for "${options.department}" (e.g. Dresses & Kemis, Tops & Knitwear, Outerwear & Coats, Suits & Shirts, Trousers & Jeans, Girls Dresses, Boys Outfits, Footwear & Bags).`,
     'Return comma-separated sizes if present (e.g. "S, M, L, XL" or "4y, 6y, 8y").',
@@ -548,7 +557,9 @@ export async function parseTelegramChannelPostWithGemini(options: {
         }))
         .slice(0, 6);
       const compareVal = Number(parsed.compareAtPrice ?? 0);
-      const priceVal = Math.max(100, Math.round(Number(parsed.price ?? 3500) || 3500));
+      const rawPrice = Number(parsed.price ?? 0);
+      const hasExplicitPrice = Number.isFinite(rawPrice) && rawPrice > 0;
+      const priceVal = hasExplicitPrice ? Math.max(100, Math.round(rawPrice)) : 0;
       return {
         isProductPost: parsed.isProductPost !== false,
         name: String(parsed.name || `Belika ${options.department} Arrival`).trim().slice(0, 120),
@@ -566,7 +577,8 @@ export async function parseTelegramChannelPostWithGemini(options: {
           .slice(0, 80),
         subcategory: String(parsed.subcategory || 'New Arrival').trim().slice(0, 80),
         price: priceVal,
-        compareAtPrice: compareVal > priceVal ? Math.round(compareVal) : undefined,
+        priceRequired: !hasExplicitPrice,
+        compareAtPrice: priceVal > 0 && compareVal > priceVal ? Math.round(compareVal) : undefined,
         sizes: String(parsed.sizes || (options.department === 'Kids' ? '4y, 6y, 8y, 10y' : 'S, M, L, XL'))
           .trim()
           .slice(0, 100),

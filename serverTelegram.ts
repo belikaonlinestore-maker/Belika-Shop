@@ -212,6 +212,7 @@ function parseCaptionFallback(
 ): {
   name: string;
   price: number;
+  priceRequired: boolean;
   sizes: string;
   description: string;
 } {
@@ -220,11 +221,8 @@ function parseCaptionFallback(
     .map((l) => l.trim())
     .filter(Boolean);
   const priceMatch = caption.match(/(?:etb|birr|br\.?)?\s*(\d{3,6})(?:\s*(?:etb|birr|br\.?))?/i);
-  const price = priceMatch
-    ? Math.max(100, Math.round(Number(priceMatch[1])))
-    : department === 'Kids'
-      ? 2400
-      : 4200;
+  const price = priceMatch ? Math.max(100, Math.round(Number(priceMatch[1]))) : 0;
+  const priceRequired = !priceMatch;
   const sizesMatch = caption.match(/(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9,\s/-]{1,40})/i);
   const sizes = sizesMatch
     ? sizesMatch[1].trim()
@@ -238,6 +236,7 @@ function parseCaptionFallback(
   return {
     name: rawTitle || `Belika ${department} New Arrival`,
     price,
+    priceRequired,
     sizes,
     description: caption.trim().slice(0, 500) || `New ${department} arrival synced from Belika Telegram channel.`,
   };
@@ -348,7 +347,11 @@ async function handleIncomingChannelPost(
   const fallback = parseCaptionFallback(caption, department);
   const name = aiParsed?.name || fallback.name;
   const nameAm = aiParsed?.nameAm || name;
-  const price = aiParsed?.price || fallback.price;
+  const price =
+    aiParsed && !aiParsed.priceRequired && aiParsed.price > 0
+      ? aiParsed.price
+      : fallback.price;
+  const priceRequired = price <= 0;
   const compareAtPrice = aiParsed?.compareAtPrice;
   const sizesStr = aiParsed?.sizes || fallback.sizes;
   const sizeList = sizesStr
@@ -385,7 +388,8 @@ async function handleIncomingChannelPost(
     nameAm,
     brand: aiParsed?.brand || 'Belika',
     price,
-    ...(compareAtPrice && compareAtPrice > price ? { compareAtPrice } : {}),
+    ...(priceRequired ? { priceRequired: true } : {}),
+    ...(price > 0 && compareAtPrice && compareAtPrice > price ? { compareAtPrice } : {}),
     sizes: sizesStr,
     fabric: aiParsed?.fabric || 'Premium Blend',
     pattern: aiParsed?.pattern || 'Solid',
@@ -420,7 +424,9 @@ async function handleIncomingChannelPost(
   deps.db.createNotification({
     title: `Telegram Import Ready: ${name}`,
     titleAm: `ከቴሌግራም የገባ ምርት፦ ${nameAm}`,
-    body: `New ${department} item imported from Telegram channel (ETB ${price.toLocaleString('en-US')}). Review & approve to publish live.`,
+    body: priceRequired
+      ? `New ${department} item imported from Telegram channel (price required). Set ETB price, review & approve to publish live.`
+      : `New ${department} item imported from Telegram channel (ETB ${price.toLocaleString('en-US')}). Review & approve to publish live.`,
     bodyAm: `ከ${department} ቴሌግራም ቻናል አዲስ ምርት (ETB ${price.toLocaleString('en-US')}) ገብቷል። በቀጥታ እንዲታይ ያጽድቁት።`,
     kind: 'approval',
     productId,

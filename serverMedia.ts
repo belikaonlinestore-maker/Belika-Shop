@@ -69,10 +69,16 @@ async function putObjectToR2(
   cacheControl = 'public, max-age=31536000, immutable',
 ): Promise<string> {
   const refMatch = cfg.publicUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
-  const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(cfg.accountId) ? cfg.accountId : 'wjxbuazbuluzwptoecbg');
+  const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(cfg.accountId) ? cfg.accountId : '');
+  if (!projectRef) {
+    throw new Error('Supabase project reference could not be resolved from R2_PUBLIC_URL or R2_ACCOUNT_ID.');
+  }
   const cleanKey = objectKey.replace(/^\/+/, '');
   const encodedPath = cleanKey.split('/').map((s) => encodeURIComponent(s)).join('/');
   const endpoint = `https://${projectRef}.supabase.co/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${encodedPath}`;
+  const isPrivateOrNoStore = /private|no-store|no-cache/i.test(cacheControl);
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const cacheControlSeconds = isPrivateOrNoStore ? '0' : (maxAgeMatch ? maxAgeMatch[1] : '31536000');
 
   const res = await fetch(endpoint, {
     method: 'POST',
@@ -82,7 +88,7 @@ async function putObjectToR2(
       apikey: cfg.secretAccessKey,
       'Content-Type': contentType,
       'x-upsert': 'true',
-      'cache-control': '31536000',
+      'cache-control': cacheControlSeconds,
     },
     body: new Uint8Array(body),
   });
@@ -206,7 +212,7 @@ export class BelikaMediaStore {
         objectKey,
         buffer,
         detected.mime,
-        'private, max-age=31536000, immutable',
+        'private, no-store, max-age=0',
       );
       return { ok: true, url, storage: 'r2', bytes: buffer.length };
     }

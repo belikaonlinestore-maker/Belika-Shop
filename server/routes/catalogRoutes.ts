@@ -223,8 +223,12 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to upload media.' });
+    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
+      res.status(403).json({ error: 'Product approval/upload permission required to upload media.' });
+      return;
+    }
+    if (acc.role === 'merchant' && acc.assignedBranch && !['Women', 'Men', 'Kids'].includes(acc.assignedBranch)) {
+      res.status(403).json({ error: 'Assigned branch scope required to upload media.' });
       return;
     }
     const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
