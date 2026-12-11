@@ -221,7 +221,7 @@ function parseCaptionFallback(
     .filter(Boolean);
   // Accept only an explicitly labelled/currency-marked amount or a line containing
   // only a price. Do not mistake phone numbers, order IDs or dates for a price.
-  const priceMatch = caption.match(/(?:\\b(?:price|etb|birr|br\\.?)\\s*[:\\-]?\\s*([0-9,]{3,8})\\b)|(?:\\b([0-9,]{3,8})\\s*(?:etb|birr|br\\.?)\\b)|(?:^\\s*([0-9,]{3,6})\\s*$)/im);
+  const priceMatch = caption.match(/(?:\b(?:price|etb|birr|br\.?)\s*[:\-]?\s*([0-9,]{3,8})\b)|(?:\b([0-9,]{3,8})\s*(?:etb|birr|br\.?)\b)|(?:^\s*([0-9,]{3,6})\s*$)/im);
   const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
   const parsedPrice = Number(priceText.replace(/,/g, ''));
   const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
