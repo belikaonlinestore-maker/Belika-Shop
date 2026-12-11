@@ -227,7 +227,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Product approval/upload permission required to upload media.' });
       return;
     }
-    if (acc.role === 'merchant' && acc.assignedBranch && !['Women', 'Men', 'Kids'].includes(acc.assignedBranch)) {
+    if (acc.role === 'merchant' && !['Women', 'Men', 'Kids'].includes(String(acc.assignedBranch || ''))) {
       res.status(403).json({ error: 'Assigned branch scope required to upload media.' });
       return;
     }

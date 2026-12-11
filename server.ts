@@ -4044,31 +4044,32 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const body = req.body || {};
     const requestedOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
-    let boundOrder: StoredOrder | null = null;
-    if (requestedOrderId) {
-      boundOrder = db.getOrderById(requestedOrderId);
-      if (!boundOrder) {
-        res.status(404).json({ error: 'Order not found for Chapa checkout.' });
-        return;
-      }
-      if (boundOrder.userId !== acc.id) {
-        res.status(403).json({ error: 'You cannot initialize payment for another customer order.' });
-        return;
-      }
-      if (boundOrder.status === 'cancelled' || boundOrder.paymentStatus === 'gateway_verified') {
-        res.status(409).json({ error: 'This order is already paid or cancelled.' });
-        return;
-      }
+    if (!requestedOrderId) {
+      res.status(400).json({ error: 'Valid orderId is required to initialize Chapa checkout.' });
+      return;
+    }
+    const boundOrder = db.getOrderById(requestedOrderId);
+    if (!boundOrder) {
+      res.status(404).json({ error: 'Order not found for Chapa checkout.' });
+      return;
+    }
+    if (boundOrder.userId !== acc.id) {
+      res.status(403).json({ error: 'You cannot initialize payment for another customer order.' });
+      return;
+    }
+    if (boundOrder.status === 'cancelled' || boundOrder.paymentStatus === 'gateway_verified') {
+      res.status(409).json({ error: 'This order is already paid or cancelled.' });
+      return;
     }
 
     const clientAmount = Number(body.amount);
-    const amount = boundOrder ? Number(boundOrder.total) : clientAmount;
+    const amount = Number(boundOrder.total);
     if (!Number.isFinite(amount) || amount < 1 || amount > 5_000_000) {
       res.status(400).json({ error: 'Valid order total amount (ETB) is required.' });
       return;
     }
-    if (boundOrder && Number.isFinite(clientAmount) && clientAmount > 0 && Math.abs(clientAmount - amount) > 1) {
-      res.status(400).json({ error: 'Checkout amount does not match the authoritative order total.' });
+    if (Number.isFinite(clientAmount) && clientAmount > 0 && Math.round(clientAmount) !== Math.round(amount)) {
+      res.status(400).json({ error: 'Checkout amount must match the exact authoritative order total.' });
       return;
     }
 
@@ -4122,7 +4123,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       db.reserveOrUpdatePaymentVerification({
         paymentMethod: 'chapa',
         referenceNormalized: txRef,
-        orderId: boundOrder ? boundOrder.id : `pending-chapa:${acc.id}`,
+        orderId: boundOrder.id,
         userId: acc.id,
         expectedAmount: Math.round(amount),
         status: 'pending_merchant_review',

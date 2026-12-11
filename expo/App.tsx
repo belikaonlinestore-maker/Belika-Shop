@@ -367,6 +367,12 @@ export default function App() {
     }
 
     if (protocol === 'http:' || protocol === 'https:') {
+      if (request.isTopFrame !== false && isAiStudioGateUrl(rawUrl)) {
+        setIsLoading(false);
+        setShowSwitcher(true);
+        setErrorState({ message: t.invalidUrl });
+        return false;
+      }
       if (request.isTopFrame !== false && isExternalWebLink(parsed)) {
         openExternalSafely(rawUrl);
         return false;
@@ -597,8 +603,14 @@ export default function App() {
               mixedContentMode="compatibility"
               setSupportMultipleWindows={false}
               onShouldStartLoadWithRequest={handleShouldStartLoad}
-              onNavigationStateChange={(nav: { canGoBack?: boolean }) => {
+              onNavigationStateChange={(nav: { canGoBack?: boolean; url?: string }) => {
                 setCanGoBack(Boolean(nav.canGoBack));
+                if (nav.url && isAiStudioGateUrl(nav.url)) {
+                  webViewRef.current?.stopLoading?.();
+                  setIsLoading(false);
+                  setShowSwitcher(true);
+                  setErrorState({ message: t.invalidUrl });
+                }
               }}
               onLoadStart={() => setIsLoading(true)}
               onLoadEnd={() => setIsLoading(false)}

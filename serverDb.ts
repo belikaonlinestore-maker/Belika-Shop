@@ -1070,10 +1070,22 @@ export class BelikaStoreDatabase {
         VALUES (lower(hex(randomblob(12))), 'DELETE', 'products', OLD.id, json_object('department', OLD.department), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
       END;
 
+      CREATE TRIGGER IF NOT EXISTS trg_cj_variants_insert AFTER INSERT ON product_variants
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'INSERT', 'product_variants', NEW.id, json_object('productId', NEW.product_id, 'size', NEW.size, 'color', NEW.color, 'stock', NEW.stock), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
       CREATE TRIGGER IF NOT EXISTS trg_cj_variants_update AFTER UPDATE OF stock ON product_variants
       BEGIN
         INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
         VALUES (lower(hex(randomblob(12))), 'UPDATE', 'product_variants', NEW.id, json_object('productId', NEW.product_id, 'prevStock', OLD.stock, 'stock', NEW.stock), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_cj_variants_delete AFTER DELETE ON product_variants
+      BEGIN
+        INSERT INTO change_journal (id, action, table_name, record_id, payload_json, created_at)
+        VALUES (lower(hex(randomblob(12))), 'DELETE', 'product_variants', OLD.id, json_object('productId', OLD.product_id, 'size', OLD.size, 'color', OLD.color), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
       END;
 
       CREATE TRIGGER IF NOT EXISTS trg_cj_shopsales_insert AFTER INSERT ON shop_sales

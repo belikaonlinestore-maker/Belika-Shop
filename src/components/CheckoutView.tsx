@@ -78,6 +78,8 @@ interface CheckoutViewProps {
   deliverySubcity: string;
   deliveryAddress: string;
   deliveryLandmark: string;
+  deliveryCoords?: DeliveryCoordinates;
+  deliveryZone?: string;
   deliveryDistanceKm?: number;
   estimatedDeliveryFee: number;
   gpsLoading: boolean;
@@ -133,6 +135,7 @@ export function CheckoutView({
   cartSubtotal,
   products,
   promos,
+  orders = [],
   savedAddresses = [],
   activeBranchInfo,
   activePromo,
@@ -156,6 +159,8 @@ export function CheckoutView({
   deliverySubcity,
   deliveryAddress,
   deliveryLandmark,
+  deliveryCoords,
+  deliveryZone,
   deliveryDistanceKm,
   estimatedDeliveryFee: _estimatedDeliveryFee,
   gpsLoading: _gpsLoading,
@@ -526,6 +531,63 @@ export function CheckoutView({
     window.setTimeout(() => setCopiedKey(null), 1800);
   };
 
+  const [chapaBoundOrderId, setChapaBoundOrderId] = useState<string | null>(null);
+
+  const ensureChapaOrderId = async (headers: Record<string, string>): Promise<{ orderId: string; amount: number } | null> => {
+    if (!currentUser) return null;
+    if (chapaBoundOrderId) {
+      return { orderId: chapaBoundOrderId, amount: orderTotalWithDelivery };
+    }
+    const existingPendingChapa = (orders || []).find(
+      (o) =>
+        o.userId === currentUser.id &&
+        o.paymentMethod === 'chapa' &&
+        o.status !== 'cancelled' &&
+        o.paymentStatus !== 'gateway_verified' &&
+        Math.round(Number(o.total)) === Math.round(orderTotalWithDelivery),
+    );
+    if (existingPendingChapa) {
+      setChapaBoundOrderId(existingPendingChapa.id);
+      return { orderId: existingPendingChapa.id, amount: Number(existingPendingChapa.total) };
+    }
+    const resolvedCity = deliveryCity === 'Other' ? customCityInput.trim() || 'Other' : deliveryCity;
+    const idempotencyKey = `ord-chapa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const orderRes = await fetch('/api/orders', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({
+        idempotencyKey,
+        customerName: customerName.trim() || currentUser.name,
+        customerPhone: customerPhone.trim() || currentUser.phone,
+        customerEmail: customerEmail.trim() || currentUser.email,
+        fulfillment,
+        deliveryProvider: fulfillment === 'pickup' ? 'pickup' : deliveryProvider,
+        deliveryCity: fulfillment === 'delivery' ? resolvedCity : undefined,
+        deliverySubcity: fulfillment === 'delivery' && deliveryCity === 'Addis Ababa' ? deliverySubcity : undefined,
+        department: activeBranchInfo.department,
+        paymentMethod: 'chapa',
+        paymentReference: paymentReference.trim() || undefined,
+        promoCode: activePromo?.code,
+        deliveryAddress: fulfillment === 'delivery' ? deliveryAddress.trim() : undefined,
+        deliveryLandmark: fulfillment === 'delivery' && deliveryLandmark.trim() ? deliveryLandmark.trim() : undefined,
+        deliveryCoords: fulfillment === 'delivery' ? deliveryCoords : undefined,
+        deliveryZone: fulfillment === 'delivery' ? deliveryZone : undefined,
+        deliveryDistanceKm: fulfillment === 'delivery' ? deliveryDistanceKm : undefined,
+        items: cartItems.map((item) => ({ ...item })),
+      }),
+    });
+    const orderData = await orderRes.json().catch(() => ({}));
+    if (!orderRes.ok || !orderData?.order?.id) {
+      setChapaInitError(orderData?.error || 'Please complete your delivery details before creating a Chapa checkout link.');
+      return null;
+    }
+    const createdId = String(orderData.order.id);
+    const createdTotal = Number(orderData.order.total ?? orderTotalWithDelivery);
+    setChapaBoundOrderId(createdId);
+    return { orderId: createdId, amount: createdTotal };
+  };
+
   const handleInitializeChapa = async () => {
     setChapaInitError(null);
     if (!currentUser) {
@@ -539,12 +601,15 @@ export function CheckoutView({
         'X-Requested-With': 'XMLHttpRequest',
       };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const bound = await ensureChapaOrderId(headers);
+      if (!bound) return;
       const res = await fetch('/api/payments/chapa/initialize', {
         method: 'POST',
         credentials: 'include',
         headers,
         body: JSON.stringify({
-          amount: orderTotalWithDelivery,
+          orderId: bound.orderId,
+          amount: Math.round(bound.amount),
           customerName,
           customerPhone,
           customerEmail,
