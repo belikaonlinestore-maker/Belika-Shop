@@ -952,7 +952,6 @@ export function InventoryUploadModule({
       nameAm: newNameAm.trim(),
       brand: newBrand.trim(),
       price: safePrice,
-      priceRequired: safePrice <= 0,
       compareAtPrice,
       badge: newBadge,
       sizes: finalSizes.join(', '),
