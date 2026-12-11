@@ -206,7 +206,7 @@ function buildBranchChannelMap(db: BelikaStoreDatabase): Map<string, BranchDepar
   return map;
 }
 
-function parseCaptionFallback(
+export function parseCaptionFallback(
   caption: string,
 ): {
   name: string;
