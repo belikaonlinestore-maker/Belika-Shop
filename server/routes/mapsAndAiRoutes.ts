@@ -381,11 +381,11 @@ ${note ? `Merchant note: ${note}` : ''}
             photoIndices: [idx],
             name: String(data.name ?? `AI draft photo ${idx + 1} — needs review`).trim(),
             nameAm: String(data.nameAm ?? '').trim(),
-            brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
+            brand: String(data.brand ?? '').trim(),
             department:
               data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
                 ? data.department
-                : 'Women',
+                : '',
             category: String(data.category ?? '').trim(),
             subcategory: String(data.subcategory ?? '').trim(),
             colors: matchedTop ? [matchedTop] : [],
