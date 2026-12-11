@@ -234,7 +234,7 @@ ${note ? `Merchant note: ${note}` : ''}
 3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
 4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
 5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, or one-size status from a photo. Return empty strings/arrays for facts that cannot be verified; staff must confirm them.
-6. Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}:
+6. Return a colour only when the garment colour is clear; do not invent colour names or hex values. Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names.`;
 
