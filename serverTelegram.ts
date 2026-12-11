@@ -220,22 +220,26 @@ function parseCaptionFallback(
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const priceMatch = caption.match(/(?:etb|birr|br\.?)?\s*(\d{3,6})(?:\s*(?:etb|birr|br\.?))?/i);
-  const price = priceMatch ? Math.max(100, Math.round(Number(priceMatch[1]))) : 0;
-  const priceRequired = !priceMatch;
+  // Accept only an explicitly labelled/currency-marked amount or a line containing
+  // only a price. Do not mistake phone numbers, order IDs or dates for a price.
+  const priceMatch = caption.match(/(?:\\b(?:price|etb|birr|br\\.?)\\s*[:\\-]?\\s*([0-9,]{3,8})\\b)|(?:\\b([0-9,]{3,8})\\s*(?:etb|birr|br\\.?)\\b)|(?:^\\s*([0-9,]{3,6})\\s*$)/im);
+  const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
+  const parsedPrice = Number(priceText.replace(/,/g, ''));
+  const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
+  const priceRequired = price <= 0;
   const sizesMatch = caption.match(/(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9,\s/-]{1,40})/i);
   // Available sizes must come from the seller, never from a department default.
   const sizes = sizesMatch ? sizesMatch[1].trim() : '';
-  const rawTitle = (lines[0] || `Belika ${department} New Arrival`)
+  const rawTitle = (lines[0] || '')
     .replace(/[#@]\S+/g, '')
     .trim()
     .slice(0, 100);
   return {
-    name: rawTitle || `Belika ${department} New Arrival`,
+    name: rawTitle,
     price,
     priceRequired,
     sizes,
-    description: caption.trim().slice(0, 500) || `New ${department} arrival synced from Belika Telegram channel.`,
+    description: caption.trim().slice(0, 500),
   };
 }
 
@@ -283,7 +287,12 @@ async function handleIncomingChannelPost(
       channelId,
       post.media_group_id,
     );
-    if (existingPid && storedImageUrl) {
+    if (existingPid) {
+      // A failed album photo must remain retryable; never create a second draft
+      // for the same media group or silently mark an incomplete album as imported.
+      if (!storedImageUrl) {
+        throw new Error('Telegram album photo could not be stored; retrying update.');
+      }
       const catalog = deps.getCatalog();
       const idx = catalog.findIndex((p) => String(p.id) === existingPid);
       if (idx >= 0) {
@@ -291,13 +300,24 @@ async function handleIncomingChannelPost(
         const prevImgs = Array.isArray(target.images)
           ? (target.images as string[]).filter(Boolean)
           : [];
-        if (!prevImgs.includes(storedImageUrl) && prevImgs.length < 8) {
-          const nextImgs = [...prevImgs, storedImageUrl];
-          const updated = {
-            ...target,
-            images: nextImgs,
-            thumbnail: target.thumbnail || nextImgs[0],
-          };
+        const nextImgs = prevImgs.includes(storedImageUrl) || prevImgs.length >= 8
+          ? prevImgs
+          : [...prevImgs, storedImageUrl];
+        const fallback = parseCaptionFallback(caption, department);
+        // Telegram may attach the album caption to any photo, not necessarily
+        // the first one. Apply explicit seller-provided fields when they arrive.
+        const updated = {
+          ...target,
+          images: nextImgs,
+          thumbnail: target.thumbnail || nextImgs[0],
+          ...(fallback.name && String(target.name || '').startsWith('Telegram import ')
+            ? { name: fallback.name }
+            : {}),
+          ...(fallback.price > 0 ? { price: fallback.price, priceRequired: false } : {}),
+          ...(fallback.sizes ? { sizes: fallback.sizes } : {}),
+          ...(fallback.description ? { description: fallback.description } : {}),
+        };
+        if (nextImgs.length !== prevImgs.length || fallback.name || fallback.price > 0 || fallback.sizes || fallback.description) {
           deps.saveCatalog(catalog.map((p, i) => (i === idx ? updated : p)));
         }
         deps.db.recordTelegramChannelImport({
