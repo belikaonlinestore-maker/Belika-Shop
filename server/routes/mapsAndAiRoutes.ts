@@ -232,8 +232,8 @@ ${note ? `Merchant note: ${note}` : ''}
    - Put different/non-matching products into SEPARATE entries in "productGroups".
    - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.
 3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
-4. Inspect tags, collars, chest logos, embroidery, prints, and patches closely to detect the real BRAND name (use "Belika Select" only if unbranded).
-5. Identify clear English "name" and natural Amharic "nameAm", exact material/fabric ("fabric"), "department" ("Men", "Women", or "Kids"), best matching store "category", "subcategory", and realistic "recommendedSizes" (apparel XS-XXL, shoes 38-43, kids sizes, or ["Free size"] for one-size bags/accessories).
+4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
+5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, or one-size status from a photo. Return empty strings/arrays for facts that cannot be verified; staff must confirm them.
 6. Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names.`;
@@ -287,7 +287,7 @@ ${note ? `Merchant note: ${note}` : ''}
           groupColors[pos]?.name ||
           groupColors[0]?.name ||
           topColors[0]?.name ||
-          'Standard'
+          ''
         );
       });
 
@@ -295,26 +295,23 @@ ${note ? `Merchant note: ${note}` : ''}
       groupPerImageColors.forEach((colorName) => {
         if (
           colorName &&
-          colorName !== 'Standard' &&
           !mergedGroupColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
         ) {
           const matchingTop = topColors.find(
             (c) => c.name.toLowerCase() === colorName.toLowerCase(),
           );
-          mergedGroupColors.push(
-            matchingTop ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
-          );
+          if (matchingTop) mergedGroupColors.push(matchingTop);
         }
       });
 
-      const deptRaw = String(g.department ?? data.department ?? 'Women');
-      const dept = deptRaw === 'Men' || deptRaw === 'Women' || deptRaw === 'Kids' ? deptRaw : 'Women';
+      const deptRaw = String(g.department ?? data.department ?? '');
+      const dept = deptRaw === 'Men' || deptRaw === 'Women' || deptRaw === 'Kids' ? deptRaw : '';
 
       normalizedGroups.push({
         photoIndices,
         name: String(g.name ?? data.name ?? '').trim(),
         nameAm: String(g.nameAm ?? data.nameAm ?? '').trim(),
-        brand: String(g.brand ?? data.brand ?? 'Belika Select').trim() || 'Belika Select',
+        brand: String(g.brand ?? data.brand ?? '').trim(),
         department: dept,
         category: String(g.category ?? data.category ?? '').trim(),
         subcategory: String(g.subcategory ?? data.subcategory ?? '').trim(),
@@ -350,16 +347,16 @@ ${note ? `Merchant note: ${note}` : ''}
           photoIndices: missingIndices,
           name: String(data.name ?? '').trim(),
           nameAm: String(data.nameAm ?? '').trim(),
-          brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
+          brand: String(data.brand ?? '').trim(),
           department:
             data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
               ? data.department
-              : 'Women',
+              : '',
           category: String(data.category ?? '').trim(),
           subcategory: String(data.subcategory ?? '').trim(),
           colors: topColors,
           perImageColors: missingIndices.map(
-            (idx) => rawTopPerImage[idx] || topColors[idx]?.name || topColors[0]?.name || 'Standard',
+            (idx) => rawTopPerImage[idx] || topColors[idx]?.name || topColors[0]?.name || '',
           ),
           pattern: String(data.pattern ?? '').trim(),
           fabric: String(data.fabric ?? '').trim(),
@@ -376,13 +373,13 @@ ${note ? `Merchant note: ${note}` : ''}
         });
       } else {
         missingIndices.forEach((idx) => {
-          const colorName = rawTopPerImage[idx] || topColors[idx]?.name || 'Standard';
+          const colorName = rawTopPerImage[idx] || topColors[idx]?.name || '';
           const matchedTop = topColors.find(
             (c) => c.name.toLowerCase() === colorName.toLowerCase(),
           );
           normalizedGroups.push({
             photoIndices: [idx],
-            name: String(data.name ?? `Product Photo ${idx + 1}`).trim(),
+            name: String(data.name ?? `AI draft photo ${idx + 1} — needs review`).trim(),
             nameAm: String(data.nameAm ?? '').trim(),
             brand: String(data.brand ?? 'Belika Select').trim() || 'Belika Select',
             department:
@@ -391,11 +388,7 @@ ${note ? `Merchant note: ${note}` : ''}
                 : 'Women',
             category: String(data.category ?? '').trim(),
             subcategory: String(data.subcategory ?? '').trim(),
-            colors: matchedTop
-              ? [matchedTop]
-              : colorName && colorName !== 'Standard'
-                ? [{ name: colorName, nameAm: colorName, hex: '#8C857B' }]
-                : topColors,
+            colors: matchedTop ? [matchedTop] : [],
             perImageColors: [colorName],
             pattern: String(data.pattern ?? '').trim(),
             fabric: String(data.fabric ?? '').trim(),
@@ -420,7 +413,7 @@ ${note ? `Merchant note: ${note}` : ''}
       const indices = grp.photoIndices as number[];
       const grpPer = grp.perImageColors as string[];
       indices.forEach((photoIdx, pos) => {
-        finalPerImageColors[photoIdx] = grpPer[pos] || rawTopPerImage[photoIdx] || 'Standard';
+        finalPerImageColors[photoIdx] = grpPer[pos] || rawTopPerImage[photoIdx] || '';
       });
     });
 
@@ -428,15 +421,12 @@ ${note ? `Merchant note: ${note}` : ''}
     finalPerImageColors.forEach((colorName) => {
       if (
         colorName &&
-        colorName !== 'Standard' &&
         !mergedTopColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
       ) {
         const fromGroup = normalizedGroups
           .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
           .find((c) => c.name.toLowerCase() === colorName.toLowerCase());
-        mergedTopColors.push(
-          fromGroup ?? { name: colorName, nameAm: colorName, hex: '#8C857B' },
-        );
+        if (fromGroup) mergedTopColors.push(fromGroup);
       }
     });
 
