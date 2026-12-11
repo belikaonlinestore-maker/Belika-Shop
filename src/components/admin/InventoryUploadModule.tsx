@@ -278,7 +278,7 @@ export function InventoryUploadModule({
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean);
-    return list.length > 0 ? Array.from(new Set(list)) : ['Standard'];
+    return Array.from(new Set(list));
   }, [newColorsText]);
 
   const quickSizeOptions = useMemo(() => {
@@ -304,10 +304,7 @@ export function InventoryUploadModule({
     return Array.from(new Set(merged));
   }, [aiSuggestedSizes, newCategory, newDepartment, selectedSizes]);
 
-  const effectiveUploadSizes = useMemo(
-    () => (selectedSizes.length > 0 ? selectedSizes : [FREE_SIZE_LABEL]),
-    [selectedSizes],
-  );
+  const effectiveUploadSizes = useMemo(() => selectedSizes, [selectedSizes]);
 
   const usesMatrixInventory =
     selectedSizes.length > 0 || parsedUploadColors.length > 1;
@@ -517,15 +514,17 @@ export function InventoryUploadModule({
         ? group.department
         : newDepartment);
     const matchedCategory = resolveCategoryForDept(dept, group.category);
-    const effectiveSizes = [FREE_SIZE_LABEL];
+    // AI-created drafts must not invent available sizes or colour variants.
+    // Staff confirms these facts in the draft before publication.
+    const effectiveSizes: string[] = [];
     const groupLabels = groupImgs.map(
-      (_, pos) => group.perImageColors?.[pos] || group.colors?.[0]?.name || 'Standard',
+      (_, pos) => group.perImageColors?.[pos] || group.colors?.[0]?.name || '',
     );
     const swatchNames =
       Array.isArray(group.colors) && group.colors.length > 0
         ? Array.from(new Set(group.colors.map((c) => c.name).filter(Boolean)))
         : Array.from(new Set(groupLabels.filter(Boolean)));
-    const finalColorNames = swatchNames.length > 0 ? swatchNames : ['Standard'];
+    const finalColorNames = swatchNames;
     const prodId = `prod-${Date.now()}-${batchSuffix}`;
 
     return {
@@ -533,18 +532,18 @@ export function InventoryUploadModule({
       department: dept,
       category: matchedCategory,
       subcategory: group.subcategory || undefined,
-      name: group.name || `Draft Item ${batchSuffix + 1}`,
-      nameAm: group.nameAm || group.name || `አዲስ እቃ ${batchSuffix + 1}`,
-      brand: group.brand || 'Belika Select',
+      name: group.name || `AI draft ${batchSuffix + 1} — needs review`,
+      nameAm: group.nameAm || '',
+      brand: group.brand || '',
       price: 0,
       badge: 'New',
       sizes: effectiveSizes.join(', '),
-      sizeGuidance: group.sizeGuidance || 'Standard boutique fit.',
-      sizeGuidanceAm: group.sizeGuidanceAm || 'መደበኛ የሱቁ ልክ።',
+      sizeGuidance: group.sizeGuidance || '',
+      sizeGuidanceAm: group.sizeGuidanceAm || '',
       fabric: group.fabric || undefined,
       pattern: group.pattern || undefined,
       styleTags: group.styleTags || [],
-      colorSwatches: group.colors,
+      colorSwatches: group.colors || [],
       customizable: Boolean(group.customizable),
       tint: group.colors?.[0]?.hex || '#F5A25A',
       images: groupImgs,
@@ -825,12 +824,13 @@ export function InventoryUploadModule({
 
   const handleToggleUploadSize = (sz: string) => {
     if (sz === FREE_SIZE_LABEL) {
-      setSelectedSizes([]);
+      setSelectedSizes((prev) => (prev.includes(FREE_SIZE_LABEL) ? [] : [FREE_SIZE_LABEL]));
       return;
     }
     setSelectedSizes((prev) => {
-      const exists = prev.includes(sz);
-      const next = exists ? prev.filter((item) => item !== sz) : [...prev, sz];
+      const withoutFreeSize = prev.filter((item) => item !== FREE_SIZE_LABEL);
+      const exists = withoutFreeSize.includes(sz);
+      const next = exists ? withoutFreeSize.filter((item) => item !== sz) : [...withoutFreeSize, sz];
       if (!exists && next.length > 0) {
         setShowSizeMatrixFold(true);
       }
@@ -842,11 +842,14 @@ export function InventoryUploadModule({
     const clean = customSizeInput.trim();
     if (!clean) return;
     if (clean.toLowerCase() === 'free size') {
-      setSelectedSizes([]);
+      setSelectedSizes([FREE_SIZE_LABEL]);
       setCustomSizeInput('');
       return;
     }
-    setSelectedSizes((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setSelectedSizes((prev) => {
+      const withoutFreeSize = prev.filter((size) => size !== FREE_SIZE_LABEL);
+      return withoutFreeSize.includes(clean) ? withoutFreeSize : [...withoutFreeSize, clean];
+    });
     setShowSizeMatrixFold(true);
     setCustomSizeInput('');
   };
@@ -869,6 +872,14 @@ export function InventoryUploadModule({
 
     const finalColors = parsedUploadColors;
     const finalSizes = effectiveUploadSizes;
+    if (finalColors.length === 0) {
+      onToast('error', isEn ? 'Add and confirm at least one product colour before saving.' : 'ከማስቀመጥዎ በፊት ቢያንስ አንድ ቀለም ያረጋግጡ።');
+      return;
+    }
+    if (finalSizes.length === 0) {
+      onToast('error', isEn ? 'Select the actual available sizes, or explicitly choose Free Size.' : 'ትክክለኛዎቹን መጠኖች ይምረጡ ወይም Free Size በግልጽ ይምረጡ።');
+      return;
+    }
 
     const generatedVariants: ProductVariant[] = [];
     const prodId = `prod-${Date.now()}`;
@@ -938,16 +949,14 @@ export function InventoryUploadModule({
       category: newCategory || 'Dresses & Kemis',
       subcategory: newSubcategory.trim() || undefined,
       name: cleanName,
-      nameAm: newNameAm.trim() || cleanName,
-      brand: newBrand.trim() || 'Belika Select',
+      nameAm: newNameAm.trim(),
+      brand: newBrand.trim(),
       price: safePrice,
       compareAtPrice,
       badge: newBadge,
       sizes: finalSizes.join(', '),
-      sizeGuidance:
-        newSizeGuidance.trim() ||
-        (isEn ? 'Standard boutique fit. Confirm sizing with staff.' : 'መደበኛ የሱቁ ልክ።'),
-      sizeGuidanceAm: newSizeGuidanceAm.trim() || 'መደበኛ የሱቁ ልክ።',
+      sizeGuidance: newSizeGuidance.trim(),
+      sizeGuidanceAm: newSizeGuidanceAm.trim(),
       fabric: newFabric.trim() || undefined,
       pattern: newPattern.trim() || undefined,
       careInstructions: newDescription.trim() || undefined,

@@ -206,9 +206,8 @@ function buildBranchChannelMap(db: BelikaStoreDatabase): Map<string, BranchDepar
   return map;
 }
 
-function parseCaptionFallback(
+export function parseCaptionFallback(
   caption: string,
-  department: BranchDepartment,
 ): {
   name: string;
   price: number;
@@ -220,25 +219,26 @@ function parseCaptionFallback(
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const priceMatch = caption.match(/(?:etb|birr|br\.?)?\s*(\d{3,6})(?:\s*(?:etb|birr|br\.?))?/i);
-  const price = priceMatch ? Math.max(100, Math.round(Number(priceMatch[1]))) : 0;
-  const priceRequired = !priceMatch;
+  // Accept only an explicitly labelled/currency-marked amount or a line containing
+  // only a price. Do not mistake phone numbers, order IDs or dates for a price.
+  const priceMatch = caption.match(/(?:\b(?:price|etb|birr|br\.?)\s*[:\-]?\s*([0-9,]{3,8})\b)|(?:\b([0-9,]{3,8})\s*(?:etb|birr|br\.?)\b)|(?:^\s*([0-9,]{3,6})\s*$)/im);
+  const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
+  const parsedPrice = Number(priceText.replace(/,/g, ''));
+  const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
+  const priceRequired = price <= 0;
   const sizesMatch = caption.match(/(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9,\s/-]{1,40})/i);
-  const sizes = sizesMatch
-    ? sizesMatch[1].trim()
-    : department === 'Kids'
-      ? '4y, 6y, 8y, 10y'
-      : 'S, M, L, XL';
-  const rawTitle = (lines[0] || `Belika ${department} New Arrival`)
+  // Available sizes must come from the seller, never from a department default.
+  const sizes = sizesMatch ? sizesMatch[1].trim() : '';
+  const rawTitle = (lines[0] || '')
     .replace(/[#@]\S+/g, '')
     .trim()
     .slice(0, 100);
   return {
-    name: rawTitle || `Belika ${department} New Arrival`,
+    name: rawTitle,
     price,
     priceRequired,
     sizes,
-    description: caption.trim().slice(0, 500) || `New ${department} arrival synced from Belika Telegram channel.`,
+    description: caption.trim().slice(0, 500),
   };
 }
 
@@ -280,13 +280,24 @@ async function handleIncomingChannelPost(
     }
   }
 
+  // Do not create a text-only draft for a post that contains a photo but whose
+  // image could not be downloaded or persisted. Throwing keeps the update retryable.
+  if (bestPhoto?.file_id && !storedImageUrl) {
+    throw new Error('Telegram product photo could not be stored; retrying update.');
+  }
+
   // If this photo is part of a Telegram carousel/album, append it to the existing draft product
   if (post.media_group_id) {
     const existingPid = deps.db.findProductIdByTelegramMediaGroup(
       channelId,
       post.media_group_id,
     );
-    if (existingPid && storedImageUrl) {
+    if (existingPid) {
+      // A failed album photo must remain retryable; never create a second draft
+      // for the same media group or silently mark an incomplete album as imported.
+      if (!storedImageUrl) {
+        throw new Error('Telegram album photo could not be stored; retrying update.');
+      }
       const catalog = deps.getCatalog();
       const idx = catalog.findIndex((p) => String(p.id) === existingPid);
       if (idx >= 0) {
@@ -294,13 +305,24 @@ async function handleIncomingChannelPost(
         const prevImgs = Array.isArray(target.images)
           ? (target.images as string[]).filter(Boolean)
           : [];
-        if (!prevImgs.includes(storedImageUrl) && prevImgs.length < 8) {
-          const nextImgs = [...prevImgs, storedImageUrl];
-          const updated = {
-            ...target,
-            images: nextImgs,
-            thumbnail: target.thumbnail || nextImgs[0],
-          };
+        const nextImgs = prevImgs.includes(storedImageUrl) || prevImgs.length >= 8
+          ? prevImgs
+          : [...prevImgs, storedImageUrl];
+        const fallback = parseCaptionFallback(caption);
+        // Telegram may attach the album caption to any photo, not necessarily
+        // the first one. Apply explicit seller-provided fields when they arrive.
+        const updated = {
+          ...target,
+          images: nextImgs,
+          thumbnail: target.thumbnail || nextImgs[0],
+          ...(fallback.name && String(target.name || '').startsWith('Telegram import ')
+            ? { name: fallback.name }
+            : {}),
+          ...(fallback.price > 0 ? { price: fallback.price, priceRequired: false } : {}),
+          ...(fallback.sizes ? { sizes: fallback.sizes } : {}),
+          ...(fallback.description ? { description: fallback.description } : {}),
+        };
+        if (nextImgs.length !== prevImgs.length || fallback.name || fallback.price > 0 || fallback.sizes || fallback.description) {
           deps.saveCatalog(catalog.map((p, i) => (i === idx ? updated : p)));
         }
         deps.db.recordTelegramChannelImport({
@@ -344,67 +366,56 @@ async function handleIncomingChannelPost(
     return { handled: true, action: 'skipped_announcement' };
   }
 
-  const fallback = parseCaptionFallback(caption, department);
-  const name = aiParsed?.name || fallback.name;
-  const nameAm = aiParsed?.nameAm || name;
-  const price =
-    aiParsed && !aiParsed.priceRequired && aiParsed.price > 0
-      ? aiParsed.price
-      : fallback.price;
+  const fallback = parseCaptionFallback(caption);
+  const name = aiParsed?.name || fallback.name || `Telegram import ${post.message_id} — needs review`;
+  const nameAm = aiParsed?.nameAm || '';
+  // Price is accepted only from an explicit caption amount, never from visual AI.
+  const price = fallback.price;
   const priceRequired = price <= 0;
-  const compareAtPrice = aiParsed?.compareAtPrice;
-  const sizesStr = aiParsed?.sizes || fallback.sizes;
+  // Size availability is a seller-supplied fact, not something AI can infer from a photo.
+  const sizesStr = fallback.sizes;
   const sizeList = sizesStr
     .split(/[,/]+/)
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 8);
-  const colors =
-    aiParsed?.colors && aiParsed.colors.length > 0
-      ? aiParsed.colors
-      : [{ name: 'Signature', nameAm: 'ክላሲክ', hex: '#1C1917' }];
+  const colors = aiParsed?.colors?.filter((color) => color.name.trim().length > 0) || [];
 
   const productId = `tg-${department.toLowerCase()}-${post.message_id}-${crypto.randomBytes(2).toString('hex')}`;
-  const firstColor = colors[0]?.name || 'Classic';
-  const variants = (sizeList.length > 0 ? sizeList : ['Standard']).map((size, idx) => ({
+  const firstColor = colors[0]?.name;
+  const variants = sizeList.map((size, idx) => ({
     id: `${productId}-v${idx}`,
     size,
-    color: firstColor,
-    stock: 5,
+    ...(firstColor ? { color: firstColor } : {}),
+    // Telegram posts do not establish on-hand inventory. Start at zero until counted.
+    stock: 0,
   }));
 
   const newProduct: Record<string, unknown> = {
     id: productId,
     department,
-    category:
-      aiParsed?.category ||
-      (department === 'Men'
-        ? 'Suits & Shirts'
-        : department === 'Kids'
-          ? 'Girls Dresses'
-          : 'Dresses & Kemis'),
-    subcategory: aiParsed?.subcategory || 'New Arrival',
+    category: aiParsed?.category || '',
+    ...(aiParsed?.subcategory ? { subcategory: aiParsed.subcategory } : {}),
     name,
     nameAm,
-    brand: aiParsed?.brand || 'Belika',
+    ...(aiParsed?.brand ? { brand: aiParsed.brand } : {}),
     price,
     ...(priceRequired ? { priceRequired: true } : {}),
-    ...(price > 0 && compareAtPrice && compareAtPrice > price ? { compareAtPrice } : {}),
-    sizes: sizesStr,
-    fabric: aiParsed?.fabric || 'Premium Blend',
-    pattern: aiParsed?.pattern || 'Solid',
+    ...(sizesStr ? { sizes: sizesStr } : {}),
+    ...(aiParsed?.fabric ? { fabric: aiParsed.fabric } : {}),
+    ...(aiParsed?.pattern ? { pattern: aiParsed.pattern } : {}),
     description: aiParsed?.description || fallback.description,
-    descriptionAm: aiParsed?.descriptionAm || fallback.description,
+    descriptionAm: aiParsed?.descriptionAm || '',
     images: storedImageUrl ? [storedImageUrl] : [],
     ...(storedImageUrl ? { thumbnail: storedImageUrl } : {}),
-    colorSwatches: colors,
+    ...(colors.length > 0 ? { colorSwatches: colors } : {}),
     status: 'draft',
     approvalStatus: 'pending_approval',
     submittedBy: `Telegram Channel Sync (${department})`,
     createdByBranch: department,
     telegramSourceChannelId: channelId,
     telegramSourceMessageId: post.message_id,
-    rating: 5,
+    rating: 0,
     reviewCount: 0,
     soldCount: 0,
     variants,
