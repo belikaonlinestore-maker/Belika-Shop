@@ -278,7 +278,7 @@ export function InventoryUploadModule({
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean);
-    return list.length > 0 ? Array.from(new Set(list)) : ['Standard'];
+    return Array.from(new Set(list));
   }, [newColorsText]);
 
   const quickSizeOptions = useMemo(() => {
@@ -304,10 +304,7 @@ export function InventoryUploadModule({
     return Array.from(new Set(merged));
   }, [aiSuggestedSizes, newCategory, newDepartment, selectedSizes]);
 
-  const effectiveUploadSizes = useMemo(
-    () => (selectedSizes.length > 0 ? selectedSizes : [FREE_SIZE_LABEL]),
-    [selectedSizes],
-  );
+  const effectiveUploadSizes = useMemo(() => selectedSizes, [selectedSizes]);
 
   const usesMatrixInventory =
     selectedSizes.length > 0 || parsedUploadColors.length > 1;
@@ -825,12 +822,13 @@ export function InventoryUploadModule({
 
   const handleToggleUploadSize = (sz: string) => {
     if (sz === FREE_SIZE_LABEL) {
-      setSelectedSizes([]);
+      setSelectedSizes((prev) => (prev.includes(FREE_SIZE_LABEL) ? [] : [FREE_SIZE_LABEL]));
       return;
     }
     setSelectedSizes((prev) => {
-      const exists = prev.includes(sz);
-      const next = exists ? prev.filter((item) => item !== sz) : [...prev, sz];
+      const withoutFreeSize = prev.filter((item) => item !== FREE_SIZE_LABEL);
+      const exists = withoutFreeSize.includes(sz);
+      const next = exists ? withoutFreeSize.filter((item) => item !== sz) : [...withoutFreeSize, sz];
       if (!exists && next.length > 0) {
         setShowSizeMatrixFold(true);
       }
@@ -846,7 +844,10 @@ export function InventoryUploadModule({
       setCustomSizeInput('');
       return;
     }
-    setSelectedSizes((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setSelectedSizes((prev) => {
+      const withoutFreeSize = prev.filter((size) => size !== FREE_SIZE_LABEL);
+      return withoutFreeSize.includes(clean) ? withoutFreeSize : [...withoutFreeSize, clean];
+    });
     setShowSizeMatrixFold(true);
     setCustomSizeInput('');
   };
@@ -869,6 +870,14 @@ export function InventoryUploadModule({
 
     const finalColors = parsedUploadColors;
     const finalSizes = effectiveUploadSizes;
+    if (finalColors.length === 0) {
+      onToast('error', isEn ? 'Add and confirm at least one product colour before saving.' : 'ከማስቀመጥዎ በፊት ቢያንስ አንድ ቀለም ያረጋግጡ።');
+      return;
+    }
+    if (finalSizes.length === 0) {
+      onToast('error', isEn ? 'Select the actual available sizes, or explicitly choose Free Size.' : 'ትክክለኛዎቹን መጠኖች ይምረጡ ወይም Free Size በግልጽ ይምረጡ።');
+      return;
+    }
 
     const generatedVariants: ProductVariant[] = [];
     const prodId = `prod-${Date.now()}`;
