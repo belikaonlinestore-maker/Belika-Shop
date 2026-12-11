@@ -514,15 +514,17 @@ export function InventoryUploadModule({
         ? group.department
         : newDepartment);
     const matchedCategory = resolveCategoryForDept(dept, group.category);
-    const effectiveSizes = [FREE_SIZE_LABEL];
+    // AI-created drafts must not invent available sizes or colour variants.
+    // Staff confirms these facts in the draft before publication.
+    const effectiveSizes: string[] = [];
     const groupLabels = groupImgs.map(
-      (_, pos) => group.perImageColors?.[pos] || group.colors?.[0]?.name || 'Standard',
+      (_, pos) => group.perImageColors?.[pos] || group.colors?.[0]?.name || '',
     );
     const swatchNames =
       Array.isArray(group.colors) && group.colors.length > 0
         ? Array.from(new Set(group.colors.map((c) => c.name).filter(Boolean)))
         : Array.from(new Set(groupLabels.filter(Boolean)));
-    const finalColorNames = swatchNames.length > 0 ? swatchNames : ['Standard'];
+    const finalColorNames = swatchNames;
     const prodId = `prod-${Date.now()}-${batchSuffix}`;
 
     return {
@@ -530,18 +532,18 @@ export function InventoryUploadModule({
       department: dept,
       category: matchedCategory,
       subcategory: group.subcategory || undefined,
-      name: group.name || `Draft Item ${batchSuffix + 1}`,
-      nameAm: group.nameAm || group.name || `አዲስ እቃ ${batchSuffix + 1}`,
-      brand: group.brand || 'Belika Select',
+      name: group.name || `AI draft ${batchSuffix + 1} — needs review`,
+      nameAm: group.nameAm || '',
+      brand: group.brand || '',
       price: 0,
       badge: 'New',
       sizes: effectiveSizes.join(', '),
-      sizeGuidance: group.sizeGuidance || 'Standard boutique fit.',
-      sizeGuidanceAm: group.sizeGuidanceAm || 'መደበኛ የሱቁ ልክ።',
+      sizeGuidance: group.sizeGuidance || '',
+      sizeGuidanceAm: group.sizeGuidanceAm || '',
       fabric: group.fabric || undefined,
       pattern: group.pattern || undefined,
       styleTags: group.styleTags || [],
-      colorSwatches: group.colors,
+      colorSwatches: group.colors || [],
       customizable: Boolean(group.customizable),
       tint: group.colors?.[0]?.hex || '#F5A25A',
       images: groupImgs,
@@ -840,7 +842,7 @@ export function InventoryUploadModule({
     const clean = customSizeInput.trim();
     if (!clean) return;
     if (clean.toLowerCase() === 'free size') {
-      setSelectedSizes([]);
+      setSelectedSizes([FREE_SIZE_LABEL]);
       setCustomSizeInput('');
       return;
     }
