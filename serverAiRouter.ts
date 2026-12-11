@@ -466,21 +466,9 @@ const TELEGRAM_CHANNEL_POST_SCHEMA = {
     fabric: { type: Type.STRING },
     pattern: { type: Type.STRING },
   },
-  required: [
-    'isProductPost',
-    'name',
-    'nameAm',
-    'brand',
-    'category',
-    'subcategory',
-    'price',
-    'sizes',
-    'colors',
-    'description',
-    'descriptionAm',
-    'fabric',
-    'pattern',
-  ],
+  // Only the post classification is mandatory. Missing product facts stay empty
+  // so the importer can request staff confirmation instead of inventing values.
+  required: ['isProductPost'],
 };
 
 export type TelegramChannelPostExtraction = {
@@ -512,13 +500,13 @@ export async function parseTelegramChannelPostWithGemini(options: {
   const prompt = [
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
     `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
-    'IMPORTANT: Analyze the garment PHOTO visually as your primary source for item type, category, subcategory, colors, fabric, pattern, and rich bilingual descriptions. From the caption, extract ONLY the product name, price in ETB, and useful garment hints (sizes/material)�completely ignore phone numbers, addresses, delivery text, links, hashtags, and promo boilerplate. Set isProductPost=false ONLY for pure announcements/test messages with no photo and no product info.',
+    'Analyze the photo only for visible garment characteristics and return suggestions, not verified facts. Never infer available sizes, stock quantity, fabric composition/material, brand, or price from an image. Extract price and sizes only when explicitly written in the caption; otherwise return empty/zero. Leave uncertain name, category, colour, fabric, and pattern empty. Ignore phone numbers, addresses, delivery text, links, hashtags, and promotional boilerplate. Set isProductPost=false for announcements/test messages with no product information.',
     "COLOR DETECTION RULE: For each photo, identify ONLY the single dominant colorway (e.g. \"White / Black\" or \"Black / Charcoal\"). NEVER split secondary accents like a white sole, laces, or logo into separate color options. Only return multiple colors when distinct colorways are actually shown across photos.",
-    'Extract or generate accurate bilingual English + Amharic fashion boutique details.',
+    'Do not generate missing product facts or default values. Bilingual descriptions may describe only clearly visible features; leave them empty when uncertain.',
     'If price in ETB is explicitly written in the caption (e.g. "4500", "4,500 br", "4500 birr"), return that integer price; otherwise return 0 (never guess or invent a price).',
     'If compareAtPrice is not mentioned, set compareAtPrice to 0.',
     `Use sensible categories for "${options.department}" (e.g. Dresses & Kemis, Tops & Knitwear, Outerwear & Coats, Suits & Shirts, Trousers & Jeans, Girls Dresses, Boys Outfits, Footwear & Bags).`,
-    'Return comma-separated sizes if present (e.g. "S, M, L, XL" or "4y, 6y, 8y").',
+    'Return comma-separated sizes only when explicitly stated in the caption. Never recommend or infer available sizes.',
   ].join('\n');
 
   const contentParts = options.image
@@ -551,10 +539,11 @@ export async function parseTelegramChannelPostWithGemini(options: {
       const colors = rawColors
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
         .map((c) => ({
-          name: String(c.name || 'Classic').trim().slice(0, 40),
-          nameAm: String(c.nameAm || c.name || 'ክላሲክ').trim().slice(0, 40),
+          name: String(c.name || '').trim().slice(0, 40),
+          nameAm: String(c.nameAm || '').trim().slice(0, 40),
           hex: /^#[0-9A-Fa-f]{6}$/.test(String(c.hex || '')) ? String(c.hex) : '#1C1917',
         }))
+        .filter((c) => c.name.length > 0)
         .slice(0, 6);
       const compareVal = Number(parsed.compareAtPrice ?? 0);
       const rawPrice = Number(parsed.price ?? 0);
@@ -562,30 +551,16 @@ export async function parseTelegramChannelPostWithGemini(options: {
       const priceVal = hasExplicitPrice ? Math.max(100, Math.round(rawPrice)) : 0;
       return {
         isProductPost: parsed.isProductPost !== false,
-        name: String(parsed.name || `Belika ${options.department} Arrival`).trim().slice(0, 120),
-        nameAm: String(parsed.nameAm || parsed.name || 'የቤሊካ አዲስ እቃ').trim().slice(0, 120),
-        brand: String(parsed.brand || 'Belika').trim().slice(0, 60),
-        category: String(
-          parsed.category ||
-            (options.department === 'Men'
-              ? 'Suits & Shirts'
-              : options.department === 'Kids'
-                ? 'Girls Dresses'
-                : 'Dresses & Kemis'),
-        )
-          .trim()
-          .slice(0, 80),
-        subcategory: String(parsed.subcategory || 'New Arrival').trim().slice(0, 80),
+        name: String(parsed.name || '').trim().slice(0, 120),
+        nameAm: String(parsed.nameAm || '').trim().slice(0, 120),
+        brand: String(parsed.brand || '').trim().slice(0, 60),
+        category: String(parsed.category || '').trim().slice(0, 80),
+        subcategory: String(parsed.subcategory || '').trim().slice(0, 80),
         price: priceVal,
         priceRequired: !hasExplicitPrice,
         compareAtPrice: priceVal > 0 && compareVal > priceVal ? Math.round(compareVal) : undefined,
-        sizes: String(parsed.sizes || (options.department === 'Kids' ? '4y, 6y, 8y, 10y' : 'S, M, L, XL'))
-          .trim()
-          .slice(0, 100),
-        colors:
-          colors.length > 0
-            ? colors
-            : [{ name: 'Obsidian', nameAm: 'ጥቁር', hex: '#1C1917' }],
+        sizes: String(parsed.sizes || '').trim().slice(0, 100),
+        colors,
         description: String(
           parsed.description || options.caption || `Imported from Belika ${options.department} Telegram channel.`,
         )
@@ -596,8 +571,8 @@ export async function parseTelegramChannelPostWithGemini(options: {
         )
           .trim()
           .slice(0, 600),
-        fabric: String(parsed.fabric || 'Premium Blend').trim().slice(0, 80),
-        pattern: String(parsed.pattern || 'Solid').trim().slice(0, 80),
+        fabric: String(parsed.fabric || '').trim().slice(0, 80),
+        pattern: String(parsed.pattern || '').trim().slice(0, 80),
       };
     } catch {
       // Fall through to caller fallback
