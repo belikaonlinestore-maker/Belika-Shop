@@ -4057,19 +4057,20 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(403).json({ error: 'You cannot initialize payment for another customer order.' });
       return;
     }
-    if (boundOrder.status === 'cancelled' || boundOrder.paymentStatus === 'gateway_verified') {
-      res.status(409).json({ error: 'This order is already paid or cancelled.' });
+    const eligibleChapaStatuses = new Set(['requested', 'confirmed', 'preparing', 'ready_for_pickup']);
+    if (!eligibleChapaStatuses.has(boundOrder.status) || boundOrder.paymentStatus === 'gateway_verified') {
+      res.status(409).json({ error: 'This order is not in an eligible unpaid state for Chapa checkout.' });
       return;
     }
 
     const clientAmount = Number(body.amount);
     const amount = Number(boundOrder.total);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 5_000_000) {
-      res.status(400).json({ error: 'Valid order total amount (ETB) is required.' });
+    if (!Number.isInteger(amount) || amount < 1 || amount > 5_000_000) {
+      res.status(400).json({ error: 'Valid integer order total amount (ETB) is required.' });
       return;
     }
-    if (Number.isFinite(clientAmount) && clientAmount > 0 && Math.round(clientAmount) !== Math.round(amount)) {
-      res.status(400).json({ error: 'Checkout amount must match the exact authoritative order total.' });
+    if (!Number.isInteger(clientAmount) || clientAmount < 1 || clientAmount !== amount) {
+      res.status(400).json({ error: 'Checkout amount must be an exact integer matching the authoritative order total.' });
       return;
     }
 

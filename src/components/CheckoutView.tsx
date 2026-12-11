@@ -544,7 +544,7 @@ export function CheckoutView({
         o.paymentMethod === 'chapa' &&
         o.status !== 'cancelled' &&
         o.paymentStatus !== 'gateway_verified' &&
-        Math.round(Number(o.total)) === Math.round(orderTotalWithDelivery),
+        Number(o.total) === Number(orderTotalWithDelivery),
     );
     if (existingPendingChapa) {
       setChapaBoundOrderId(existingPendingChapa.id);
@@ -609,7 +609,7 @@ export function CheckoutView({
         headers,
         body: JSON.stringify({
           orderId: bound.orderId,
-          amount: Math.round(bound.amount),
+          amount: Number(bound.amount),
           customerName,
           customerPhone,
           customerEmail,
