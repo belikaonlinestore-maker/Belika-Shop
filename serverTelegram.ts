@@ -208,7 +208,6 @@ function buildBranchChannelMap(db: BelikaStoreDatabase): Map<string, BranchDepar
 
 function parseCaptionFallback(
   caption: string,
-  department: BranchDepartment,
 ): {
   name: string;
   price: number;
@@ -309,7 +308,7 @@ async function handleIncomingChannelPost(
         const nextImgs = prevImgs.includes(storedImageUrl) || prevImgs.length >= 8
           ? prevImgs
           : [...prevImgs, storedImageUrl];
-        const fallback = parseCaptionFallback(caption, department);
+        const fallback = parseCaptionFallback(caption);
         // Telegram may attach the album caption to any photo, not necessarily
         // the first one. Apply explicit seller-provided fields when they arrive.
         const updated = {
@@ -384,7 +383,7 @@ async function handleIncomingChannelPost(
   const colors = aiParsed?.colors?.filter((color) => color.name.trim().length > 0) || [];
 
   const productId = `tg-${department.toLowerCase()}-${post.message_id}-${crypto.randomBytes(2).toString('hex')}`;
-  const firstColor = colors[0]?.name || 'Classic';
+  const firstColor = colors[0]?.name;
   const variants = sizeList.map((size, idx) => ({
     id: `${productId}-v${idx}`,
     size,
@@ -408,7 +407,7 @@ async function handleIncomingChannelPost(
     ...(aiParsed?.fabric ? { fabric: aiParsed.fabric } : {}),
     ...(aiParsed?.pattern ? { pattern: aiParsed.pattern } : {}),
     description: aiParsed?.description || fallback.description,
-    descriptionAm: aiParsed?.descriptionAm || fallback.description,
+    descriptionAm: aiParsed?.descriptionAm || '',
     images: storedImageUrl ? [storedImageUrl] : [],
     ...(storedImageUrl ? { thumbnail: storedImageUrl } : {}),
     ...(colors.length > 0 ? { colorSwatches: colors } : {}),
