@@ -281,6 +281,12 @@ async function handleIncomingChannelPost(
     }
   }
 
+  // Do not create a text-only draft for a post that contains a photo but whose
+  // image could not be downloaded or persisted. Throwing keeps the update retryable.
+  if (bestPhoto?.file_id && !storedImageUrl) {
+    throw new Error('Telegram product photo could not be stored; retrying update.');
+  }
+
   // If this photo is part of a Telegram carousel/album, append it to the existing draft product
   if (post.media_group_id) {
     const existingPid = deps.db.findProductIdByTelegramMediaGroup(
@@ -390,14 +396,8 @@ async function handleIncomingChannelPost(
   const newProduct: Record<string, unknown> = {
     id: productId,
     department,
-    category:
-      aiParsed?.category ||
-      (department === 'Men'
-        ? 'Suits & Shirts'
-        : department === 'Kids'
-          ? 'Girls Dresses'
-          : 'Dresses & Kemis'),
-    subcategory: aiParsed?.subcategory || 'New Arrival',
+    category: aiParsed?.category || '',
+    ...(aiParsed?.subcategory ? { subcategory: aiParsed.subcategory } : {}),
     name,
     nameAm,
     ...(aiParsed?.brand ? { brand: aiParsed.brand } : {}),
