@@ -224,11 +224,8 @@ function parseCaptionFallback(
   const price = priceMatch ? Math.max(100, Math.round(Number(priceMatch[1]))) : 0;
   const priceRequired = !priceMatch;
   const sizesMatch = caption.match(/(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9,\s/-]{1,40})/i);
-  const sizes = sizesMatch
-    ? sizesMatch[1].trim()
-    : department === 'Kids'
-      ? '4y, 6y, 8y, 10y'
-      : 'S, M, L, XL';
+  // Available sizes must come from the seller, never from a department default.
+  const sizes = sizesMatch ? sizesMatch[1].trim() : '';
   const rawTitle = (lines[0] || `Belika ${department} New Arrival`)
     .replace(/[#@]\S+/g, '')
     .trim()
@@ -345,32 +342,29 @@ async function handleIncomingChannelPost(
   }
 
   const fallback = parseCaptionFallback(caption, department);
-  const name = aiParsed?.name || fallback.name;
-  const nameAm = aiParsed?.nameAm || name;
-  const price =
-    aiParsed && !aiParsed.priceRequired && aiParsed.price > 0
-      ? aiParsed.price
-      : fallback.price;
+  const name = aiParsed?.name || fallback.name || `Telegram import ${post.message_id} — needs review`;
+  const nameAm = aiParsed?.nameAm || '';
+  // Price is accepted only from an explicit caption amount, never from visual AI.
+  const price = fallback.price;
   const priceRequired = price <= 0;
-  const compareAtPrice = aiParsed?.compareAtPrice;
-  const sizesStr = aiParsed?.sizes || fallback.sizes;
+  const compareAtPrice = undefined;
+  // Size availability is a seller-supplied fact, not something AI can infer from a photo.
+  const sizesStr = fallback.sizes;
   const sizeList = sizesStr
     .split(/[,/]+/)
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 8);
-  const colors =
-    aiParsed?.colors && aiParsed.colors.length > 0
-      ? aiParsed.colors
-      : [{ name: 'Signature', nameAm: 'ክላሲክ', hex: '#1C1917' }];
+  const colors = aiParsed?.colors?.filter((color) => color.name.trim().length > 0) || [];
 
   const productId = `tg-${department.toLowerCase()}-${post.message_id}-${crypto.randomBytes(2).toString('hex')}`;
   const firstColor = colors[0]?.name || 'Classic';
-  const variants = (sizeList.length > 0 ? sizeList : ['Standard']).map((size, idx) => ({
+  const variants = sizeList.map((size, idx) => ({
     id: `${productId}-v${idx}`,
     size,
-    color: firstColor,
-    stock: 5,
+    ...(firstColor ? { color: firstColor } : {}),
+    // Telegram posts do not establish on-hand inventory. Start at zero until counted.
+    stock: 0,
   }));
 
   const newProduct: Record<string, unknown> = {
@@ -386,25 +380,25 @@ async function handleIncomingChannelPost(
     subcategory: aiParsed?.subcategory || 'New Arrival',
     name,
     nameAm,
-    brand: aiParsed?.brand || 'Belika',
+    ...(aiParsed?.brand ? { brand: aiParsed.brand } : {}),
     price,
     ...(priceRequired ? { priceRequired: true } : {}),
     ...(price > 0 && compareAtPrice && compareAtPrice > price ? { compareAtPrice } : {}),
-    sizes: sizesStr,
-    fabric: aiParsed?.fabric || 'Premium Blend',
-    pattern: aiParsed?.pattern || 'Solid',
+    ...(sizesStr ? { sizes: sizesStr } : {}),
+    ...(aiParsed?.fabric ? { fabric: aiParsed.fabric } : {}),
+    ...(aiParsed?.pattern ? { pattern: aiParsed.pattern } : {}),
     description: aiParsed?.description || fallback.description,
     descriptionAm: aiParsed?.descriptionAm || fallback.description,
     images: storedImageUrl ? [storedImageUrl] : [],
     ...(storedImageUrl ? { thumbnail: storedImageUrl } : {}),
-    colorSwatches: colors,
+    ...(colors.length > 0 ? { colorSwatches: colors } : {}),
     status: 'draft',
     approvalStatus: 'pending_approval',
     submittedBy: `Telegram Channel Sync (${department})`,
     createdByBranch: department,
     telegramSourceChannelId: channelId,
     telegramSourceMessageId: post.message_id,
-    rating: 5,
+    rating: 0,
     reviewCount: 0,
     soldCount: 0,
     variants,
