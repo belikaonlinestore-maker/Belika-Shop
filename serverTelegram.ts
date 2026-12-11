@@ -372,7 +372,6 @@ async function handleIncomingChannelPost(
   // Price is accepted only from an explicit caption amount, never from visual AI.
   const price = fallback.price;
   const priceRequired = price <= 0;
-  const compareAtPrice = undefined;
   // Size availability is a seller-supplied fact, not something AI can infer from a photo.
   const sizesStr = fallback.sizes;
   const sizeList = sizesStr
@@ -402,7 +401,6 @@ async function handleIncomingChannelPost(
     ...(aiParsed?.brand ? { brand: aiParsed.brand } : {}),
     price,
     ...(priceRequired ? { priceRequired: true } : {}),
-    ...(price > 0 && compareAtPrice && compareAtPrice > price ? { compareAtPrice } : {}),
     ...(sizesStr ? { sizes: sizesStr } : {}),
     ...(aiParsed?.fabric ? { fabric: aiParsed.fabric } : {}),
     ...(aiParsed?.pattern ? { pattern: aiParsed.pattern } : {}),
