@@ -26,6 +26,7 @@ export type UploadEncryptedSupabaseBackupOptions = {
   reason?: string;
   minFreeBytes?: number;
   retainCount?: number;
+  fetchImpl?: typeof fetch;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -37,6 +38,8 @@ export type UploadEncryptedSupabaseBackupResult = {
   ciphertextBytes: number;
   ciphertextSha256: string;
   plaintextBytes: number;
+  keyFingerprint: string;
+  createdAt: string;
 };
 
 export type RestoreEncryptedSupabaseBackupOptions = {
@@ -51,6 +54,7 @@ export type RestoreEncryptedSupabaseBackupOptions = {
   bucket?: string;
   prefix?: string;
   minFreeBytes?: number;
+  fetchImpl?: typeof fetch;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -73,8 +77,8 @@ function normalizeSupabaseBaseUrl(rawUrl: string): string {
     .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
     .replace(/\/s3\/?$/i, '')
     .replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(trimmed)) {
-    throw new Error('Supabase URL must start with http:// or https://.');
+  if (!/^https:\/\//i.test(trimmed)) {
+    throw new Error('Supabase URL must be an HTTPS project URL.');
   }
   return trimmed;
 }
@@ -151,20 +155,30 @@ async function uploadStorageObject(params: {
   objectPath: string;
   contentType: string;
   body: Buffer | string;
+  fetchImpl?: typeof fetch;
 }): Promise<void> {
+  const doFetch = params.fetchImpl ?? fetch;
   const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}/${encodeStoragePath(params.objectPath)}`;
   const payload = typeof params.body === 'string' ? Buffer.from(params.body, 'utf8') : new Uint8Array(params.body);
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    signal: AbortSignal.timeout(25_000),
-    headers: {
-      Authorization: `Bearer ${params.serviceRoleKey}`,
-      apikey: params.serviceRoleKey,
-      'Content-Type': params.contentType,
-      'x-upsert': 'true',
-    },
-    body: payload,
-  });
+  let res: Response;
+  try {
+    res = await doFetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(25_000),
+      headers: {
+        Authorization: `Bearer ${params.serviceRoleKey}`,
+        apikey: params.serviceRoleKey,
+        'Content-Type': params.contentType,
+        'x-upsert': 'true',
+      },
+      body: payload,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const cause = err && typeof err === 'object' && 'cause' in err ? (err as { cause?: unknown }).cause : undefined;
+    const causeMsg = cause instanceof Error ? cause.message : cause ? String(cause) : '';
+    throw new Error(causeMsg ? msg + ': ' + causeMsg : msg);
+  }
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(`Supabase Storage upload failed (${res.status}) for "${params.objectPath}": ${errText.slice(0, 300)}`);
@@ -176,9 +190,11 @@ async function listRemoteBackupNames(params: {
   bucket: string;
   serviceRoleKey: string;
   prefix: string;
+  fetchImpl?: typeof fetch;
 }): Promise<string[]> {
+  const doFetch = params.fetchImpl ?? fetch;
   const endpoint = `${params.baseUrl}/storage/v1/object/list/${encodeURIComponent(params.bucket)}`;
-  const res = await fetch(endpoint, {
+  const res = await doFetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(12_000),
     headers: {
@@ -212,14 +228,17 @@ async function pruneRemoteBackupsBestEffort(params: {
   prefix: string;
   retainCount: number;
   keepFileName: string;
+  fetchImpl?: typeof fetch;
 }): Promise<void> {
   if (params.retainCount <= 0) return;
+  const doFetch = params.fetchImpl ?? fetch;
   try {
     const names = await listRemoteBackupNames({
       baseUrl: params.baseUrl,
       bucket: params.bucket,
       serviceRoleKey: params.serviceRoleKey,
       prefix: params.prefix,
+      fetchImpl: doFetch,
     });
     const victims = names
       .slice(params.retainCount)
@@ -231,7 +250,7 @@ async function pruneRemoteBackupsBestEffort(params: {
       prefixes.push(`${params.prefix}/${fileName}.meta.json`);
     }
     const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}`;
-    await fetch(endpoint, {
+    await doFetch(endpoint, {
       method: 'DELETE',
       signal: AbortSignal.timeout(12_000),
       headers: {
@@ -296,6 +315,7 @@ export async function uploadEncryptedFullDatabaseBackup(
     objectPath,
     contentType: 'application/octet-stream',
     body: encBuffer,
+    fetchImpl: options.fetchImpl,
   });
 
   if (fs.existsSync(localBackup.metadataFilePath)) {
@@ -307,6 +327,7 @@ export async function uploadEncryptedFullDatabaseBackup(
       objectPath: metaObjectPath,
       contentType: 'application/json',
       body: metaJson,
+      fetchImpl: options.fetchImpl,
     });
   }
 
@@ -317,6 +338,7 @@ export async function uploadEncryptedFullDatabaseBackup(
     prefix,
     retainCount: options.retainCount ?? DEFAULT_REMOTE_RETAIN_COUNT,
     keepFileName: backupFileName,
+    fetchImpl: options.fetchImpl,
   });
 
   return {
@@ -327,6 +349,8 @@ export async function uploadEncryptedFullDatabaseBackup(
     ciphertextBytes: localBackup.ciphertextBytes,
     ciphertextSha256: localBackup.ciphertextSha256,
     plaintextBytes: localBackup.plaintextBytes,
+    keyFingerprint: localBackup.keyFingerprint,
+    createdAt: localBackup.createdAt,
   };
 }
 
@@ -356,11 +380,13 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   const bucket = (options.bucket || 'belika-media').trim().toLowerCase();
   const prefix = normalizePrefix(options.prefix);
 
+  const doFetch = options.fetchImpl ?? fetch;
   const backupNames = await listRemoteBackupNames({
     baseUrl,
     bucket,
     serviceRoleKey,
     prefix,
+    fetchImpl: doFetch,
   });
   if (backupNames.length === 0) {
     return { restored: false, reason: 'no-cloud-backup' };
@@ -370,7 +396,7 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   const objectPath = `${prefix}/${latestFileName}`;
   const downloadEndpoint = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStoragePath(objectPath)}`;
 
-  const downloadRes = await fetch(downloadEndpoint, {
+  const downloadRes = await doFetch(downloadEndpoint, {
     method: 'GET',
     signal: AbortSignal.timeout(30_000),
     headers: {
@@ -397,7 +423,7 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
     fs.writeFileSync(localEncPath, encBuffer, { mode: 0o600 });
 
     const metaEndpoint = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStoragePath(`${objectPath}.meta.json`)}`;
-    const metaRes = await fetch(metaEndpoint, {
+    const metaRes = await doFetch(metaEndpoint, {
       method: 'GET',
       signal: AbortSignal.timeout(10_000),
       headers: {

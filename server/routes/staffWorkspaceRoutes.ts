@@ -21,6 +21,7 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     db,
     mediaStore,
     normalizeIdentifier,
+    normalizePhoneDigits,
     hashSecret,
     normalizeStaffDepartment,
     sanitizePermissionsPatch,
@@ -58,6 +59,40 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
       return;
     }
     const { page, limit, offset } = parsePagination(req, 50, 200);
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      const catalog = getCatalogForServer();
+      const deptProductIds = new Set(
+        catalog.filter((p) => p.department === acc.assignedBranch).map((p) => String(p.id)),
+      );
+      const allowedUserIds = new Set<string>();
+      const allowedPhones = new Set<string>();
+      const allowedEmails = new Set<string>();
+      for (const ord of db.getOrders(2000)) {
+        if (!ord.items.some((it) => deptProductIds.has(String(it.productId)))) continue;
+        if (ord.userId) allowedUserIds.add(String(ord.userId));
+        const ph = normalizePhoneDigits(ord.customerPhone);
+        if (ph.length >= 9) allowedPhones.add(ph);
+        const em = String(ord.customerEmail || '').trim().toLowerCase();
+        if (em) allowedEmails.add(em);
+      }
+      const scopedAccounts = db
+        .getAllAccounts()
+        .filter((a) => {
+          if (a.role !== 'customer') return false;
+          if (allowedUserIds.has(a.id)) return true;
+          const aph = normalizePhoneDigits(a.phone || a.identifier);
+          if (aph.length >= 9 && allowedPhones.has(aph)) return true;
+          const aem = String(a.email || a.identifier || '').trim().toLowerCase();
+          if (aem && allowedEmails.has(aem)) return true;
+          return false;
+        });
+      const paged = scopedAccounts.slice(offset, offset + limit).map(toPublicUser);
+      res.json({
+        customers: paged,
+        pagination: buildPaginationMeta(page, limit, scopedAccounts.length, paged.length),
+      });
+      return;
+    }
     const { items, total } = db.getCustomersPage(limit, offset);
     const customers = items.map(toPublicUser);
     res.json({
@@ -76,8 +111,14 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     const identifier = normalizeIdentifier(req.body?.identifier);
     const pin = String(req.body?.pin ?? req.body?.password ?? '');
     const branchRaw = String(req.body?.assignedBranch ?? 'All');
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && branchRaw !== acc.assignedBranch) {
+      res.status(403).json({ error: 'You can only assign staff to your own branch (' + acc.assignedBranch + ').' });
+      return;
+    }
     const assignedBranch: StoredAccount['assignedBranch'] =
-      branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids' ? branchRaw : 'All';
+      acc.role === 'merchant' && acc.assignedBranch !== 'All'
+        ? acc.assignedBranch
+        : branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids' ? branchRaw : 'All';
     const department = req.body?.department ? normalizeStaffDepartment(req.body.department) : 'Operations';
     const jobTitle = String(req.body?.jobTitle ?? '').trim().slice(0, 80) || 'Branch Merchant';
     const permissionsPatch = sanitizePermissionsPatch(req.body?.permissions);
@@ -101,6 +142,10 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     const existing = db.findAccountByIdentifierOrEmail(identifier);
     const { salt, hash } = await hashSecret(pin);
     if (existing) {
+      if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && existing.assignedBranch !== acc.assignedBranch) {
+        res.status(403).json({ error: 'Cross-branch staff modification denied.' });
+        return;
+      }
       if (existing.role === 'owner') {
         if (acc.role !== 'owner') {
           res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
@@ -183,6 +228,10 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Only Owner Admin can modify Owner accounts.' });
       return;
     }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.assignedBranch !== acc.assignedBranch) {
+      res.status(403).json({ error: 'Cross-branch staff modification denied.' });
+      return;
+    }
     if (acc.role !== 'owner' && req.body?.role === 'owner') {
       res.status(403).json({ error: 'Only Owner Admin can grant the Owner role.' });
       return;
@@ -207,6 +256,10 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     }
     const branchRaw = String(req.body?.assignedBranch ?? '');
     if (branchRaw === 'All' || branchRaw === 'Men' || branchRaw === 'Women' || branchRaw === 'Kids') {
+      if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && branchRaw !== acc.assignedBranch) {
+        res.status(403).json({ error: 'You cannot reassign staff outside your branch (' + acc.assignedBranch + ').' });
+        return;
+      }
       target.assignedBranch = branchRaw;
     }
     if (req.body?.department !== undefined) {
@@ -279,6 +332,10 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     }
     if (existing.role === 'owner') {
       res.status(403).json({ error: 'Cannot delete an Owner account.' });
+      return;
+    }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && existing.assignedBranch !== acc.assignedBranch) {
+      res.status(403).json({ error: 'Cross-branch staff removal denied.' });
       return;
     }
     db.deleteAccount(req.params.id);
@@ -494,6 +551,16 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
     const existing = db.getWorkspaceTaskById(req.params.id);
     if (!existing) {
       res.status(404).json({ error: 'Workspace task not found.' });
+      return;
+    }
+    if (
+      acc.role === 'merchant' &&
+      acc.assignedBranch !== 'All' &&
+      existing.branch &&
+      existing.branch !== 'All' &&
+      existing.branch !== acc.assignedBranch
+    ) {
+      res.status(403).json({ error: 'Branch access denied. Assigned branch: ' + acc.assignedBranch + '.' });
       return;
     }
     if (acc.role !== 'owner' && existing.createdById !== acc.id) {

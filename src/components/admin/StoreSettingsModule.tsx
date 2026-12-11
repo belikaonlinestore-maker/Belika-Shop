@@ -892,6 +892,10 @@ export function StoreSettingsModule({
 
   const handleCreatePromo = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManagePromos) {
+      onToast('error', isEn ? 'You do not have permission to create promos.' : 'ቅናሾችን የመፍጠር ፈቃድ የለዎትም።');
+      return;
+    }
     const code = promoCodeInput.trim().toUpperCase().replace(/\s+/g, '');
     if (!code) {
       onToast('error', isEn ? 'Enter a promo code (e.g. BELIKA15).' : 'የቅናሽ ኮድ ያስገቡ (ለምሳሌ BELIKA15)።');

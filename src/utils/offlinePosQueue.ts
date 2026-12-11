@@ -34,13 +34,13 @@ export async function getQueuedSales(): Promise<QueuedShopSale[]> {
   }
 }
 
-export async function addQueuedSale(sale: Omit<QueuedShopSale, 'id' | 'createdAt'>): Promise<QueuedShopSale> {
+export async function addQueuedSale(sale: Omit<QueuedShopSale, 'id' | 'createdAt'> & { id?: string }): Promise<QueuedShopSale> {
   const current = await getQueuedSales();
   const newSale: QueuedShopSale = {
     departmentId: 'pos',
     departmentName: 'Walk-In POS',
     ...sale,
-    id: 'sale_' + Math.random().toString(36).substring(2, 9),
+    id: sale.id || ('sale_' + Math.random().toString(36).substring(2, 9)),
     createdAt: new Date().toISOString(),
   };
   const updated = [newSale, ...current];

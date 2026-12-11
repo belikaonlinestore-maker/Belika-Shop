@@ -314,7 +314,7 @@ export default function App() {
           if (data.movement) {
             setMovements((prev) => [data.movement as StockMovement, ...prev].slice(0, 200));
           }
-        } else if (res.status === 409 || (data?.error && /stock|conflict|insufficient/i.test(data.error))) {
+        } else if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422 || (data?.error && /stock|conflict|insufficient/i.test(data.error))) {
           await removeQueuedSale(item.id);
           await fetch('/api/admin/shop-sales/flag-conflict', {
             method: 'POST',
@@ -324,7 +324,7 @@ export default function App() {
               productId: item.productId,
               variantId: item.variantId,
               quantity: item.quantity,
-              reason: data?.error || 'Insufficient stock on offline sync',
+              reason: data?.error || ('Rejected offline POS sync (HTTP ' + res.status + ')'),
             }),
           }).catch(() => {});
         } else {
@@ -2129,7 +2129,9 @@ export default function App() {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setToast('Network error: product was not saved to server.');
+      });
   };
 
   const syncProductsToServer = (nextProducts: Product[], prevProducts?: Product[]) => {
@@ -2186,7 +2188,9 @@ export default function App() {
           setProducts(mergeServerProducts(data.products as Product[]));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setToast('Network error: catalog changes could not sync to server.');
+      });
   };
 
   const handleApproveProduct = async (
@@ -2324,8 +2328,8 @@ export default function App() {
         message: `Offline: Sale queued locally (${updatedQueue.length} waiting). Will sync automatically when online.`,
       };
     }
+    const clientSaleId = 'pos_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
     try {
-      const clientSaleId = 'pos_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
       const res = await fetch('/api/admin/shop-sales', {
         method: 'POST',
         credentials: 'include',
@@ -2334,10 +2338,15 @@ export default function App() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.sale) {
-        if (res.status === 409 || (data?.error && /stock|conflict|insufficient/i.test(data.error))) {
-          return { ok: false, message: data?.error || 'Stock conflict detected. Sale flagged for owner.' };
+        const isTransientGateway = res.status === 502 || res.status === 503 || res.status === 504;
+        if (!isTransientGateway) {
+          return {
+            ok: false,
+            message: data?.error || ('Could not record walk-in sale (HTTP ' + res.status + ').'),
+          };
         }
         await addQueuedSale({
+          id: clientSaleId,
           productId: payload.productId,
           variantId: payload.variantId,
           quantity: payload.quantity,
@@ -2349,7 +2358,7 @@ export default function App() {
         return {
           ok: true,
           offlineQueued: true,
-          message: `Network offline. Sale queued locally (${updatedQueue.length} waiting).`,
+          message: 'Server temporarily unreachable (' + res.status + '). Sale queued locally (' + updatedQueue.length + ' waiting).',
         };
       }
       const recordedSale = data.sale as ShopSale;
@@ -2379,6 +2388,7 @@ export default function App() {
       };
     } catch {
       await addQueuedSale({
+        id: clientSaleId,
         productId: payload.productId,
         variantId: payload.variantId,
         quantity: payload.quantity,
@@ -3348,21 +3358,29 @@ export default function App() {
     id: string,
     reply: string,
     status: 'open' | 'resolved',
-  ): Promise<{ ok: boolean }> => {
-    setSupportMessages((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, reply, status } : m)),
-    );
-    if (!isStaffUser) return { ok: true };
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!isStaffUser) return { ok: false, error: 'Merchant or Owner session required.' };
     try {
-      await fetch(`/api/support/${id}`, {
+      const res = await fetch('/api/support/' + encodeURIComponent(id), {
         method: 'PATCH',
         credentials: 'include',
         headers: buildAuthHeaders(true),
         body: JSON.stringify({ reply, status }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: typeof data?.error === 'string' && data.error ? data.error : 'Could not save support reply (HTTP ' + res.status + ').',
+        };
+      }
+      const saved = data?.supportMessage as SupportMessage | undefined;
+      setSupportMessages((prev) =>
+        prev.map((m) => (m.id === id ? (saved ?? { ...m, reply, status }) : m)),
+      );
       return { ok: true };
     } catch {
-      return { ok: true };
+      return { ok: false, error: 'Network error while saving support reply.' };
     }
   };
 

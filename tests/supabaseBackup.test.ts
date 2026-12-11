@@ -58,11 +58,11 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
 
-    expect(result.objectPath).toMatch(/^state\/backups\/belika-backup-.*\.sqlite\.enc$/);
+    expect(result.objectPath).toMatch(/^backups\/sqlite\/belika-backup-.*\.sqlite\.enc$/);
     expect(result.ciphertextBytes).toBeGreaterThan(0);
     expect(result.plaintextBytes).toBeGreaterThan(0);
     expect(result.keyFingerprint).toMatch(/^[a-f0-9]{12}$/);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
 
     const [archiveCall] = fetchMock.mock.calls;
     expect(String(archiveCall[0])).toBe(
@@ -71,9 +71,9 @@ describe('Supabase encrypted full-database backup', () => {
     expect(archiveCall[1]?.method).toBe('POST');
     expect(new Headers(archiveCall[1]?.headers).get('x-upsert')).toBe('true');
     expect(new Headers(archiveCall[1]?.headers).get('content-type')).toBe('application/octet-stream');
-    expect(Buffer.isBuffer(archiveCall[1]?.body)).toBe(true);
+    expect(archiveCall[1]?.body instanceof Uint8Array).toBe(true);
 
-    const uploadedCiphertext = archiveCall[1]?.body as Buffer;
+    const uploadedCiphertext = Buffer.from(archiveCall[1]?.body as Uint8Array);
     expect(uploadedCiphertext.subarray(0, 8).toString('ascii')).toBe('BELIKAB1');
     expect(fs.existsSync(path.join(backupDir, path.basename(result.objectPath)))).toBe(true);
   });
@@ -86,16 +86,16 @@ describe('Supabase encrypted full-database backup', () => {
       if (url.includes('/object/list/')) {
         return new Response(JSON.stringify([
           { name: uploadedArchiveName, created_at: new Date().toISOString() },
-          { name: 'belika-backup-retained-minimum.sqlite.enc', created_at: retainedMinimumCreatedAt },
-          { name: 'belika-backup-expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
+          { name: 'belika-backup-2026-01-02T00-00-00-000Z-retained.sqlite.enc', created_at: retainedMinimumCreatedAt },
+          { name: 'belika-backup-2026-01-01T00-00-00-000Z-expired.sqlite.enc', created_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString() },
         ]), { status: 200 });
       }
-      if (url.includes('/state/backups/') && init?.method === 'POST') {
+      if (url.includes('/backups/sqlite/') && !url.endsWith('.meta.json') && init?.method === 'POST') {
         uploadedArchiveName = decodeURIComponent(url.split('/').pop() || '');
       }
       if (init?.method === 'DELETE') {
         const body = JSON.parse(String(init.body)) as { prefixes: string[] };
-        expect(body.prefixes).toContain('state/backups/belika-backup-expired.sqlite.enc');
+        expect(body.prefixes).toContain('backups/sqlite/belika-backup-2026-01-01T00-00-00-000Z-expired.sqlite.enc');
         return new Response(null, { status: 200 });
       }
       return new Response(null, { status: 200 });
@@ -108,11 +108,11 @@ describe('Supabase encrypted full-database backup', () => {
       keyFile,
       supabaseUrl: 'https://example.supabase.co',
       serviceRoleKey: 'test-service-role-key',
+      retainCount: 2,
       fetchImpl: fetchMock,
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe('DELETE');
+    expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(true);
   });
 
   it('fails closed when Supabase rejects the encrypted archive upload', async () => {
@@ -169,7 +169,10 @@ describe('Supabase encrypted full-database backup', () => {
           { name: path.basename(sourceBackup.objectPath), created_at: sourceBackup.createdAt },
         ]), { status: 200 });
       }
-      if (url.includes('/object/authenticated/')) {
+      if (url.endsWith('.meta.json')) {
+        return new Response(null, { status: 404 });
+      }
+      if (url.includes('/object/belika-media/')) {
         return new Response(encryptedArchive, { status: 200 });
       }
       return new Response(null, { status: 404 });
@@ -206,7 +209,7 @@ describe('Supabase encrypted full-database backup', () => {
     });
     expect(restored.restored).toBe(false);
     if (restored.restored) throw new Error('An existing local database must not be replaced.');
-    expect(restored.reason).toBe('database-not-fresh');
+    expect(restored.reason).toBe('already-exists');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

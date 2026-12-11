@@ -357,7 +357,7 @@ export function InventoryUploadModule({
 
   const uploadCompressedPairsToServer = async (
     pairs: CompressedPhotoPair[],
-  ): Promise<Array<{ full: string; thumbnail: string }>> => {
+  ): Promise<Array<{ full: string; thumbnail: string }> | null> => {
     if (isOffline || pairs.length === 0) {
       return pairs.map((p) => ({ full: p.full, thumbnail: p.thumbnail }));
     }
@@ -385,11 +385,11 @@ export function InventoryUploadModule({
           thumbnail: item.thumbnailUrl || item.fullUrl || pairs[idx].thumbnail,
         }));
       }
-      onToast('error', isEn ? 'Cloud media upload failed; using local compressed preview.' : 'የፎቶ ክላውድ መጫን አልተሳካም፤ ጊዜያዊ ቅጂ ጥቅም ላይ ውሏል።');
+      onToast('error', isEn ? 'Could not save uploaded photos to server. Please retry.' : 'ፎቶዎቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም፤ እባክዎ እንደገና ይሞክሩ።');
     } catch {
-      onToast('error', isEn ? 'Media upload server unreachable; using local compressed preview.' : 'የፎቶ ሰርቨር አልተገኘም፤ ጊዜያዊ ቅጂ ጥቅም ላይ ውሏል።');
+      onToast('error', isEn ? 'Media upload server unreachable. Check your connection and retry.' : 'የፎቶ ሰርቨር አልተገኘም፤ ግንኙነትዎን አረጋግጠው ይሞክሩ።');
     }
-    return pairs.map((p) => ({ full: p.full, thumbnail: p.thumbnail }));
+    return null;
   };
 
   const handleUploadPhotos = async (files: FileList | null) => {
@@ -412,6 +412,7 @@ export function InventoryUploadModule({
         ),
       );
       const stored = await uploadCompressedPairsToServer(pairs);
+      if (!stored) return;
       setNewImages((prev) => [...prev, ...stored.map((p) => p.full)]);
       setNewThumbnails((prev) => [...prev, ...stored.map((p) => p.thumbnail)]);
       setNewImageLabels((prev) => [...prev, ...stored.map(() => '')]);
@@ -1649,6 +1650,7 @@ export function InventoryUploadModule({
           .map((f) => fileToCompressedPhotoPair(f)),
       );
       const stored = await uploadCompressedPairsToServer(pairs);
+      if (!stored) return;
       setEditingProduct((prev) =>
         prev
           ? {

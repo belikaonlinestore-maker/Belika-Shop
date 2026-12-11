@@ -181,9 +181,11 @@ export function OrdersInboxModule({
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data?.returns)) {
         setReturnRequests(data.returns as ReturnRequest[]);
+      } else if (!res.ok) {
+        onToast('error', typeof data?.error === 'string' && data.error ? data.error : (isEn ? 'Could not load return requests.' : 'የመመለሻ ጥያቄዎችን መጫን አልተቻለም።'));
       }
     } catch {
-      // Ignore transient network errors
+      onToast('error', isEn ? 'Network error loading return requests.' : 'የመመለሻ ጥያቄዎችን በመጫን ላይ የኔትወርክ ስህተት ተፈጥሯል።');
     } finally {
       setReturnsLoading(false);
     }
@@ -2216,8 +2218,9 @@ export function OrdersInboxModule({
                 <tbody className="divide-y divide-[#ECE8E2]">
                   {slipModalOrder.items.map((line, idx) => {
                     const prod = products.find((p) => p.id === line.productId);
-                    const lineName = prod?.name ?? line.productId;
-                    const unitPrice = prod?.price ?? 0;
+                    const lineMeta = line as { productName?: string; unitPrice?: number };
+                    const lineName = lineMeta.productName ?? prod?.name ?? line.productId;
+                    const unitPrice = typeof lineMeta.unitPrice === 'number' && Number.isFinite(lineMeta.unitPrice) ? lineMeta.unitPrice : (prod?.price ?? 0);
                     return (
                       <tr key={`slip-line-${idx}`}>
                         <td className="py-2 pr-2">
