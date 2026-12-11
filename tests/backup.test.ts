@@ -784,14 +784,19 @@ if (process.platform !== 'win32') {
           insert.run('conc-' + count, 'Ops', new Date().toISOString(), JSON.stringify({ seq: count }));
         } catch {}
       }, 15);
-      process.on('SIGTERM', () => {
+      const shutdown = () => {
         clearInterval(timer);
-        db.close();
+        try { db.close(); } catch {}
         process.exit(0);
-      });
+      };
+      process.stdin.resume();
+      process.stdin.on('end', shutdown);
+      process.on('SIGTERM', shutdown);
     `;
 
-    const child = spawn(process.execPath, ['-e', workerScript, dbPath], { stdio: 'ignore' });
+    const child = spawn(process.execPath, ['-e', workerScript, dbPath], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
     try {
       // Wait briefly so concurrent writes are actively happening in WAL
       await new Promise((r) => setTimeout(r, 150));
@@ -818,13 +823,19 @@ if (process.platform !== 'win32') {
       expect(verified.baseline.integrityCheck.toLowerCase()).toBe('ok');
       expect(verified.baseline.tableCounts.workspace_audit).toBeGreaterThanOrEqual(1);
     } finally {
-      child.kill('SIGTERM');
+      try { child.stdin?.end(); } catch {}
       await new Promise<void>((resolve) => {
-        child.once('exit', () => resolve());
-        setTimeout(resolve, 1000);
+        if (child.exitCode !== null) return resolve();
+        const killFallback = setTimeout(() => {
+          try { child.kill(); } catch {}
+        }, 500);
+        child.once('exit', () => {
+          clearTimeout(killFallback);
+          resolve();
+        });
       });
     }
-  }, 15000);
+  }, 30000);
 
   it('refuses live restore with TARGET_DB_IN_USE when database is still open in another handle or process, and succeeds once closed', async () => {
     await seedRichTestDatabase(dbPath);
@@ -873,11 +884,14 @@ if (process.platform !== 'win32') {
       const db = new DatabaseSync(process.argv[1]);
       db.prepare('SELECT COUNT(1) FROM accounts').get();
       console.log('READY');
-      process.on('SIGTERM', () => { db.close(); process.exit(0); });
+      const shutdown = () => { try { db.close(); } catch {} process.exit(0); };
+      process.stdin.resume();
+      process.stdin.on('end', shutdown);
+      process.on('SIGTERM', shutdown);
       setInterval(() => {}, 1000);
     `;
     const child = spawn(process.execPath, ['-e', holderReadyScript, dbPath], {
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['pipe', 'pipe', 'ignore'],
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -904,10 +918,16 @@ if (process.platform !== 'win32') {
       ).rejects.toMatchObject({ code: 'TARGET_DB_IN_USE' });
       expect(fs.existsSync(`${dbPath}.restore.lock`)).toBe(false);
     } finally {
-      child.kill('SIGTERM');
+      try { child.stdin?.end(); } catch {}
       await new Promise<void>((resolve) => {
-        child.once('exit', () => resolve());
-        setTimeout(resolve, 1000);
+        if (child.exitCode !== null) return resolve();
+        const killFallback = setTimeout(() => {
+          try { child.kill(); } catch {}
+        }, 500);
+        child.once('exit', () => {
+          clearTimeout(killFallback);
+          resolve();
+        });
       });
     }
 
@@ -923,5 +943,5 @@ if (process.platform !== 'win32') {
     });
     expect(finalRestore.restored).toBe(true);
     expect(fs.existsSync(`${dbPath}.restore.lock`)).toBe(false);
-  }, 15000);
+  }, 30000);
 });

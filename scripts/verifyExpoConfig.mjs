@@ -111,10 +111,15 @@ if (appJson?.expo) {
     fail('expo/app.json missing iOS camera, photo, or location usage description');
   }
 
-  // Assets referenced in app.json
+  // Assets referenced in app.json (supports legacy splash.image and SDK 58 expo-splash-screen plugin)
+  const splashPluginEntry = Array.isArray(cfg.plugins)
+    ? cfg.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-splash-screen')
+    : null;
+  const splashImage = cfg.splash?.image || splashPluginEntry?.[1]?.image;
+
   const assetRefs = [
     ['icon', cfg.icon],
-    ['splash.image', cfg.splash?.image],
+    ['splash.image', splashImage],
     ['android.adaptiveIcon.foregroundImage', cfg.android?.adaptiveIcon?.foregroundImage],
   ];
   for (const [field, rel] of assetRefs) {
@@ -149,10 +154,17 @@ if (easJson?.build) {
   }
 }
 
+function resolveBin(name) {
+  const ext = process.platform === 'win32' ? '.cmd' : '';
+  return path.join(rootDir, 'node_modules', '.bin', `${name}${ext}`);
+}
+
+const isWin = process.platform === 'win32';
+
 // 4. Verify shared domain import works & esbuild bundles expo/App.tsx cleanly
 const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-expo-check-'));
 try {
-  const esbuildBin = path.join(rootDir, 'node_modules', '.bin', 'esbuild');
+  const esbuildBin = resolveBin('esbuild');
   if (!fs.existsSync(esbuildBin)) {
     warn('esbuild binary not found in node_modules/.bin; skipping bundle resolution check');
   } else {
@@ -162,6 +174,7 @@ try {
       'react-native-safe-area-context',
       'react-native-webview',
       '@react-native-async-storage/async-storage',
+      'expo-splash-screen',
       'expo-status-bar',
       'expo',
     ];
@@ -177,7 +190,7 @@ try {
       '--loader:.webp=file',
       ...externals.map((pkg) => `--external:${pkg}`),
     ];
-    execFileSync(esbuildBin, args, { stdio: 'pipe', encoding: 'utf8' });
+    execFileSync(esbuildBin, args, { stdio: 'pipe', encoding: 'utf8', shell: isWin });
     pass('esbuild bundled expo/App.tsx WebView shell cleanly');
   }
 } catch (err) {
@@ -190,13 +203,14 @@ try {
 // 5. TypeScript check on expo/tsconfig.json
 // When expo/node_modules is absent (root-only CI/container), ignore TS2307 strictly for
 // React Native / Expo peer packages and fail on ANY real type/import/runtime error.
-const tscBin = path.join(rootDir, 'node_modules', '.bin', 'tsc');
+const tscBin = resolveBin('tsc');
 const hasExpoNodeModules = fs.existsSync(path.join(expoDir, 'node_modules'));
 const allowedMissingModules = new Set([
   'react-native',
   'react-native-safe-area-context',
   'react-native-webview',
   '@react-native-async-storage/async-storage',
+  'expo-splash-screen',
   'expo-status-bar',
   'expo',
   'expo/tsconfig.base',
@@ -211,6 +225,7 @@ if (!fs.existsSync(tscBin)) {
     tscOutput = execFileSync(tscBin, ['-p', path.join(expoDir, 'tsconfig.json'), '--noEmit', '--pretty', 'false'], {
       stdio: 'pipe',
       encoding: 'utf8',
+      shell: isWin,
     });
   } catch (err) {
     exitCode = err.status ?? 1;

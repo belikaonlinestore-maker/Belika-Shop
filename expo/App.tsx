@@ -206,6 +206,19 @@ function openExternalSafely(url: string): void {
   });
 }
 
+function isAiStudioGateUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === 'ai.studio' ||
+      host.endsWith('.ai.studio') ||
+      (host.startsWith('ais-') && host.endsWith('.run.app'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 const ENV_WEB_URL = sanitizeStoreUrl(process.env.EXPO_PUBLIC_WEB_URL);
 const DEFAULT_WEB_URL = ENV_WEB_URL || SHARED_PREVIEW_URL;
 
@@ -236,7 +249,7 @@ export default function App() {
         ]);
         if (!mounted) return;
         const validSaved = sanitizeStoreUrl(savedUrl);
-        if (validSaved && !validSaved.includes('ai.studio')) {
+        if (validSaved && !isAiStudioGateUrl(validSaved)) {
           setActiveUrl(validSaved);
           setDraftUrl(validSaved);
         }
@@ -287,7 +300,6 @@ export default function App() {
     AsyncStorage.setItem(STORAGE_KEY_LANG, next).catch(() => {});
   }, []);
 
-  useEffect(() => { if (!isLoading) return; const t = setTimeout(() => setIsLoading(false), 4000); return () => clearTimeout(t); }, [isLoading, reloadKey]);
   useEffect(() => {
     if (!isLoading) return;
     const timer = setTimeout(() => setIsLoading(false), 3500);
@@ -383,7 +395,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
-        <StatusBar style="dark" backgroundColor={BRAND.background} />
+        <StatusBar style="dark" />
 
         {!hydrated ? (
           <View style={styles.loaderOverlay}>
@@ -650,7 +662,11 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND.background,
   },
   loaderOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: BRAND.background,
