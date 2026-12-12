@@ -47,6 +47,7 @@ import {
   isPaymentMethodActive,
   Language,
   matchesCategoryFilter,
+  normalizeBranchDepartment,
   PAYMENT_CATALOG,
   PaymentMethod,
   Product,
@@ -175,6 +176,7 @@ export function InventoryUploadModule({
   const t = COPY[language];
   const isEn = language === 'en';
   const isOwner = currentUser.role === 'owner';
+  const canManageCategories = isOwner || Boolean(currentUser.permissions?.approve_products);
 
   const isBranchScoped =
     !isOwner &&
@@ -222,15 +224,11 @@ export function InventoryUploadModule({
   // ---------------------------
   // 1. PRODUCT UPLOAD STATE
   // ---------------------------
-  const defaultDept: BranchDepartment = activeScope ?? 'Women';
-  const [newDepartment, setNewDepartment] = useState<BranchDepartment>(defaultDept);
+  const [newDepartment, setNewDepartment] = useState<BranchDepartment | ''>(activeScope ?? '');
   const [newName, setNewName] = useState('');
   const [newNameAm, setNewNameAm] = useState('');
   const [newBrand, setNewBrand] = useState('');
-  const [newCategory, setNewCategory] = useState(() => {
-    const first = categories.find((c) => c.department === defaultDept);
-    return first?.name || 'Dresses & Kemis';
-  });
+  const [newCategory, setNewCategory] = useState('');
   const [newSubcategory, setNewSubcategory] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newQuantity, setNewQuantity] = useState('');
@@ -338,17 +336,17 @@ export function InventoryUploadModule({
 
   const activeUploadCategoryObj = useMemo(
     () =>
-      uploadDepartmentCategories.find((c) => matchesCategoryFilter(c.name, newCategory)) ??
-      uploadDepartmentCategories[0],
+      uploadDepartmentCategories.find((c) => matchesCategoryFilter(c.name, newCategory)),
     [uploadDepartmentCategories, newCategory],
   );
 
   useEffect(() => {
     if (
       uploadDepartmentCategories.length > 0 &&
+      newCategory &&
       !uploadDepartmentCategories.some((c) => c.name === newCategory)
     ) {
-      setNewCategory(uploadDepartmentCategories[0].name);
+      setNewCategory('');
     }
   }, [uploadDepartmentCategories, newCategory]);
 
@@ -442,7 +440,7 @@ export function InventoryUploadModule({
       );
       if (fuzzyCat) return fuzzyCat.name;
     }
-    return deptCats[0]?.name || cleaned || newCategory;
+    return '';
   };
 
   const applyAiAnalysisToForm = (
@@ -454,16 +452,19 @@ export function InventoryUploadModule({
     if (analysis.nameAm) setNewNameAm(analysis.nameAm);
     if (analysis.brand) setNewBrand(analysis.brand);
 
-    // Respect branch lock if merchant is scoped to Men / Women / Kids
-    const targetDept: BranchDepartment =
-      activeScope ??
-      (analysis.department === 'Men' ||
-      analysis.department === 'Women' ||
-      analysis.department === 'Kids'
-        ? analysis.department
-        : newDepartment);
+    // Branch assignment is authoritative. Otherwise use a verified AI value or an operator choice.
+    const aiDepartment = normalizeBranchDepartment(analysis.department);
+    const targetDept: BranchDepartment | '' = activeScope ?? (newDepartment || aiDepartment);
     setNewDepartment(targetDept);
-    setNewCategory(resolveCategoryForDept(targetDept, analysis.category));
+    const selectedCategory =
+      targetDept && newCategory.trim()
+        ? resolveCategoryForDept(targetDept, newCategory)
+        : '';
+    const aiCategory =
+      targetDept && analysis.category?.trim()
+        ? resolveCategoryForDept(targetDept, analysis.category)
+        : '';
+    setNewCategory(selectedCategory || aiCategory);
 
     if (analysis.subcategory) setNewSubcategory(analysis.subcategory);
     if (analysis.fabric) setNewFabric(analysis.fabric);
@@ -475,22 +476,16 @@ export function InventoryUploadModule({
     if (Array.isArray(analysis.styleTags) && analysis.styleTags.length > 0) {
       setNewStyleTags(analysis.styleTags.join(', '));
     }
-    if (Array.isArray(analysis.colors) && analysis.colors.length > 0) {
-      setNewColorsText(analysis.colors.map((c) => c.name).join(', '));
-    }
-    if (Array.isArray(analysis.recommendedSizes) && analysis.recommendedSizes.length > 0) {
-      const cleanedSizes = analysis.recommendedSizes
-        .map((s) => s.trim())
-        .filter((s) => s && s.toLowerCase() !== 'standard');
-      setAiSuggestedSizes(cleanedSizes);
-    }
-    if (Array.isArray(analysis.perImageColors) && analysis.perImageColors.length > 0) {
-      setNewImageLabels(
-        targetImages.map(
-          (_, idx) => analysis.perImageColors?.[idx] || analysis.colors?.[0]?.name || '',
-        ),
-      );
-    }
+    setNewColorsText(
+      Array.isArray(analysis.colors) ? analysis.colors.map((c) => c.name).filter(Boolean).join(', ') : '',
+    );
+    const cleanedSizes = Array.isArray(analysis.recommendedSizes)
+      ? analysis.recommendedSizes.map((size) => size.trim()).filter((size) => size && size.toLowerCase() !== 'standard')
+      : [];
+    setAiSuggestedSizes(cleanedSizes);
+    setNewImageLabels(
+      targetImages.map((_, idx) => analysis.perImageColors?.[idx]?.trim() || ''),
+    );
     // IMPORTANT: Price & Quantity remain strictly manual (no default 10)!
   };
 
@@ -508,17 +503,18 @@ export function InventoryUploadModule({
         return img ? await dataUrlToThumbnail(img) : '';
       }),
     );
-    const dept: BranchDepartment =
-      activeScope ??
-      (group.department === 'Men' || group.department === 'Women' || group.department === 'Kids'
-        ? group.department
-        : newDepartment);
-    const matchedCategory = resolveCategoryForDept(dept, group.category);
+    const aiDepartment = normalizeBranchDepartment(group.department);
+    const deptCandidate: BranchDepartment | '' = activeScope ?? (newDepartment || aiDepartment);
+    if (!deptCandidate) {
+      throw new Error('AI could not confidently identify the department. Select Men, Women, or Kids and retry.');
+    }
+    const dept: BranchDepartment = deptCandidate;
+    const matchedCategory = group.category?.trim() ? resolveCategoryForDept(dept, group.category) : '';
     // AI-created drafts must not invent available sizes or colour variants.
     // Staff confirms these facts in the draft before publication.
     const effectiveSizes: string[] = [];
     const groupLabels = groupImgs.map(
-      (_, pos) => group.perImageColors?.[pos] || group.colors?.[0]?.name || '',
+      (_, pos) => group.perImageColors?.[pos]?.trim() || '',
     );
     const swatchNames =
       Array.isArray(group.colors) && group.colors.length > 0
@@ -719,7 +715,7 @@ export function InventoryUploadModule({
         : [];
 
       const createdDrafts: Product[] = [];
-      if (validGroups.length > 1) {
+      if (validGroups.length > 0) {
         for (let gIdx = 0; gIdx < validGroups.length; gIdx += 1) {
           const draft = await buildDraftProductFromGroup(
             validGroups[gIdx],
@@ -733,7 +729,7 @@ export function InventoryUploadModule({
         }
       } else {
         for (let i = 0; i < snapshotImages.length; i += 1) {
-          const imgColor = res.perImageColors?.[i] || res.colors?.[i]?.name || res.colors?.[0]?.name || 'Standard';
+          const imgColor = res.perImageColors?.[i]?.trim() || '';
           const matchedSwatch = res.colors?.find(
             (c) => c.name.toLowerCase() === imgColor.toLowerCase(),
           );
@@ -745,8 +741,8 @@ export function InventoryUploadModule({
             department: res.department,
             category: res.category,
             subcategory: res.subcategory,
-            colors: matchedSwatch ? [matchedSwatch] : [{ name: imgColor, nameAm: imgColor, hex: res.colors?.[0]?.hex || '#8C857B' }],
-            perImageColors: [imgColor],
+            colors: matchedSwatch ? [matchedSwatch] : [],
+            perImageColors: imgColor ? [imgColor] : [],
             pattern: res.pattern,
             fabric: res.fabric,
             recommendedSizes: res.recommendedSizes,
@@ -862,6 +858,16 @@ export function InventoryUploadModule({
       onToast('error', isEn ? 'Enter a product name first.' : 'እባክዎ መጀመሪያ የምርት ስም ያስገቡ።');
       return;
     }
+    const selectedDepartment = activeScope ?? newDepartment;
+    if (!selectedDepartment) {
+      onToast('error', isEn ? 'Select Men, Women, or Kids before saving.' : 'የምርት ክፍል ይምረጡ።');
+      return;
+    }
+    if (!categories.some((category) => category.department === selectedDepartment && category.name === newCategory)) {
+      onToast('error', isEn ? 'Select a valid category for this department.' : 'ለዚህ ክፍል ትክክለኛ ምድብ ይምረጡ።');
+      return;
+    }
+
     if (publishMode === 'published' && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
       onToast(
         'error',
@@ -945,8 +951,8 @@ export function InventoryUploadModule({
 
     const newProduct: Product = {
       id: prodId,
-      department: activeScope ?? newDepartment,
-      category: newCategory || 'Dresses & Kemis',
+      department: selectedDepartment,
+      category: newCategory,
       subcategory: newSubcategory.trim() || undefined,
       name: cleanName,
       nameAm: newNameAm.trim(),
@@ -1020,40 +1026,71 @@ export function InventoryUploadModule({
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
-  const handleApproveAndPushProduct = async (p: Product, push: boolean) => {
+  const handleApproveAndPushProduct = async (p: Product, push: boolean): Promise<{ approved: boolean; pushed: boolean; pushError?: string }> => {
     if (p.price <= 0) {
       handleStartEditingProduct(p);
       onToast('error', isEn ? 'Set a Price (ETB) first.' : 'መጀመሪያ ዋጋ ያስገቡ።');
-      return false;
+      return { approved: false, pushed: false };
     }
-    if (onApproveProduct && (p.approvalStatus ?? 'approved') !== 'approved') {
-      const r = await onApproveProduct(p.id, 'approved');
-      if (!r.ok) { onToast('error', r.message || 'Approve failed.'); return false; }
+    if ((p.approvalStatus ?? 'pending_approval') !== 'approved') {
+      if (!onApproveProduct) { onToast('error', 'Owner approval handler unavailable.'); return { approved: false, pushed: false }; }
+      try {
+        const r = await onApproveProduct(p.id, 'approved');
+        if (!r.ok) { onToast('error', r.message || 'Approve failed.'); return { approved: false, pushed: false }; }
+      } catch (err) {
+        onToast('error', err instanceof Error ? err.message : 'Approve failed.');
+        return { approved: false, pushed: false };
+      }
     }
     onStaffSetProducts(c => c.map(x => x.id === p.id ? { ...x, status: 'published', approvalStatus: 'approved' } : x));
     if (push) {
-      const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
-      if (authToken) tgH.Authorization = 'Bearer ' + authToken;
-      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: tgH });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) onToast('error', d.error || 'Approved, but Telegram push failed.');
+      try {
+        const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+        if (authToken) tgH.Authorization = 'Bearer ' + authToken;
+        const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: tgH });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          return { approved: true, pushed: false, pushError: String(d.error || 'Telegram push failed.') };
+        }
+        return { approved: true, pushed: true };
+      } catch (err) {
+        return {
+          approved: true,
+          pushed: false,
+          pushError: err instanceof Error ? err.message : 'Telegram push failed.',
+        };
+      }
     }
-    return true;
-  };
-  const handleBulkApproveDrafts = async (push: boolean) => {
+    return { approved: true, pushed: false };
+  };  const handleBulkApproveDrafts = async (push: boolean) => {
     if (!selectedDraftIds.length || isBulkApproving) return;
     setIsBulkApproving(true);
-    let n = 0;
+    let approvedCount = 0;
+    let pushedCount = 0;
+    let pushFailures = 0;
     try {
       for (const id of selectedDraftIds) {
-        const t = filteredStockProducts.find(p => p.id === id);
-        if (t && await handleApproveAndPushProduct(t, push)) n++;
+        const product = filteredStockProducts.find(p => p.id === id);
+        if (!product) continue;
+        const result = await handleApproveAndPushProduct(product, push);
+        if (result.approved) approvedCount++;
+        if (push && result.approved) {
+          if (result.pushed) pushedCount++;
+          else pushFailures++;
+        }
       }
       setSelectedDraftIds([]);
-      if (n > 0) onToast('info', push ? 'Approved & pushed ' + n + ' item(s) to Telegram!' : 'Approved ' + n + ' draft(s).');
-    } finally { setIsBulkApproving(false); }
-  };
-  const [approvingProductId, setApprovingProductId] = useState<string | null>(null);
+      if (push && pushFailures > 0) {
+        onToast('error', `Approved ${approvedCount}; pushed ${pushedCount}; ${pushFailures} Telegram push(es) failed.`);
+      } else if (push && approvedCount > 0) {
+        onToast('info', `Approved & pushed ${pushedCount} item(s) to Telegram!`);
+      } else if (!push && approvedCount > 0) {
+        onToast('info', `Approved ${approvedCount} draft(s).`);
+      }
+    } finally {
+      setIsBulkApproving(false);
+    }
+  };  const [approvingProductId, setApprovingProductId] = useState<string | null>(null);
 
   // Category View & Manager state
   const [catViewDept, setCatViewDept] = useState<BranchDepartment>(activeScope ?? 'Women');
@@ -1120,7 +1157,7 @@ export function InventoryUploadModule({
     () =>
       products.filter(
         (p) =>
-          (p.approvalStatus ?? 'approved') === 'pending_approval' &&
+          (p.approvalStatus ?? 'pending_approval') === 'pending_approval' &&
           (!activeScope || p.department === activeScope),
       ),
     [products, activeScope],
@@ -1130,8 +1167,8 @@ export function InventoryUploadModule({
     const base = { All: 0, Women: 0, Men: 0, Kids: 0 };
     for (const p of products) {
       if (activeScope && p.department !== activeScope) continue;
-      const isDraftItem = p.status === 'draft' || (p.approvalStatus ?? 'approved') === 'pending_approval';
-      if (isDraftItem || (p.approvalStatus ?? 'approved') === 'rejected') continue;
+      const isDraftItem = p.status === 'draft' || (p.approvalStatus ?? 'pending_approval') === 'pending_approval';
+      if (isDraftItem || (p.approvalStatus ?? 'pending_approval') === 'rejected') continue;
       base.All += 1;
       if (p.department === 'Women' || p.department === 'Men' || p.department === 'Kids') {
         base[p.department] += 1;
@@ -1156,7 +1193,7 @@ export function InventoryUploadModule({
         }
       }
 
-      const approval = p.approvalStatus ?? 'approved';
+      const approval = p.approvalStatus ?? 'pending_approval';
       const isDraft = p.status === 'draft' || approval === 'pending_approval';
       if (approvalFilter === 'pending_approval') { if (!isDraft) return false; } else if (approvalFilter === 'rejected') { if (approval !== 'rejected') return false; } else { if (isDraft || approval === 'rejected') return false; }
 
@@ -1307,7 +1344,7 @@ export function InventoryUploadModule({
       catLower.includes('ጫማ');
     const isKids = editingProduct.department === 'Kids';
     if (isFootwear) {
-      return isKids ? KIDS_SHOE_SIZE_CHIPS : SHOE_SIZE_CHIPS;
+      return isKids ? [FREE_SIZE_LABEL, ...KIDS_SHOE_SIZE_CHIPS] : [FREE_SIZE_LABEL, ...SHOE_SIZE_CHIPS];
     }
     if (isKids) {
       return [FREE_SIZE_LABEL, ...KIDS_SIZE_CHIPS];
@@ -1320,12 +1357,10 @@ export function InventoryUploadModule({
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean);
-    return list.length > 0 ? Array.from(new Set(list)) : ['Standard'];
+    return Array.from(new Set(list));
   }, [editColorsText]);
 
-  const effectiveEditSizes = useMemo(() => {
-    return editSelectedSizes.length > 0 ? editSelectedSizes : [FREE_SIZE_LABEL];
-  }, [editSelectedSizes]);
+  const effectiveEditSizes = useMemo(() => editSelectedSizes, [editSelectedSizes]);
 
   const totalEditQuantity = useMemo(() => {
     return effectiveEditSizes.reduce((sum, sz) => {
@@ -1359,25 +1394,21 @@ export function InventoryUploadModule({
           ...new Set(
             product.variants
               .map((v) => v.size)
-              .filter(
-                (s) =>
-                  s.toLowerCase() !== 'free size' &&
-                  s.toLowerCase() !== 'unspecified' &&
-                  s.trim().length > 0,
-              ),
+              .filter((s) => s.toLowerCase() !== 'unspecified' && s.trim().length > 0),
           ),
-        ]
+        ].map((s) => (s.toLowerCase() === 'free size' ? FREE_SIZE_LABEL : s))
       : [];
     if (sizesFromVariants.length > 0) {
       setEditSelectedSizes(sizesFromVariants);
       setShowEditMatrixFold(true);
-    } else if (product.sizes && product.sizes !== 'Free size') {
+    } else if (product.sizes) {
       const parsed = product.sizes
         .split(',')
         .map((s) => s.trim())
-        .filter((s) => s && s.toLowerCase() !== 'free size');
+        .filter((s) => s && s.toLowerCase() !== 'unspecified')
+        .map((s) => (s.toLowerCase() === 'free size' ? FREE_SIZE_LABEL : s));
       setEditSelectedSizes(parsed);
-      setShowEditMatrixFold(parsed.length > 0);
+      setShowEditMatrixFold(parsed.some((size) => size !== FREE_SIZE_LABEL));
     } else {
       setEditSelectedSizes([]);
       setShowEditMatrixFold(false);
@@ -1404,13 +1435,14 @@ export function InventoryUploadModule({
 
   const handleToggleEditSize = (sz: string) => {
     if (sz === FREE_SIZE_LABEL) {
-      setEditSelectedSizes([]);
+      setEditSelectedSizes((prev) => (prev.includes(FREE_SIZE_LABEL) ? [] : [FREE_SIZE_LABEL]));
       return;
     }
     setEditSelectedSizes((prev) => {
-      const active = prev.includes(sz);
-      const next = active ? prev.filter((s) => s !== sz) : [...prev, sz];
-      return next;
+      const withoutFreeSize = prev.filter((size) => size !== FREE_SIZE_LABEL);
+      return withoutFreeSize.includes(sz)
+        ? withoutFreeSize.filter((size) => size !== sz)
+        : [...withoutFreeSize, sz];
     });
   };
 
@@ -1418,12 +1450,12 @@ export function InventoryUploadModule({
     const trimmed = editCustomSizeInput.trim().toUpperCase();
     if (!trimmed) return;
     if (trimmed.toLowerCase() === 'free size') {
-      setEditSelectedSizes([]);
+      setEditSelectedSizes([FREE_SIZE_LABEL]);
       setEditCustomSizeInput('');
       return;
     }
     if (!editSelectedSizes.includes(trimmed)) {
-      setEditSelectedSizes((prev) => [...prev, trimmed]);
+      setEditSelectedSizes((prev) => [...prev.filter((size) => size !== FREE_SIZE_LABEL), trimmed]);
       setShowEditMatrixFold(true);
     }
     setEditCustomSizeInput('');
@@ -1481,18 +1513,21 @@ export function InventoryUploadModule({
           ...new Set(
             product.variants
               .map((v) => v.size)
-              .filter(
-                (s) =>
-                  s.toLowerCase() !== 'free size' &&
-                  s.toLowerCase() !== 'unspecified' &&
-                  s.trim().length > 0,
-              ),
+              .filter((s) => s.toLowerCase() !== 'unspecified' && s.trim().length > 0),
           ),
-        ]
+        ].map((s) => (s.toLowerCase() === 'free size' ? FREE_SIZE_LABEL : s))
       : [];
     if (sizesFromVariants.length > 0) {
       setSelectedSizes(sizesFromVariants);
       setShowSizeMatrixFold(true);
+    } else if (product.sizes) {
+      const parsed = product.sizes
+        .split(',')
+        .map((size) => size.trim())
+        .filter((size) => size && size.toLowerCase() !== 'unspecified')
+        .map((size) => (size.toLowerCase() === 'free size' ? FREE_SIZE_LABEL : size));
+      setSelectedSizes(parsed);
+      setShowSizeMatrixFold(parsed.some((size) => size !== FREE_SIZE_LABEL));
     } else {
       setSelectedSizes([]);
       setShowSizeMatrixFold(false);
@@ -1576,6 +1611,19 @@ export function InventoryUploadModule({
     }
     if (!Number.isFinite(editingProduct.price) || editingProduct.price <= 0) {
       onToast('error', isEn ? 'Enter a valid Price (ETB).' : 'ትክክለኛ ዋጋ ያስገቡ።');
+      return;
+    }
+    if (parsedEditColors.length === 0) {
+      onToast('error', isEn ? 'Select at least one confirmed colour.' : 'ቢያንስ አንድ የተረጋገጠ ቀለም ይምረጡ።');
+      return;
+    }
+    if (editSelectedSizes.length === 0) {
+      onToast('error', isEn ? 'Select one or more sizes, or explicitly choose Free Size.' : 'መጠን ይምረጡ ወይም ነጻ መጠንን በግልጽ ይምረጡ።');
+      return;
+    }
+
+    if (!categories.some((category) => category.department === editingProduct.department && category.name === editingProduct.category)) {
+      onToast('error', isEn ? 'Select a valid category for this department.' : 'ለዚህ ክፍል ትክክለኛ ምድብ ይምረጡ።');
       return;
     }
 
@@ -2240,10 +2288,12 @@ export function InventoryUploadModule({
                     disabled={Boolean(activeScope)}
                     onChange={(e) => {
                       setNewDepartment(e.target.value as BranchDepartment);
+                      setNewCategory('');
                       setNewSubcategory('');
                     }}
                     className="min-h-[42px] w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-charcoal disabled:opacity-60 focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
+                    {!activeScope && <option value="" disabled>{isEn ? 'Select department' : 'የምርት ክፍል ይምረጡ'}</option>}
                     <option value="Women">{t.women}</option>
                     <option value="Men">{t.men}</option>
                     <option value="Kids">{t.kids}</option>
@@ -2272,6 +2322,7 @@ export function InventoryUploadModule({
                     }}
                     className="min-h-[42px] w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
+                    <option value="" disabled>{isEn ? 'Select category' : 'ምድብ ይምረጡ'}</option>
                     {uploadDepartmentCategories.map((cat) => (
                       <option key={cat.id} value={cat.name}>
                         {isEn ? cat.name : cat.nameAm}
@@ -2455,7 +2506,7 @@ export function InventoryUploadModule({
                   {quickSizeOptions.map((sz) => {
                     const isFreeChip = sz === FREE_SIZE_LABEL;
                     const active = isFreeChip
-                      ? selectedSizes.length === 0
+                      ? selectedSizes.includes(FREE_SIZE_LABEL)
                       : selectedSizes.includes(sz);
                     return (
                       <button
@@ -2947,18 +2998,20 @@ export function InventoryUploadModule({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => setShowAddCategoryForm((v) => !v)}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent-strong px-3 text-xs font-bold text-white hover:bg-charcoal"
-                      >
-                        <FolderPlus className="h-3.5 w-3.5" />
-                        <span>{isEn ? 'Add Category' : 'ምድብ ጨምር'}</span>
-                      </button>
+                      {canManageCategories && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddCategoryForm((v) => !v)}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent-strong px-3 text-xs font-bold text-white hover:bg-charcoal"
+                        >
+                          <FolderPlus className="h-3.5 w-3.5" />
+                          <span>{isEn ? 'Add Category' : 'ምድብ ጨምር'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {showAddCategoryForm && (
+                  {canManageCategories && showAddCategoryForm && (
                     <form
                       onSubmit={handleAddCategory}
                       className="grid gap-2.5 rounded-xl border border-border bg-white p-3 sm:grid-cols-2"
@@ -3071,7 +3124,7 @@ export function InventoryUploadModule({
                               <Plus className="h-3.5 w-3.5" />
                             </button>
 
-                            {cat.isCustom && (
+                            {cat.isCustom && canManageCategories && (
                               <button
                                 type="button"
                                 aria-label={`Remove ${cat.name}`}
@@ -3291,7 +3344,7 @@ export function InventoryUploadModule({
                 const isExpanded = Boolean(expandedProducts[product.id]);
                 const isMenuOpen = expandedCardMenuId === product.id;
                 const totalStock = (product.variants ?? []).reduce((sum, v) => sum + v.stock, 0);
-                const approval = product.approvalStatus ?? 'approved';
+                const approval = product.approvalStatus ?? 'pending_approval';
                 return (
                   <article
                     key={product.id}
@@ -3431,15 +3484,16 @@ export function InventoryUploadModule({
 
                         {isOwner && (approval !== 'approved' || product.status === 'draft') && (
                           <>
-                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const ok = await handleApproveAndPushProduct(product, false); setApprovingProductId(null); if (ok) onToast('info', 'Approved "' + product.name + '".'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" /><span>{isEn ? 'Approve' : 'አጽድቅ'}</span></button>
-                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const ok = await handleApproveAndPushProduct(product, true); setApprovingProductId(null); if (ok) onToast('info', 'Approved & pushed "' + product.name + '" to Telegram!'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"><span>{isEn ? 'Approve & Push' : 'አጽድቅና ላክ'}</span></button>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, false); setApprovingProductId(null); if (result.approved) onToast('info', 'Approved "' + product.name + '".'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" /><span>{isEn ? 'Approve' : 'አጽድቅ'}</span></button>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, true); setApprovingProductId(null); if (result.approved && result.pushed) onToast('info', 'Approved & pushed "' + product.name + '" to Telegram!'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"><span>{isEn ? 'Approve & Push' : 'አጽድቅና ላክ'}</span></button>
                           </>
                         )}
 
                         {product.status === 'draft' && (isOwner || approval === 'approved') && (
                           <button
                             type="button"
-                            onClick={() => {
+                            disabled={approvingProductId === product.id}
+                            onClick={async () => {
                               if (product.price <= 0) {
                                 handleStartEditingProduct(product);
                                 onToast(
@@ -3448,6 +3502,20 @@ export function InventoryUploadModule({
                                     ? 'Set a Price (ETB) before publishing.'
                                     : 'ከማተምዎ በፊት ዋጋ (ብር) ያስገቡ።',
                                 );
+                                return;
+                              }
+                              if (isOwner && approval !== 'approved') {
+                                setApprovingProductId(product.id);
+                                try {
+                                  const result = await handleApproveAndPushProduct(product, false);
+                                  if (result.approved) {
+                                    onToast('info', isEn ? `Published "${product.name}".` : `"${product.name}" ታትሟል።`);
+                                  }
+                                } catch (err) {
+                                  onToast('error', err instanceof Error ? err.message : 'Could not approve and publish.');
+                                } finally {
+                                  setApprovingProductId(null);
+                                }
                                 return;
                               }
                               onStaffSetProducts((current) =>

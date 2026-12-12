@@ -129,7 +129,7 @@ const GARMENT_RESPONSE_SCHEMA = {
     name: { type: Type.STRING },
     nameAm: { type: Type.STRING },
     brand: { type: Type.STRING },
-    department: { type: Type.STRING, enum: ['Men', 'Women', 'Kids'] },
+    department: { type: Type.STRING },
     category: { type: Type.STRING },
     subcategory: { type: Type.STRING },
     colors: {
@@ -175,7 +175,7 @@ const GARMENT_RESPONSE_SCHEMA = {
           name: { type: Type.STRING },
           nameAm: { type: Type.STRING },
           brand: { type: Type.STRING },
-          department: { type: Type.STRING, enum: ['Men', 'Women', 'Kids'] },
+          department: { type: Type.STRING },
           category: { type: Type.STRING },
           subcategory: { type: Type.STRING },
           colors: {

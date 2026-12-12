@@ -1,5 +1,5 @@
 import { getConfiguredAiSources, runGeminiVision } from "../../serverAiRouter.ts";
-import { isProductPubliclyApproved } from "../../shared/belikaDomain.ts";
+import { isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
 export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
@@ -281,14 +281,7 @@ ${note ? `Merchant note: ${note}` : ''}
         ? g.perImageColors.map((c) => String(c ?? '').trim())
         : [];
       const groupPerImageColors = photoIndices.map((photoIdx, pos) => {
-        return (
-          rawGroupPerImg[pos] ||
-          rawTopPerImage[photoIdx] ||
-          groupColors[pos]?.name ||
-          groupColors[0]?.name ||
-          topColors[0]?.name ||
-          ''
-        );
+        return rawGroupPerImg[pos] || rawTopPerImage[photoIdx] || '';
       });
 
       const mergedGroupColors = [...groupColors];
@@ -304,8 +297,7 @@ ${note ? `Merchant note: ${note}` : ''}
         }
       });
 
-      const deptRaw = String(g.department ?? data.department ?? '');
-      const dept = deptRaw === 'Men' || deptRaw === 'Women' || deptRaw === 'Kids' ? deptRaw : '';
+      const dept = normalizeBranchDepartment(g.department ?? data.department);
 
       normalizedGroups.push({
         photoIndices,
@@ -348,15 +340,12 @@ ${note ? `Merchant note: ${note}` : ''}
           name: String(data.name ?? '').trim(),
           nameAm: String(data.nameAm ?? '').trim(),
           brand: String(data.brand ?? '').trim(),
-          department:
-            data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
-              ? data.department
-              : '',
+          department: normalizeBranchDepartment(data.department),
           category: String(data.category ?? '').trim(),
           subcategory: String(data.subcategory ?? '').trim(),
           colors: topColors,
           perImageColors: missingIndices.map(
-            (idx) => rawTopPerImage[idx] || topColors[idx]?.name || topColors[0]?.name || '',
+            (idx) => rawTopPerImage[idx] || '',
           ),
           pattern: String(data.pattern ?? '').trim(),
           fabric: String(data.fabric ?? '').trim(),
@@ -373,7 +362,7 @@ ${note ? `Merchant note: ${note}` : ''}
         });
       } else {
         missingIndices.forEach((idx) => {
-          const colorName = rawTopPerImage[idx] || topColors[idx]?.name || '';
+          const colorName = rawTopPerImage[idx] || '';
           const matchedTop = topColors.find(
             (c) => c.name.toLowerCase() === colorName.toLowerCase(),
           );
@@ -382,10 +371,7 @@ ${note ? `Merchant note: ${note}` : ''}
             name: String(data.name ?? `AI draft photo ${idx + 1} — needs review`).trim(),
             nameAm: String(data.nameAm ?? '').trim(),
             brand: String(data.brand ?? '').trim(),
-            department:
-              data.department === 'Men' || data.department === 'Women' || data.department === 'Kids'
-                ? data.department
-                : '',
+            department: normalizeBranchDepartment(data.department),
             category: String(data.category ?? '').trim(),
             subcategory: String(data.subcategory ?? '').trim(),
             colors: matchedTop ? [matchedTop] : [],

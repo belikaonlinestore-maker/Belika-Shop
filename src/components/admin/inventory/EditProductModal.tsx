@@ -245,7 +245,7 @@ export function EditProductModal(props: EditProductModalProps) {
                               category:
                                 deptCats.some((c) => c.name === prev.category)
                                   ? prev.category
-                                  : deptCats[0]?.name || prev.category,
+                                  : '',
                             }
                           : null,
                       );
@@ -268,6 +268,7 @@ export function EditProductModal(props: EditProductModalProps) {
                     }
                     className="min-h-[40px] w-full rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal"
                   >
+                    <option value="" disabled>{isEn ? 'Select category' : 'ምድብ ይምረጡ'}</option>
                     {categories
                       .filter((c) => c.department === editingProduct.department)
                       .map((c) => (
@@ -381,8 +382,8 @@ export function EditProductModal(props: EditProductModalProps) {
                     </span>
                     <p className="text-[10px] text-[#71717A]">
                       {isEn
-                        ? 'Unselected sizes default to Free size. Tap chips or add custom sizes.'
-                        : 'መጠን ካልተመረጠ ነጻ መጠን ይሆናል። መጠን ይምረጡ ወይም ይጨምሩ።'}
+                        ? 'Choose Free Size or one or more sizes. No size is selected automatically.'
+                        : 'ነጻ መጠን ወይም አንድ ወይም ከዚያ በላይ መጠኖችን ይምረጡ። ምንም መጠን በራስ-ሰር አይመረጥም።'}
                     </p>
                   </div>
                   <span className="shrink-0 font-mono text-[11px] font-bold text-charcoal tabular-nums">
@@ -394,7 +395,7 @@ export function EditProductModal(props: EditProductModalProps) {
                   {editQuickSizeOptions.map((sz) => {
                     const isFreeChip = sz === FREE_SIZE_LABEL;
                     const active = isFreeChip
-                      ? editSelectedSizes.length === 0
+                      ? editSelectedSizes.includes(FREE_SIZE_LABEL)
                       : editSelectedSizes.includes(sz);
                     return (
                       <button

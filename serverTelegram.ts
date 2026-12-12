@@ -221,13 +221,16 @@ export function parseCaptionFallback(
     .filter(Boolean);
   // Accept only an explicitly labelled/currency-marked amount or a line containing
   // only a price. Do not mistake phone numbers, order IDs or dates for a price.
-  const priceMatch = caption.match(/(?:\b(?:price|etb|birr|br\.?)\s*[:\-]?\s*([0-9,]{3,8})\b)|(?:\b([0-9,]{3,8})\s*(?:etb|birr|br\.?)\b)|(?:^\s*([0-9,]{3,6})\s*$)/im);
+  const priceMatch = lines
+    .map((line) => line.match(/(?:\b(?:price|etb|birr|br\.?)\s*[:\-]?\s*([0-9,]{3,8})\b)|(?:\b([0-9,]{3,8})\s*(?:etb|birr|br\.?)\b)|(?:^\s*([0-9,]{3,6})\s*$)/i))
+    .find(Boolean);
   const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
   const parsedPrice = Number(priceText.replace(/,/g, ''));
   const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
   const priceRequired = price <= 0;
-  const sizesMatch = caption.match(/(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9,\s/-]{1,40})/i);
-  // Available sizes must come from the seller, never from a department default.
+  const sizesLine = lines.find((line) => /^(?:sizes?|መጠን)\s*[:-]?/i.test(line));
+  const sizesMatch = sizesLine?.match(/^(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9, /-]{1,40})$/i);
+  // Available sizes must come from the seller's labelled line, never later caption lines.
   const sizes = sizesMatch ? sizesMatch[1].trim() : '';
   const rawTitle = (lines[0] || '')
     .replace(/[#@]\S+/g, '')
