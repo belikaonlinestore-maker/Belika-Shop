@@ -465,6 +465,48 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(listCats.status).toBe(200);
     expect((listCats.body.categories as Array<{ id: string }>).some((c) => c.id === createdCatId)).toBe(true);
 
+    // Stock-only branch staff may adjust inventory, but cannot manage categories.
+    const createStockOnlyStaff = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Stock Only Category Guard',
+        identifier: 'stock-only-category-guard@belika.et',
+        pin: '123456',
+        assignedBranch: 'Women',
+        department: 'Operations',
+        permissions: { adjust_stock: true, approve_products: false },
+      });
+    expect(createStockOnlyStaff.status).toBe(201);
+
+    const stockOnlyLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'stock-only-category-guard@belika.et', password: '123456' });
+    expect(stockOnlyLogin.status).toBe(200);
+    const stockOnlyToken = stockOnlyLogin.body.token as string;
+
+    const stockOnlyCreateCategory = await request(ctx.app)
+      .post('/api/categories')
+      .set('Authorization', `Bearer ${stockOnlyToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Should Be Rejected', department: 'Women' });
+    expect(stockOnlyCreateCategory.status).toBe(403);
+
+    const stockOnlyUpdateCategories = await request(ctx.app)
+      .put('/api/categories')
+      .set('Authorization', `Bearer ${stockOnlyToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ categories: [] });
+    expect(stockOnlyUpdateCategories.status).toBe(403);
+
+    const stockOnlyDeleteCategory = await request(ctx.app)
+      .delete(`/api/categories/${createdCatId}`)
+      .set('Authorization', `Bearer ${stockOnlyToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(stockOnlyDeleteCategory.status).toBe(403);
+
     // 2. Stock adjustment 0 -> +2 notifies matching waitlist subscriber
     const adjustDown = await request(ctx.app)
       .post('/api/admin/stock-adjustments')
