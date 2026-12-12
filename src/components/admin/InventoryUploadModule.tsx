@@ -1017,17 +1017,38 @@ export function InventoryUploadModule({
       onToast('error', isEn ? 'Set a Price (ETB) first.' : 'መጀመሪያ ዋጋ ያስገቡ።');
       return false;
     }
-    if (onApproveProduct && (p.approvalStatus ?? 'approved') !== 'approved') {
-      const r = await onApproveProduct(p.id, 'approved');
-      if (!r.ok) { onToast('error', r.message || 'Approve failed.'); return false; }
+    // Drafts must pass through the server's Owner-only approval endpoint.
+    // Preserve legacy approved defaults for published products, never for drafts.
+    const needsOwnerApproval =
+      isOwner && (p.status === 'draft' || (p.approvalStatus ?? 'approved') !== 'approved');
+    if (needsOwnerApproval) {
+      if (!onApproveProduct) {
+        onToast('error', 'Owner approval service is unavailable. Please retry.');
+        return false;
+      }
+      const approvalResult = await onApproveProduct(p.id, 'approved');
+      if (!approvalResult.ok) {
+        onToast('error', approvalResult.message || 'Approve failed.');
+        return false;
+      }
     }
-    onStaffSetProducts(c => c.map(x => x.id === p.id ? { ...x, status: 'published', approvalStatus: 'approved' } : x));
+    onStaffSetProducts((current) =>
+      current.map((item) =>
+        item.id === p.id
+          ? { ...item, status: 'published', ...(needsOwnerApproval ? { approvalStatus: 'approved' as const } : {}) }
+          : item,
+      ),
+    );
     if (push) {
       const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
       if (authToken) tgH.Authorization = 'Bearer ' + authToken;
-      const r = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', { method: 'POST', credentials: 'include', headers: tgH });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) onToast('error', d.error || 'Approved, but Telegram push failed.');
+      const response = await fetch('/api/admin/products/' + encodeURIComponent(p.id) + '/publish-telegram', {
+        method: 'POST',
+        credentials: 'include',
+        headers: tgH,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) onToast('error', data.error || 'Approved, but Telegram push failed.');
     }
     return true;
   };
@@ -3430,26 +3451,17 @@ export function InventoryUploadModule({
                         {product.status === 'draft' && (isOwner || approval === 'approved') && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (product.price <= 0) {
-                                handleStartEditingProduct(product);
-                                onToast(
-                                  'error',
-                                  isEn
-                                    ? 'Set a Price (ETB) before publishing.'
-                                    : 'ከማተምዎ በፊት ዋጋ (ብር) ያስገቡ።',
-                                );
-                                return;
+                            disabled={approvingProductId === product.id}
+                            onClick={async () => {
+                              setApprovingProductId(product.id);
+                              try {
+                                const published = await handleApproveAndPushProduct(product, false);
+                                if (published) onToast('info', 'Published "' + product.name + '".');
+                              } finally {
+                                setApprovingProductId(null);
                               }
-                              onStaffSetProducts((current) =>
-                                current.map((item) =>
-                                  item.id === product.id
-                                    ? { ...item, status: 'published' }
-                                    : item,
-                                ),
-                              );
                             }}
-                            className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-xs font-semibold text-white hover:bg-accent-strong"
+                            className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                           >
                             <span>{isEn ? 'Publish' : 'አትም'}</span>
                           </button>
