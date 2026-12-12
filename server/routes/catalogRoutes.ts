@@ -58,7 +58,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       return;
     }
     if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Product or stock permission required to update categories.' });
+      res.status(403).json({ error: 'Product approval permission required to update categories.' });
       return;
     }
     const incoming = req.body?.categories;
@@ -104,7 +104,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       return;
     }
     if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Product or stock permission required to create categories.' });
+      res.status(403).json({ error: 'Product approval permission required to create categories.' });
       return;
     }
     const name = String(req.body?.name ?? '').trim().slice(0, 80);
@@ -142,7 +142,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       return;
     }
     if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Product or stock permission required to delete categories.' });
+      res.status(403).json({ error: 'Product approval permission required to delete categories.' });
       return;
     }
     if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
