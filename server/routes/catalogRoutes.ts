@@ -57,7 +57,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
       res.status(403).json({ error: 'Product or stock permission required to update categories.' });
       return;
     }
@@ -103,7 +103,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
       res.status(403).json({ error: 'Product or stock permission required to create categories.' });
       return;
     }
@@ -141,7 +141,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
       return;
     }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
       res.status(403).json({ error: 'Product or stock permission required to delete categories.' });
       return;
     }
