@@ -173,16 +173,17 @@ function parseImagePayload(
 
 function normalizeColors(colors: unknown): Array<{ name: string; nameAm: string; hex: string }> {
   if (!Array.isArray(colors)) return [];
-  return colors.map((c: Record<string, unknown>) => {
-    const rawHex = String(c?.hex ?? '').trim();
-    const cleaned = rawHex.startsWith('#') ? rawHex : `#${rawHex.replace(/^#+/, '')}`;
-    const validHex = /^#[0-9a-fA-F]{6}$/.test(cleaned) ? cleaned.toUpperCase() : '#8C857B';
-    return {
-      name: String(c?.name ?? 'Classic'),
-      nameAm: String(c?.nameAm ?? c?.name ?? 'መደበኛ'),
-      hex: validHex,
-    };
-  });
+  return colors
+    .map((c: Record<string, unknown>) => {
+      const rawHex = String(c?.hex ?? '').trim();
+      const cleaned = rawHex.startsWith('#') ? rawHex : `#${rawHex.replace(/^#+/, '')}`;
+      return {
+        name: String(c?.name ?? '').trim(),
+        nameAm: String(c?.nameAm ?? '').trim(),
+        hex: /^#[0-9a-fA-F]{6}$/.test(cleaned) ? cleaned.toUpperCase() : '',
+      };
+    })
+    .filter((color) => color.name.length > 0 && color.hex.length > 0);
 }
 
 export type CreateAppOptions = {

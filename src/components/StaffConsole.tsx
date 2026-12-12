@@ -348,7 +348,7 @@ export function StaffConsole({
 
   const pendingActionBadge = useMemo(() => {
     const pendingProds = scopedProducts.filter(
-      (p) => (p.approvalStatus ?? 'approved') === 'pending_approval',
+      (p) => (p.approvalStatus ?? 'pending_approval') === 'pending_approval',
     ).length;
     const reqOrders = scopedOrders.filter((o) => o.status === 'requested').length;
     const openInbox = scopedSupportMessages.filter((m) => m.status === 'open').length;

@@ -88,7 +88,7 @@ export function AdminProductPreviewModal({
   const images = product.images ?? [];
   const safeImgIdx = selectedImageIdx < images.length ? selectedImageIdx : 0;
   const activeImg = images[safeImgIdx];
-  const approval = product.approvalStatus ?? 'approved';
+  const approval = product.approvalStatus ?? 'pending_approval';
   const discountPct =
     product.compareAtPrice && product.compareAtPrice > product.price
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)

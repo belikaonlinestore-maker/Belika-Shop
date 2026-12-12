@@ -1,5 +1,13 @@
 export type Department = 'All' | 'Men' | 'Women' | 'Kids';
 export type BranchDepartment = Exclude<Department, 'All'>;
+
+export function normalizeBranchDepartment(value: unknown): BranchDepartment | '' {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (normalized === 'men') return 'Men';
+  if (normalized === 'women') return 'Women';
+  if (normalized === 'kids') return 'Kids';
+  return '';
+}
 export type Language = 'en' | 'am';
 export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest' | 'bestselling';
 export type PriceBand = 'all' | 'under-2500' | 'under-5000' | '2500-5000' | 'over-5000';

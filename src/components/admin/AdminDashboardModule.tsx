@@ -366,7 +366,7 @@ export function AdminDashboardModule({
 
   // Action-Required Queue Items
   const pendingApprovalProducts = useMemo(
-    () => scopedProducts.filter((p) => (p.approvalStatus ?? 'approved') === 'pending_approval'),
+    () => scopedProducts.filter((p) => (p.approvalStatus ?? 'pending_approval') === 'pending_approval'),
     [scopedProducts],
   );
 
@@ -448,7 +448,7 @@ export function AdminDashboardModule({
   const publishedProductsCount = useMemo(
     () =>
       scopedProducts.filter(
-        (p) => p.status !== 'draft' && (p.approvalStatus ?? 'approved') === 'approved',
+        (p) => p.status !== 'draft' && (p.approvalStatus ?? 'pending_approval') === 'approved',
       ).length,
     [scopedProducts],
   );

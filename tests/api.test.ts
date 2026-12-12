@@ -3991,6 +3991,111 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     delete process.env.ALLOW_DEMO_OTP;
   });
 
+  it('blocks stock-only staff from creating categories and persists Owner product approval', async () => {
+    const ownerToken = await claimOwner();
+    const createClerk = await request(ctx.app)
+      .post('/api/admin/staff')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Stock Only Clerk',
+        identifier: 'stockclerk@belika.et',
+        pin: '123456',
+        assignedBranch: 'Women',
+        permissions: {
+          approve_products: false,
+          adjust_stock: true,
+          manage_orders: false,
+          verify_payments: false,
+          manage_promos: false,
+          reply_support: false,
+          manage_staff: false,
+        },
+      });
+    expect(createClerk.status).toBe(201);
+
+    const clerkLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ identifier: 'stockclerk@belika.et', password: '123456' });
+    expect(clerkLogin.status).toBe(200);
+    const clerkToken = clerkLogin.body.token as string;
+    const pinChange = await request(ctx.app)
+      .post('/api/auth/change-pin')
+      .set('Authorization', `Bearer ${clerkToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ currentPin: '123456', newPin: '654321' });
+
+    expect(pinChange.status).toBe(200);
+
+    const denyCat = await request(ctx.app)
+      .post('/api/categories')
+      .set('Authorization', `Bearer ${clerkToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ name: 'Blocked Category', department: 'Women' });
+    expect(denyCat.status).toBe(403);
+    const denyCatUpdate = await request(ctx.app)
+      .put('/api/categories')
+      .set('Authorization', `Bearer ${clerkToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ categories: [] });
+    expect(denyCatUpdate.status).toBe(403);
+
+    const denyCatDelete = await request(ctx.app)
+      .delete('/api/categories/stock-only-blocked-category')
+      .set('Authorization', `Bearer ${clerkToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(denyCatDelete.status).toBe(403);
+
+    const pid = `prod-pr4-${Date.now()}`;
+    const upsertRes = await request(ctx.app)
+      .post('/api/admin/products/upsert')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        product: {
+          id: pid,
+          department: 'Women',
+          category: 'Dresses & Kemis',
+          name: 'PR4 Approval Persistence Test',
+          price: 3200,
+          sizes: 'M',
+          sizeGuidance: 'Standard fit',
+          sizeGuidanceAm: 'መደበኛ መጠን',
+          tint: '#ECE7DF',
+          status: 'draft',
+          approvalStatus: 'pending_approval',
+          variants: [{ id: `${pid}-v1`, size: 'M', color: 'Ivory', stock: 2 }],
+        },
+      });
+    expect(upsertRes.status).toBe(200);
+    const stockAdjustment = await request(ctx.app)
+      .post('/api/admin/stock-adjustments')
+      .set('Authorization', `Bearer ${clerkToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ productId: pid, variantId: `${pid}-v1`, difference: 1, kind: 'restock' });
+    expect(stockAdjustment.status).toBe(200);
+    expect(stockAdjustment.body.newStock).toBe(3);
+
+    const approveRes = await request(ctx.app)
+      .post(`/api/admin/products/${pid}/approval`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ decision: 'approved' });
+    expect(approveRes.status).toBe(200);
+
+    const dbFile = path.join(tempDir, 'test.sqlite');
+    ctx.db.close();
+    ctx = await createApp({ dbPath: dbFile, attachVite: false });
+    const publicRes = await request(ctx.app).get('/api/products');
+    expect(publicRes.status).toBe(200);
+    const approvedItem = (publicRes.body.products as Array<{ id: string; approvalStatus?: string }>).find(
+      (p) => p.id === pid,
+    );
+    expect(approvedItem).toBeDefined();
+    expect(approvedItem?.approvalStatus).toBe('approved');
+  });
+
   it('persists 30-day HttpOnly session cookie Max-Age=2592000 when keep-signed-in is enabled and session cookie when unchecked', async () => {
     const reg = await request(ctx.app)
       .post('/api/auth/register')
