@@ -918,7 +918,7 @@ export function InventoryUploadModule({
         "info",
         usedAi
           ? (isEn ? "AI Studio Polish applied! Tap again to toggle Original vs. Studio." : "AI \u1235\u1271\u12f2\u12ee \u12ad\u120a\u1295 \u1270\u1328\u121d\u122f\u120d!")
-          : (isEn ? "Studio Frame & Lighting applied! Tap again to toggle Original vs. Studio." : "\u12e8\u1235\u1271\u12f2\u12ee \u134d\u122c\u121d \u12a5\u1293 \u1265\u122d\u1203\u1295 \u1270\u1328\u121d\u122f\u120d!"),
+          : (isEn ? "Studio Frame & Lighting applied (local mode — enable GCP billing on GEMINI_API_KEY for cloud background removal)." : "\u12e8\u1235\u1271\u12f2\u12ee \u134d\u122c\u121d \u12a5\u1293 \u1265\u122d\u1203\u1295 \u1270\u1328\u121d\u122f\u120d!"),
       );
     } finally {
       setPolishingPhotoIdx(null);

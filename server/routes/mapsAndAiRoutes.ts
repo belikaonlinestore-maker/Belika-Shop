@@ -252,7 +252,7 @@ ${singleProductMode
    - Create a SEPARATE entry in "productGroups" for each distinct wearable item (even from the same photo number, e.g. photoNumbers: [1]).
    - Set "box2d" to its tight normalized bounding box [ymin, xmin, ymax, xmax] on a 0..1000 scale within that photo.
    - Every photo number from 1 to ${parsedImages.length} must be referenced by at least one entry.`
-  : `1. Decide which photos show the SAME product (same cut, style, seams, collar, design, and brand) versus DIFFERENT products.
+  : `1. PRODUCT GROUPING MODE: Separate DIFFERENT products, different models/silhouettes, or distinct product listings into SEPARATE entries in "productGroups". Keep ONLY different angles of the exact same physical item together in one group, and assign each group its accurate department and store category.
 2. Fill "productGroups":
    - Group matching photos together into one entry with their 1-based "photoNumbers" (e.g. [1, 3, 5]).
    - Put different products into SEPARATE entries in "productGroups".
