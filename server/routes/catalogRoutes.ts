@@ -728,6 +728,34 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       }
       const nowIso = new Date().toISOString();
       const target = fullCatalog[idx];
+
+      if (decision === 'approved') {
+        const priceNum = Number(target.price ?? 0);
+        const hasPrice = Number.isFinite(priceNum) && priceNum > 0;
+        const targetVariants = Array.isArray(target.variants) ? target.variants : [];
+        const hasSizes = Boolean(
+          (typeof target.sizes === 'string' && target.sizes.trim()) ||
+          targetVariants.some((v: any) => v && typeof v === 'object' && v.size && String(v.size).trim()),
+        );
+        const targetColors = Array.isArray(target.colors) ? target.colors : [];
+        const targetSwatches = Array.isArray(target.colorSwatches) ? target.colorSwatches : [];
+        const hasColors = Boolean(
+          targetSwatches.length > 0 ||
+          targetColors.length > 0 ||
+          targetVariants.some((v: any) => v && typeof v === 'object' && v.color && String(v.color).trim()),
+        );
+        if (!hasPrice || !hasSizes || !hasColors) {
+          const missingFields: string[] = [];
+          if (!hasPrice) missingFields.push('Price (ETB)');
+          if (!hasSizes) missingFields.push('Sizes');
+          if (!hasColors) missingFields.push('Colors');
+          res.status(400).json({
+            error: `Cannot approve or publish incomplete product. Missing: ${missingFields.join(', ')}.`,
+          });
+          return;
+        }
+      }
+
       const updatedProduct: Record<string, unknown> = {
         ...target,
         approvalStatus: decision,

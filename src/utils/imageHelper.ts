@@ -178,26 +178,77 @@ export async function fileToOptimizedDataUrl(
   });
 }
 
+function loadImageElement(src: string, crossOrigin?: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (crossOrigin) img.crossOrigin = crossOrigin;
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/**
+ * Loads an image without tainting HTMLCanvasElement.
+ * For cross-origin URLs, fetches via CORS into a temporary Object URL first
+ * (avoiding browser cache tainting when the image was earlier rendered in <img>),
+ * and falls back cleanly without throwing SecurityError.
+ */
+export async function loadCorsSafeImage(
+  src: string,
+): Promise<{ img: HTMLImageElement; release: () => void } | null> {
+  if (!src || typeof document === 'undefined') return null;
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+
+  const isRemote = /^(?:https?:)?\/\//i.test(trimmed);
+  if (!isRemote) {
+    const img = await loadImageElement(trimmed);
+    return img ? { img, release: () => {} } : null;
+  }
+
+  // Try CORS fetch -> blob Object URL first so canvas exports never hit tainted cache
+  if (typeof fetch === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    for (const cacheMode of ['default', 'no-store'] as const) {
+      try {
+        const res = await fetch(trimmed, { mode: 'cors', credentials: 'omit', cache: cacheMode });
+        if (res.ok) {
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const img = await loadImageElement(objUrl);
+          if (img) {
+            return { img, release: () => URL.revokeObjectURL(objUrl) };
+          }
+          URL.revokeObjectURL(objUrl);
+        }
+      } catch {
+        // try next fallback
+      }
+    }
+  }
+
+  // Direct CORS <img> attempt
+  const corsImg = await loadImageElement(trimmed, 'anonymous');
+  if (corsImg) {
+    return { img: corsImg, release: () => {} };
+  }
+  return null;
+}
+
 export async function dataUrlToThumbnail(
   dataUrl: string,
   maxWidth = 400,
   quality = 0.76,
 ): Promise<string> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    if (/^https?:\/\//i.test(dataUrl)) {
-      img.crossOrigin = 'anonymous';
-    }
-    img.onerror = () => resolve(dataUrl);
-    img.onload = () => {
-      try {
-        resolve(renderResizedToDataUrl(img, maxWidth, quality, Math.round(maxWidth * 1.6)).dataUrl);
-      } catch {
-        resolve(dataUrl);
-      }
-    };
-    img.src = dataUrl;
-  });
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    return renderResizedToDataUrl(loaded.img, maxWidth, quality, Math.round(maxWidth * 1.6)).dataUrl;
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
 
 export async function downscaleDataUrlForAi(
@@ -205,41 +256,32 @@ export async function downscaleDataUrlForAi(
   maxDimension = 448,
   quality = 0.65,
 ): Promise<string> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    if (/^https?:\/\//i.test(dataUrl)) {
-      img.crossOrigin = 'anonymous';
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    const { img } = loaded;
+    const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+    if (
+      scale >= 0.99 &&
+      dataUrl.startsWith('data:image/') &&
+      dataUrl.length < 140_000
+    ) {
+      return dataUrl;
     }
-    img.onerror = () => resolve(dataUrl);
-    img.onload = () => {
-      const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-      if (
-        scale >= 0.99 &&
-        dataUrl.startsWith('data:image/') &&
-        dataUrl.length < 140_000
-      ) {
-        resolve(dataUrl);
-        return;
-      }
-      const width = Math.max(1, Math.round(img.width * scale));
-      const height = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(dataUrl);
-        return;
-      }
-      try {
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(encodeCanvasImage(canvas, quality));
-      } catch {
-        resolve(dataUrl);
-      }
-    };
-    img.src = dataUrl;
-  });
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, width, height);
+    return encodeCanvasImage(canvas, quality);
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
 
 export async function safeReadJsonResponse<T = Record<string, unknown>>(

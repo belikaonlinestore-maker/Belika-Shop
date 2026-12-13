@@ -62,6 +62,7 @@ import {
   downscaleDataUrlForAi,
   fetchAiJsonWithRetry,
   fileToCompressedPhotoPair,
+  loadCorsSafeImage,
   safeReadJsonResponse,
 } from '../../utils/imageHelper';
 import { triggerSheetPrint } from '../../utils/adminPrintAndSound';
@@ -94,63 +95,67 @@ async function cropDataUrlByBox2d(
   if (!box2d || box2d.length !== 4 || typeof document === 'undefined') return dataUrl;
   const [ymin, xmin, ymax, xmax] = box2d;
   if (ymax <= ymin + 20 || xmax <= xmin + 20) return dataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h) return resolve(dataUrl);
-      const padY = Math.round((ymax - ymin) * 0.06);
-      const padX = Math.round((xmax - xmin) * 0.06);
-      const top = Math.max(0, Math.floor(((ymin - padY) / 1000) * h));
-      const left = Math.max(0, Math.floor(((xmin - padX) / 1000) * w));
-      const bottom = Math.min(h, Math.ceil(((ymax + padY) / 1000) * h));
-      const right = Math.min(w, Math.ceil(((xmax + padX) / 1000) * w));
-      const cropW = Math.max(32, right - left);
-      const cropH = Math.max(32, bottom - top);
-      const canvas = document.createElement('canvas');
-      canvas.width = cropW;
-      canvas.height = cropH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
-      resolve(canvas.toDataURL('image/webp', 0.88));
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    const { img } = loaded;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return dataUrl;
+    const padY = Math.round((ymax - ymin) * 0.06);
+    const padX = Math.round((xmax - xmin) * 0.06);
+    const top = Math.max(0, Math.floor(((ymin - padY) / 1000) * h));
+    const left = Math.max(0, Math.floor(((xmin - padX) / 1000) * w));
+    const bottom = Math.min(h, Math.ceil(((ymax + padY) / 1000) * h));
+    const right = Math.min(w, Math.ceil(((xmax + padX) / 1000) * w));
+    const cropW = Math.max(32, right - left);
+    const cropH = Math.max(32, bottom - top);
+    const canvas = document.createElement('canvas');
+    canvas.width = cropW;
+    canvas.height = cropH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
+    return canvas.toDataURL('image/webp', 0.88);
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
 
 
 async function computePhotoFingerprint(dataUrl: string): Promise<string> {
   if (typeof document === "undefined") return dataUrl.slice(-64);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width || 64;
-      const h = img.naturalHeight || img.height || 64;
-      const sx = Math.floor(w * 0.1);
-      const sy = Math.floor(h * 0.1);
-      const sw = Math.max(16, Math.floor(w * 0.8));
-      const sh = Math.max(16, Math.floor(h * 0.8));
-      const canvas = document.createElement("canvas");
-      canvas.width = 9; canvas.height = 8;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl.slice(-64));
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 9, 8);
-      const px = ctx.getImageData(0, 0, 9, 8).data;
-      let bits = "";
-      for (let y = 0; y < 8; y += 1) {
-        for (let x = 0; x < 8; x += 1) {
-          const i1 = (y * 9 + x) * 4; const i2 = (y * 9 + x + 1) * 4;
-          bits += (px[i1] * 0.3 + px[i1 + 1] * 0.59 + px[i1 + 2] * 0.11) > (px[i2] * 0.3 + px[i2 + 1] * 0.59 + px[i2 + 2] * 0.11) ? "1" : "0";
-        }
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl.slice(-64);
+  try {
+    const { img } = loaded;
+    const w = img.naturalWidth || img.width || 64;
+    const h = img.naturalHeight || img.height || 64;
+    const sx = Math.floor(w * 0.1);
+    const sy = Math.floor(h * 0.1);
+    const sw = Math.max(16, Math.floor(w * 0.8));
+    const sh = Math.max(16, Math.floor(h * 0.8));
+    const canvas = document.createElement("canvas");
+    canvas.width = 9; canvas.height = 8;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return dataUrl.slice(-64);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 9, 8);
+    const px = ctx.getImageData(0, 0, 9, 8).data;
+    let bits = "";
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        const i1 = (y * 9 + x) * 4; const i2 = (y * 9 + x + 1) * 4;
+        bits += (px[i1] * 0.3 + px[i1 + 1] * 0.59 + px[i1 + 2] * 0.11) > (px[i2] * 0.3 + px[i2 + 1] * 0.59 + px[i2 + 2] * 0.11) ? "1" : "0";
       }
-      resolve(bits);
-    };
-    img.onerror = () => resolve(dataUrl.slice(-64));
-    img.src = dataUrl;
-  });
+    }
+    return bits;
+  } catch {
+    return dataUrl.slice(-64);
+  } finally {
+    loaded.release();
+  }
 }
 function hammingDistance(a: string, b: string): number {
   if (a.length !== b.length) return 999;
@@ -160,43 +165,45 @@ function hammingDistance(a: string, b: string): number {
 }
 async function applyLocalStudioEnhance(dataUrl: string): Promise<string> {
   if (typeof document === "undefined") return dataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
-      if (!iw || !ih) return resolve(dataUrl);
-      const outW = Math.min(1080, Math.max(640, iw));
-      const outH = Math.round(outW * 1.25);
-      const canvas = document.createElement("canvas");
-      canvas.width = outW; canvas.height = outH;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl);
-      const grad = ctx.createLinearGradient(0, 0, 0, outH);
-      grad.addColorStop(0, "#FAF9F6");
-      grad.addColorStop(1, "#F1EFEA");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, outW, outH);
-      const pad = Math.round(outW * 0.06);
-      const maxW = outW - pad * 2;
-      const maxH = outH - pad * 2;
-      const scale = Math.min(maxW / iw, maxH / ih);
-      const dw = Math.round(iw * scale);
-      const dh = Math.round(ih * scale);
-      const dx = Math.round((outW - dw) / 2);
-      const dy = Math.round((outH - dh) / 2);
-      ctx.save();
-      ctx.shadowColor = "rgba(24, 24, 27, 0.14)";
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetY = 10;
-      ctx.filter = "brightness(1.04) contrast(1.08) saturate(1.12)";
-      ctx.drawImage(img, dx, dy, dw, dh);
-      ctx.restore();
-      resolve(canvas.toDataURL("image/webp", 0.9));
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    const { img } = loaded;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return dataUrl;
+    const outW = Math.min(1080, Math.max(640, iw));
+    const outH = Math.round(outW * 1.25);
+    const canvas = document.createElement("canvas");
+    canvas.width = outW; canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return dataUrl;
+    const grad = ctx.createLinearGradient(0, 0, 0, outH);
+    grad.addColorStop(0, "#FAF9F6");
+    grad.addColorStop(1, "#F1EFEA");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, outW, outH);
+    const pad = Math.round(outW * 0.06);
+    const maxW = outW - pad * 2;
+    const maxH = outH - pad * 2;
+    const scale = Math.min(maxW / iw, maxH / ih);
+    const dw = Math.round(iw * scale);
+    const dh = Math.round(ih * scale);
+    const dx = Math.round((outW - dw) / 2);
+    const dy = Math.round((outH - dh) / 2);
+    ctx.save();
+    ctx.shadowColor = "rgba(24, 24, 27, 0.14)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.filter = "brightness(1.04) contrast(1.08) saturate(1.12)";
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+    return canvas.toDataURL("image/webp", 0.9);
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
 
 export interface InventoryUploadModuleProps {
@@ -1282,9 +1289,22 @@ export function InventoryUploadModule({
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
   const handleApproveAndPushProduct = async (p: Product, push: boolean): Promise<{ approved: boolean; pushed: boolean; pushError?: string }> => {
-    if (p.price <= 0) {
+    const hasPrice = Number.isFinite(p.price) && p.price > 0;
+    const hasSizes = Boolean(
+      (p.sizes && p.sizes.trim()) ||
+      (p.variants && p.variants.some((v) => v.size && v.size.trim()))
+    );
+    const hasColors = Boolean(
+      (p.colorSwatches && p.colorSwatches.length > 0) ||
+      (p.variants && p.variants.some((v) => v.color && v.color.trim()))
+    );
+    if (!hasPrice || !hasSizes || !hasColors) {
       handleStartEditingProduct(p);
-      onToast('error', isEn ? 'Set a Price (ETB) first.' : 'መጀመሪያ ዋጋ ያስገቡ።');
+      const missing: string[] = [];
+      if (!hasPrice) missing.push(isEn ? 'Price (ETB)' : 'ዋጋ');
+      if (!hasSizes) missing.push(isEn ? 'Sizes' : 'መጠን');
+      if (!hasColors) missing.push(isEn ? 'Colors' : 'ቀለም');
+      onToast('error', isEn ? `Cannot approve incomplete product. Missing: ${missing.join(', ')}.` : `ያልተሟላ ምርት ማጽደቅ አይቻልም። የጎደለ፦ ${missing.join(', ')}።`);
       return { approved: false, pushed: false };
     }
     if ((p.approvalStatus ?? 'pending_approval') !== 'approved') {

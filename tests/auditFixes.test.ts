@@ -892,5 +892,66 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
       expect(tlsFail.error).toContain('R2_ACCOUNT_ID');
     }
   });
+
+  it('11. enforces Pre-Publish Completeness Gate blocking approval of products missing Price (ETB), Sizes, or Colors', async () => {
+    const { token } = await claimOwnerAgent();
+
+    // Seed draft with price=0 and no sizes or colors
+    const incompletePid = 'incomplete-item-999';
+    const draftRes = await request(ctx.app)
+      .post('/api/admin/products/upsert')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        product: {
+          id: incompletePid,
+          department: 'Women',
+          category: 'Dresses',
+          name: 'Incomplete Draft',
+          price: 0,
+          status: 'draft',
+          approvalStatus: 'pending_approval',
+        },
+      });
+    expect(draftRes.status).toBe(200);
+
+    // Attempting to approve must fail with HTTP 400 listing missing fields
+    const approveFail = await request(ctx.app)
+      .post(`/api/admin/products/${incompletePid}/approval`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ decision: 'approved' });
+
+    expect(approveFail.status).toBe(400);
+    expect(approveFail.body.error).toContain('Cannot approve or publish incomplete product');
+    expect(approveFail.body.error).toContain('Price (ETB)');
+
+    // Now update with price, sizes, and colors -> approval succeeds
+    const fixRes = await request(ctx.app)
+      .post('/api/admin/products/upsert')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        product: {
+          id: incompletePid,
+          department: 'Women',
+          category: 'Dresses',
+          name: 'Complete Draft',
+          price: 2400,
+          sizes: 'S, M, L',
+          colorSwatches: [{ name: 'Crimson', hex: '#DC2626' }],
+          variants: [{ id: `${incompletePid}-v1`, size: 'M', color: 'Crimson', stock: 5 }],
+          status: 'draft',
+          approvalStatus: 'pending_approval',
+        },
+      });
+    expect(fixRes.status).toBe(200);
+
+    const approveOk = await request(ctx.app)
+      .post(`/api/admin/products/${incompletePid}/approval`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ decision: 'approved' });
+
+    expect(approveOk.status).toBe(200);
+    expect(approveOk.body.product.approvalStatus).toBe('approved');
+    expect(approveOk.body.product.status).toBe('published');
+  });
 });
 
