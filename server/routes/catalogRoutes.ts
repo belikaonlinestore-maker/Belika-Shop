@@ -120,8 +120,16 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
             req.body?.department === 'Kids'
           ? req.body.department
           : 'All';
+    const targetId = String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80);
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      const existing = db.getCategories().find((c) => c.id === targetId);
+      if (existing && existing.department !== acc.assignedBranch) {
+        res.status(403).json({ error: `Branch access denied. Cannot overwrite category from ${existing.department}.` });
+        return;
+      }
+    }
     const cat: StoreCategory = {
-      id: String(req.body?.id || `cat-${Date.now()}`).trim().slice(0, 80),
+      id: targetId,
       name,
       nameAm: String(req.body?.nameAm || name).trim().slice(0, 80),
       department: forcedDept,
@@ -159,10 +167,36 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
   app.get('/api/products', (req, res) => {
     const isPaged = req.query.page !== undefined || req.query.limit !== undefined;
     const pagination = isPaged ? parsePagination(req, 100, 500) : null;
+    const fullCatalog = getCatalogForServer();
+
+    if (req.query.includeDrafts === '1') {
+      const acc = getAuthAccount(req);
+      if (
+        acc &&
+        (acc.role === 'owner' || acc.role === 'merchant') &&
+        requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock', 'manage_orders'])
+      ) {
+        const scoped =
+          acc.role === 'owner' || acc.assignedBranch === 'All'
+            ? fullCatalog
+            : fullCatalog.filter((p) => p.department === acc.assignedBranch);
+        res.setHeader('Cache-Control', 'no-store');
+        if (pagination) {
+          const paged = scoped.slice(pagination.offset, pagination.offset + pagination.limit);
+          res.json({
+            products: paged,
+            pagination: buildPaginationMeta(pagination.page, pagination.limit, scoped.length, paged.length),
+          });
+          return;
+        }
+        res.json({ products: scoped, total: scoped.length });
+        return;
+      }
+    }
+
     const cacheKey = pagination
       ? `products:p=${pagination.page}:l=${pagination.limit}`
       : 'products:all';
-    const fullCatalog = getCatalogForServer();
 
     sendCachedPublicJson(
       req,
@@ -217,27 +251,27 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     });
   });
 
-  app.post('/api/admin/media/upload', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Product approval/upload permission required to upload media.' });
-      return;
-    }
-    if (acc.role === 'merchant' && !['Women', 'Men', 'Kids'].includes(String(acc.assignedBranch || ''))) {
-      res.status(403).json({ error: 'Assigned branch scope required to upload media.' });
-      return;
-    }
-    const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
-    if (rawItems.length === 0) {
-      res.status(400).json({ error: 'Provide at least one image payload.' });
-      return;
-    }
+  app.post('/api/admin/media/upload', async (req, res, next) => {
     try {
-      const uploaded: Array<{ fullUrl: string; thumbnailUrl: string; storage: 'r2' | 'disk' }> = [];
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
+      }
+      if (!requireAnyStaffPermission(acc, ['approve_products'])) {
+        res.status(403).json({ error: 'Product approval/upload permission required to upload media.' });
+        return;
+      }
+      if (acc.role === 'merchant' && !['Women', 'Men', 'Kids'].includes(String(acc.assignedBranch || ''))) {
+        res.status(403).json({ error: 'Assigned branch scope required to upload media.' });
+        return;
+      }
+      const rawItems = Array.isArray(req.body?.images) ? req.body.images.slice(0, 8) : [];
+      if (rawItems.length === 0) {
+        res.status(400).json({ error: 'Provide at least one image payload.' });
+        return;
+      }
+      const uploaded: Array<{ fullUrl: string; thumbnailUrl: string; storage: 'r2' | 'supabase' | 'disk' }> = [];
       for (const entry of rawItems) {
         const fullRaw =
           typeof entry === 'string'
@@ -256,9 +290,14 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         }
         const storedFull = fullRaw.startsWith('data:image/')
           ? await mediaStore.storeDataUrl(fullRaw)
-          : { ok: true as const, url: fullRaw.trim(), storage: (mediaStore.isR2Enabled() ? 'r2' : 'disk') as 'r2' | 'disk', bytes: 0 };
+          : {
+              ok: true as const,
+              url: fullRaw.trim(),
+              storage: mediaStore.getStorageProvider(),
+              bytes: 0,
+            };
         if (!storedFull.ok) {
-          res.status(400).json({ error: storedFull.error });
+          res.status(storedFull.remoteError ? 502 : 400).json({ error: storedFull.error });
           return;
         }
         let thumbnailUrl = storedFull.url;
@@ -278,9 +317,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       }
       res.json({ ok: true, items: uploaded });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to store uploaded media.',
-      });
+      next(err);
     }
   });
 
@@ -293,7 +330,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     nowIso: string,
     newlySubmittedForApproval: Array<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> => {
-    const pid = String(item.id);
+    const pid = String(item.id).trim();
     if (isScopedMerchant && existing && String(existing.department || '').trim() !== acc.assignedBranch) {
       throw Object.assign(new Error('Cross-branch product modification denied.'), { statusCode: 403 });
     }
@@ -396,367 +433,412 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     };
   };
 
-  app.post('/api/admin/products/upsert', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to save product.' });
-      return;
-    }
-    const rawProduct = req.body?.product;
-    if (!rawProduct || typeof rawProduct !== 'object' || typeof (rawProduct as { id?: unknown }).id !== 'string') {
-      res.status(400).json({ error: 'Valid product object with id is required.' });
-      return;
-    }
-
-    const existingCatalog = getCatalogForServer();
-    const pid = String((rawProduct as { id: string }).id);
-    const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
-    const existing = existingIdx >= 0 ? existingCatalog[existingIdx] : undefined;
-    const isOwner = acc.role === 'owner';
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const nowIso = new Date().toISOString();
-    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
-
-    const normalized = await normalizeAdminProductRecord(
-      rawProduct as Record<string, unknown>,
-      existing,
-      acc,
-      isOwner,
-      isScopedMerchant,
-      nowIso,
-      newlySubmittedForApproval,
-    );
-
-    const nextCatalog =
-      existingIdx >= 0
-        ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
-        : [normalized, ...existingCatalog];
-    db.saveProducts(nextCatalog);
-
-    // v2.5.0: Automatic price-drop notification dispatch
-    const prevPrice = Number(existing?.price ?? 0);
-    const nextPrice = Number(normalized.price ?? 0);
-    if (existing && prevPrice > 0 && nextPrice > 0 && nextPrice < prevPrice) {
-      const pname = String(normalized.name ?? pid);
-      const pnameAm = String(normalized.nameAm ?? pname);
-      const savings = Math.round(prevPrice - nextPrice);
-      const alerts = db.getActivePriceAlertsForProduct(pid);
-      for (const al of alerts) {
-        const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
-        if (!meetsTarget) continue;
-        if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
-        db.createNotification({
-          userId: al.userId,
-          title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
-          titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
-          body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
-          bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
-          kind: 'sale',
-          productId: pid,
-          department: (normalized.department as Department) || 'All',
-          targetRole: 'customer',
-          actionType: 'product',
-          itemSummary: buildItemSummaryFromProduct(normalized, { productName: pname, price: nextPrice }),
-        });
-        db.markPriceAlertNotified(al.id, nextPrice);
+  app.post('/api/admin/products/upsert', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
       }
-    }
+      if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+        res.status(403).json({ error: 'Product or stock permission required to save product.' });
+        return;
+      }
+      const rawProduct = req.body?.product;
+      const rawPid =
+        rawProduct && typeof rawProduct === 'object' && typeof (rawProduct as { id?: unknown }).id === 'string'
+          ? String((rawProduct as { id: string }).id).trim()
+          : '';
+      if (!rawPid) {
+        res.status(400).json({ error: 'Valid product object with non-empty id is required.' });
+        return;
+      }
 
-    for (const pendingItem of newlySubmittedForApproval) {
-      const dept = (pendingItem.department as Department) || acc.assignedBranch;
-      const pname = String(pendingItem.name ?? pid);
-      const price = Number(pendingItem.price ?? 0);
-      db.createNotification({
-        title: `Approval Needed: ${pname}`,
-        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
-        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
-        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
-        kind: 'approval',
-        productId: pid,
-        department: dept,
-        targetRole: 'owner',
-        actionType: 'approval',
-        itemSummary: buildItemSummaryFromProduct(pendingItem, {
-          productName: pname,
-          price,
-        }),
-      });
-    }
+      const existingCatalog = getCatalogForServer();
+      const pid = rawPid;
+      const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
+      const existing = existingIdx >= 0 ? existingCatalog[existingIdx] : undefined;
+      const isOwner = acc.role === 'owner';
+      const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+      const nowIso = new Date().toISOString();
+      const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
 
-    let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
-    if (
-      req.body?.postToTelegram === true &&
-      normalized.status !== 'draft' &&
-      normalizeApprovalStatus(normalized.approvalStatus) === 'approved'
-    ) {
-      const dept = String(normalized.department || 'Women');
-      const branch = db.getBranches()[dept] || {};
-      const host = req.get('host') || '';
-      const proto = req.protocol || 'https';
-      telegramPublish = await publishProductToTelegramChannel({
+      const normalized = await normalizeAdminProductRecord(
+        { ...(rawProduct as Record<string, unknown>), id: pid },
+        existing,
+        acc,
+        isOwner,
+        isScopedMerchant,
+        nowIso,
+        newlySubmittedForApproval,
+      );
+
+      const nextCatalog =
+        existingIdx >= 0
+          ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
+          : [normalized, ...existingCatalog];
+      db.saveProducts(nextCatalog);
+
+      // v2.5.0: Automatic price-drop notification dispatch
+      const prevPrice = Number(existing?.price ?? 0);
+      const nextPrice = Number(normalized.price ?? 0);
+      if (existing && prevPrice > 0 && nextPrice > 0 && nextPrice < prevPrice) {
+        const pname = String(normalized.name ?? pid);
+        const pnameAm = String(normalized.nameAm ?? pname);
+        const savings = Math.round(prevPrice - nextPrice);
+        const alerts = db.getActivePriceAlertsForProduct(pid);
+        for (const al of alerts) {
+          const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
+          if (!meetsTarget) continue;
+          if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
+          db.createNotification({
+            userId: al.userId,
+            title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
+            titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
+            body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
+            bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
+            kind: 'sale',
+            productId: pid,
+            department: (normalized.department as Department) || 'All',
+            targetRole: 'customer',
+            actionType: 'product',
+            itemSummary: buildItemSummaryFromProduct(normalized, { productName: pname, price: nextPrice }),
+          });
+          db.markPriceAlertNotified(al.id, nextPrice);
+        }
+      }
+
+      for (const pendingItem of newlySubmittedForApproval) {
+        const dept = (pendingItem.department as Department) || acc.assignedBranch;
+        const pname = String(pendingItem.name ?? pid);
+        const price = Number(pendingItem.price ?? 0);
+        db.createNotification({
+          title: `Approval Needed: ${pname}`,
+          titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+          body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+          bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+          kind: 'approval',
+          productId: pid,
+          department: dept,
+          targetRole: 'owner',
+          actionType: 'approval',
+          itemSummary: buildItemSummaryFromProduct(pendingItem, {
+            productName: pname,
+            price,
+          }),
+        });
+      }
+
+      let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
+      if (
+        req.body?.postToTelegram === true &&
+        normalized.status !== 'draft' &&
+        normalizeApprovalStatus(normalized.approvalStatus) === 'approved'
+      ) {
+        const dept = String(normalized.department || 'Women');
+        const branch = db.getBranches()[dept] || {};
+        const host = req.get('host') || '';
+        const proto = req.protocol || 'https';
+        telegramPublish = await publishProductToTelegramChannel({
+          product: normalized,
+          branch,
+          mediaStore,
+          publicOrigin: host ? `${proto}://${host}` : undefined,
+        });
+      }
+
+      res.json({
+        ok: true,
         product: normalized,
-        branch,
-        mediaStore,
-        publicOrigin: host ? `${proto}://${host}` : undefined,
+        count: nextCatalog.length,
+        ...(telegramPublish ? { telegramPublish } : {}),
       });
+    } catch (err) {
+      next(err);
     }
-
-    res.json({
-      ok: true,
-      product: normalized,
-      count: nextCatalog.length,
-      ...(telegramPublish ? { telegramPublish } : {}),
-    });
   });
 
-  app.put('/api/admin/products', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
-      res.status(403).json({ error: 'Product or stock permission required to update catalog.' });
-      return;
-    }
-    const incoming = req.body?.products;
-    if (!Array.isArray(incoming)) {
-      res.status(400).json({ error: 'Products array is required.' });
-      return;
-    }
-    const existingCatalog = getCatalogForServer();
-    const existingMap = new Map<string, Record<string, unknown>>();
-    for (const p of existingCatalog) {
-      existingMap.set(String(p.id), p);
-    }
-
-    const isOwner = acc.role === 'owner';
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const nowIso = new Date().toISOString();
-    const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
-
-    const filteredIncoming = incoming
-      .filter((item): item is Record<string, unknown> =>
-        Boolean(item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'),
-      )
-      .slice(0, 10_000);
-
-    const normalizedIncoming = await Promise.all(
-      filteredIncoming.map((item) =>
-        normalizeAdminProductRecord(
-          item,
-          existingMap.get(String(item.id)),
-          acc,
-          isOwner,
-          isScopedMerchant,
-          nowIso,
-          newlySubmittedForApproval,
-        ),
-      ),
-    );
-
-    let mergedCatalog: Array<Record<string, unknown>>;
-    if (isScopedMerchant) {
-      // Preserve other departments completely so a branch merchant cannot overwrite or drop them
-      const otherBranches = existingCatalog.filter((p) => p.department !== acc.assignedBranch);
-      mergedCatalog = [...otherBranches, ...normalizedIncoming];
-    } else {
-      mergedCatalog = normalizedIncoming;
-    }
-
-    db.saveProducts(mergedCatalog);
-
-    // v2.5.0: Automatic price-drop alerts across bulk catalog updates
-    for (const item of normalizedIncoming) {
-      const pid = String(item.id ?? '');
-      const prev = existingMap.get(pid);
-      const prevPrice = Number(prev?.price ?? 0);
-      const nextPrice = Number(item.price ?? 0);
-      if (!prev || prevPrice <= 0 || nextPrice <= 0 || nextPrice >= prevPrice) continue;
-      const pname = String(item.name ?? pid);
-      const pnameAm = String(item.nameAm ?? pname);
-      const savings = Math.round(prevPrice - nextPrice);
-      for (const al of db.getActivePriceAlertsForProduct(pid)) {
-        const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
-        if (!meetsTarget) continue;
-        if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
-        db.createNotification({
-          userId: al.userId,
-          title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
-          titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
-          body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
-          bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
-          kind: 'sale',
-          productId: pid,
-          department: (item.department as Department) || 'All',
-          targetRole: 'customer',
-          actionType: 'product',
-          itemSummary: buildItemSummaryFromProduct(item, { productName: pname, price: nextPrice }),
-        });
-        db.markPriceAlertNotified(al.id, nextPrice);
+  app.put('/api/admin/products', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
       }
-    }
+      if (!requireAnyStaffPermission(acc, ['approve_products', 'adjust_stock'])) {
+        res.status(403).json({ error: 'Product or stock permission required to update catalog.' });
+        return;
+      }
+      const incoming = req.body?.products;
+      if (!Array.isArray(incoming)) {
+        res.status(400).json({ error: 'Products array is required.' });
+        return;
+      }
+      if (
+        incoming.some(
+          (item) =>
+            item &&
+            typeof item === 'object' &&
+            typeof (item as { id?: unknown }).id === 'string' &&
+            !String((item as { id: string }).id).trim(),
+        )
+      ) {
+        res.status(400).json({ error: 'Each product must have a non-empty id.' });
+        return;
+      }
+      const existingCatalog = getCatalogForServer();
+      const existingMap = new Map<string, Record<string, unknown>>();
+      for (const p of existingCatalog) {
+        existingMap.set(String(p.id), p);
+      }
 
-    for (const pendingItem of newlySubmittedForApproval) {
-      const dept = (pendingItem.department as Department) || acc.assignedBranch;
-      const pid = String(pendingItem.id);
-      const pname = String(pendingItem.name ?? pid);
-      const price = Number(pendingItem.price ?? 0);
+      const isOwner = acc.role === 'owner';
+      const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+      const nowIso = new Date().toISOString();
+      const newlySubmittedForApproval: Array<Record<string, unknown>> = [];
+
+      const filteredIncoming = incoming
+        .filter((item): item is Record<string, unknown> =>
+          Boolean(
+            item &&
+              typeof item === 'object' &&
+              typeof (item as { id?: unknown }).id === 'string' &&
+              String((item as { id: string }).id).trim().length > 0,
+          ),
+        )
+        .slice(0, 10_000);
+
+      const normalizedIncoming = await Promise.all(
+        filteredIncoming.map((item) =>
+          normalizeAdminProductRecord(
+            item,
+            existingMap.get(String(item.id).trim()),
+            acc,
+            isOwner,
+            isScopedMerchant,
+            nowIso,
+            newlySubmittedForApproval,
+          ),
+        ),
+      );
+
+      // Non-destructive upsert-merge: never delete existing drafts, pending approvals,
+      // Telegram imports, or other-branch records simply because a client sent a partial list.
+      // Explicit deletions use DELETE /api/admin/products/:id or POST /api/admin/products/clear-uploaded.
+      const normalizedById = new Map<string, Record<string, unknown>>();
+      const newIncomingItems: Array<Record<string, unknown>> = [];
+      for (const item of normalizedIncoming) {
+        const pid = String(item.id);
+        normalizedById.set(pid, item);
+        if (!existingMap.has(pid)) {
+          newIncomingItems.push(item);
+        }
+      }
+      const updatedExistingItems = existingCatalog.map((existingItem) => {
+        const pid = String(existingItem.id);
+        return normalizedById.get(pid) ?? existingItem;
+      });
+      const mergedCatalog = [...newIncomingItems, ...updatedExistingItems];
+
+      db.saveProducts(mergedCatalog);
+
+      // v2.5.0: Automatic price-drop alerts across bulk catalog updates
+      for (const item of normalizedIncoming) {
+        const pid = String(item.id ?? '');
+        const prev = existingMap.get(pid);
+        const prevPrice = Number(prev?.price ?? 0);
+        const nextPrice = Number(item.price ?? 0);
+        if (!prev || prevPrice <= 0 || nextPrice <= 0 || nextPrice >= prevPrice) continue;
+        const pname = String(item.name ?? pid);
+        const pnameAm = String(item.nameAm ?? pname);
+        const savings = Math.round(prevPrice - nextPrice);
+        for (const al of db.getActivePriceAlertsForProduct(pid)) {
+          const meetsTarget = al.targetPrice ? nextPrice <= al.targetPrice : nextPrice < al.baselinePrice;
+          if (!meetsTarget) continue;
+          if (al.lastNotifiedPrice && nextPrice >= al.lastNotifiedPrice) continue;
+          db.createNotification({
+            userId: al.userId,
+            title: `Price Drop: ${pname} (-ETB ${savings.toLocaleString('en-US')})`,
+            titleAm: `የዋጋ ቅናሽ፦ ${pnameAm} (-ETB ${savings.toLocaleString('en-US')})`,
+            body: `Now ETB ${nextPrice.toLocaleString('en-US')} (was ETB ${prevPrice.toLocaleString('en-US')}). Grab your size while in stock!`,
+            bodyAm: `አሁን ETB ${nextPrice.toLocaleString('en-US')} (ቀድሞ ETB ${prevPrice.toLocaleString('en-US')})። ከማለቁ በፊት ይዘዙ!`,
+            kind: 'sale',
+            productId: pid,
+            department: (item.department as Department) || 'All',
+            targetRole: 'customer',
+            actionType: 'product',
+            itemSummary: buildItemSummaryFromProduct(item, { productName: pname, price: nextPrice }),
+          });
+          db.markPriceAlertNotified(al.id, nextPrice);
+        }
+      }
+
+      for (const pendingItem of newlySubmittedForApproval) {
+        const dept = (pendingItem.department as Department) || acc.assignedBranch;
+        const pid = String(pendingItem.id);
+        const pname = String(pendingItem.name ?? pid);
+        const price = Number(pendingItem.price ?? 0);
+        db.createNotification({
+          title: `Approval Needed: ${pname}`,
+          titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
+          body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
+          bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+          kind: 'approval',
+          productId: pid,
+          department: dept,
+          targetRole: 'owner',
+          actionType: 'approval',
+          itemSummary: buildItemSummaryFromProduct(pendingItem, {
+            productName: pname,
+            price,
+          }),
+        });
+      }
+
+      const updatedCatalog = getCatalogForServer();
+      const scopedResponse = isScopedMerchant
+        ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+        : updatedCatalog;
+      res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/admin/products/:id/approval', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || acc.role !== 'owner') {
+        res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
+        return;
+      }
+      const decisionRaw = req.body?.decision;
+      if (decisionRaw !== 'approved' && decisionRaw !== 'rejected' && decisionRaw !== 'pending_approval') {
+        res.status(400).json({ error: 'Decision must be "approved", "rejected", or "pending_approval".' });
+        return;
+      }
+      const decision: ApprovalStatus = decisionRaw;
+      const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
+      const productId = req.params.id;
+      const fullCatalog = getCatalogForServer();
+      const idx = fullCatalog.findIndex((p) => p.id === productId);
+      if (idx < 0) {
+        res.status(404).json({ error: 'Product not found.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const target = fullCatalog[idx];
+      const updatedProduct: Record<string, unknown> = {
+        ...target,
+        approvalStatus: decision,
+        approvalNote: note || (decision === 'approved' ? undefined : target.approvalNote),
+        approvedBy: decision === 'approved' ? acc.name : undefined,
+        approvedAt: decision === 'approved' ? nowIso : undefined,
+        status: decision === 'approved' ? 'published' : target.status,
+      };
+      const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
+      db.saveProducts(nextCatalog);
+
+      const dept = (String(updatedProduct.department || 'Women') as Department);
+      const pname = String(updatedProduct.name ?? productId);
       db.createNotification({
-        title: `Approval Needed: ${pname}`,
-        titleAm: `ማረጋገጫ ያስፈልጋል፦ ${pname}`,
-        body: `${acc.name} (${dept}) uploaded "${pname}" (ETB ${price.toLocaleString('en-US')}) for Owner approval.`,
-        bodyAm: `${acc.name} (${dept}) "${pname}" (ETB ${price.toLocaleString('en-US')}) ለባለቤት ማረጋገጫ ልከዋል።`,
+        title: decision === 'approved' ? `Item Approved: ${pname}` : `Item Returned: ${pname}`,
+        titleAm: decision === 'approved' ? `ምርት ጸድቋል፦ ${pname}` : `ምርት ተመልሷል፦ ${pname}`,
+        body:
+          decision === 'approved'
+            ? `${acc.name} approved "${pname}" for live storefront publishing (${dept}).`
+            : `${acc.name} marked "${pname}" as ${decision === 'rejected' ? 'rejected' : 'pending'}.${note ? ` Note: ${note}` : ''}`,
+        bodyAm:
+          decision === 'approved'
+            ? `${acc.name} "${pname}" በቀጥታ እንዲታይ አጽድቀዋል።`
+            : `${acc.name} "${pname}" እንዲስተካከል መልሰዋል።${note ? ` ማስታወሻ፦ ${note}` : ''}`,
         kind: 'approval',
-        productId: pid,
+        productId,
         department: dept,
-        targetRole: 'owner',
-        actionType: 'approval',
-        itemSummary: buildItemSummaryFromProduct(pendingItem, {
+        targetRole: 'staff',
+        actionType: 'product',
+        itemSummary: buildItemSummaryFromProduct(updatedProduct, {
           productName: pname,
-          price,
+          price: Number(updatedProduct.price ?? 0),
         }),
       });
-    }
 
-    const updatedCatalog = getCatalogForServer();
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
-    res.json({ ok: true, count: scopedResponse.length, products: scopedResponse });
-  });
+      let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
+      if (decision === 'approved' && req.body?.postToTelegram === true) {
+        const branch = db.getBranches()[dept] || {};
+        const host = req.get('host') || '';
+        const proto = req.protocol || 'https';
+        telegramPublish = await publishProductToTelegramChannel({
+          product: updatedProduct,
+          branch,
+          mediaStore,
+          publicOrigin: host ? `${proto}://${host}` : undefined,
+        });
+      }
 
-  app.post('/api/admin/products/:id/approval', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || acc.role !== 'owner') {
-      res.status(403).json({ error: 'Only Owner Admin can approve or reject catalog items.' });
-      return;
-    }
-    const decisionRaw = req.body?.decision;
-    if (decisionRaw !== 'approved' && decisionRaw !== 'rejected' && decisionRaw !== 'pending_approval') {
-      res.status(400).json({ error: 'Decision must be "approved", "rejected", or "pending_approval".' });
-      return;
-    }
-    const decision: ApprovalStatus = decisionRaw;
-    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
-    const productId = req.params.id;
-    const fullCatalog = getCatalogForServer();
-    const idx = fullCatalog.findIndex((p) => p.id === productId);
-    if (idx < 0) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    const target = fullCatalog[idx];
-    const updatedProduct: Record<string, unknown> = {
-      ...target,
-      approvalStatus: decision,
-      approvalNote: note || (decision === 'approved' ? undefined : target.approvalNote),
-      approvedBy: decision === 'approved' ? acc.name : undefined,
-      approvedAt: decision === 'approved' ? nowIso : undefined,
-      status: decision === 'approved' ? 'published' : target.status,
-    };
-    const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
-    db.saveProducts(nextCatalog);
-
-    const dept = (String(updatedProduct.department || 'Women') as Department);
-    const pname = String(updatedProduct.name ?? productId);
-    db.createNotification({
-      title: decision === 'approved' ? `Item Approved: ${pname}` : `Item Returned: ${pname}`,
-      titleAm: decision === 'approved' ? `ምርት ጸድቋል፦ ${pname}` : `ምርት ተመልሷል፦ ${pname}`,
-      body:
-        decision === 'approved'
-          ? `${acc.name} approved "${pname}" for live storefront publishing (${dept}).`
-          : `${acc.name} marked "${pname}" as ${decision === 'rejected' ? 'rejected' : 'pending'}.${note ? ` Note: ${note}` : ''}`,
-      bodyAm:
-        decision === 'approved'
-          ? `${acc.name} "${pname}" በቀጥታ እንዲታይ አጽድቀዋል።`
-          : `${acc.name} "${pname}" እንዲስተካከል መልሰዋል።${note ? ` ማስታወሻ፦ ${note}` : ''}`,
-      kind: 'approval',
-      productId,
-      department: dept,
-      targetRole: 'staff',
-      actionType: 'product',
-      itemSummary: buildItemSummaryFromProduct(updatedProduct, {
-        productName: pname,
-        price: Number(updatedProduct.price ?? 0),
-      }),
-    });
-
-    let telegramPublish: { ok: boolean; channelId?: string; messageId?: number; error?: string } | undefined;
-    if (decision === 'approved' && req.body?.postToTelegram === true) {
-      const branch = db.getBranches()[dept] || {};
-      const host = req.get('host') || '';
-      const proto = req.protocol || 'https';
-      telegramPublish = await publishProductToTelegramChannel({
+      res.json({
+        ok: true,
         product: updatedProduct,
-        branch,
-        mediaStore,
-        publicOrigin: host ? `${proto}://${host}` : undefined,
+        products: getCatalogForServer(),
+        ...(telegramPublish ? { telegramPublish } : {}),
       });
+    } catch (err) {
+      next(err);
     }
-
-    res.json({
-      ok: true,
-      product: updatedProduct,
-      products: getCatalogForServer(),
-      ...(telegramPublish ? { telegramPublish } : {}),
-    });
   });
 
-  app.post('/api/admin/products/:id/publish-telegram', async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
+  app.post('/api/admin/products/:id/publish-telegram', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
+      }
+      if (!requireAnyStaffPermission(acc, ['approve_products'])) {
+        res.status(403).json({ error: 'Product approval permission required to publish to Telegram.' });
+        return;
+      }
+      const productId = req.params.id;
+      const fullCatalog = getCatalogForServer();
+      const target = fullCatalog.find((p) => String(p.id) === productId);
+      if (!target) {
+        res.status(404).json({ error: 'Product not found.' });
+        return;
+      }
+      if (!merchantCanAccessProduct(acc, target)) {
+        res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
+        return;
+      }
+      if (
+        acc.role !== 'owner' &&
+        !isProductPubliclyApproved({
+          status: target.status === 'draft' ? 'draft' : 'published',
+          approvalStatus: normalizeApprovalStatus(target.approvalStatus),
+        })
+      ) {
+        res.status(400).json({ error: 'Only approved and published products can be posted to Telegram channels.' });
+        return;
+      }
+      const dept = String(target.department || 'Women');
+      const branch = db.getBranches()[dept] || {};
+      const fwdHost = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+      const proto = String(req.header('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+      const publicOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (fwdHost ? `${proto}://${fwdHost}` : undefined);
+      const result = await publishProductToTelegramChannel({ product: target, branch, mediaStore, publicOrigin });
+      if (!result.ok) {
+        res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
+        return;
+      }
+      res.json({
+        ok: true,
+        channel: String((branch as Record<string, unknown>).name || 'Belika ' + dept),
+        channelId: result.channelId,
+        messageId: result.messageId,
+        department: dept,
+      });
+    } catch (err) {
+      next(err);
     }
-    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Product approval permission required to publish to Telegram.' });
-      return;
-    }
-    const productId = req.params.id;
-    const fullCatalog = getCatalogForServer();
-    const target = fullCatalog.find((p) => String(p.id) === productId);
-    if (!target) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
-    }
-    if (!merchantCanAccessProduct(acc, target)) {
-      res.status(403).json({ error: `Branch access denied. Assigned branch: ${acc.assignedBranch}.` });
-      return;
-    }
-    if (
-      acc.role !== 'owner' &&
-      !isProductPubliclyApproved({
-        status: target.status === 'draft' ? 'draft' : 'published',
-        approvalStatus: normalizeApprovalStatus(target.approvalStatus),
-      })
-    ) {
-      res.status(400).json({ error: 'Only approved and published products can be posted to Telegram channels.' });
-      return;
-    }
-    const dept = String(target.department || 'Women');
-    const branch = db.getBranches()[dept] || {};
-    const fwdHost = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
-    const proto = String(req.header('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
-    const publicOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '') || (fwdHost ? `${proto}://${fwdHost}` : undefined);
-    const result = await publishProductToTelegramChannel({ product: target, branch, mediaStore, publicOrigin });
-    if (!result.ok) {
-      res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
-      return;
-    }
-    res.json({
-      ok: true,
-      channel: String((branch as Record<string, unknown>).name || 'Belika ' + dept),
-      channelId: result.channelId,
-      messageId: result.messageId,
-      department: dept,
-
-    });
   });
 
   app.delete('/api/admin/products/:id', (req, res) => {

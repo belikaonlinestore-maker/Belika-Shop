@@ -41,7 +41,7 @@ export type CustomerView = 'shop' | 'wishlist' | 'cart';
 export const BRANCHES_MIGRATION_FLAG = 'belika:v7:branches-step1-sync';
 export const CACHE_KEYS = {
   branches: 'belika:v5:branches',
-  products: 'belika:v8:products',
+  products: 'belika:v9:products',
   categories: 'belika:v2:categories',
   promos: 'belika:v2:promos',
   orders: 'belika:v2:orders',
@@ -209,6 +209,11 @@ export function loadInitialProducts(): Product[] {
       nameAm: def.nameAm || p.nameAm,
       sizeGuidanceAm: def.sizeGuidanceAm || p.sizeGuidanceAm,
       name: def.name || p.name,
+      category: def.category || p.category,
+      subcategory: def.subcategory || p.subcategory,
+      brand: def.brand || p.brand,
+      images: def.images && def.images.length > 0 ? def.images : p.images,
+      isSample: false,
       price: def.price !== undefined ? def.price : p.price,
     };
   });

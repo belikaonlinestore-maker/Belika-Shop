@@ -38,9 +38,15 @@ import {
   StoreOrder,
 } from '../data/belikaCatalog';
 import type { SelectedDeliveryLocation } from './DeliveryAddressMap';
-const DeliveryAddressMap = lazy(() =>
-  import('./DeliveryAddressMap').then((m) => ({ default: m.DeliveryAddressMap })),
-);
+const DeliveryAddressMap = lazy(async () => {
+  try {
+    const m = await import('./DeliveryAddressMap');
+    return { default: m.DeliveryAddressMap || m.default };
+  } catch (err) {
+    console.warn('Failed to load DeliveryAddressMap in CheckoutView:', err);
+    return { default: (() => <></>) as typeof import('./DeliveryAddressMap').DeliveryAddressMap };
+  }
+});
 import { PaymentLogoBadge } from './PaymentLogoBadge';
 
 interface CheckoutViewProps {
@@ -245,6 +251,7 @@ export function CheckoutView({
     fee: number;
     isExact: boolean;
   } | null>(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const [isBagSummaryExpanded, setIsBagSummaryExpanded] = useState(false);
 
   const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
@@ -1214,16 +1221,50 @@ export function CheckoutView({
                       </div>
                     </div>
 
-                    {/* Hidden Google Map Widget */}
-                    <div className="hidden">
-                      <Suspense fallback={null}>
-                        <DeliveryAddressMap
-                          language={language}
-                          address={deliveryAddress}
-                          focusCoords={null}
-                          onLocationChange={onMapLocation}
-                        />
-                      </Suspense>
+                    {/* Interactive Google Map Picker (On-Demand) */}
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowMapPicker((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-strong hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span>
+                          {showMapPicker
+                            ? language === 'en'
+                              ? '▾ Hide Map Picker'
+                              : '▾ ካርታ ደብቅ'
+                            : language === 'en'
+                              ? '▸ Pin Delivery Location on Map (Optional)'
+                              : '▸ ቦታውን በካርታ ላይ አመልክት (አማራጭ)'}
+                        </span>
+                      </button>
+
+                      {showMapPicker && (
+                        <div className="mt-2 overflow-hidden rounded-[2px] border border-[#E5E7EB] bg-white p-2">
+                          <Suspense
+                            fallback={
+                              <div className="flex h-36 items-center justify-center text-xs text-[#71717A]">
+                                {language === 'en' ? 'Loading map…' : 'ካርታ በመጫን ላይ…'}
+                              </div>
+                            }
+                          >
+                            <DeliveryAddressMap
+                              language={language}
+                              address={deliveryAddress}
+                              focusCoords={deliveryCoords ?? null}
+                              onLocationChange={(loc) => {
+                                onMapLocation(loc);
+                                setConfirmedLocationInfo({
+                                  area: loc.zone || loc.address,
+                                  fee: loc.estimatedFeeEtb,
+                                  isExact: true,
+                                });
+                              }}
+                            />
+                          </Suspense>
+                        </div>
+                      )}
                     </div>
 
                     <div>

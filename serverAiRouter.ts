@@ -123,7 +123,7 @@ function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
-const GARMENT_RESPONSE_SCHEMA = {
+export const GARMENT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     name: { type: Type.STRING },
@@ -141,7 +141,7 @@ const GARMENT_RESPONSE_SCHEMA = {
           nameAm: { type: Type.STRING },
           hex: { type: Type.STRING },
         },
-        required: ['name', 'nameAm', 'hex'],
+        required: ['name', 'hex'],
       },
     },
     perImageColors: {
@@ -150,7 +150,6 @@ const GARMENT_RESPONSE_SCHEMA = {
     },
     pattern: { type: Type.STRING },
     fabric: { type: Type.STRING },
-    suggestedPriceEtb: { type: Type.INTEGER },
     recommendedSizes: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
@@ -187,7 +186,7 @@ const GARMENT_RESPONSE_SCHEMA = {
                 nameAm: { type: Type.STRING },
                 hex: { type: Type.STRING },
               },
-              required: ['name', 'nameAm', 'hex'],
+              required: ['name', 'hex'],
             },
           },
           perImageColors: {
@@ -212,43 +211,20 @@ const GARMENT_RESPONSE_SCHEMA = {
         required: [
           'photoNumbers',
           'name',
-          'nameAm',
-          'brand',
           'department',
           'category',
-          'subcategory',
           'colors',
           'perImageColors',
-          'pattern',
-          'fabric',
-          'recommendedSizes',
-          'sizeGuidance',
-          'sizeGuidanceAm',
-          'styleTags',
-          'customizable',
-          'description',
         ],
       },
     },
   },
   required: [
     'name',
-    'nameAm',
-    'brand',
     'department',
     'category',
-    'subcategory',
     'colors',
     'perImageColors',
-    'pattern',
-    'fabric',
-    'suggestedPriceEtb',
-    'recommendedSizes',
-    'sizeGuidance',
-    'sizeGuidanceAm',
-    'styleTags',
-    'customizable',
-    'description',
     'productGroups',
   ],
 };
@@ -574,8 +550,11 @@ export async function parseTelegramChannelPostWithGemini(options: {
         fabric: String(parsed.fabric || '').trim().slice(0, 80),
         pattern: String(parsed.pattern || '').trim().slice(0, 80),
       };
-    } catch {
-      // Fall through to caller fallback
+    } catch (err) {
+      console.warn(
+        '[telegram:ai] Failed to parse Telegram channel post with Gemini:',
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
   return null;

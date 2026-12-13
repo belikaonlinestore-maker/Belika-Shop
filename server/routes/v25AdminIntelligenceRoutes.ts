@@ -626,6 +626,12 @@ export function registerV25AdminIntelligenceRoutes(ctx: ServerRouteContext): voi
       res.status(400).json({ error: 'Choose two different valid branches (Women, Men, Kids).' });
       return;
     }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+      if (fromBranch !== acc.assignedBranch && toBranch !== acc.assignedBranch) {
+        res.status(403).json({ error: `Branch access denied. Transfer must involve your assigned branch (${acc.assignedBranch}).` });
+        return;
+      }
+    }
     if (quantity < 1 || quantity > 500) {
       res.status(400).json({ error: 'Transfer quantity must be between 1 and 500.' });
       return;
@@ -687,6 +693,11 @@ export function registerV25AdminIntelligenceRoutes(ctx: ServerRouteContext): voi
       if (!existing) return { ok: false as const, status: 404, error: 'Stock transfer not found.' };
       if (existing.status === 'completed' || existing.status === 'cancelled') {
         return { ok: false as const, status: 409, error: `Transfer is already ${existing.status}.` };
+      }
+      if (acc.role === 'merchant' && acc.assignedBranch !== 'All') {
+        if (existing.fromBranch !== acc.assignedBranch && existing.toBranch !== acc.assignedBranch) {
+          return { ok: false as const, status: 403, error: `Branch access denied. Transfer is not for branch ${acc.assignedBranch}.` };
+        }
       }
 
       if (nextStatus === 'completed') {
@@ -862,6 +873,10 @@ export function registerV25AdminIntelligenceRoutes(ctx: ServerRouteContext): voi
       res.status(400).json({ error: 'Valid branch (Women, Men, Kids) is required.' });
       return;
     }
+    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && branch !== acc.assignedBranch) {
+      res.status(403).json({ error: `Branch access denied. Cannot create purchase order for branch ${branch}.` });
+      return;
+    }
     const rawItems = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
     if (rawItems.length === 0) {
       res.status(400).json({ error: 'At least one purchase order line item is required.' });
@@ -942,6 +957,9 @@ export function registerV25AdminIntelligenceRoutes(ctx: ServerRouteContext): voi
       if (!po) return { ok: false as const, status: 404, error: 'Purchase order not found.' };
       if (po.status === 'received' || po.status === 'cancelled') {
         return { ok: false as const, status: 409, error: `Purchase order is already ${po.status}.` };
+      }
+      if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && po.branch !== acc.assignedBranch) {
+        return { ok: false as const, status: 403, error: `Branch access denied. Purchase order is for branch ${po.branch}.` };
       }
 
       if (nextStatus === 'received') {

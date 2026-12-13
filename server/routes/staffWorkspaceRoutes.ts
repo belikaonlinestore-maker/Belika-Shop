@@ -598,9 +598,12 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
       waitlistCount: stats.counts.waitlist,
       freeResources: {
         database: 'Node 22 Built-in SQLite WAL (Free, persistent local disk)',
-        mediaStorage: mediaStore.isR2Enabled()
-          ? 'Cloudflare R2 Object Storage (10GB Free, Zero Egress)'
-          : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
+        mediaStorage:
+          mediaStore.getStorageProvider() === 'r2'
+            ? 'Cloudflare R2 Object Storage (10GB Free, Zero Egress)'
+            : mediaStore.getStorageProvider() === 'supabase'
+              ? 'Supabase Storage Object Store'
+              : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
         aiProviders: getConfiguredAiSources(),
         emailConfigured: hasFreeEmailProviderConfigured(),
         pushNotifications: 'Expo Push API (Free unlimited push delivery)',

@@ -1463,7 +1463,15 @@ export function ProductDetailModal({
 
                   {openAccordions.overview && (
                     <div className="space-y-2.5 pb-4 text-xs leading-relaxed text-[#52525B]">
-                      {product.careInstructions && (
+                      {product.description && (
+                        <p>
+                          <strong className="text-charcoal">
+                            {language === 'en' ? 'Description:' : 'መግለጫ:'}
+                          </strong>{' '}
+                          {product.description}
+                        </p>
+                      )}
+                      {product.careInstructions && product.careInstructions !== product.description && (
                         <p>
                           <strong className="text-charcoal">
                             {(() => {
@@ -1475,7 +1483,7 @@ export function ProductDetailModal({
                               if (looksLikeCare) {
                                 return language === 'en' ? 'Care Instructions:' : 'አጠባበቅ:';
                               }
-                              return language === 'en' ? 'Description:' : 'መግለጫ:';
+                              return language === 'en' ? 'Details:' : 'ዝርዝር:';
                             })()}
                           </strong>{' '}
                           {product.careInstructions}

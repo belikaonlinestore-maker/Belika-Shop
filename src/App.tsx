@@ -142,6 +142,12 @@ const TrackingReceiptModal = lazy(() =>
 const TrackOrderLookupModal = lazy(() =>
   loadAccountModals().then((m) => ({ default: m.TrackOrderLookupModal })),
 );
+const DiscoveryRailSection = lazy(() =>
+  import('./components/DiscoveryRailSection').then((m) => ({ default: m.DiscoveryRailSection })),
+);
+const SharedWishlistModal = lazy(() =>
+  import('./components/SharedWishlistModal').then((m) => ({ default: m.SharedWishlistModal })),
+);
 import { BagDrawer } from './components/BagDrawer';
 import { CategoryDrawer } from './components/CategoryDrawer';
 import { FilterDrawer } from './components/FilterDrawer';
@@ -228,6 +234,8 @@ export default function App() {
 
   // Persisted Store State
   const [products, setProducts] = useState<Product[]>(loadInitialProducts);
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
   const [categories, setCategories] = useState<StoreCategory[]>(() =>
     safeLoad<StoreCategory[]>(CACHE_KEYS.categories, DEFAULT_CATEGORIES),
@@ -507,6 +515,14 @@ export default function App() {
   const [downloadingZip, setDownloadingZip] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showCameraSearch, setShowCameraSearch] = useState(false);
+  const [sharedWishlistToken, setSharedWishlistToken] = useState<string | null>(() => {
+    try {
+      const token = new URLSearchParams(window.location.search).get('wishlist')?.trim();
+      return token && /^[a-f0-9]{16,64}$/i.test(token) ? token : null;
+    } catch {
+      return null;
+    }
+  });
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [orderSoundEnabled, setOrderSoundEnabled] = useState<boolean>(() =>
     readOrderSoundEnabled(),
@@ -543,6 +559,45 @@ export default function App() {
     if (includeJson) headers['Content-Type'] = 'application/json';
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     return headers;
+  };
+
+  const refreshAdminCatalogFromServer = async (): Promise<Product[] | null> => {
+    if (!isStaffUser) return null;
+    try {
+      const staffHeaders = buildAuthHeaders();
+      const res = await fetch('/api/admin/products?page=1&limit=50', {
+        credentials: 'include',
+        headers: staffHeaders,
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        products?: Product[];
+        pagination?: { hasMore?: boolean; totalPages?: number };
+      };
+      if (!Array.isArray(data?.products)) return null;
+      const combined = [...data.products];
+      if (data.pagination?.hasMore) {
+        const totalPages = Math.min(200, Math.max(1, Number(data.pagination.totalPages ?? 1)));
+        for (let page = 2; page <= totalPages; page += 1) {
+          const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
+            credentials: 'include',
+            headers: staffHeaders,
+          });
+          if (!nextRes.ok) break;
+          const nextData = (await nextRes.json()) as {
+            products?: Product[];
+            pagination?: { hasMore?: boolean };
+          };
+          if (Array.isArray(nextData?.products)) combined.push(...nextData.products);
+          if (!nextData?.pagination?.hasMore) break;
+        }
+      }
+      const merged = mergeServerProducts(combined);
+      setProducts(merged);
+      return merged;
+    } catch {
+      return null;
+    }
   };
 
   const scrollToCatalog = () => {
@@ -643,39 +698,7 @@ export default function App() {
 
     if (isStaffUser) {
       const staffHeaders = buildAuthHeaders();
-      fetch('/api/admin/products?page=1&limit=50', { credentials: 'include', headers: staffHeaders })
-        .then(async (res) => {
-          if (!res.ok) return null;
-          const data = (await res.json()) as {
-            products?: Product[];
-            pagination?: { hasMore?: boolean; totalPages?: number };
-          };
-          if (!Array.isArray(data?.products)) return null;
-          const combined = [...data.products];
-          if (data.pagination?.hasMore) {
-            const totalPages = Math.min(200, Math.max(1, Number(data.pagination.totalPages ?? 1)));
-            for (let page = 2; page <= totalPages; page += 1) {
-              const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
-                credentials: 'include',
-                headers: staffHeaders,
-              });
-              if (!nextRes.ok) break;
-              const nextData = (await nextRes.json()) as {
-                products?: Product[];
-                pagination?: { hasMore?: boolean };
-              };
-              if (Array.isArray(nextData?.products)) combined.push(...nextData.products);
-              if (!nextData?.pagination?.hasMore) break;
-            }
-          }
-          return combined;
-        })
-        .then((list) => {
-          if (list) {
-            setProducts(mergeServerProducts(list));
-          }
-        })
-        .catch(() => {});
+      void refreshAdminCatalogFromServer();
 
       fetch('/api/stock-movements?page=1&limit=50', { credentials: 'include', headers: staffHeaders })
         .then((res) => (res.ok ? res.json() : null))
@@ -873,39 +896,7 @@ export default function App() {
     if (!isStaffUser) return;
     // Warm up the Admin Studio chunk in the background so opening it is instant for staff
     void loadStaffConsole().catch(() => {});
-    fetch('/api/admin/products?page=1&limit=50', { credentials: 'include', headers })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const data = (await res.json()) as {
-          products?: Product[];
-          pagination?: { hasMore?: boolean; totalPages?: number };
-        };
-        if (!Array.isArray(data?.products)) return null;
-        const combined = [...data.products];
-        if (data.pagination?.hasMore) {
-          const totalPages = Math.min(200, Math.max(1, Number(data.pagination.totalPages ?? 1)));
-          for (let page = 2; page <= totalPages; page += 1) {
-            const nextRes = await fetch(`/api/admin/products?page=${page}&limit=50`, {
-              credentials: 'include',
-              headers,
-            });
-            if (!nextRes.ok) break;
-            const nextData = (await nextRes.json()) as {
-              products?: Product[];
-              pagination?: { hasMore?: boolean };
-            };
-            if (Array.isArray(nextData?.products)) combined.push(...nextData.products);
-            if (!nextData?.pagination?.hasMore) break;
-          }
-        }
-        return combined;
-      })
-      .then((list) => {
-        if (list) {
-          setProducts(mergeServerProducts(list));
-        }
-      })
-      .catch(() => {});
+    void refreshAdminCatalogFromServer();
 
     fetch('/api/stock-movements?page=1&limit=50', { credentials: 'include', headers })
       .then((res) => (res.ok ? res.json() : null))
@@ -2104,38 +2095,66 @@ export default function App() {
     }
   };
 
-  const upsertSingleProductToServer = (product: Product) => {
-    if (!isStaffUser || !currentUser) return;
-    fetch('/api/admin/products/upsert', {
-      method: 'POST',
-      credentials: 'include',
-      headers: buildAuthHeaders(true),
-      body: JSON.stringify({ product }),
-    })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setToast(data?.error || 'Could not save product to server.');
-          return;
-        }
-        if (data?.product && typeof data.product === 'object') {
-          const saved = data.product as Product;
-          setProducts((prev) => {
-            const exists = prev.some((p) => p.id === saved.id);
-            const updated = exists
-              ? prev.map((p) => (p.id === saved.id ? saved : p))
-              : [saved, ...prev];
-            return mergeServerProducts(updated);
-          });
-        }
-      })
-      .catch(() => {
-        setToast('Network error: product was not saved to server.');
-      });
+  const rollbackSingleProduct = (productId: string, prevProduct?: Product) => {
+    setProducts((current) => {
+      if (prevProduct) {
+        const exists = current.some((p) => p.id === productId);
+        return exists
+          ? current.map((p) => (p.id === productId ? prevProduct : p))
+          : [prevProduct, ...current];
+      }
+      return current.filter((p) => p.id !== productId);
+    });
   };
 
-  const syncProductsToServer = (nextProducts: Product[], prevProducts?: Product[]) => {
-    if (!isStaffUser || !currentUser) return;
+  const upsertSingleProductToServer = async (
+    product: Product,
+    rollbackPrev?: Product,
+  ): Promise<{ ok: boolean; product?: Product; error?: string }> => {
+    if (!isStaffUser || !currentUser) {
+      return { ok: false, error: 'Staff sign-in required.' };
+    }
+    try {
+      const res = await fetch('/api/admin/products/upsert', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ product }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        rollbackSingleProduct(product.id, rollbackPrev);
+        const err = data?.error || 'Could not save product to server.';
+        setToast(err);
+        return { ok: false, error: err };
+      }
+      if (data?.product && typeof data.product === 'object') {
+        const saved = data.product as Product;
+        setProducts((prev) => {
+          const exists = prev.some((p) => p.id === saved.id);
+          const updated = exists
+            ? prev.map((p) => (p.id === saved.id ? saved : p))
+            : [saved, ...prev];
+          return mergeServerProducts(updated);
+        });
+        return { ok: true, product: saved };
+      }
+      return { ok: true, product };
+    } catch {
+      rollbackSingleProduct(product.id, rollbackPrev);
+      const err = 'Network error: product was not saved to server.';
+      setToast(err);
+      return { ok: false, error: err };
+    }
+  };
+
+  const syncProductsToServer = async (
+    nextProducts: Product[],
+    prevProducts?: Product[],
+  ): Promise<{ ok: boolean; products?: Product[]; error?: string }> => {
+    if (!isStaffUser || !currentUser) {
+      return { ok: false, error: 'Staff sign-in required.' };
+    }
     const isBranchScoped =
       currentUser.role === 'merchant' && currentUser.assignedBranch !== 'All';
     const payloadProducts = isBranchScoped
@@ -2166,31 +2185,114 @@ export default function App() {
           }
         }
         if (changed.length === 1) {
-          upsertSingleProductToServer(changed[0]);
-          return;
+          const singleRes = await upsertSingleProductToServer(changed[0], prevById.get(changed[0].id));
+          return {
+            ok: singleRes.ok,
+            error: singleRes.error,
+          };
         }
       }
     }
 
-    fetch('/api/admin/products', {
-      method: 'PUT',
-      credentials: 'include',
-      headers: buildAuthHeaders(true),
-      body: JSON.stringify({ products: payloadProducts }),
-    })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setToast(data?.error || 'Could not sync products to server.');
-          return;
-        }
-        if (Array.isArray(data?.products)) {
-          setProducts(mergeServerProducts(data.products as Product[]));
-        }
-      })
-      .catch(() => {
-        setToast('Network error: catalog changes could not sync to server.');
+    const rollbackBatchChanges = () => {
+      if (!prevProducts) return;
+      const prevMap = new Map(prevProducts.map((p) => [p.id, p]));
+      const addedIds = new Set(
+        payloadProducts.filter((p) => !prevMap.has(p.id)).map((p) => p.id),
+      );
+      setProducts((current) => {
+        const reverted = current
+          .filter((p) => !addedIds.has(p.id))
+          .map((p) => prevMap.get(p.id) ?? p);
+        const present = new Set(reverted.map((p) => p.id));
+        const restoredMissing = prevProducts.filter((p) => !present.has(p.id));
+        return mergeServerProducts([...restoredMissing, ...reverted]);
       });
+    };
+
+    try {
+      const res = await fetch('/api/admin/products', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ products: payloadProducts }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        rollbackBatchChanges();
+        const err = data?.error || 'Could not sync products to server.';
+        setToast(err);
+        return { ok: false, error: err };
+      }
+      if (Array.isArray(data?.products)) {
+        const merged = mergeServerProducts(data.products as Product[]);
+        setProducts(merged);
+        return { ok: true, products: merged };
+      }
+      return { ok: true };
+    } catch {
+      rollbackBatchChanges();
+      const err = 'Network error: catalog changes could not sync to server.';
+      setToast(err);
+      return { ok: false, error: err };
+    }
+  };
+
+  const handleSaveProductToServer = async (
+    product: Product,
+  ): Promise<{ ok: boolean; product?: Product; error?: string }> => {
+    const prevSnapshot = productsRef.current.find((p) => p.id === product.id);
+    setProducts((prev) => {
+      const exists = prev.some((p) => p.id === product.id);
+      return exists ? prev.map((p) => (p.id === product.id ? product : p)) : [product, ...prev];
+    });
+    return upsertSingleProductToServer(product, prevSnapshot);
+  };
+
+  const handleSaveProductsBatchToServer = async (
+    createdProducts: Product[],
+  ): Promise<{ ok: boolean; products?: Product[]; error?: string }> => {
+    if (createdProducts.length === 0) return { ok: true, products: [] };
+    if (createdProducts.length === 1) {
+      const res = await handleSaveProductToServer(createdProducts[0]);
+      return {
+        ok: res.ok,
+        products: res.product ? [res.product] : undefined,
+        error: res.error,
+      };
+    }
+    if (!isStaffUser || !currentUser) {
+      return { ok: false, error: 'Staff sign-in required.' };
+    }
+    const createdIds = new Set(createdProducts.map((p) => p.id));
+    const prevSnapshot = productsRef.current;
+    setProducts((prev) => [...createdProducts, ...prev.filter((p) => !createdIds.has(p.id))]);
+    try {
+      const res = await fetch('/api/admin/products', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ products: createdProducts }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProducts(prevSnapshot);
+        const err = data?.error || 'Could not save draft products to server.';
+        setToast(err);
+        return { ok: false, error: err };
+      }
+      if (Array.isArray(data?.products)) {
+        const merged = mergeServerProducts(data.products as Product[]);
+        setProducts(merged);
+        return { ok: true, products: merged };
+      }
+      return { ok: true, products: createdProducts };
+    } catch {
+      setProducts(prevSnapshot);
+      const err = 'Network error: draft products could not be saved to server.';
+      setToast(err);
+      return { ok: false, error: err };
+    }
   };
 
   const handleApproveProduct = async (
@@ -2586,9 +2688,9 @@ export default function App() {
         return updatedTarget;
       });
       if (updatedTarget) {
-        upsertSingleProductToServer(updatedTarget);
+        void upsertSingleProductToServer(updatedTarget, product);
       } else {
-        syncProductsToServer(next, current);
+        void syncProductsToServer(next, current);
       }
       return next;
     });
@@ -4143,7 +4245,7 @@ export default function App() {
         </nav>
       </header>
 
-      <OfflineIndicator />
+      <OfflineIndicator language={language} />
 
       {/* Google Maps Quota Fallback Notice */}
       {mapsQuotaExceeded && (
@@ -5658,6 +5760,20 @@ export default function App() {
             </Suspense>
           )}
 
+          {/* v2.5 Discovery Rail (Trending / For You / Best Sellers) */}
+          {view === 'shop' && activeFilterCount === 0 && !query.trim() && (
+            <Suspense fallback={null}>
+              <DiscoveryRailSection
+                language={language}
+                department={department}
+                authToken={authToken}
+                recentlyViewedIds={recentlyViewedIds}
+                products={publishedProducts}
+                onSelectProduct={(prod) => openProductDetails(prod)}
+              />
+            </Suspense>
+          )}
+
           {/* Recently Viewed Strip (Shown only after viewing items) */}
           {view === 'shop' && recentlyViewedProducts.length > 0 && (
             <section className="mt-8 border-t border-[#E5E7EB] pt-6">
@@ -5829,6 +5945,9 @@ export default function App() {
                 onSignOut={handleSignOut}
                 products={products}
                 setProducts={handleStaffSetProducts}
+                onRefreshCatalog={refreshAdminCatalogFromServer}
+                onSaveProduct={handleSaveProductToServer}
+                onSaveProductsBatch={handleSaveProductsBatchToServer}
                 categories={categories}
                 setCategories={setCategories}
                 onCreateCategory={handleCreateCategory}
@@ -6492,6 +6611,37 @@ export default function App() {
                   : `በተገኘው ቀለም (${colorName}) ተጣርቷል`,
               );
               scrollToCatalog();
+            }}
+          />
+        </Suspense>
+      )}
+
+      {sharedWishlistToken && (
+        <Suspense fallback={null}>
+          <SharedWishlistModal
+            token={sharedWishlistToken}
+            language={language}
+            products={publishedProducts}
+            onClose={() => {
+              setSharedWishlistToken(null);
+              try {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('wishlist');
+                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+              } catch {
+                // ignore history errors
+              }
+            }}
+            onViewProduct={(prod) => openProductDetails(prod)}
+            onAddToBag={(prod) => {
+              const available = prod.variants?.find((v) => {
+                const inCart = validCartItems
+                  .filter((item) => item.productId === prod.id && item.variantId === v.id)
+                  .reduce((sum, item) => sum + item.quantity, 0);
+                return v.stock > inCart;
+              });
+              if (!available) return false;
+              return addToCart(prod, available.size, available.color, 1);
             }}
           />
         </Suspense>

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Award,
   Bell,
   Camera,
   Check,
@@ -24,6 +25,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
@@ -53,6 +55,7 @@ import { fileToOptimizedDataUrl } from '../utils/imageHelper';
 import { PaymentLogoBadge } from './PaymentLogoBadge';
 import { TelegramIcon } from './BrandIcons';
 import { MobileBottomNav } from './MobileBottomNav';
+import { CustomerLoyaltyPanel, OrderTimelineWidget } from './CustomerLoyaltyPanel';
 import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
 import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 import belikaHeroEditorial from '../assets/images/belika_hero_editorial_1795607166084.webp';
@@ -60,6 +63,7 @@ import belikaHeroEditorial from '../assets/images/belika_hero_editorial_17956071
 export type HubSection =
   | 'overview'
   | 'orders'
+  | 'rewards'
   | 'addresses'
   | 'wishlist'
   | 'security'
@@ -269,10 +273,55 @@ export function CustomerProfileHub({
 
   // Wishlist action feedback
   const [wishlistNotice, setWishlistNotice] = useState<string | null>(null);
+  const [sharingWishlist, setSharingWishlist] = useState(false);
   const showWishlistNotice = (msg: string, durationMs = 3200) => {
     setWishlistNotice(msg);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = window.setTimeout(() => setWishlistNotice(null), durationMs);
+  };
+
+  const handleShareWishlist = async () => {
+    if (sharingWishlist || wishlistProducts.length === 0) return;
+    setSharingWishlist(true);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/customer/wishlist/share', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.sharePath) {
+        showWishlistNotice(
+          data?.error || (isEn ? 'Could not create share link.' : 'የማጋሪያ አገናኝ መፍጠር አልተቻለም።'),
+        );
+        return;
+      }
+      const shareUrl = `${window.location.origin}${data.sharePath}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showWishlistNotice(
+          isEn
+            ? 'Shareable wishlist link copied to clipboard.'
+            : 'የምርጫ ዝርዝር ማጋሪያ አገናኝ ተቀድቷል።',
+          3800,
+        );
+      } catch {
+        showWishlistNotice(
+          isEn ? `Share link ready: ${shareUrl}` : `ማጋሪያ አገናኝ፦ ${shareUrl}`,
+          5000,
+        );
+      }
+    } catch {
+      showWishlistNotice(isEn ? 'Unable to reach wishlist share service.' : 'ከሰርቨር ጋር መገናኘት አልተቻለም።');
+    } finally {
+      setSharingWishlist(false);
+    }
   };
 
   // Address CRUD state
@@ -1148,6 +1197,7 @@ export function CustomerProfileHub({
   const sectionTitleMap: Record<HubSection, string> = {
     overview: 'BELIKA',
     orders: isEn ? 'Order History' : 'የትዕዛዝ ታሪክ',
+    rewards: isEn ? 'Belika Rewards' : 'የበሊካ ሽልማት ነጥቦች',
     addresses: isEn ? 'Saved Addresses' : 'የተቀመጡ አድራሻዎች',
     wishlist: isEn ? 'My Wishlist' : 'ምወዳቸው ዕቃዎች',
     security: isEn ? 'Account Security' : 'የመለያ ደህንነት',
@@ -1169,6 +1219,12 @@ export function CustomerProfileHub({
       subtitle: isEn ? 'View your past and current orders' : 'ያለፉ እና የአሁን ትዕዛዞችዎን ይመልከቱ',
       icon: <Package className="h-[18px] w-[18px]" strokeWidth={1.85} />,
       countLabel: displayOrders.length > 0 ? String(displayOrders.length) : undefined,
+    },
+    {
+      id: 'rewards',
+      title: isEn ? 'Belika Rewards & Vouchers' : 'የበሊካ ሽልማት እና ቫውቸሮች',
+      subtitle: isEn ? 'Points, tier progress & referral bonus' : 'ነጥቦች፣ ደረጃ እና የማስተዋወቂያ ጉርሻ',
+      icon: <Award className="h-[18px] w-[18px]" strokeWidth={1.85} />,
     },
     {
       id: 'addresses',
@@ -2204,6 +2260,13 @@ export function CustomerProfileHub({
                       )}
                     </div>
 
+                    <OrderTimelineWidget
+                      orderId={ord.id}
+                      language={language}
+                      authToken={authToken}
+                      onMessageSupport={onMessageSupport}
+                    />
+
                     {returnOrderId === ord.id && (
                       <div className="mt-3 space-y-2.5 rounded-xl border border-[#ECE8E2] bg-[#FAF8F5] p-3 text-xs">
                         <div className="flex items-center justify-between gap-2">
@@ -2809,15 +2872,36 @@ export function CustomerProfileHub({
                   ? `Saved Item${wishlistProducts.length === 1 ? '' : 's'}`
                   : 'የተቀመጡ ምርቶች'}
               </span>
-              {wishlistProducts.length > 0 && onAddAllWishlistToBag && (
-                <button
-                  type="button"
-                  onClick={handleAddAllToBag}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border border-accent-strong bg-white px-4 py-1.5 text-[12.5px] font-semibold text-accent-strong whitespace-nowrap transition-colors duration-150 hover:bg-charcoal hover:text-white ${FOCUS_RING}`}
-                >
-                  <ShoppingBag className="h-4 w-4" strokeWidth={2} />
-                  <span>{isEn ? 'Add All to Bag' : 'ሁሉንም ወደ ቦርሳ ጨምር'}</span>
-                </button>
+              {wishlistProducts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={sharingWishlist}
+                    onClick={handleShareWishlist}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-1.5 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    <Share2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>
+                      {sharingWishlist
+                        ? isEn
+                          ? 'Sharing…'
+                          : 'በማጋራት ላይ…'
+                        : isEn
+                          ? 'Share Link'
+                          : 'ዝርዝር አጋራ'}
+                    </span>
+                  </button>
+                  {onAddAllWishlistToBag && (
+                    <button
+                      type="button"
+                      onClick={handleAddAllToBag}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border border-accent-strong bg-white px-4 py-1.5 text-[12.5px] font-semibold text-accent-strong whitespace-nowrap transition-colors duration-150 hover:bg-charcoal hover:text-white ${FOCUS_RING}`}
+                    >
+                      <ShoppingBag className="h-4 w-4" strokeWidth={2} />
+                      <span>{isEn ? 'Add All to Bag' : 'ሁሉንም ወደ ቦርሳ ጨምር'}</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -2932,6 +3016,13 @@ export function CustomerProfileHub({
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* SUB-VIEW: BELIKA REWARDS & LOYALTY */}
+        {section === 'rewards' && (
+          <div className="mx-auto max-w-2xl">
+            <CustomerLoyaltyPanel language={language} authToken={authToken} />
           </div>
         )}
 

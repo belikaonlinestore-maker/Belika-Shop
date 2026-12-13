@@ -53,7 +53,8 @@ export interface EditProductModalProps {
   confirmDeleteInEdit: boolean;
   setConfirmDeleteInEdit: React.Dispatch<React.SetStateAction<boolean>>;
   editPhotoInputRef: React.RefObject<HTMLInputElement | null>;
-  handleSaveEditedProduct: (e: React.FormEvent) => void;
+  savingEditProduct?: boolean;
+  handleSaveEditedProduct: (e: React.FormEvent) => void | Promise<void>;
   handleEditPhotos: (files: FileList | null) => Promise<void>;
   handleToggleEditSize: (sz: string) => void;
   handleAddCustomEditSize: () => void;
@@ -102,6 +103,7 @@ export function EditProductModal(props: EditProductModalProps) {
     confirmDeleteInEdit,
     setConfirmDeleteInEdit,
     editPhotoInputRef,
+    savingEditProduct = false,
     handleSaveEditedProduct,
     handleEditPhotos,
     handleToggleEditSize,
@@ -635,13 +637,31 @@ export function EditProductModal(props: EditProductModalProps) {
                     className="w-full rounded-xl border border-[#E5E7EB] bg-background p-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="mb-1 block font-semibold text-charcoal">
-                    {isEn ? 'Description & Care Notes' : 'የምርት መግለጫ'}
+                    {isEn ? 'Product Description' : 'የምርት መግለጫ'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editingProduct.description ?? ''}
+                    onChange={(e) =>
+                      setEditingProduct((prev) =>
+                        prev ? { ...prev, description: e.target.value } : null,
+                      )
+                    }
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-background p-2.5 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-charcoal">
+                    {isEn ? 'Care Instructions' : 'የአጠባበቅ መመሪያ'}
                   </label>
                   <textarea
                     rows={2}
                     value={editingProduct.careInstructions ?? ''}
+                    placeholder={
+                      isEn ? 'e.g. Hand wash cold, iron low heat' : 'ለምሳሌ፦ በቀዝቃዛ ውሃ በእጅ ይጠቡ'
+                    }
                     onChange={(e) =>
                       setEditingProduct((prev) =>
                         prev ? { ...prev, careInstructions: e.target.value } : null,
@@ -720,9 +740,16 @@ export function EditProductModal(props: EditProductModalProps) {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong"
+                  disabled={savingEditProduct}
+                  className="min-h-[40px] rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong disabled:opacity-50"
                 >
-                  {isEn ? 'Save Changes' : 'ለውጦችን አስቀምጥ'}
+                  {savingEditProduct
+                    ? isEn
+                      ? 'Saving…'
+                      : 'በማስቀመጥ ላይ…'
+                    : isEn
+                      ? 'Save Changes'
+                      : 'ለውጦችን አስቀምጥ'}
                 </button>
               </div>
             </div>

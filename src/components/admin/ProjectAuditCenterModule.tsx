@@ -228,16 +228,34 @@ export function ProjectAuditCenterModule({
       ? report.featureInventory
       : report.featureInventory.filter((item) => item.status === inventoryFilter);
 
+  const isAm = language === 'am';
+
+  const statusLabel = (st: FeatureImplementationStatus) => {
+    if (!isAm) return st;
+    switch (st) {
+      case 'Fully implemented and verified':
+        return 'ሙሉ በሙሉ የተተገበረ እና የተረጋገጠ';
+      case 'Partially implemented':
+        return 'በከፊል የተተገበረ';
+      case 'UI present but functionality incomplete':
+        return 'ገጽታው አለ ግን ተግባሩ አልተጠናቀቀም';
+      case 'Missing entirely':
+        return 'ሙሉ በሙሉ የሌለ';
+      default:
+        return 'ከአሁኑ አካባቢ ማረጋገጥ ያልተቻለ';
+    }
+  };
+
   const navTabs: Array<{ id: AuditSectionTab; label: string; count?: number }> = [
-    { id: 'scorecard', label: 'Scorecard', count: report.scorecard.length },
-    { id: 'inventory', label: 'Feature Inventory', count: report.featureInventory.length },
-    { id: 'gaps', label: 'Missing & Gaps', count: report.missingAndGapReport.length },
-    { id: 'customer', label: 'Customer Profile Spec', count: report.customerProfileSpec.capabilities.length },
-    { id: 'parity', label: 'Web vs Expo', count: report.webVsExpoComparison.rows.length },
-    { id: 'technical', label: 'Security & Tech', count: report.technicalFindings.length },
-    { id: 'discovered', label: 'Discovered Features', count: report.discoveredFeatures.length },
-    { id: 'roadmap', label: 'Upgrade Roadmap', count: report.upgradeRoadmap.length },
-    { id: 'testing', label: 'Tests & Limits' },
+    { id: 'scorecard', label: isAm ? 'ውጤት ሰሌዳ' : 'Scorecard', count: report.scorecard.length },
+    { id: 'inventory', label: isAm ? 'የባህሪ ዝርዝር' : 'Feature Inventory', count: report.featureInventory.length },
+    { id: 'gaps', label: isAm ? 'ክፍተቶች እና ማሻሻያ' : 'Missing & Gaps', count: report.missingAndGapReport.length },
+    { id: 'customer', label: isAm ? 'የደንበኛ መገለጫ እቅድ' : 'Customer Profile Spec', count: report.customerProfileSpec.capabilities.length },
+    { id: 'parity', label: isAm ? 'ድር እና ኤክስፖ' : 'Web vs Expo', count: report.webVsExpoComparison.rows.length },
+    { id: 'technical', label: isAm ? 'ደህንነት እና ቴክኒክ' : 'Security & Tech', count: report.technicalFindings.length },
+    { id: 'discovered', label: isAm ? 'ተጨማሪ እድሎች' : 'Discovered Features', count: report.discoveredFeatures.length },
+    { id: 'roadmap', label: isAm ? 'የማሻሻያ ፍኖተ ካርታ' : 'Upgrade Roadmap', count: report.upgradeRoadmap.length },
+    { id: 'testing', label: isAm ? 'ሙከራዎች እና ገደቦች' : 'Tests & Limits' },
   ];
 
   return (
@@ -392,7 +410,7 @@ export function ProjectAuditCenterModule({
         <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
             <h2 className="text-sm font-bold text-charcoal">
-              Complete Existing Feature Inventory
+              {isAm ? 'ሙሉ የነባር ባህሪያት ዝርዝር' : 'Complete Existing Feature Inventory'}
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {(
@@ -415,7 +433,7 @@ export function ProjectAuditCenterModule({
                       : 'border border-[#E5E7EB] bg-background text-[#52525B]'
                   }`}
                 >
-                  {st === 'all' ? 'All' : st}
+                  {st === 'all' ? (isAm ? 'ሁሉም' : 'All') : statusLabel(st)}
                 </button>
               ))}
             </div>
@@ -515,7 +533,7 @@ export function ProjectAuditCenterModule({
             </div>
             <div>
               <h2 className="text-sm font-bold text-charcoal">
-                Customer Profile Completeness & Release Split
+                {isAm ? 'የደንበኛ መገለጫ ሙሉነት እና የልቀት ክፍፍል' : 'Customer Profile Completeness & Release Split'}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
                 {report.customerProfileSpec.summary}
@@ -574,7 +592,7 @@ export function ProjectAuditCenterModule({
               </div>
               <div className="space-y-2 text-xs leading-relaxed text-[#52525B]">
                 <h2 className="text-sm font-bold text-charcoal">
-                  Web vs Expo Comparison & Maintainable Architecture
+                  {isAm ? 'የድር እና ኤክስፖ ንጽጽር እና ዘላቂ አርክቴክቸር' : 'Web vs Expo Comparison & Maintainable Architecture'}
                 </h2>
                 <p>{report.webVsExpoComparison.summary}</p>
                 <p>
@@ -803,7 +821,7 @@ export function ProjectAuditCenterModule({
         <section className="space-y-4">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
             <h2 className="text-sm font-bold text-charcoal">
-              Executed Commands & Verified Checks
+              {isAm ? 'የተፈጸሙ ሙከራዎች እና የተረጋገጡ ፍተሻዎች' : 'Executed Commands & Verified Checks'}
             </h2>
             <div className="mt-3 space-y-2">
               {report.testResultsAndLimitations.verifiedCommands.map((vc, idx) => (
@@ -823,7 +841,7 @@ export function ProjectAuditCenterModule({
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-[#B45309]" />
               <h2 className="text-sm font-bold text-charcoal">
-                Not Verifiable From Available Environment
+                {isAm ? 'ከአሁኑ አካባቢ ማረጋገጥ ያልተቻሉ' : 'Not Verifiable From Available Environment'}
               </h2>
             </div>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-[#52525B]">

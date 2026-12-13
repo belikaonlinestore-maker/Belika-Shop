@@ -4,12 +4,12 @@ import {
   APILoadingStatus,
   APIProvider,
   Map as GoogleMap,
-  MapMouseEvent,
   Pin,
   useApiLoadingStatus,
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
+import type { MapMouseEvent } from '@vis.gl/react-google-maps';
 import { ChevronDown, ChevronUp, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react';
 import {
   BELIKA_SHOP_COORDS,
@@ -916,3 +916,5 @@ export function DeliveryAddressMap({
     </APIProvider>
   );
 }
+
+export default DeliveryAddressMap;

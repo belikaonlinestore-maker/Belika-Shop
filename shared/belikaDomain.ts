@@ -1108,6 +1108,8 @@ export type Product = {
   sizeGuidanceAm: string;
   fabric?: string;
   pattern?: string;
+  description?: string;
+  descriptionAm?: string;
   careInstructions?: string;
   soldCount?: number;
   styleTags?: string[];
@@ -1158,21 +1160,7 @@ export function isProductPubliclyApproved(
   return product.status !== 'draft' && (product.approvalStatus ?? 'approved') === 'approved';
 }
 
-export const SEED_PRODUCT_IDS: ReadonlySet<string> = new Set([
-  'kemis',
-  'womens-linen-jumpsuit',
-  'comfort-flats',
-  'polo',
-  'mens-tailored-suit',
-  'diplomat-jacket',
-  'cotton-tee',
-  'cargo',
-  'jeans-shirt',
-  'kids-sneakers-sample',
-  'womens-ribbed-coord',
-  'womens-pleated-skirt',
-  'kids-tracksuit-set',
-]);
+export const SEED_PRODUCT_IDS: ReadonlySet<string> = new Set();
 
 export function isMockupProduct(productOrId: { id?: string; isSample?: boolean } | string | null | undefined): boolean {
   if (!productOrId) return false;

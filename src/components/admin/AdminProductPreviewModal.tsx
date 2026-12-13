@@ -136,12 +136,14 @@ export function AdminProductPreviewModal({
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       };
       if (authToken) {
         headers['Authorization'] = `Bearer ${authToken}`;
       }
       const res = await fetch(`/api/admin/products/${encodeURIComponent(product.id)}/publish-telegram`, {
         method: 'POST',
+        credentials: 'include',
         headers,
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; channel?: string };
@@ -462,14 +464,19 @@ export function AdminProductPreviewModal({
               </div>
 
               {/* Material & Fit Details */}
-              {(product.fabric || product.careInstructions || product.sizeGuidance) && (
+              {(product.fabric || product.description || product.careInstructions || product.sizeGuidance) && (
                 <div className="space-y-1.5 rounded-2xl border border-[#E5E7EB] bg-background p-3.5 text-xs text-[#52525B]">
                   {product.fabric && (
                     <p>
                       <strong className="text-charcoal">Fabric / Material:</strong> {product.fabric}
                     </p>
                   )}
-                  {product.careInstructions && (
+                  {product.description && (
+                    <p>
+                      <strong className="text-charcoal">Description:</strong> {product.description}
+                    </p>
+                  )}
+                  {product.careInstructions && product.careInstructions !== product.description && (
                     <p>
                       <strong className="text-charcoal">Care:</strong> {product.careInstructions}
                     </p>

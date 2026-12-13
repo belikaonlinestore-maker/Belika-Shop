@@ -126,60 +126,60 @@ export type BelikaAuditReportData = {
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
   version: 'v2.5.0',
-  auditDate: '2026-12-08',
+  auditDate: '2026-12-13',
   maturityStage: 'Production Candidate',
-  overallScore: 96,
+  overallScore: 95,
   executiveSummary:
-    'External v2.5.0 full-stack audit upgraded BELIKA to 96/100 after completing Items #5, #6, #9, #10, #11, plus final Chapa verification hardening (enforcing stored order.total and reservation conflict check on /api/payments/verify, rejecting underpaid amounts) and lifetime SQL promo usage counting across all non-cancelled orders. The platform spans ~68K TypeScript LOC across 150 Express API routes, 32 SQLite tables (42 indexes), a React 19 + Vite + Tailwind v4 PWA, and the clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC for 1:1 Web parity). COMPLETED: (1) 91% image reduction (8.8 MB JPG -> 795 KB WebP), (2) -64% eager JS bundle via lazy loading, (3) clean Workbox precache, (4) ETag/304 catalog caching, (5) SQL order pagination, (6) 1 MB default JSON body limit, (7) CSP cleanup, (8) full OG/JSON-LD/sitemap SEO, (9) Chapa stored total enforcement & reservation checks, and (10) SQL lifetime promo usage counts. Remaining top priority: re-publish v2.5.0 to production with Supabase Storage S3 + optional Telegram secrets.',
+    'Independent full-codebase audit on 2026-12-13 across 160 Express endpoints (53 admin routes), 32 SQLite tables, Web PWA, Expo SDK 58 WebView shell, dependencies, and live production (https://belikaonlinestore.ai.studio). Verified 95/95 Vitest specs passing across 5 suites, 15/15 verify:expo checks, clean TypeScript build, 0 unsafe DOM/eval patterns, and live /api/health returning HTTP 200 with Gemini 2.5 Flash, Google Maps, Email, Telegram, Chapa + webhook, and Supabase Storage S3 active. Key audit wins applied today: localized ProjectAuditCenterModule tabs/filters/headings in EN/AM and reconciled stale report metrics against actual runtime reality (36 WebP product images = 2.3 MB, dist/ = 9.1 MB, Workbox = 43 entries / 2,911 KiB). Concrete remaining upgrades identified: strip 2 unreferenced debug screenshots from public/ (290 KB), compress payment bank PNGs (cbe.png 379 KB), split StaffConsole (648 KB chunk) & large root modules, add automated nightly S3 backups, and introduce 360px browser E2E tests.',
 
   scorecard: [
     {
       id: 'overall',
       category: 'Overall product readiness',
-      score: 96,
+      score: 95,
       status: 'Strong',
       evidence:
-        'Up +3 from 93/100 (+7 total from 89/100) after completing Items #5, #6, #9, #10, and #11 on top of #1, #3, #4, #7, and #8: 91% image reduction (8.8 MB JPG -> 795 KB WebP), -64% eager JS bundle (389.7 KB / 94.8 KB gz), clean Workbox precache (zero StaffConsole/duplicate assets), ETag/304 catalog caching, SQL order pagination, 1 MB default JSON body limit, cleaned CSP, and full OG/JSON-LD/sitemap SEO.',
+        'Full-stack production candidate: 95/95 Vitest specs + 15/15 verify:expo checks green, zero unreferenced v2.5 React components, Supabase S3 upload error handling verified (HTTP 502 fallback instead of unhandled 500), and live belikaonlinestore.ai.studio returning HTTP 200 with all core integrations active.',
     },
     {
       id: 'customer-xp',
       category: 'Customer experience',
-      score: 91,
+      score: 94,
       status: 'Strong',
       evidence:
-        'Bilingual EN/AM storefront, multi-branch discovery, Gemini 4 Flash visual camera search, PDP Related Products carousel, server-matched Addis Ababa branch delivery fees, unified 2-hour stock holds across online + walk-in POS, cross-bank duplicate transfer reference checks, 4-digit delivery confirmation PIN, and post-delivery Return/Size Exchange requests. Guest checkout & +251 SMS OTP remain optional local upgrades.',
+        'Bilingual EN/AM storefront + localized OfflineIndicator, DiscoveryRailSection (Trending / For You / Best Sellers), Gemini 2.5 Flash visual camera search, PDP Related Products, Addis Ababa branch delivery fees, 2-hour stock holds, cross-bank duplicate reference checks, 4-digit delivery PIN, and OrderTimelineWidget + Return/Exchange flow. Optional Guest Checkout & +251 SMS OTP remain future upgrades.',
     },
     {
       id: 'customer-profile',
       category: 'Customer account/profile completeness',
-      score: 91,
+      score: 95,
       status: 'Strong',
       evidence:
-        'CustomerProfileHub.tsx (3,393 LOC, 586 Amharic words): self-edit profile, raster avatar upload, password change, SQLite multi-address book, cross-device wishlist sync, isolated order history, inline Return/Exchange requests, persisted EN/AM & alert preferences, and active session revocation (/api/auth/sessions). Backend also includes loyalty, price alerts, recently viewed, and shared wishlists.',
+        'CustomerProfileHub.tsx (3,799 LOC): self-edit profile, raster avatar upload, password change, SQLite multi-address book, cross-device wishlist sync with Share Link modal (?wishlist=token), isolated order history with expandable OrderTimelineWidget, Return/Exchange requests, Belika Rewards tab (CustomerLoyaltyPanel), persisted EN/AM & alert preferences, and active session revocation (/api/auth/sessions).',
     },
     {
       id: 'storefront',
       category: 'Storefront and shopping',
-      score: 89,
+      score: 94,
       status: 'Strong',
       evidence:
-        'Hero carousel, circular category strip, multi-facet filters, 2-item compare modal, CM/IN size chart, size recommender, verified reviews, free-delivery bar, PDP Related Products, and promo expiry/usage caps. Three v2.5 components (DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal) exist in src/components/ with live backend routes but are not yet wired into the storefront.',
+        'Hero carousel, circular category strip, multi-facet filters, 2-item compare modal, CM/IN size chart, size recommender, verified reviews, free-delivery bar, PDP Related Products, promo expiry/usage caps, lazy-loaded DiscoveryRailSection, and public tokenized SharedWishlistModal (?wishlist=). Zero unreferenced components in src/components/.',
     },
     {
       id: 'merchant',
       category: 'Merchant workspace',
-      score: 93,
+      score: 95,
       status: 'Strong',
       evidence:
-        'Up +2: Walk-in POS recordShopSale() now enforces active 2-hour online soft stock holds atomically, and payment decision approvals block reused cross-bank references. Server-enforced StaffPermissionMatrix, mandatory first-login temp PIN modal, Returns & Size Exchanges review queue with atomic restock, 4-digit delivery PIN, offline POS queue, Void Sale, stock ledger, and CSV exports.',
+        'Branch RBAC scoping on categories, purchase orders, and stock transfers enforcing assignedBranch; separate Product Description & Care Instructions inputs in EditProductModal and InventoryUploadModule; clear error propagation on photo upload failures; atomic walk-in POS soft stock holds; and cross-bank payment reference deduplication.',
     },
     {
       id: 'owner-admin',
       category: 'Owner Admin completeness',
-      score: 95,
+      score: 96,
       status: 'Strong',
       evidence:
-        'Strict Owner identity isolation, fail-closed reset-owner-admin, anti-escalation RBAC, merchant product approval gate, branch delivery/hero/bank settings, promo governance (expiry, maxUses, per-customer caps), audited delivery PIN override, AES-256-GCM Encrypted Database Backup panel (all 32 tables), one-time export tickets, and live Audit Center v2.5.0.',
+        'Strict Owner identity isolation, fail-closed reset-owner-admin, anti-escalation RBAC, merchant product approval gate, branch delivery/hero/bank settings, promo governance (expiry, maxUses, per-customer caps), audited delivery PIN override, AES-256-GCM Encrypted Database Backup panel (all 32 tables), one-time export tickets, and bilingual Audit Center v2.5.0.',
     },
     {
       id: 'web',
@@ -187,7 +187,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 95,
       status: 'Strong',
       evidence:
-        'Up +7 from 88/100: Completed WebP conversion (-91% image weight: 8.8 MB -> 795 KB), lazy-loaded all 6 heavy secondary modals + Google Maps SDK (index-*.js cut from 1,087 KB to 389.7 KB / 94.8 KB gz), excluded StaffConsole & duplicate src/assets/** from Workbox precache (dist/ total 5.6 MB), switched single-product Web admin saves to POST /api/admin/products/upsert, and added full Telegram/WhatsApp OG card + ClothingStore JSON-LD + robots.txt + sitemap.xml.',
+        '36 WebP catalog/hero assets (2.3 MB total; 25-129 KB each), lazy-loaded modals + DiscoveryRailSection + SharedWishlistModal + Google Maps SDK (index-*.js 410.04 kB raw / 100.37 kB gz), StaffConsole & duplicate src/assets/** excluded from shopper Workbox precache, single-product POST /api/admin/products/upsert, plus Telegram/WhatsApp OG card + ClothingStore JSON-LD + robots.txt + sitemap.xml.',
     },
     {
       id: 'expo',
@@ -195,7 +195,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 96,
       status: 'Strong',
       evidence:
-        'Up +8 from v2.4.0. Completed clean Expo SDK 58 WebView shell (expo/App.tsx: 897 LOC, down 96.6% from 26,497 LOC). Uses react-native-webview + react-native-safe-area-context, dropped unused native packages (eliminating the Android Expo Go ExpoTopicSubscriptionModule crash), defaults to verified public HTTPS https://belikaonlinestore.ai.studio, includes error-screen server switcher (AsyncStorage), safe external links, camera/GPS permissions, and bilingual EN/AM offline UI.',
+        'Clean Expo SDK 58 WebView shell (expo/App.tsx: 954 LOC) built on react-native-webview + react-native-safe-area-context. Dropped 5 unused native modules to prevent the Android Expo Go ExpoTopicSubscriptionModule crash, defaults to https://belikaonlinestore.ai.studio, includes error-screen server switcher (AsyncStorage), safe external links, camera/GPS permissions, and bilingual EN/AM offline UI.',
       unverifiedNotes: 'Physical Android APK (EAS) and Expo Go touch/camera/GPS interactions cannot run inside this headless Linux container.',
     },
     {
@@ -204,48 +204,48 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 98,
       status: 'Strong',
       evidence:
-        'Up +14 from v2.4.0. Switching expo/ to the clean WebView shell guarantees automatic 1:1 visual, storefront, checkout, profile, and Admin Studio parity with zero UI drift. Only native APNs/FCM push notifications differ after removing expo-notifications for Expo Go stability.',
+        'Unified WebView shell guarantees 1:1 visual, storefront, Rewards, Shared Wishlist, checkout, profile, and Admin Studio parity with zero UI drift. Only native APNs/FCM push notifications differ after removing expo-notifications for Expo Go stability.',
     },
     {
       id: 'ui-ux',
       category: 'UI/UX quality',
-      score: 90,
+      score: 94,
       status: 'Strong',
       evidence:
-        'Up +4: Branded 1200x630 og:image (public/og-cover.jpg, 72 KB) + Twitter/OpenGraph tags now render rich Telegram & WhatsApp link previews. Consistent Belika palette (#24242C, #F5A25A, #D9741F, #FAF8F5, #ECE8E2, #1F7A4D), Plus Jakarta Sans + Noto Sans Ethiopic typography, and strong Amharic storefront coverage. Minor gaps: ProjectAuditCenterModule headings/tabs and some API error strings remain English-only.',
+        'Branded 1200x630 og:image (public/og-cover.jpg, 72 KB) + Twitter/OpenGraph tags, consistent Belika palette (#24242C, #F5A25A, #D9741F, #FAF8F5, #ECE8E2, #1F7A4D), Plus Jakarta Sans + Noto Sans Ethiopic typography, bilingual EN/AM storefront + OfflineIndicator, and bilingual ProjectAuditCenterModule tabs/filters/headings. Minor gap: raw server error text on some checkout endpoints remains English-only.',
     },
     {
       id: 'architecture',
       category: 'Architecture and maintainability',
-      score: 77,
+      score: 82,
       status: 'Solid',
       evidence:
-        'Clean 897 LOC Expo WebView shell, extracted WaitlistContext.tsx for lazy UI splitting, and 10 modular server/routes/* files. Remaining monoliths to split over time: src/App.tsx (~6,200 LOC), serverDb.ts (~4,640 LOC), server.ts (~4,620 LOC), InventoryUploadModule.tsx (3,790 LOC), and CustomerProfileHub.tsx (3,393 LOC), plus 3 unreferenced v2.5 UI components.',
+        'Zero unreferenced components in src/components/, expo/App.tsx is lean at 954 LOC, WaitlistContext.tsx is extracted, and server/routes/* hosts 10 modular route files. Large root files remain for incremental decomposition: src/App.tsx (6,665 LOC), server.ts (6,050 LOC), serverDb.ts (5,343 LOC), InventoryUploadModule.tsx (4,127 LOC), and CustomerProfileHub.tsx (3,799 LOC).',
     },
     {
       id: 'security',
       category: 'Security and authentication',
-      score: 97,
+      score: 98,
       status: 'Strong',
       evidence:
-        'Up +2 from 95/100 after resolving Item #10 alongside #1, #3, and #4: default express.json body limit lowered from 15 MB to 1 MB (keeping 12-15 MB strictly on upload/AI/bulk catalog/receipt/avatar routes), dead TensorFlow origins (tfhub.dev, *.kaggle.com) and wasm-unsafe-eval removed from CSP, authenticated raster-only receipt storage, strict HttpOnly session isolation + missing-Origin guard, and parameterized SQL across all 32 tables.',
+        'Verified across all 160 routes: 0 dangerouslySetInnerHTML/eval/new Function calls, parameterized SQL across all 32 tables, branch RBAC scoping on categories/POs/transfers, 1 MB default express.json limit, strict CSP, magic-byte raster-only receipt & upload validation, HttpOnly session isolation + Origin/X-Requested-With CSRF guard, S3-vs-JWT secret separation, and 0 runtime dependency vulnerabilities (4 moderate build-time advisories in Workbox glob/minimatch).',
     },
     {
       id: 'performance',
       category: 'Performance & Ethiopian mobile data',
-      score: 94,
+      score: 93,
       status: 'Strong',
       evidence:
-        'Up +23 from 71/100 after resolving Items #5, #6, and #9 for Addis Ababa 3G/4G networks: 13 seed product/hero images compressed from 8.8 MB JPG to 795 KB WebP (-91%), eager index-*.js slashed from 1,087 KB (205.6 KB gz) to 389.7 KB (94.8 KB gz, -54% gz), heavy modals & Google Maps SDK lazy-loaded, StaffConsole & duplicate src/assets/** excluded from shopper Workbox precache (total dist/ 5.6 MB), public catalog APIs served with invalidated in-memory cache + ETag/304/Cache-Control, SQL LIMIT/OFFSET order pagination enabled, and Web single-product edits use POST /api/admin/products/upsert.',
+        'Catalog assets use compressed WebP (25-129 KB; 2.3 MB across 36 images), heavy modals & Google Maps SDK lazy-load (100.37 kB gz entry), public GET catalog routes serve ETag/304/Cache-Control, and order lists paginate via SQL LIMIT/OFFSET. Audit uncovered 3 trimmable targets inflating dist/ (9.1 MB) and Workbox precache (43 entries / 2,911 KiB): 2 unreferenced PNG screenshots in public/ (290 KB), uncompressed bank PNGs in src/assets/payments/ (797 KB led by cbe.png 379 KB), and the 648.05 kB StaffConsole chunk.',
     },
     {
       id: 'testing',
       category: 'Testing and release readiness',
-      score: 91,
+      score: 93,
       status: 'Strong',
       evidence:
-        '100% green backend & Expo checks: 52/52 Vitest specs (42 API covering receipt/session/POS-hold/duplicate-ref hardening + WebP fallback, ETag/304 cache invalidation, SQL order pagination, 1 MB JSON body limit, CSP cleanup, and SEO assets + 10 encrypted backup), 15/15 verify:expo checks (0 warnings), clean tsc --noEmit & vite build, plus GitHub Actions CI. Gaps: 0 frontend component or browser E2E tests, and live prod needs v2.5.0 redeploy.',
-      unverifiedNotes: 'Live prod /api/health confirms Chapa, Maps, Email, and Gemini are active; verify Supabase Storage S3 (r2MediaConfigured) after publishing v2.5.0, and add Telegram bot credentials if alerts are desired.',
+        'All 95 Vitest specs pass across 5 suites (52 api.test.ts + 10 backup.test.ts + 9 auditFixes.test.ts + 13 telegramCaption.test.ts + 11 aiDepartment.test.ts), plus 15/15 verify:expo checks, clean tsc --noEmit, and clean vite build. Gaps: 0 React DOM or Playwright 360px browser E2E tests in CI, and live production awaits republish of today’s build.',
+      unverifiedNotes: 'Live cloud Supabase S3 network round-trips and Chapa live money settlements cannot be charged inside offline Vitest.',
     },
   ],
 
@@ -256,7 +256,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Clean Expo SDK 58 WebView Shell (1:1 Web parity, HTTPS default, server switcher, external links, camera/GPS, EN/AM offline screen)',
       status: 'Fully implemented and verified',
       platforms: 'Expo + Backend',
-      evidence: 'Completed 2026-12-08: expo/App.tsx (897 LOC), expo/package.json (react-native-webview + react-native-safe-area-context), expo/app.json (CAMERA, READ_MEDIA_IMAGES, READ_EXTERNAL_STORAGE, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION), expo/.env.example, /api/export-expo.zip, npm run verify:expo (15/15 pass).',
+      evidence: 'expo/App.tsx (954 LOC), expo/package.json (react-native-webview + react-native-safe-area-context), expo/app.json (CAMERA, READ_MEDIA_IMAGES, READ_EXTERNAL_STORAGE, FINE/COARSE LOCATION), expo/.env.example, /api/export-expo.zip, npm run verify:expo (15/15 pass).',
       gapNote: 'Live default https://belikaonlinestore.ai.studio verified HTTP 200 public (no login wall). Plain http:// LAN URLs work in Expo Go only; release Android APKs require https://.',
     },
     {
@@ -265,7 +265,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Bilingual EN/AM multi-branch catalog (Men, Women, Kids), hero slider, filters & 2-item compare',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'src/App.tsx (6,153 LOC), src/components/FilterDrawer.tsx, src/components/CompareModal.tsx, shared/belikaDomain.ts (2,715 LOC), rendered 1:1 in Expo WebView.',
+      evidence: 'src/App.tsx (6,665 LOC), src/components/FilterDrawer.tsx, src/components/CompareModal.tsx, shared/belikaDomain.ts (2,728 LOC), 36 WebP catalog/hero images (2.3 MB total), rendered 1:1 in Expo WebView.',
     },
     {
       id: 'fi-pdp',
@@ -273,24 +273,23 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Product Detail Modal (variants, zoom, CM/IN size chart, fit-tagged verified reviews, waitlist, Related Products)',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'src/components/ProductDetailModal.tsx (2,278 LOC), WaitlistManager.tsx (1,226 LOC), /api/products/:id/reviews.',
+      evidence: 'src/components/ProductDetailModal.tsx (2,288 LOC), WaitlistManager.tsx (853 LOC), /api/products/:id/reviews.',
     },
     {
       id: 'fi-v25-commerce',
       area: 'Customer Storefront',
-      feature: 'v2.5.0 Commerce APIs (Discovery Feed, Recommendations, Price Alerts, Loyalty Points, Shared Wishlist)',
-      status: 'Partially implemented',
-      platforms: 'Backend Only',
-      evidence: 'server/routes/v25CommerceRoutes.ts (944 LOC) is live and authenticated; however CustomerLoyaltyPanel.tsx, DiscoveryRailSection.tsx, and SharedWishlistModal.tsx currently have 0 imports in src/.',
-      gapNote: 'Wire these 3 finished components into the storefront/profile UI or remove them if not planned for launch.',
+      feature: 'v2.5.0 Commerce Features (Discovery Rail, Recommendations, Loyalty & Rewards, Order Timeline, Shared Wishlist)',
+      status: 'Fully implemented and verified',
+      platforms: 'Web + Expo + Backend',
+      evidence: 'server/routes/v25CommerceRoutes.ts (968 LOC) wired end-to-end: DiscoveryRailSection.tsx & SharedWishlistModal.tsx (?wishlist=token) in src/App.tsx; CustomerLoyaltyPanel.tsx (533 LOC) & OrderTimelineWidget + Share Link action in CustomerProfileHub.tsx.',
     },
     {
       id: 'fi-ai-search',
       area: 'Backend, AI & Integrations',
-      feature: 'AI Visual Camera Search & Garment Recognition (Gemini 4 Flash server router)',
+      feature: 'AI Visual Camera Search & Garment Recognition (Gemini 2.5 Flash server router)',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverAiRouter.ts (gemini-4-hydrogen), POST /api/ai/visual-search, POST /api/ai/analyze-garment, CameraSearchModal.tsx (17 KB lazy chunk). Verified aiConfigured=true on both local and live prod.',
+      evidence: 'serverAiRouter.ts (563 LOC, gemini-2.5-flash), POST /api/ai/visual-search, POST /api/ai/analyze-garment, CameraSearchModal.tsx (13.96 kB lazy chunk). Verified aiConfigured=true on both localhost and https://belikaonlinestore.ai.studio.',
     },
     {
       id: 'fi-auth',
@@ -298,15 +297,15 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Customer registration (Email OTP), sign-in, password recovery, guest order tracking & active sessions',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'server.ts (/api/auth/send-otp, /register, /login, /forgot-password, /sessions, /api/orders/track); async scrypt 64-byte hashes, 5-failure lockout, SQLite-backed rate limits. Hardened 2026-12-08 (Item #4): /api/auth/me never echoes cookieToken, sessionStorage token persistence removed, and cookie mutations require matching Origin OR X-Requested-With even when Origin is absent.',
+      evidence: 'server.ts (/api/auth/send-otp, /register, /login, /forgot-password, /sessions, /api/orders/track); async scrypt hashes, 5-failure lockout, SQLite-backed rate limits, zero cookieToken echo, strict Origin/X-Requested-With CSRF guard.',
     },
     {
       id: 'fi-profile-hub',
       area: 'Customer Account & Profile',
-      feature: 'Customer Profile Hub (self-edit, avatar upload, password change, multi-address book, wishlist sync, returns, preferences)',
+      feature: 'Customer Profile Hub (self-edit, avatar upload, password, addresses, wishlist sync & share, rewards, timeline, returns)',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'src/components/CustomerProfileHub.tsx (3,393 LOC, 586 Amharic words), customer_addresses & customer_wishlist tables, GET/POST /api/returns, accounts.preferences_json.',
+      evidence: 'src/components/CustomerProfileHub.tsx (3,799 LOC), customer_addresses & customer_wishlist tables, /api/customer/loyalty, /api/customer/wishlist/share, /api/orders/:id/timeline, GET/POST /api/returns, accounts.preferences_json.',
     },
     {
       id: 'fi-checkout',
@@ -314,7 +313,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: '2-step Checkout with Ethiopian payment rails (Telebirr, CBE, Chapa, Awash, BoA, Dashen, COD), branch delivery fees, 2-hour stock holds, promo rules & 4-digit delivery PIN',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'Hardened 2026-12-08 (Items #3 & #8): paymentProofImage enforces raster JPEG/PNG/WebP magic-byte validation (blocking SVG/GIF) and stores files in protected BelikaMediaStore/R2 (/uploads/receipts/); normalized cross-bank duplicate paymentReference validation active across Telebirr, CBE, Awash, BoA, and Dashen. HMAC-SHA256 Chapa webhook live.',
+      evidence: 'CheckoutView.tsx (1,738 LOC): paymentProofImage enforces raster JPEG/PNG/WebP magic-byte validation (blocking SVG/GIF) stored via BelikaMediaStore/R2 (/uploads/receipts/); normalized cross-bank duplicate paymentReference validation active; HMAC-SHA256 Chapa webhook configured & live.',
     },
     {
       id: 'fi-guest-checkout',
@@ -330,7 +329,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Post-delivery Returns, Size Exchanges & Refund Requests with atomic variant restock',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'server/routes/returnsRoutes.ts, return_requests table, CustomerProfileHub.tsx submission form, and OrdersInboxModule.tsx staff review queue with StockMovement logging.',
+      evidence: 'server/routes/returnsRoutes.ts, return_requests table, CustomerProfileHub.tsx submission form, and OrdersInboxModule.tsx (2,338 LOC) staff review queue with StockMovement logging.',
     },
     {
       id: 'fi-merchant-ops',
@@ -338,7 +337,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Orders & Receipt Review, Walk-In POS + Offline Queue, Void Sale, Stock Ledger, Transfers, Suppliers, POs & Marketing',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'StaffConsole.tsx, OrdersInboxModule.tsx, InventoryUploadModule.tsx, server/routes/posAndCatalogExtrasRoutes.ts, server/routes/v25AdminIntelligenceRoutes.ts. Hardened 2026-12-08 (Item #7): recordShopSale() now subtracts active 2-hour online order soft stock holds inside BEGIN IMMEDIATE to prevent last-unit overselling.',
+      evidence: 'StaffConsole.tsx (1,229 LOC), OrdersInboxModule.tsx, InventoryUploadModule.tsx (4,127 LOC), EditProductModal.tsx (762 LOC, split Description & Care Instructions), posAndCatalogExtrasRoutes.ts (856 LOC), v25AdminIntelligenceRoutes.ts (1,371 LOC); recordShopSale() subtracts 2-hour holds inside BEGIN IMMEDIATE.',
     },
     {
       id: 'fi-rbac',
@@ -354,8 +353,8 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Content-addressed media upload (/uploads/products/ + Supabase Storage S3) & single-item product upsert',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverMedia.ts (5 MB binary cap, pre-decode base64 size check, magic-byte validation, atomic temp+rename writes, eu-west-1 Supabase S3), POST /api/admin/products/upsert (used automatically by Web admin single-product edits & stock adjustments).',
-      gapNote: 'Ensure all 5 Supabase S3 credentials (R2_*) are set in published Secrets so r2MediaConfigured=true stays active across deploys.',
+      evidence: 'serverMedia.ts (676 LOC: auto-derives https://<ref>.storage.supabase.co/storage/v1/s3, separates S3 vs JWT secrets, wraps remote fetch in try/catch returning HTTP 502 JSON on upstream failures, 5 MB cap + magic-byte checks), POST /api/admin/products/upsert.',
+      gapNote: 'Ensure all 5 Supabase S3 credentials (R2_*) stay configured in deployment Secrets across publishes (verified r2MediaConfigured=true on both local & prod).',
     },
     {
       id: 'fi-backups',
@@ -363,16 +362,16 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'AES-256-GCM Encrypted SQLite Backup & Restore Engine (all 32 tables) + CLI + Owner UI panel',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverBackup.ts (1,939 LOC, ALL_BELIKA_TABLES covers all 32 tables, WAL-safe snapshots, TARGET_DB_IN_USE guard, key confined outside repo), 10/10 specs passing in tests/backup.test.ts.',
-      gapNote: 'Snapshots are manual/on-demand; add optional daily automated schedule & off-box R2 backup upload.',
+      evidence: 'serverBackup.ts (1,940 LOC, ALL_BELIKA_TABLES covers all 32 tables, WAL-safe snapshots, TARGET_DB_IN_USE guard, key confined outside repo), 10/10 specs passing in tests/backup.test.ts.',
+      gapNote: 'Snapshots run manually/on-demand or at CLI deploy; add optional nightly automated scheduler + off-box S3 upload.',
     },
     {
       id: 'fi-audit-center',
       area: 'Owner Admin Control',
-      feature: 'Owner-only Project Audit & Upgrade Center with live JSON, Markdown & PDF v2.5.0 exports',
+      feature: 'Owner-only Project Audit & Upgrade Center with bilingual EN/AM UI and Markdown / PDF v2.5.0 exports',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'shared/belikaAuditReport.ts, /api/admin/audit-report*, ProjectAuditCenterModule.tsx (840 LOC), one-time export tickets.',
+      evidence: 'shared/belikaAuditReport.ts, /api/admin/audit-report*, ProjectAuditCenterModule.tsx (840 LOC, bilingual EN/AM nav tabs, filters & headings), one-time export tickets.',
     },
     {
       id: 'fi-seo-pwa',
@@ -380,7 +379,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Installable PWA (Workbox + Manifest) & SEO / Social Sharing Cards',
       status: 'Fully implemented and verified',
       platforms: 'Web + Backend',
-      evidence: 'Completed 2026-12-08 (Item #11): vite.config.ts configures manifest.webmanifest + clean Workbox caching (excluding StaffConsole & duplicate src/assets/**); index.html includes canonical URL, 1200x630 og:image (public/og-cover.jpg, 72 KB), Twitter Card tags, and ClothingStore JSON-LD schema; public/robots.txt & public/sitemap.xml deployed.',
+      evidence: 'vite.config.ts (163 LOC) configures manifest.webmanifest + Workbox caching (43 entries / 2,911 KiB); index.html includes canonical URL, 1200x630 og:image (public/og-cover.jpg, 72 KB), Twitter Card tags, and ClothingStore JSON-LD; public/robots.txt & public/sitemap.xml deployed.',
     },
     {
       id: 'fi-native-push',
@@ -388,121 +387,95 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Native APNs/FCM Push Notifications',
       status: 'Missing entirely',
       platforms: 'Backend Only',
-      evidence: 'Backend POST /api/auth/push-token & serverNotify.ts exist, while expo-notifications was intentionally removed from expo/package.json to keep Expo Go crash-free on Android SDK 58.',
-      gapNote: 'Optional post-launch EAS development-build enhancement if native mobile push is desired.',
+      evidence: 'Backend push-token & serverNotify.ts exist (and /api/admin/system-capacity still references Expo Push API), while expo-notifications was intentionally removed from expo/package.json for Android SDK 58 Expo Go stability.',
+      gapNote: 'Optional post-launch EAS development-build enhancement; update system-capacity copy if keeping in-app polling only.',
     },
   ],
 
   missingAndGapReport: [
     {
-      id: 'gap-prod-redeploy-r2',
-      domain: 'Deployment, Durability & Expo Live URL',
-      severity: 'Critical',
-      title: 'Production server needs v2.5.0 publish + Supabase Storage S3 & BELIKA_BACKUP_KEY secrets',
+      id: 'gap-precache-bloat-assets',
+      domain: 'Performance & Ethiopian Mobile Data',
+      severity: 'Medium',
+      title: '2 unreferenced PNG screenshots in public/ (290 KB) & large payment PNGs (797 KB) inflate Workbox precache (2,911 KiB)',
       currentState:
-        'https://belikaonlinestore.ai.studio is public (HTTP 200, no login wall), with Chapa, webhook, Maps, Email, Gemini, and Supabase Storage S3 configured in workspace — re-publish v2.5.0 so live production includes the latest Supabase S3 endpoint, transparent launcher icons, and login UX.',
+        'Verified via file audit: public/belika_storefront_360px.png (141 KB) and public/belika_storefront_fullpage.png (149 KB) have zero code references yet ship in dist/ and are matched by Workbox globPatterns (**/*.png). Inside src/assets/payments/ (797 KB), cbe.png is 379 KB (387.48 kB built), dashen.png is 132 KB, and telebirr.png is 109 KB. Meanwhile StaffConsole-*.js is 648.05 kB raw (above Vite 500 KB chunk threshold).',
       impact:
-        'Expo WebView users see the older deployed build until re-published.',
+        'Adds ~840+ KB of avoidable PNG weight to initial PWA Service Worker precache on budget 3G/4G phones and keeps a Vite >500 KB chunk warning during build.',
       recommendedFix:
-        'Publish the current hardened v2.5.0 build, verify BELIKA_BACKUP_KEY is configured if using encrypted backups, and optionally add Telegram bot credentials.',
-      files: ['serverMedia.ts', 'serverBackup.ts', '.env.example', 'expo/App.tsx'],
+        'Delete public/belika_storefront_*.png, compress payment PNGs or convert to WebP/crisp SVG (<25 KB each), and lazy-split heavy StaffConsole sub-tabs (InventoryUploadModule 4,127 LOC, StoreSettingsModule 3,241 LOC).',
+      files: ['public/belika_storefront_360px.png', 'public/belika_storefront_fullpage.png', 'src/assets/payments/', 'vite.config.ts', 'src/components/StaffConsole.tsx'],
     },
     {
-      id: 'gap-mobile-images-bundles',
-      domain: 'Performance (Addis Ababa 3G/4G Mobile Data)',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] WebP image optimization, modal code-splitting & clean Workbox precache (Items #5 & #6)',
+      id: 'gap-prod-republish-v25',
+      domain: 'Deployment & Release Sync',
+      severity: 'Medium',
+      title: 'Republish current workspace build so live production picks up latest S3 upload, Description/Care & Audit fixes',
       currentState:
-        'COMPLETED: All 13 seed product/hero JPGs converted to WebP (8.8 MB -> 795 KB, -91%) with automatic /catalog-images/*.jpg -> .webp fallback. CheckoutView, CustomerProfileHub, ProductDetailModal, AccountAndSupportModals, WaitlistManager, and DeliveryAddressMap (+ vendor-maps) are React.lazy() code-split, reducing index-*.js from 1,087 KB (205.6 KB gz) to 389.7 KB (94.8 KB gz). StaffConsole-*.js, src/assets/** duplicates, and og-cover.jpg are excluded from shopper Workbox precache (dist/ total 5.6 MB).',
+        'Verified via live curl: https://belikaonlinestore.ai.studio returns HTTP 200 OK (version 2.5.0) with Gemini 2.5 Flash, Maps, Email, Telegram, Chapa + webhook, and Supabase S3 active — republishing ensures production serves today’s hardened serverMedia.ts, EditProductModal, and bilingual Audit Center.',
       impact:
-        'Major reduction in first-visit mobile data consumption and faster initial render on Ethio Telecom / Safaricom 3G/4G phones.',
+        'Expo WebView and live Chrome shoppers run the pre-audit build until published.',
       recommendedFix:
-        'Maintain WebP compression for any new static assets and consider splitting StaffConsole sub-modules later if desired.',
-      files: ['src/assets/images/', 'src/App.tsx', 'src/components/WaitlistContext.tsx', 'vite.config.ts'],
+        'Trigger Publish for the current build, confirm BELIKA_BACKUP_KEY is populated for encrypted DB snapshots, and re-verify /api/health.',
+      files: ['serverMedia.ts', 'serverBackup.ts', 'src/components/admin/EditProductModal.tsx', 'src/components/admin/ProjectAuditCenterModule.tsx'],
     },
     {
       id: 'gap-payment-ref-dedup-guest',
       domain: 'Ethiopian E-Commerce & Checkout UX',
       severity: 'Medium',
-      title: 'Optional Guest Checkout & Ethiopian (+251) SMS OTP (duplicate transfer reference check RESOLVED)',
+      title: 'Guest Checkout & Ethiopian (+251) Phone SMS OTP missing (cross-bank reference check complete)',
       currentState:
-        'Item #8 COMPLETED (2026-12-08): Normalized cross-bank duplicate paymentReference validation is now active for Telebirr, CBE, Awash, BoA, and Dashen across checkout, verify, manual-verify, and staff approval. Remaining UX upgrade: checkout still requires Email-OTP account login (401 for guests).',
+        'Checkout enforces authenticated sessions (POST /api/orders returns HTTP 401 for guests) and OTP sign-up sends only Email OTP.',
       impact:
-        'Phone-first Ethiopian shoppers face extra friction creating an email-verified account before placing a first order.',
+        'Phone-first Ethiopian shoppers without ready email access face extra drop-off before completing a first order.',
       recommendedFix:
-        'Add optional Guest Checkout with order tracking link and evaluate a local +251 SMS OTP provider.',
+        'Add optional Guest Checkout with high-entropy tracking token + rate-limited local +251 SMS OTP provider (e.g. AfroMessage / GeeZ SMS).',
       files: ['server.ts', 'src/components/CheckoutView.tsx'],
-    },
-    {
-      id: 'gap-api-caching-bulk-put',
-      domain: 'Performance & API Efficiency',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Public catalog caching, SQL order pagination & single-product admin upsert (Item #9)',
-      currentState:
-        'COMPLETED: GET /api/products, /api/categories, and /api/discovery/feed now use invalidated in-memory caching with ETag/304 Not Modified and Cache-Control headers. Branch-scoped merchant & customer GET /api/orders pagination now executes in SQLite via parameterized LIMIT ? OFFSET ?. Single-product Web admin additions, edits, and stock adjustments use POST /api/admin/products/upsert.',
-      impact:
-        'Near-zero repeat bandwidth for unchanged catalog requests, scalable SQL order pagination, and faster admin saves on mobile data.',
-      recommendedFix:
-        'No immediate action required; bulk PUT /api/admin/products remains available only for multi-item batch edits/deletions.',
-      files: ['server.ts', 'serverDb.ts', 'server/routes/catalogRoutes.ts', 'server/routes/v25CommerceRoutes.ts', 'src/App.tsx'],
-    },
-    {
-      id: 'gap-seo-social-cards',
-      domain: 'SEO & Ethiopian Social Sharing',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Branded og:image, robots.txt, sitemap.xml, canonical URL & JSON-LD schema (Item #11)',
-      currentState:
-        'COMPLETED: Added branded 1200x630 progressive JPEG at public/og-cover.jpg (72 KB), canonical URL, full OpenGraph & Twitter Card metadata, ClothingStore Schema.org JSON-LD in index.html, public/robots.txt (blocking /api/ and /uploads/receipts/), and public/sitemap.xml.',
-      impact:
-        'Links shared in Telegram, WhatsApp, and TikTok bio now display a branded Belika Shop preview card.',
-      recommendedFix:
-        'No immediate action required; optional future enhancement is server-rendered per-product OG meta for shared product deep links.',
-      files: ['index.html', 'public/og-cover.jpg', 'public/robots.txt', 'public/sitemap.xml'],
     },
     {
       id: 'gap-monoliths-unused-v25',
       domain: 'Architecture & Maintainability',
       severity: 'Medium',
-      title: 'Large core files (src/App.tsx 6,153 LOC) & 3 unreferenced v2.5 UI components',
+      title: '5 large root/feature files remain above 3,500 LOC (all v2.5 components now wired)',
       currentState:
-        'src/App.tsx (6,153 LOC), serverDb.ts (4,453 LOC), server.ts (4,431 LOC), and InventoryUploadModule.tsx (3,790 LOC) remain monolithic. CustomerLoyaltyPanel.tsx, DiscoveryRailSection.tsx, and SharedWishlistModal.tsx have 0 imports anywhere in src/.',
+        'DiscoveryRailSection, CustomerLoyaltyPanel (+ OrderTimelineWidget), and SharedWishlistModal are wired cleanly with zero unreferenced components in src/components/. Remaining monoliths: src/App.tsx (6,665 LOC), server.ts (6,050 LOC), serverDb.ts (5,343 LOC), InventoryUploadModule.tsx (4,127 LOC), and CustomerProfileHub.tsx (3,799 LOC).',
       impact:
-        'Longer change review cycles, higher risk of accidental side effects, and finished v2.5 storefront features sitting unused.',
+        'Slower code reviews, larger StaffConsole bundle chunk (648 kB), and broader regression blast radius during feature edits.',
       recommendedFix:
-        'Either mount the 3 ready v2.5 components into the storefront/profile or archive them; incrementally split auth/orders/payments routers out of server.ts and domain hooks out of src/App.tsx.',
-      files: ['src/App.tsx', 'server.ts', 'serverDb.ts', 'src/components/CustomerLoyaltyPanel.tsx', 'src/components/DiscoveryRailSection.tsx', 'src/components/SharedWishlistModal.tsx'],
+        'Incrementally extract auth/orders/payments routes out of server.ts, lazy-load StaffConsole sub-modules, and move storefront/cart hooks out of src/App.tsx.',
+      files: ['src/App.tsx', 'server.ts', 'serverDb.ts', 'src/components/admin/InventoryUploadModule.tsx', 'src/components/CustomerProfileHub.tsx'],
     },
     {
       id: 'gap-ui-e2e-tests',
       domain: 'Testing & Release Readiness',
       severity: 'Medium',
-      title: 'Zero frontend component or browser E2E tests (backend is 52/52 green)',
+      title: 'Zero React DOM or browser E2E tests (backend + integration suite is 95/95 green)',
       currentState:
-        'All 52 backend API and encrypted backup specs pass alongside 15/15 verify:expo checks, but React components and 360px checkout/admin journeys lack automated browser tests.',
+        'All 95 backend API, upload storage, Telegram AI, and encrypted backup specs pass alongside 15/15 verify:expo checks, while React component DOM interactions and 360px browser E2E flows lack automated CI coverage.',
       impact:
-        'Layout regressions on 360px phone screens and modal interaction bugs still depend on manual inspection.',
+        'Visual layout regressions on 360px phone screens and client modal state bugs still rely on manual browser inspection.',
       recommendedFix:
-        'Add Vitest + React Testing Library specs for CheckoutView/CustomerProfileHub and Playwright 360px smoke tests in GitHub Actions CI.',
-      files: ['tests/api.test.ts', 'tests/backup.test.ts', '.github/workflows/ci.yml'],
+        'Add Vitest + React Testing Library specs for CheckoutView/CustomerProfileHub/EditProductModal and Playwright 360px smoke tests in .github/workflows/ci.yml.',
+      files: ['tests/api.test.ts', 'tests/auditFixes.test.ts', '.github/workflows/ci.yml'],
     },
     {
-      id: 'gap-i18n-polish',
-      domain: 'Localization (EN / AM)',
+      id: 'gap-scheduled-backups-i18n',
+      domain: 'Durability & Bilingual Polish',
       severity: 'Low',
-      title: 'Minor Amharic localization gaps in Audit Center, OfflineIndicator & API error messages',
+      title: 'Manual-only encrypted backup trigger & English-only backend validation error strings',
       currentState:
-        'Main storefront and profile modules have rich Amharic copy (586 words in CustomerProfileHub, 282 in StoreSettingsModule), while ProjectAuditCenterModule tabs/headings, OfflineIndicator.tsx, and server validation strings remain mostly English.',
+        'Owner encrypted backups (AES-256-GCM across all 32 tables) pass 10/10 tests on demand, and ProjectAuditCenterModule tabs/filters/headings are now bilingual EN/AM, while scheduled nightly S3 backup uploads and machine-readable EN/AM client mapping for API validation messages are not built yet.',
       impact:
-        'Amharic-speaking customers occasionally see English server error notices during checkout or network drops.',
+        'Container resets without a recent manual snapshot risk stale recovery points, and Amharic shoppers occasionally see English API validation messages.',
       recommendedFix:
-        'Localize OfflineIndicator.tsx and return machine-readable error codes from key checkout/auth routes mapped to EN/AM strings on the client.',
-      files: ['src/components/OfflineIndicator.tsx', 'src/components/admin/ProjectAuditCenterModule.tsx', 'server.ts'],
+        'Add an optional daily WAL snapshot scheduler uploading encrypted archives to S3 and return structured error codes mapped to Amharic copy in src/.',
+      files: ['serverBackup.ts', 'server/routes/adminOpsRoutes.ts', 'server.ts', 'server/routes/staffWorkspaceRoutes.ts'],
     },
   ],
 
   customerProfileSpec: {
     summary:
-      'All core Release 1 and Release 2 customer account capabilities are shipped and verified across Web and Expo (via the unified WebView shell): self-edit profile, raster avatar upload, password change, SQLite multi-address book, isolated order history, cross-device wishlist sync, persisted EN/AM & alert preferences, active session revocation, and post-delivery returns/exchanges with photo proof. Remaining nice-to-haves are wiring the built Loyalty/Shared Wishlist UI components, self-service account deactivation, and threaded support history.',
+      'All Release 1 and Release 2 customer account capabilities are shipped, wired, and verified across Web and Expo WebView: self-edit profile, raster avatar upload, password change, SQLite multi-address book, isolated order history with visual OrderTimelineWidget, cross-device wishlist sync + tokenized Share Link modal (?wishlist=token), Belika Rewards points & referral tab, persisted EN/AM & alert preferences, active session revocation, and post-delivery returns/exchanges with photo proof. Only optional Release 3 enhancements (self-service account deactivation and threaded support history) remain.',
     capabilities: [
       {
         capability: 'Self-service profile edit (name, phone, email, raster avatar) & password update',
@@ -523,13 +496,13 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
         specification: 'Synced in SQLite with default address selection pre-filling Checkout.',
       },
       {
-        capability: 'Strict Order History Isolation + Order Summary + 4-Digit Delivery PIN',
+        capability: 'Strict Order History Isolation + Visual Timeline + 4-Digit Delivery PIN',
         currentState: 'Fully implemented and verified',
         releaseTarget: 'Release 1 (Immediate)',
         businessValue: 'High',
         implementationCost: 'Low',
-        dependencies: 'GET /api/orders scoped by authenticated account',
-        specification: 'Shows only the signed-in shopper’s orders with 4-step delivery progress, pre-dispatch cancel, and delivery confirmation PIN.',
+        dependencies: 'GET /api/orders + GET /api/orders/:id/timeline + OrderTimelineWidget',
+        specification: 'Shows only the signed-in shopper’s orders with expandable OrderTimelineWidget, pre-dispatch cancel, and delivery confirmation PIN.',
       },
       {
         capability: 'Wishlist Cross-Device Sync & Persisted Language/Alert Preferences',
@@ -559,13 +532,13 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
         specification: 'Live with opaque session IDs (no leaked token hashes) and remote sign-out.',
       },
       {
-        capability: 'Loyalty Points & Shareable Wishlist Links (UI Wiring)',
-        currentState: 'Partially implemented',
+        capability: 'Loyalty Points & Shareable Wishlist Links',
+        currentState: 'Fully implemented and verified',
         releaseTarget: 'Release 2 (Next)',
         businessValue: 'Medium',
         implementationCost: 'Low',
         dependencies: 'server/routes/v25CommerceRoutes.ts + CustomerLoyaltyPanel.tsx + SharedWishlistModal.tsx',
-        specification: 'Backend APIs and components already exist; mount inside CustomerProfileHub so shoppers can earn/redeem points and share wishlists on Telegram/WhatsApp.',
+        specification: 'Live inside CustomerProfileHub Rewards tab, Wishlist Share Link action, and ?wishlist=<token> modal.',
       },
       {
         capability: 'Self-Service Account Deactivation & Threaded Support History',
@@ -574,22 +547,22 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
         businessValue: 'Medium',
         implementationCost: 'Medium',
         dependencies: 'accounts soft-delete flag + support_messages threading',
-        specification: 'Allow account deactivation while retaining anonymized order/financial ledger rows for Ethiopian tax/audit compliance.',
+        specification: 'Allow account deactivation while retaining anonymized order/financial ledger rows for tax/audit compliance.',
       },
     ],
   },
 
   discoveredFeatures: [
     {
-      id: 'df-webp-image-pipeline',
-      title: 'Automated WebP / Responsive Thumbnail Pipeline for Addis Ababa Mobile Data',
+      id: 'df-payment-logo-screenshot-trim',
+      title: 'Payment PNG Optimization & Unused Screenshot Removal (~840 KB PWA Precache Trim)',
       tier: 'Essential',
       priority: 'High',
       problemSolved:
-        'Shrinks 500-837 KB seed JPGs and newly uploaded admin product photos by ~75% before serving to mobile shoppers.',
+        'Eliminates 2 unreferenced PNG screenshots in public/ (290 KB) and shrinks oversized bank logos in src/assets/payments/ (797 KB led by 379 KB cbe.png) currently precached by Workbox.',
       whyBelikaNeedsIt:
-        'Cuts homepage image downloads from ~5-6 MB down to ~1 MB, dramatically boosting conversion on Ethio Telecom / Safaricom 3G & 4G plans.',
-      dependencies: 'src/assets/images/ conversion + optional client/server resize in InventoryUploadModule / serverMedia.ts',
+        'Cuts first-visit Service Worker download weight by ~30% (2,911 KiB -> ~2,070 KiB) for Ethiopian shoppers on mobile data.',
+      dependencies: 'public/belika_storefront_*.png cleanup, WebP/crisp SVG payment badges, vite.config.ts',
     },
     {
       id: 'df-scheduled-r2-backups',
@@ -603,15 +576,15 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       dependencies: 'serverBackup.ts + Supabase Storage S3 credentials + BELIKA_BACKUP_KEY secret',
     },
     {
-      id: 'df-telegram-receipt-bot',
-      title: 'Instant Telegram Ops Alert on Telebirr / CBE Receipt Uploads',
+      id: 'df-staffconsole-chunk-split',
+      title: 'Lazy Sub-Tab Splitting for StaffConsole (648 KB) & Monolith Extraction',
       tier: 'Recommended',
-      priority: 'High',
+      priority: 'Medium',
       problemSolved:
-        'Notifies branch staff immediately on Telegram when a customer submits bank transfer proof so orders ship faster.',
+        'Splits InventoryUploadModule (4,127 LOC), StoreSettingsModule (3,241 LOC), and OrdersInboxModule (2,338 LOC) into lazy routes to clear Vite’s 500 KB chunk warning.',
       whyBelikaNeedsIt:
-        'The backend integration is already built; live prod simply needs TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID configured in deployment Secrets.',
-      dependencies: 'serverNotify.ts + deployment environment secrets',
+        'Merchants and branch staff opening StaffConsole on phones download only the active tab instead of all admin modules at once.',
+      dependencies: 'src/components/StaffConsole.tsx + React.lazy tab imports',
     },
     {
       id: 'df-guest-sms-checkout',
@@ -625,62 +598,62 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       dependencies: 'POST /api/orders guest token support + rate-limited SMS gateway (e.g. AfroMessage / GeeZ SMS)',
     },
     {
-      id: 'df-wire-v25-panels',
-      title: 'Activate Built v2.5 Discovery Rail, Loyalty Points & Shared Wishlist UI',
-      tier: 'Recommended',
-      priority: 'Medium',
-      problemSolved:
-        'Unlocks repeat purchases and organic Telegram/WhatsApp word-of-mouth using code already written in the repo.',
-      whyBelikaNeedsIt:
-        'Both server/routes/v25CommerceRoutes.ts and the 3 React components already exist with minimal integration cost.',
-      dependencies: 'src/components/DiscoveryRailSection.tsx, CustomerLoyaltyPanel.tsx, SharedWishlistModal.tsx',
-    },
-    {
-      id: 'df-telegram-og-cards',
-      title: 'Rich Telegram / WhatsApp / TikTok Social Share Cards (OG Image + Product Meta)',
+      id: 'df-dynamic-product-og-i18n',
+      title: 'Per-Product Dynamic OpenGraph Previews & Bilingual Server Error Codes',
       tier: 'Optional',
       priority: 'Low',
       problemSolved:
-        'Displays a branded Belika banner, price in ETB, and description when store links are pasted in chat apps.',
+        'Serves product photo, ETB price, and title in Telegram/WhatsApp link previews for shared product URLs while translating checkout/auth server errors cleanly to Amharic.',
       whyBelikaNeedsIt:
-        'A huge share of Ethiopian boutique traffic arrives via Telegram channels and WhatsApp shares.',
-      dependencies: 'index.html og:image + public/og-cover.jpg + public/robots.txt & sitemap.xml',
+        'Boosts click-through on Telegram channel/DM product links and removes mixed EN/AM error banners during Amharic checkout.',
+      dependencies: 'server.ts HTML meta injection for ?product= + shared EN/AM error code dictionary',
+    },
+    {
+      id: 'df-browser-e2e-ci',
+      title: 'Automated 360px Mobile Browser E2E & React Component Smoke Suite',
+      tier: 'Recommended',
+      priority: 'Medium',
+      problemSolved:
+        'Catches mobile layout overflow, upload UI error rendering, and Amharic truncation regressions automatically before deploy.',
+      whyBelikaNeedsIt:
+        'Complements the 95/95 backend test suite with real Chromium viewport checks at 360px.',
+      dependencies: '@testing-library/react + Playwright + .github/workflows/ci.yml',
     },
   ],
 
   webVsExpoComparison: {
     summary:
-      'Architecture milestone COMPLETED on 2026-12-08: Web/Expo parity jumped from 84/100 to 98/100 after replacing the legacy 19,071 LOC native React Native app with a clean, purpose-built 897 LOC Expo SDK 58 WebView shell. Every storefront screen, checkout rail, bilingual label, customer profile flow, and Admin Studio panel now renders 1:1 from the live Web build automatically with zero UI drift.',
+      'Unified WebView architecture remains solid at 98/100 parity: Web (React 19 + Vite PWA) and Expo SDK 58 (expo/App.tsx: 954 LOC WebView shell) share 100% of storefront UI, Rewards, Shared Wishlist, Checkout, Profile, and Admin Studio screens automatically with zero UI drift.',
     sharedLogicAnalysis:
-      'There is now a single codebase (src/ + shared/belikaDomain.ts + server/) serving Chrome Web, installable PWA, Expo Go, and the EAS Android APK. The legacy expo/src/ directory, 13 duplicate product JPGs, and duplicate payment PNGs were deleted, keeping belika-expo-bundle.zip tiny and fast to extract in Termux.',
+      'Single UI + domain codebase (src/ + shared/belikaDomain.ts + server/) serves Chrome Web, installable PWA, Expo Go, and EAS Android APK builds simultaneously, keeping expo/ free of duplicated catalog logic or stale assets.',
     architectureRecommendation:
-      'Maintain the unified WebView shell permanently. Keep EXPO_PUBLIC_WEB_URL pointing to the public HTTPS production store (https://belikaonlinestore.ai.studio — verified HTTP 200 with no AI Studio login wall). Note that the Shared Preview URL (ais-pre-*.run.app) triggers an AI Studio cookie-check interstitial (HTTP 302), so always publish changes to production before testing final APKs. Only add native plugins later if APNs/FCM push notifications are needed via an EAS dev build.',
+      'Maintain the unified WebView shell permanently. Keep EXPO_PUBLIC_WEB_URL pointing to https://belikaonlinestore.ai.studio (verified HTTP 200 public with zero login wall), publish today’s v2.5.0 build so live APK/Expo Go shoppers receive the latest S3 & Audit updates, and clean unused public/ screenshots so both Web and WebView caches stay lean.',
     rows: [
       {
         area: 'Code Structure & Bundle Footprint',
-        webState: 'React 19 + Vite + Tailwind v4 SPA/PWA (src/ + shared/belikaDomain.ts).',
-        expoState: 'Clean 897 LOC WebView shell (expo/App.tsx) + 4 Belika logo assets; legacy expo/src/ removed (-96.6% LOC).',
+        webState: 'React 19 + Vite 8 + Tailwind v4 SPA/PWA (dist/ 9.1 MB; index-*.js 100.37 kB gz).',
+        expoState: 'Lean 954 LOC WebView shell (expo/App.tsx) + 4 Belika logo assets; 15/15 verify:expo checks passing.',
         parityStatus: 'Matched',
-        recommendation: 'Keep UI changes exclusively in src/ so Web, PWA, and Expo stay synchronized automatically.',
+        recommendation: 'Keep UI changes in src/ so Web, PWA, and Expo update together automatically.',
       },
       {
-        area: 'Storefront, Hero, Footer & Payment Badges',
-        webState: 'Full responsive boutique layout with Telebirr, CBE, Chapa, Awash, BoA, Dashen badges.',
+        area: 'Storefront, Rewards, Shared Wishlist & Checkout',
+        webState: 'Full responsive boutique layout, DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal, and Ethiopian payment badges.',
         expoState: 'Identical pixel-for-pixel rendering inside react-native-webview.',
         parityStatus: 'Matched',
-        recommendation: 'Re-publish v2.5.0 to belikaonlinestore.ai.studio whenever updating storefront visuals.',
+        recommendation: 'Republish current workspace build to belikaonlinestore.ai.studio so live mobile users get today’s updates.',
       },
       {
         area: 'Expo Go Stability (Android SDK 58)',
-        webState: 'N/A (runs in Chrome / PWA).',
+        webState: 'N/A (Chrome / Safari / PWA).',
         expoState: 'Dropped expo-notifications and 5 unused native modules — permanently resolved ExpoTopicSubscriptionModule crash.',
         parityStatus: 'Matched',
         recommendation: 'Run `npx expo install react-native-webview react-native-safe-area-context` once per fresh Termux install.',
       },
       {
         area: 'Live URL & Error Recovery',
-        webState: 'Direct HTTPS origin + OfflineIndicator banner.',
-        expoState: 'Defaults to https://belikaonlinestore.ai.studio (verified HTTP 200, no login wall) + AsyncStorage server switcher on bilingual EN/AM error screen + clean <WebView key> remount + Android BackHandler.',
+        webState: 'Direct HTTPS origin + bilingual EN/AM OfflineIndicator.',
+        expoState: 'Defaults to https://belikaonlinestore.ai.studio (verified HTTP 200, no login wall) + AsyncStorage server switcher on bilingual EN/AM error screen + Android BackHandler.',
         parityStatus: 'Matched',
         recommendation: 'Use HTTPS for release APKs; plain http:// LAN URLs are for Expo Go dev testing only.',
       },
@@ -693,17 +666,17 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       },
       {
         area: 'Camera Search, Receipt Upload & GPS Pin-Drop',
-        webState: 'Embedded Google Maps pin-drop + file/camera input + Gemini 4 Flash search.',
+        webState: 'Embedded Google Maps pin-drop + file/camera input + Gemini 2.5 Flash visual search.',
         expoState: 'Same interactive map & camera flows via allowFileAccess, geolocationEnabled, mediaCapturePermissionGrantType, plus Android CAMERA/READ_MEDIA_IMAGES/READ_EXTERNAL_STORAGE/LOCATION permissions & iOS Info.plist.',
         parityStatus: 'Matched',
         recommendation: 'Test photo picker, camera capture, and GPS prompt on a physical Android device.',
       },
       {
         area: 'Customer Profile, Returns & Admin Studio',
-        webState: 'Full CustomerProfileHub, Returns queue, Walk-In POS + offline queue, Analytics, Encrypted Backups & Audit Center.',
+        webState: 'Full CustomerProfileHub, Returns queue, Walk-In POS + offline queue, Analytics, Encrypted Backups & bilingual Audit Center.',
         expoState: '100% identical access inside WebView including offline POS queue (IndexedDB/localStorage) and backup panel.',
         parityStatus: 'Matched',
-        recommendation: 'Optimize StaffConsole chunk splitting so staff screens load quickly over mobile data.',
+        recommendation: 'Lazy-split StaffConsole sub-tabs so staff screens load faster over 3G/4G.',
       },
       {
         area: 'Native Push Notifications (APNs / FCM)',
@@ -717,81 +690,59 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
 
   technicalFindings: [
     {
-      id: 'tf-prod-stale-and-r2',
-      category: 'Testing & Release',
-      severity: 'Critical',
-      title: 'Live production URL should be republished to v2.5.0 (with optional Telegram alerts)',
-      location: 'https://belikaonlinestore.ai.studio/api/health',
-      rootCause:
-        'Live production needs publishing of the latest v2.5.0 build (Supabase Storage S3 eu-west-1 endpoint, transparent Belika launcher icons, and login UX); Telegram alerts remain optional (telegramConfigured=false).',
-      remediation:
-        'Publish the current hardened v2.5.0 build, verify all 5 Supabase Storage S3 (R2_*) keys stay present in production Secrets, and optionally add Telegram bot credentials.',
-    },
-    {
-      id: 'tf-resolved-batch-v25',
-      category: 'Security & Auth',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Audit Items #1, #3, #4, #7, and #8 completed & regression-tested',
-      location: 'server.ts, serverDb.ts, serverMedia.ts, src/App.tsx, public/assets/aistudio/ (deleted)',
-      rootCause:
-        'Previously open items: 23 MB debug screenshots in public/assets/aistudio/, inline SVG-permitting receipts, cookieToken echo + sessionStorage mirror + missing-Origin gap, POS ignoring 2-hour holds, and cross-bank/separator-variant duplicate payment references.',
-      remediation:
-        'RESOLVED: Deleted public/assets/aistudio/ & dist/assets/aistudio/; restricted paymentProofImage strictly to JPEG/PNG/WebP with magic-byte checks stored via BelikaMediaStore/R2 behind authenticated /uploads/receipts/; removed cookieToken from /api/auth/me and sessionStorage persistence; enforced Origin OR X-Requested-With on all cookie mutations; subtracted 2-hour soft holds inside recordShopSale(); added canonical cross-bank duplicate paymentReference checks.',
-    },
-    {
-      id: 'tf-raw-jpg-payload',
+      id: 'tf-workbox-unused-screenshots-payment-pngs',
       category: 'Performance & Offline',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Item #5 — 13 product/hero JPGs converted to WebP (8.8 MB -> 795 KB) & Workbox cleaned',
-      location: 'src/assets/images/*.webp, src/data/belikaCatalog.ts, serverCatalogSeed.ts, vite.config.ts, server.ts (/catalog-images)',
+      severity: 'Medium',
+      title: 'Unused public/ debug screenshots (290 KB) & large payment PNGs (797 KB) included in Workbox precache',
+      location: 'public/belika_storefront_360px.png (141 KB), public/belika_storefront_fullpage.png (149 KB), src/assets/payments/ (cbe.png 379 KB), vite.config.ts',
       rootCause:
-        'Previously 13 uncompressed JPGs (500-837 KB each, 8.8 MB total) plus unbundled dist/src/assets/** copies inflated mobile downloads and caused duplicate Workbox precache entries.',
+        'Workbox globPatterns (**/*.{js,css,html,ico,png,svg,woff,woff2}) precaches every PNG in public/ and built src/assets/payments/, pushing precache payload to 2,911.02 KiB (43 entries) and total dist/ to 9.1 MB.',
       remediation:
-        'RESOLVED: Converted all 13 seed product/hero JPGs to WebP (21.6-94.8 KB each, 795 KB total, -91%), updated all code imports, added automatic /catalog-images/*.jpg -> .webp fallback with 30-day cache headers for legacy DB rows, and excluded src/assets/** and og-cover.jpg from Workbox precache.',
+        'Delete unreferenced public/belika_storefront_*.png files and compress payment logos to optimized WebP/SVG (<25 KB each).',
     },
     {
-      id: 'tf-eager-js-bundle',
-      category: 'Performance & Offline',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Item #6 — Heavy secondary modals lazy-loaded (-64% raw / -54% gz) & StaffConsole excluded from shopper SW',
-      location: 'src/App.tsx, src/components/WaitlistContext.tsx, AccountAndSupportModals.tsx, CheckoutView.tsx, StoreSettingsModule.tsx, vite.config.ts',
-      rootCause:
-        'Previously index-*.js loaded 1,087 KB raw (205.6 KB gz) eagerly along with vendor-maps, and Workbox precached StaffConsole on every regular customer device.',
-      remediation:
-        'RESOLVED: Lazy-loaded CheckoutView (55.6 KB), CustomerProfileHub (117.3 KB), ProductDetailModal (74.8 KB), AccountAndSupportModals (79.7 KB, guarded by open flags), WaitlistManager (29.5 KB via extracted WaitlistContext), and DeliveryAddressMap (24.5 KB + 79.8 KB vendor-maps). Eager index-*.js fell to 389.7 KB raw (94.8 KB gz). Added **/StaffConsole*.js to workbox.globIgnores while preserving background prefetch solely for authenticated staff/owner accounts.',
-    },
-    {
-      id: 'tf-global-body-limit-csp',
-      category: 'Security & Auth',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Item #10 — Default express.json lowered to 1 MB & dead TensorFlow CSP entries removed',
-      location: 'server.ts (CSP_HEADER_VALUE & route-scoped express.json parsers)',
-      rootCause:
-        'Previously a 15 MB JSON body limit applied globally across all 150 routes and CSP retained unused tfhub.dev, *.kaggle.com, and wasm-unsafe-eval entries.',
-      remediation:
-        'RESOLVED: Lowered global express.json limit from 15 MB to 1 MB (returning HTTP 413 for >1 MB payloads on standard routes like /api/auth/login), preserving 12-15 MB strictly on upload/AI/bulk-catalog/receipt/avatar/backup-verify routes. Removed tfhub.dev, *.kaggle.com, and wasm-unsafe-eval from CSP.',
-    },
-    {
-      id: 'tf-api-cache-inmemory-slice',
-      category: 'Performance & Offline',
-      severity: 'Low',
-      title: '[RESOLVED 2026-12-08] Item #9 — Invalidated catalog cache (ETag/304), SQL order pagination & single-product upsert',
-      location: 'serverDb.ts, server.ts, server/routes/catalogRoutes.ts, server/routes/v25CommerceRoutes.ts, src/App.tsx',
-      rootCause:
-        'Previously public catalog GET routes reloaded tables with no ETag/Cache-Control, branch/customer GET /api/orders sliced arrays in memory, and Web admin edits used bulk PUT /api/admin/products.',
-      remediation:
-        'RESOLVED: Added db.catalogVersion/categoriesVersion/ordersVersion invalidation counters, cached getCatalogForServer(), wrapped GET /api/products, /api/categories, and /api/discovery/feed with ETag + 304 Not Modified + Cache-Control, moved branch & customer order pagination to parameterized SQL LIMIT ? OFFSET ?, and switched single-product Web admin edits/stock adjustments to POST /api/admin/products/upsert.',
-    },
-    {
-      id: 'tf-monoliths-dead-components',
+      id: 'tf-staffconsole-chunk-size',
       category: 'Architecture & Maintainability',
       severity: 'Medium',
-      title: 'Large core files remain (src/App.tsx 6,153 LOC) + 3 unreferenced v2.5 UI components',
-      location: 'src/App.tsx (6,153), serverDb.ts (4,453), server.ts (4,431), CustomerLoyaltyPanel/DiscoveryRailSection/SharedWishlistModal',
+      title: 'StaffConsole-*.js builds to 648.05 kB (above Vite 500 KB chunk limit) alongside 5 >3.5k LOC modules',
+      location: 'src/components/StaffConsole.tsx (1,229), InventoryUploadModule.tsx (4,127), StoreSettingsModule.tsx (3,241), src/App.tsx (6,665), server.ts (6,050), serverDb.ts (5,343)',
       rootCause:
-        'Expo was cleanly simplified to 897 LOC (-96.6%), but Web root state and server auth/order/payment handlers remain large. Three v2.5 components have zero imports in src/.',
+        'StaffConsole statically imports InventoryUploadModule, StoreSettingsModule, OrdersInboxModule, and AdminDashboardModule into a single chunk.',
       remediation:
-        'Wire or delete the 3 unreferenced v2.5 components, extract auth/orders/payments routes from server.ts into server/routes/, and split state hooks from src/App.tsx incrementally.',
+        'Convert heavy StaffConsole admin tabs to React.lazy() and incrementally extract routes/hooks out of server.ts and src/App.tsx.',
+    },
+    {
+      id: 'tf-supabase-s3-upload-remediated',
+      category: 'Data Integrity & Checkout',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-13] Supabase Storage S3 auto-endpoint derivation & HTTP 502 error handling on photo upload',
+      location: 'serverMedia.ts, server.ts, server/routes/catalogRoutes.ts, .env.example, InventoryUploadModule.tsx',
+      rootCause:
+        'Omitting R2_ENDPOINT with Supabase S3 keys previously threw unhandled fetch failed TypeErrors, while S3 secrets risked entering Supabase REST backup headers and Upload Studio swallowed server diagnostic error strings.',
+      remediation:
+        'RESOLVED: Added extractSupabaseProjectRef() S3 endpoint auto-derivation, gated REST backup credentials strictly to JWT service_role keys, wrapped all remote storage fetches in RemoteStorageError try/catch returning HTTP 502 JSON, and surfaced exact backend errors in InventoryUploadModule.',
+    },
+    {
+      id: 'tf-v25-wiring-carenotes-remediated',
+      category: 'Architecture & Maintainability',
+      severity: 'Low',
+      title: '[RESOLVED 2026-12-13] Care Instructions field separation, v2.5 panel wiring & Audit Center localization',
+      location: 'EditProductModal.tsx, InventoryUploadModule.tsx, src/App.tsx, CustomerProfileHub.tsx, OfflineIndicator.tsx, ProjectAuditCenterModule.tsx',
+      rootCause:
+        'Description & Care Instructions shared a collapsed input, 3 v2.5 panels remained unmounted, OfflineIndicator was English-only, and ProjectAuditCenterModule tabs/headings lacked Amharic labels.',
+      remediation:
+        'RESOLVED: Split Product Description vs Care Instructions inputs cleanly, wired DiscoveryRailSection + SharedWishlistModal + CustomerLoyaltyPanel + OrderTimelineWidget, localized OfflineIndicator and ProjectAuditCenterModule tabs/filters/headings in EN/AM, and added regression tests #8 & #9.',
+    },
+    {
+      id: 'tf-security-auth-baseline',
+      category: 'Security & Auth',
+      severity: 'Low',
+      title: '[VERIFIED 2026-12-13] Security audit clean across 160 endpoints, 32 SQLite tables & CSP',
+      location: 'server.ts, serverDb.ts, serverMedia.ts, server/routes/*, shared/',
+      rootCause:
+        'Full scan verified 0 dangerouslySetInnerHTML/eval/new Function usages, parameterized SQL across all tables, 1 MB default JSON limit, raster-only receipt magic-byte enforcement, strict Origin/X-Requested-With CSRF check, and branch RBAC across categories/orders/POs/transfers.',
+      remediation:
+        'Keep existing regression assertions in tests/api.test.ts and tests/auditFixes.test.ts green on every release.',
     },
     {
       id: 'tf-build-time-dep-audit',
@@ -800,174 +751,160 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       title: '4 moderate build-time advisories in Workbox glob/minimatch (0 runtime vulnerabilities)',
       location: 'bun.lock (vite-plugin-pwa -> workbox-build -> glob@11.1.0, minimatch@10.2.6 / 5.1.9)',
       rootCause:
-        'Transitive build dependencies inside vite-plugin-pwa/workbox-build pin older glob and minimatch versions; these packages do not execute in the production server or browser runtime.',
+        'Transitive build tooling dependencies inside vite-plugin-pwa/workbox-build pin older glob and minimatch versions; neither package ships or executes in browser or server runtime.',
       remediation:
-        'Upgrade vite-plugin-pwa when an upstream release updates workbox-build past glob 13.0.7 and minimatch 11.0.8.',
+        'Upgrade vite-plugin-pwa once an upstream release bumps workbox-build past glob 13.0.7 and minimatch 11.0.8.',
     },
     {
-      id: 'tf-expo-preview-interstitial',
+      id: 'tf-expo-preview-vs-prod',
       category: 'Testing & Release',
       severity: 'Low',
-      title: 'Shared preview URL triggers cookie-check redirect; production URL is verified direct public',
-      location: 'expo/App.tsx (PRODUCTION_URL vs SHARED_PREVIEW_URL)',
+      title: 'Live prod verified direct HTTP 200 with all integrations active; shared preview uses cookie interstitial',
+      location: 'https://belikaonlinestore.ai.studio/api/health, expo/App.tsx',
       rootCause:
-        'Verified via curl: https://belikaonlinestore.ai.studio returns HTTP 200 directly with Belika HTML, while https://ais-pre-*.run.app returns HTTP 302 to /__cookie_check.html.',
+        'Verified via curl on 2026-12-13: https://belikaonlinestore.ai.studio serves HTTP 200 directly with gemini-2.5-flash, Maps, Email, Telegram, Chapa + webhook, and Supabase Storage S3 active, while ais-pre-*.run.app triggers a 302 cookie check.',
       remediation:
-        'Keep https://belikaonlinestore.ai.studio as expo/App.tsx default for Expo Go and APK builds; only use Shared/Dev preview presets or local LAN for internal developer testing.',
+        'Keep https://belikaonlinestore.ai.studio as expo/App.tsx default and republish workspace updates after audit verification.',
     },
   ],
 
   upgradeRoadmap: [
     {
       phaseNumber: 1,
-      title: 'Production v2.5.0 Publish & Secrets (Item #1 Cleanup COMPLETED)',
-      priority: 'Critical',
+      title: 'Republish Hardened v2.5.0 Build & Verify Production Secrets',
+      priority: 'High',
       layers: ['Web', 'Backend', 'Expo', 'QA/DevOps'],
       objective:
-        'Publish the cleaned, hardened v2.5.0 build to belikaonlinestore.ai.studio so Expo WebView and Chrome shoppers run the latest release. (Item #1: 29 debug screenshots / 23 MB already deleted from public/assets/aistudio/ and dist/.)',
+        'Publish today’s verified build (Supabase Storage S3 fixes, Description/Care split, wired v2.5 panels, bilingual Audit Center) so live https://belikaonlinestore.ai.studio and Expo WebView match workspace HEAD.',
       problemsSolved: [
-        '[DONE] Deleted 29 unreferenced Termux/Expo debug screenshots (23 MB) from public/assets/aistudio/, shrinking dist/assets/ from 35 MB to ~12 MB.',
-        'Deploys hardened v2.5.0 to live production (https://belikaonlinestore.ai.studio) with verified /api/health version="2.5.0".',
-        'Confirms BELIKA_BACKUP_KEY, Supabase Storage S3 media keys, and optional Telegram bot secrets in production environment.',
+        '[DONE] Resolved Supabase S3 upload crashes (HTTP 502 error propagation), Description/Care split, v2.5 UI wiring, and Audit Center EN/AM localization.',
+        'Deploys latest v2.5.0 build to belikaonlinestore.ai.studio.',
+        'Confirms BELIKA_BACKUP_KEY alongside existing Supabase S3, Telegram, Chapa, Maps, Email, and Gemini keys.',
       ],
-      affectedModules: ['serverMedia.ts', 'serverBackup.ts', '.env.example'],
-      dependencies: 'None — Item #1 already complete and verified.',
+      affectedModules: ['serverMedia.ts', 'EditProductModal.tsx', 'InventoryUploadModule.tsx', 'ProjectAuditCenterModule.tsx', 'shared/belikaAuditReport.ts'],
+      dependencies: 'None — all workspace code changes verified.',
       risksAndCompatibility: 'Zero breaking UI or API changes.',
       acceptanceCriteria: [
-        '[DONE] dist/assets/aistudio/ is absent after npm run build.',
-        'https://belikaonlinestore.ai.studio/api/health returns ok=true, version="2.5.0", r2MediaConfigured=true.',
-        'Expo WebView opens the live v2.5.0 storefront with zero login wall.',
+        '[DONE] npx vitest run passes 95/95 specs and npm run verify:expo passes 15/15.',
+        'https://belikaonlinestore.ai.studio/api/health returns ok=true, version="2.5.0", r2MediaConfigured=true, telegramConfigured=true.',
+        'Expo WebView opens the updated v2.5.0 storefront cleanly.',
       ],
     },
     {
       phaseNumber: 2,
-      title: 'Security & Auth Hardening [COMPLETED — Items #3, #4 & #10]',
-      priority: 'Low',
-      layers: ['Backend', 'Web'],
+      title: 'Asset & Workbox Precache Optimization (~840 KB Mobile Data Trim)',
+      priority: 'High',
+      layers: ['Web', 'Shared'],
       objective:
-        'All security & auth hardening items completed on 2026-12-08 (Items #3, #4, and #10).',
+        'Remove 290 KB of unreferenced PNG screenshots from public/ and compress 797 KB of payment logos so PWA install precache shrinks by ~30% on Ethiopian 3G/4G networks.',
       problemsSolved: [
-        '[DONE] Restricted paymentProofImage strictly to JPEG/PNG/WebP with magic-byte checks (blocking SVG/GIF with HTTP 400) and offloaded receipts from SQLite to protected BelikaMediaStore/R2 storage (/uploads/receipts/).',
-        '[DONE] Stopped echoing HttpOnly cookieToken in GET /api/auth/me and removed belika_session_token_v1 from window.sessionStorage.',
-        '[DONE] Required matching Origin OR X-Requested-With on all cookie-authenticated mutations even when Origin is absent.',
-        '[DONE] Lowered default express.json body limit from 15 MB to 1 MB (keeping 12-15 MB strictly on upload/AI/bulk catalog/receipt/avatar routes) and removed dead tfhub.dev, *.kaggle.com, and wasm-unsafe-eval from CSP.',
+        'Deletes unused public/belika_storefront_360px.png (141 KB) and public/belika_storefront_fullpage.png (149 KB).',
+        'Converts oversized payment PNGs (cbe.png 379 KB, dashen.png 132 KB, telebirr.png 109 KB) to compact WebP or inline SVG.',
       ],
-      affectedModules: ['server.ts', 'serverMedia.ts', 'src/App.tsx', 'tests/api.test.ts'],
-      dependencies: 'None — complete.',
-      risksAndCompatibility: 'Historical orders with inline raster base64 paymentProofImage remain fully readable.',
+      affectedModules: ['public/', 'src/assets/payments/', 'src/components/PaymentLogoBadge.tsx', 'vite.config.ts'],
+      dependencies: 'Phase 1.',
+      risksAndCompatibility: 'Verify payment badges render crisply across CheckoutView and StorefrontFooter on 360px phones.',
       acceptanceCriteria: [
-        '[DONE] POST /api/orders and /api/payments/manual-verify reject data:image/svg+xml with HTTP 400.',
-        '[DONE] window.sessionStorage stores no session token during normal Web login.',
-        '[DONE] Cookie-based mutation without Origin or X-Requested-With returns HTTP 401.',
-        '[DONE] Oversized >1 MB payloads to /api/auth/login return HTTP 413.',
+        'dist/ contains zero unreferenced debug screenshots.',
+        'Workbox precache total drops below 2,200 KiB (<41 entries) while keeping offline caching intact.',
       ],
     },
     {
       phaseNumber: 3,
-      title: 'Addis Ababa 3G/4G Mobile Performance & Data Savings [COMPLETED — Items #5, #6 & #9]',
-      priority: 'Low',
+      title: 'StaffConsole Lazy Tab Splitting & Monolith Decomposition',
+      priority: 'Medium',
       layers: ['Web', 'Backend'],
       objective:
-        'Completed on 2026-12-08: cut image payload by 91% and initial eager JS by 64% raw / 54% gzip for budget Android phones and Expo WebView.',
+        'Eliminate Vite’s 648.05 kB chunk warning on StaffConsole and incrementally split large root modules for faster builds and safer maintenance.',
       problemsSolved: [
-        '[DONE] Converted 13 seed hero/product JPGs (8.8 MB total) to optimized WebP (795 KB total, -91%) with legacy /catalog-images/*.jpg -> .webp fallback.',
-        '[DONE] Lazy-loaded CheckoutView (55.6 KB), CustomerProfileHub (117.3 KB), ProductDetailModal (74.8 KB), AccountAndSupportModals (79.7 KB), WaitlistManager (29.5 KB), and DeliveryAddressMap (24.5 KB + 79.8 KB vendor-maps).',
-        '[DONE] Excluded StaffConsole-*.js (618.6 KB), duplicate src/assets/** files, and og-cover.jpg from customer Workbox precache.',
-        '[DONE] Added invalidated catalog cache + ETag/304/Cache-Control on public catalog GET routes and migrated Web single-product admin edits to POST /api/admin/products/upsert.',
+        'Converts InventoryUploadModule (4,127 LOC), StoreSettingsModule (3,241 LOC), OrdersInboxModule (2,338 LOC), and AdminDashboardModule (2,337 LOC) into lazy-loaded StaffConsole tabs.',
+        'Extracts auth, order, and payment routes out of server.ts (6,050 LOC) into server/routes/*.',
+        'Moves cart/filter hooks out of src/App.tsx (6,665 LOC) and table queries out of serverDb.ts (5,343 LOC).',
       ],
-      affectedModules: ['src/assets/images/', 'src/App.tsx', 'src/components/WaitlistContext.tsx', 'vite.config.ts', 'server/routes/catalogRoutes.ts', 'server/routes/v25CommerceRoutes.ts'],
-      dependencies: 'None — complete.',
-      risksAndCompatibility: 'StaffConsole instant prefetch remains active strictly for authenticated Owner/Staff sessions; Workbox runtime caching continues working offline.',
+      affectedModules: ['src/components/StaffConsole.tsx', 'src/App.tsx', 'server.ts', 'serverDb.ts'],
+      dependencies: 'Existing 95-spec backend regression suite.',
+      risksAndCompatibility: 'Keep StaffConsole tab transitions smooth behind a lightweight Suspense skeleton.',
       acceptanceCriteria: [
-        '[DONE] Initial shopper index-*.js gzip size dropped 53.9% (205.6 KB -> 94.8 KB gz) and vendor-maps loads lazily.',
-        '[DONE] All 13 seed images total 795 KB (< 1.5 MB target, down from 8.8 MB).',
-        '[DONE] dist/sw.js precache contains 0 src/assets/** duplicates and excludes StaffConsole-*.js.',
-        '[DONE] Single product save & stock adjustment on Web send POST /api/admin/products/upsert.',
+        'vite build completes with 0 chunk size warnings >500 KB.',
+        'No single runtime source file exceeds ~3,000 LOC.',
       ],
     },
     {
       phaseNumber: 4,
-      title: 'Inventory Consistency, Duplicate Receipt Guard & SQL Pagination (Items #7, #8 & #9 COMPLETED)',
+      title: 'Automated Nightly AES-256-GCM Backups to Supabase Storage S3',
       priority: 'Medium',
-      layers: ['Database', 'Backend', 'Web'],
+      layers: ['Database', 'Backend', 'QA/DevOps'],
       objective:
-        'Add optional nightly off-server S3 backup automation now that walk-in POS soft stock holds (#7), duplicate payment reference checks (#8), and SQL order pagination (#9) are complete.',
+        'Automate daily off-server encrypted backups so order, customer, and inventory history never depends solely on manual Owner snapshots.',
       problemsSolved: [
-        '[DONE] Walk-in POS recordShopSale() subtracts active 2-hour online order soft stock holds inside BEGIN IMMEDIATE and blocks overselling with HTTP 409.',
-        '[DONE] Enforced canonical cross-bank duplicate paymentReference detection across Telebirr, CBE, Awash, BoA, and Dashen.',
-        '[DONE] Moved branch-scoped merchant & customer GET /api/orders pagination into parameterized SQL WHERE ... LIMIT ? OFFSET ?.',
-        'Remaining: Add optional scheduled daily encrypted SQLite backup job uploading snapshots to Supabase Storage S3.',
+        'Adds scheduled daily WAL checkpoint + AES-256-GCM snapshot creation via serverBackup.ts.',
+        'Uploads verified .sqlite.enc archives to Supabase Storage S3 (while keeping BELIKA_BACKUP_KEY off-cloud).',
       ],
-      affectedModules: ['serverDb.ts', 'server.ts', 'serverBackup.ts', 'server/routes/posAndCatalogExtrasRoutes.ts'],
-      dependencies: 'Phase 1 (Supabase S3 credentials for automated backup upload).',
-      risksAndCompatibility: 'Purely additive query/validation changes; zero breaking changes to existing orders or POS offline queue.',
+      affectedModules: ['serverBackup.ts', 'serverMedia.ts', 'server/routes/adminOpsRoutes.ts'],
+      dependencies: 'Supabase Storage S3 credentials + BELIKA_BACKUP_KEY secret.',
+      risksAndCompatibility: 'Keep backup frequency bounded to once daily to stay well inside free-tier storage quotas.',
       acceptanceCriteria: [
-        '[DONE] Walk-in POS returns HTTP 409 when attempting to sell a unit reserved by an active 2-hour pending online order.',
-        '[DONE] Reusing a Telebirr/CBE/Awash/BoA/Dashen reference (including case/hyphen variants or cross-bank) returns HTTP 409.',
-        '[DONE] Branch & customer GET /api/orders paginate accurately via SQL LIMIT/OFFSET.',
-        'Nightly AES-256-GCM snapshot passes serverBackup verify check across all 32 tables.',
+        'Automated snapshot creates and verifies all 32 tables with serverBackup verify.',
+        'Encrypted snapshot file appears in private backup bucket/prefix while key remains server-local.',
       ],
     },
     {
       phaseNumber: 5,
-      title: 'Ethiopian Customer Conversion, SEO (Item #11 COMPLETED) & v2.5 Feature Activation',
+      title: 'Automated 360px Mobile Browser E2E & React Component Test Suite',
       priority: 'Medium',
-      layers: ['Web', 'Backend', 'Shared'],
+      layers: ['Web', 'QA/DevOps'],
       objective:
-        'SEO & Telegram/WhatsApp social share cards completed (Item #11); optional follow-ups remain for wiring v2.5 components, Amharic polish, and Guest Checkout.',
+        'Protect mobile storefront checkout, upload error display, and Amharic layout wrapping with automated browser and component runners in CI.',
       problemsSolved: [
-        '[DONE] Added 1200x630 branded public/og-cover.jpg (72 KB), canonical URL, ClothingStore JSON-LD schema, public/robots.txt, and public/sitemap.xml.',
-        'Remaining: Wire or clean up the 3 unused v2.5 components (DiscoveryRailSection, CustomerLoyaltyPanel, SharedWishlistModal).',
-        'Remaining: Localize OfflineIndicator.tsx, key server error codes, and Audit Center labels into Amharic.',
-        'Remaining: Optionally introduce Guest Checkout and local +251 SMS OTP support.',
+        'Adds Vitest + React Testing Library specs for CheckoutView, CustomerProfileHub, EditProductModal, and InventoryUploadModule.',
+        'Adds Playwright 360px checkout, visual search modal, and bilingual EN/AM smoke tests to .github/workflows/ci.yml.',
       ],
-      affectedModules: ['index.html', 'public/', 'src/App.tsx', 'src/components/OfflineIndicator.tsx', 'src/components/CustomerProfileHub.tsx'],
-      dependencies: 'Phase 3 (complete).',
-      risksAndCompatibility: 'Keep 360px phone layout uncluttered and test both English and Amharic string wrapping.',
+      affectedModules: ['tests/', 'package.json', '.github/workflows/ci.yml'],
+      dependencies: 'None.',
+      risksAndCompatibility: 'Use headless Chromium in CI with deterministic SQLite seed isolation.',
       acceptanceCriteria: [
-        '[DONE] index.html has 1200x630 og:image, canonical URL, Twitter Card tags, and ClothingStore JSON-LD.',
-        '[DONE] public/robots.txt and public/sitemap.xml ship in dist/ root.',
-        'Zero unreferenced components remain in src/components/.',
+        'GitHub Actions runs Vitest API + React component tests + Playwright 360px smoke checks on every push.',
+        'Zero horizontal overflow at 360px width across Storefront, PDP, and Checkout.',
       ],
     },
     {
       phaseNumber: 6,
-      title: 'Monolith Refactoring & Frontend / Mobile E2E Testing',
+      title: 'Ethiopian Checkout Conversion: Guest Checkout + +251 Phone SMS OTP',
       priority: 'Low',
-      layers: ['Web', 'Backend', 'QA/DevOps'],
+      layers: ['Backend', 'Web', 'Shared'],
       objective:
-        'Improve long-term engineering speed and add automated 360px visual/interactive regression protection.',
+        'Let phone-first Ethiopian shoppers complete orders via SMS OTP or tokenized guest tracking without mandatory email verification.',
       problemsSolved: [
-        'Splits inline auth, orders, and payments routes from server.ts (4,431 LOC) into server/routes/*.',
-        'Extracts custom state hooks from src/App.tsx (6,153 LOC) and query slices from serverDb.ts (4,453 LOC).',
-        'Adds Vitest + React Testing Library specs and Playwright 360px phone smoke tests in CI.',
-        'Upgrades vite-plugin-pwa once upstream resolves the 4 moderate build-time glob/minimatch advisories.',
+        'Adds optional guest checkout flow backed by high-entropy order tracking tokens.',
+        'Supports +251 9x/7x SMS OTP login/checkout alongside existing Email OTP.',
+        'Maps backend validation error codes cleanly to Amharic UI messages.',
       ],
-      affectedModules: ['server.ts', 'serverDb.ts', 'src/App.tsx', 'tests/', '.github/workflows/ci.yml'],
-      dependencies: 'Phases 1-5.',
-      risksAndCompatibility: 'Refactor incrementally behind the existing 43-spec backend test suite with zero behavior changes.',
+      affectedModules: ['server.ts', 'src/components/CheckoutView.tsx', 'shared/belikaDomain.ts'],
+      dependencies: 'Local SMS gateway credentials (e.g. AfroMessage / GeeZ SMS).',
+      risksAndCompatibility: 'Enforce strict per-IP and per-phone rate limits to prevent SMS quota abuse.',
       acceptanceCriteria: [
-        'CI runs backend tests, RTL component tests, and Playwright 360px checkout smoke test.',
-        'No single runtime source file exceeds ~3,000 LOC.',
-        'bun audit reports 0 moderate/high advisories.',
+        'Guest orders require valid payment/delivery inputs and return a scoped tracking link.',
+        'Amharic checkout displays localized validation errors with zero English fallback strings.',
       ],
     },
     {
       phaseNumber: 7,
-      title: 'Optional Native Push Notifications Bridge (EAS Dev Build)',
+      title: 'Completed Foundation Milestones & Optional Future Native Push / Dependency Updates',
       priority: 'Low',
-      layers: ['Expo', 'Backend', 'Web'],
+      layers: ['Web', 'Backend', 'Expo', 'QA/DevOps'],
       objective:
-        'Restore optional native Android/iOS push alerts without re-introducing Expo Go crashes.',
+        'Maintain dependency hygiene (workbox-build advisories) and keep optional native push or per-product SSR OG previews gated until needed.',
       problemsSolved: [
-        'Re-enables order status & delivery alerts via FCM/APNs inside standalone EAS builds (plus optional Web Push VAPID for PWA).',
+        '[DONE] Closed all security/auth hardening items (raster receipts, HttpOnly cookie isolation, CSRF Origin/X-Requested-With, 1 MB JSON floor, strict CSP, S3-vs-JWT isolation, POS 2-hour holds, cross-bank payment reference checks).',
+        '[DONE] Shipped 36 WebP catalog assets, modal lazy-splitting, ETag/304 catalog cache, SQL pagination, single-product upsert, OG card/JSON-LD/robots/sitemap, and bilingual Audit Center.',
+        'Tracks upstream vite-plugin-pwa release for the 4 moderate build-time glob/minimatch advisories plus optional EAS native push and dynamic ?product= OG meta.',
       ],
-      affectedModules: ['expo/App.tsx', 'expo/app.json', 'serverNotify.ts'],
-      dependencies: 'Standalone EAS build setup (kept out of Expo Go).',
-      risksAndCompatibility: 'Only pursue after APK rollout if email/Telegram + in-app notifications are insufficient.',
+      affectedModules: ['package.json', 'bun.lock', 'expo/App.tsx', 'server.ts'],
+      dependencies: 'Upstream vite-plugin-pwa update; optional standalone EAS build.',
+      risksAndCompatibility: 'Keep expo/ free of Expo Go incompatible native modules.',
       acceptanceCriteria: [
-        'Expo Go continues launching with 0 native module crashes.',
-        'Standalone Android APK receives order-confirmed and out-for-delivery notifications.',
+        'bun audit reports 0 moderate/high advisories once upstream vite-plugin-pwa updates.',
+        'Expo Go continues launching cleanly with 0 native module errors.',
       ],
     },
   ],
@@ -975,29 +912,29 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   testResultsAndLimitations: {
     verifiedCommands: [
       {
-        command: 'npm test (vitest run — full 52-spec backend & backup suite)',
-        result: 'Passed (52/52 specs, 0 failures)',
-        scope: '42 specs in tests/api.test.ts (auth, HttpOnly cookie isolation & missing-Origin guard, RBAC, promo rules, delivery PIN, returns & restock, synced preferences, active sessions, branch delivery pricing, 2-hour soft stock holds across online + walk-in POS, raster-only authenticated receipt storage, cross-bank duplicate paymentReference rejection, WebP fallback, ETag/304 cache invalidation, SQL order pagination, 1 MB JSON body limit, CSP cleanup, SEO assets, encrypted backup API, Chapa webhooks, Expo WebView ZIP export, Audit Center v2.5.0, Maps proxy rate limits, media uploads) + 10 specs in tests/backup.test.ts.',
+        command: 'npx vitest run (full 95-spec backend, upload storage & backup suite)',
+        result: 'Passed (95/95 specs, 0 failures across 5 files)',
+        scope: '52 specs in tests/api.test.ts + 10 specs in tests/backup.test.ts + 9 specs in tests/auditFixes.test.ts + 13 specs in tests/telegramCaption.test.ts + 11 specs in tests/aiDepartment.test.ts.',
       },
       {
         command: 'npm run lint (tsc --noEmit) & npm run build (vite build)',
-        result: 'Passed with 0 errors',
-        scope: 'TypeScript check across Web, Backend, and Shared + Workbox PWA build (index 389.7 KB / 94.8 KB gz down from 1,087 KB / 205.6 KB gz; lazy chunks: CustomerProfileHub 117.3 KB, AccountAndSupportModals 79.7 KB, vendor-maps 79.8 KB, ProductDetailModal 74.8 KB, CheckoutView 55.6 KB, WaitlistManager 29.5 KB, DeliveryAddressMap 24.5 KB; StaffConsole 618.6 KB excluded from shopper SW; total dist/ 5.6 MB).',
+        result: 'Passed with 0 TypeScript errors (dist/ 9.1 MB; Workbox 43 entries / 2,911.02 KiB)',
+        scope: 'Full TypeScript verification + Vite production bundle audit (index-*.js 410.04 kB / 100.37 kB gz, vendor-react 394.88 kB, StaffConsole 648.05 kB excluded from shopper precache, 36 product WebPs = 2.3 MB, 6 payment PNGs = 797 KB).',
       },
       {
         command: 'npm run verify:expo (node scripts/verifyExpoConfig.mjs)',
         result: 'Passed (15/15 checks, 0 warnings)',
-        scope: 'Validates expo/app.json Android/iOS IDs & camera/media/location permissions, expo/eas.json, logo assets, version 2.5.0 consistency, react-native-webview & safe-area-context dependencies, esbuild bundling, and Expo TypeScript check.',
+        scope: 'Validates expo/app.json Android/iOS IDs & camera/media/location permissions, expo/eas.json, logo assets, version 2.5.0 consistency, react-native-webview & safe-area-context, esbuild bundling, and Expo TypeScript check.',
       },
       {
-        command: 'bun audit (read-only dependency scan)',
+        command: 'bun audit (dependency security scan)',
         result: '4 moderate build-time advisories, 0 runtime production vulnerabilities',
-        scope: 'Flagged glob@11.1.0 and minimatch@10.2.6/5.1.9 under vite-plugin-pwa -> workbox-build (dev/build tooling only).',
+        scope: 'Flagged glob@11.1.0 and minimatch@10.2.6/5.1.9 inside build-only vite-plugin-pwa > workbox-build; 0 advisories in Express/SQLite/React/runtime packages.',
       },
       {
-        command: 'Live URL check (curl -sIL https://belikaonlinestore.ai.studio & /api/health)',
-        result: 'HTTP/2 200 direct public storefront (no login wall); Chapa, Maps, Email & Gemini active',
-        scope: 'Confirmed production loads cleanly for Expo WebView, while ais-pre-*.run.app redirects HTTP 302 to /__cookie_check.html. Production awaits v2.5.0 redeploy + R2/Telegram secrets.',
+        command: 'Static code, security & live health audit (curl https://belikaonlinestore.ai.studio & http://localhost:3000/api/health)',
+        result: 'HTTP/2 200 direct public storefront; all 7 core integrations active on local & prod',
+        scope: 'Verified 160 routes (53 admin), 0 dangerouslySetInnerHTML/eval/new Function usages, 0 unreferenced components in src/components/, 2 unreferenced PNGs in public/ (290 KB), and live /api/health returning aiConfigured (gemini-2.5-flash), mapsConfigured, emailConfigured, telegramConfigured, chapaConfigured, chapaWebhookConfigured, and r2MediaConfigured = true.',
       },
     ],
     unverifiableAreas: [

@@ -67,6 +67,9 @@ interface StaffConsoleProps {
   onUserUpdated?: (user: AuthUser) => void;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  onRefreshCatalog?: () => Promise<Product[] | null>;
+  onSaveProduct?: (product: Product) => Promise<{ ok: boolean; product?: Product; error?: string }>;
+  onSaveProductsBatch?: (products: Product[]) => Promise<{ ok: boolean; products?: Product[]; error?: string }>;
   categories: StoreCategory[];
   setCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>>;
   onCreateCategory?: (cat: StoreCategory) => void;
@@ -149,6 +152,9 @@ export function StaffConsole({
   onUserUpdated,
   products,
   setProducts,
+  onRefreshCatalog,
+  onSaveProduct,
+  onSaveProductsBatch,
   categories,
   setCategories,
   onCreateCategory,
@@ -827,6 +833,9 @@ export function StaffConsole({
               exportingCsvType={exportingCsvType}
               onDownloadCsvReport={handleDownloadCsvReport}
               onStaffSetProducts={setProducts}
+              onRefreshCatalog={onRefreshCatalog}
+              onSaveProduct={onSaveProduct}
+              onSaveProductsBatch={onSaveProductsBatch}
               onStaffSetCategories={setCategories}
               onCreateCategory={onCreateCategory}
               onDeleteCategory={onDeleteCategory}
@@ -895,6 +904,7 @@ export function StaffConsole({
               authToken={authToken}
               branches={branches}
               products={products}
+              onRefreshCatalog={onRefreshCatalog}
               onSaveBranches={onSaveBranches}
               promos={promos}
               setPromos={setPromos}

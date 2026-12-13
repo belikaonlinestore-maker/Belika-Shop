@@ -49,9 +49,15 @@ import {
   StorefrontAnnouncementConfig,
   StorefrontPromoCardConfig,
 } from '../../../shared/belikaDomain';
-const DeliveryAddressMap = lazy(() =>
-  import('../DeliveryAddressMap').then((m) => ({ default: m.DeliveryAddressMap })),
-);
+const DeliveryAddressMap = lazy(async () => {
+  try {
+    const m = await import('../DeliveryAddressMap');
+    return { default: m.DeliveryAddressMap || m.default };
+  } catch (err) {
+    console.warn('Failed to load DeliveryAddressMap in StoreSettingsModule:', err);
+    return { default: (() => <></>) as typeof import('../DeliveryAddressMap').DeliveryAddressMap };
+  }
+});
 import { PaymentLogoBadge } from '../PaymentLogoBadge';
 import { GoogleMapsIcon, TelegramIcon, TikTokIcon } from '../BrandIcons';
 import { fileToOptimizedDataUrl, safeReadJsonResponse } from '../../utils/imageHelper';
@@ -64,6 +70,7 @@ export interface StoreSettingsModuleProps {
   authToken: string | null;
   branches: Record<BranchDepartment, BranchInfo>;
   products?: Product[];
+  onRefreshCatalog?: () => Promise<Product[] | null>;
   onSaveBranches: (next: Record<BranchDepartment, BranchInfo>) => Promise<{ ok: boolean; error?: string }>;
   promos: PromoCode[];
   setPromos: React.Dispatch<React.SetStateAction<PromoCode[]>>;
@@ -121,6 +128,7 @@ export function StoreSettingsModule({
   authToken,
   branches,
   products = [],
+  onRefreshCatalog,
   onSaveBranches,
   promos,
   setPromos,
@@ -368,7 +376,7 @@ export function StoreSettingsModule({
         'info',
         `Telegram sync complete: ${parsed.data.processed ?? 0} update(s) processed.`,
       );
-      await loadTgOpsStatus();
+      await Promise.all([loadTgOpsStatus(), onRefreshCatalog?.()]);
     } catch {
       onToast('error', 'Network error during Telegram sync.');
     } finally {
@@ -2304,9 +2312,13 @@ export function StoreSettingsModule({
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#52525B]">
-                    {isEn
-                      ? `Hide all ${demoMockupCount} built-in demo items so shoppers only see your ${realUploadedCount} real uploaded products.`
-                      : `ደንበኞች የእርስዎን ${realUploadedCount} እውነተኛ እቃዎች ብቻ እንዲያዩ ${demoMockupCount} የሙከራ ናሙና እቃዎችን ይደብቁ።`}
+                    {demoMockupCount === 0
+                      ? isEn
+                        ? `All ${realUploadedCount} catalog products are live, editable, and removable from Inventory.`
+                        : `ሁሉም ${realUploadedCount} የመደብር እቃዎች ቀጥታ፣ ሊታረሙ እና ሊሰረዙ የሚችሉ ናቸው።`
+                      : isEn
+                        ? `Hide all ${demoMockupCount} built-in demo items so shoppers only see your ${realUploadedCount} real uploaded products.`
+                        : `ደንበኞች የእርስዎን ${realUploadedCount} እውነተኛ እቃዎች ብቻ እንዲያዩ ${demoMockupCount} የሙከራ ናሙና እቃዎችን ይደብቁ።`}
                   </p>
                 </div>
 

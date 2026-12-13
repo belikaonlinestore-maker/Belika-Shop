@@ -1,4 +1,12 @@
 import 'dotenv/config';
+
+process.on('unhandledRejection', (reason) => {
+  console.warn('[belika:process] Unhandled Promise Rejection caught safely:', reason instanceof Error ? reason.message : String(reason));
+});
+process.on('uncaughtException', (err) => {
+  console.warn('[belika:process] Uncaught Exception caught safely:', err instanceof Error ? err.message : String(err));
+});
+
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -218,21 +226,67 @@ export async function createApp(options: CreateAppOptions = {}) {
   const deriveSupabaseRestUrl = () => {
     const explicit = (process.env.SUPABASE_URL || '').trim();
     if (explicit && !/^https:\/\/supabase\.co\/?$/i.test(explicit)) {
-      return explicit
+      const normalized = explicit
         .replace(/\.storage\.supabase\.co/i, '.supabase.co')
         .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
         .replace(/\/s3\/?$/i, '')
         .replace(/\/+$/, '');
+      if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(normalized)) {
+        return normalized;
+      }
+      return '';
+    }
+    const r2Endpoint = (process.env.R2_ENDPOINT || '').trim();
+    const endpointMatch = r2Endpoint.match(/^https:\/\/([a-z0-9-]+)(?:\.storage)?\.supabase\.co/i);
+    if (endpointMatch && endpointMatch[1]) {
+      return `https://${endpointMatch[1]}.supabase.co`;
     }
     const pubUrl = (process.env.R2_PUBLIC_URL || '').trim();
-    const refMatch = pubUrl.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
-    const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
-    const projectRef = refMatch ? refMatch[1] : (/^[a-z0-9]{20}$/i.test(accountId) ? accountId : 'wjxbuazbuluzwptoecbg');
-    return `https://${projectRef}.supabase.co`;
+    const pubMatch = pubUrl.match(/^https:\/\/([a-z0-9-]+)(?:\.storage)?\.supabase\.co/i);
+    if (pubMatch && pubMatch[1]) {
+      return `https://${pubMatch[1]}.supabase.co`;
+    }
+    const jwtParts = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim().split('.');
+    if (jwtParts.length === 3 && jwtParts[1]) {
+      try {
+        const jwtPayload = JSON.parse(Buffer.from(jwtParts[1], 'base64url').toString('utf8')) as {
+          iss?: unknown;
+          ref?: unknown;
+        };
+        if (
+          String(jwtPayload?.iss || '').toLowerCase() === 'supabase' &&
+          typeof jwtPayload?.ref === 'string' &&
+          /^[a-z0-9-]{6,}$/i.test(jwtPayload.ref.trim())
+        ) {
+          return `https://${jwtPayload.ref.trim()}.supabase.co`;
+        }
+      } catch {
+        // Ignore non-JWT service keys
+      }
+    }
+    return '';
+  };
+  const deriveSupabaseBackupKey = (resolvedUrl: string) => {
+    if (!resolvedUrl) return '';
+    const explicitServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    if (explicitServiceKey) return explicitServiceKey;
+    // Only allow R2_SECRET_ACCESS_KEY as a legacy Supabase backup key when SUPABASE_URL is unset,
+    // R2_PUBLIC_URL or R2_ENDPOINT explicitly points to Supabase, and the secret is a Supabase JWT (not an S3 key).
+    const explicitSupabaseUrl = (process.env.SUPABASE_URL || '').trim();
+    const pubOrEndpoint = `${process.env.R2_PUBLIC_URL || ''} ${process.env.R2_ENDPOINT || ''}`;
+    const r2Secret = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
+    if (
+      !explicitSupabaseUrl &&
+      /\.supabase\.co/i.test(pubOrEndpoint) &&
+      /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(r2Secret)
+    ) {
+      return r2Secret;
+    }
+    return '';
   };
   const supabaseBackupUrl = deriveSupabaseRestUrl();
-  const supabaseBackupKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.R2_SECRET_ACCESS_KEY || '').trim();
-  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.R2_BUCKET || 'belika-media').trim();
+  const supabaseBackupKey = deriveSupabaseBackupKey(supabaseBackupUrl);
+  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
   let fullDbBackupKeyWarningShown = false;
   const hasBackupEncryptionKey = Boolean(
     process.env.BELIKA_BACKUP_KEY?.trim() ||
@@ -758,14 +812,27 @@ export async function createApp(options: CreateAppOptions = {}) {
   let cachedCatalogVersion = -1;
   let cachedCatalogRows: Array<Record<string, unknown>> | null = null;
 
+  let catalogSyncInFlight = false;
+  let catalogSyncPending = false;
+  let latestCatalogBackupItems: Array<Record<string, unknown>> | null = null;
+  let storeSyncInFlight = false;
+  let storeSyncPending = false;
+
   const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
+    latestCatalogBackupItems = items;
     void queueEncryptedFullDatabaseBackup('catalog-change');
     const baseUrl = deriveSupabaseRestUrl();
-    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
-    if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
+    const secretKey = deriveSupabaseBackupKey(baseUrl);
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (!baseUrl || !secretKey || !bucket) return;
+    if (catalogSyncInFlight) {
+      catalogSyncPending = true;
+      return;
+    }
+    catalogSyncInFlight = true;
     try {
-      const catalogResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json`, {
+      const payloadItems = latestCatalogBackupItems ?? items;
+      const catalogResp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json`, {
         method: 'POST',
         signal: AbortSignal.timeout(10_000),
         headers: {
@@ -774,32 +841,42 @@ export async function createApp(options: CreateAppOptions = {}) {
           'Content-Type': 'application/json',
           'x-upsert': 'true',
         },
-        body: JSON.stringify(items),
+        body: JSON.stringify(payloadItems),
       });
       if (!catalogResp.ok) {
         throw new Error(`Catalog backup upload failed with HTTP ${catalogResp.status}.`);
       }
     } catch (err) {
       console.warn('[cloud-backup] Catalog JSON backup failed:', err instanceof Error ? err.message : String(err));
+    } finally {
+      catalogSyncInFlight = false;
+      if (catalogSyncPending) {
+        catalogSyncPending = false;
+        const queuedItems = latestCatalogBackupItems;
+        if (queuedItems) {
+          void syncCatalogBackupToCloud(queuedItems);
+        }
+      }
     }
   };
 
-  let storeSyncInFlight = false, storeSyncPending = false;
   const syncStoreStateBackupToCloud = async () => {
-    if (storeSyncInFlight) { storeSyncPending = true; return; }
+    const baseUrl = deriveSupabaseRestUrl();
+    const secretKey = deriveSupabaseBackupKey(baseUrl);
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (!baseUrl || !secretKey || !bucket) return;
+    if (storeSyncInFlight) {
+      storeSyncPending = true;
+      return;
+    }
     storeSyncInFlight = true;
-
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
-    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
-    if (!baseUrl || !secretKey) { storeSyncInFlight = false; return; }
     try {
       const statePayload = {
         orders: db.getOrders(10000),
         branches: db.getBranches(),
         accounts: typeof (db as any).getAllAccounts === 'function' ? (db as any).getAllAccounts() : [],
       };
-      const stateResp = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json`, {
+      const stateResp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/store-state.json`, {
         method: 'POST',
         signal: AbortSignal.timeout(10_000),
         headers: {
@@ -816,7 +893,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     } finally {
       storeSyncInFlight = false;
       void queueEncryptedFullDatabaseBackup('store-state-change');
-      if (storeSyncPending) { storeSyncPending = false; void syncStoreStateBackupToCloud(); }
+      if (storeSyncPending) {
+        storeSyncPending = false;
+        void syncStoreStateBackupToCloud();
+      }
     }
   };
 
@@ -832,37 +912,57 @@ export async function createApp(options: CreateAppOptions = {}) {
     void syncStoreStateBackupToCloud();
   };
 
-  if (typeof (db as any).upsertAccount === 'function') {
-    const origUpsertAccount = (db as any).upsertAccount.bind(db);
+  const origUpsertAccount =
+    typeof (db as any).upsertAccount === 'function'
+      ? (db as any).upsertAccount.bind(db)
+      : null;
+  if (origUpsertAccount) {
     (db as any).upsertAccount = (acc: any) => {
       origUpsertAccount(acc);
       void syncStoreStateBackupToCloud();
     };
   }
 
-  // Restore Orders, Accounts & Branches from Supabase if local orders table is empty on cold start
-  if (db.getOrders(1).length === 0 || (typeof (db as any).getAllAccounts === "function" && (db as any).getAllAccounts().length <= 1)) {
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
-    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
-    if (baseUrl && secretKey) {
+  // Restore Orders, Accounts & Branches from Supabase if local DB has missing state on cold start
+  const hasNoLocalOrders = db.getOrders(1).length === 0;
+  const hasMinimalLocalAccounts =
+    typeof (db as any).getAllAccounts === 'function' && (db as any).getAllAccounts().length <= 1;
+  if (hasNoLocalOrders || hasMinimalLocalAccounts) {
+    const baseUrl = deriveSupabaseRestUrl();
+    const secretKey = deriveSupabaseBackupKey(baseUrl);
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    if (baseUrl && secretKey && bucket) {
       try {
-        const sr = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/store-state.json?t=${Date.now()}`, {
+        const sr = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/store-state.json?t=${Date.now()}`, {
           signal: AbortSignal.timeout(5_000),
           headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
         });
         if (sr.ok) {
           const st = await sr.json();
-          if (st?.branches && typeof st.branches === 'object') origSaveBranches(st.branches);
-          if (Array.isArray(st?.accounts) && typeof (db as any).upsertAccount === 'function') {
-            for (const a of st.accounts) if (a?.id) (db as any).upsertAccount(a);
+          if (hasNoLocalOrders && st?.branches && typeof st.branches === 'object') {
+            origSaveBranches(st.branches);
+          }
+          if (Array.isArray(st?.accounts) && origUpsertAccount) {
+            for (const a of st.accounts) {
+              if (a?.id && !db.findAccountById(String(a.id))) {
+                origUpsertAccount(a);
+              }
+            }
           }
           if (Array.isArray(st?.orders)) {
-            for (const o of st.orders) if (o?.id) origUpsertOrder(o);
-            if (st.orders.length > 0) console.log(`Restored ${st.orders.length} orders from Supabase backup`);
+            let restoredOrders = 0;
+            for (const o of st.orders) {
+              if (o?.id && !db.getOrderById(String(o.id))) {
+                origUpsertOrder(o);
+                restoredOrders += 1;
+              }
+            }
+            if (restoredOrders > 0) console.log(`Restored ${restoredOrders} orders from Supabase backup`);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[cloud-backup] Cold-start store-state restore failed:', err instanceof Error ? err.message : String(err));
+      }
     }
   }
 
@@ -874,14 +974,14 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   // Restore catalog from Supabase backup on cold start BEFORE seeding defaults
   if (!Array.isArray(db.getProducts())) {
-    const baseUrl = (process.env.R2_ENDPOINT || process.env.SUPABASE_URL || '').trim().replace(/\/storage\/v1(?:\/s3)?\/?$/i, '').replace(/\/s3\/?$/i, '').replace(/\/+$/, '');
-    const secretKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-    const bucket = (process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    const baseUrl = deriveSupabaseRestUrl();
+    const secretKey = deriveSupabaseBackupKey(baseUrl);
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
     let restoredFromCloud = false;
-    if (baseUrl && secretKey) {
+    if (baseUrl && secretKey && bucket) {
       try {
-        const r = await fetch(`${baseUrl}/storage/v1/object/${bucket}/state/catalog.json?t=${Date.now()}`, {
+        const r = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json?t=${Date.now()}`, {
           signal: AbortSignal.timeout(5_000),
           headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
         });
@@ -895,10 +995,10 @@ export async function createApp(options: CreateAppOptions = {}) {
           }
         }
       } catch (err) {
-        console.warn('Authenticated Supabase catalog restore failed:', err);
+        console.warn('[cloud-backup] Authenticated Supabase catalog restore failed:', err instanceof Error ? err.message : String(err));
       }
     }
-    if (!restoredFromCloud && publicBase) {
+    if (!restoredFromCloud && publicBase && /^https:\/\/[a-z0-9-]+\.supabase\.co/i.test(publicBase)) {
       try {
         const r = await fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`, {
           signal: AbortSignal.timeout(5_000),
@@ -911,27 +1011,114 @@ export async function createApp(options: CreateAppOptions = {}) {
             console.log(`Restored ${cloudItems.length} products from public Supabase catalog backup`);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[cloud-backup] Public Supabase catalog restore failed:', err instanceof Error ? err.message : String(err));
+      }
     }
   }
+
+  const LEGACY_DEMO_TITLES = new Set([
+    'Handwoven Tibeb Kemis Dress',
+    'Belted Terracotta Linen Jumpsuit',
+    'Buckle Leather Comfort Flats',
+    'Boutique Knit Polo T-shirt',
+    'Modern Charcoal Two-Piece Suit',
+    'Structured Diplomat Jacket',
+    'Heavyweight Combed Cotton Tee',
+    'Utility Ripstop Cargo Trousers',
+    'Washed Denim Shirt Jacket',
+    'Kids Everyday Court Sneakers',
+    'Ribbed Knit Crop & Wide-Leg Set',
+    'Satin Knife-Pleat Midi Skirt',
+    'Kids Colorblock Hoodie & Jogger Set',
+  ]);
+  const LEGACY_DEMO_REVIEW_IDS = new Set([
+    'rev-kemis-1',
+    'rev-kemis-2',
+    'rev-jump-1',
+    'rev-flats-1',
+    'rev-polo-1',
+    'rev-suit-1',
+    'rev-cargo-1',
+    'rev-kids-1',
+    'rev-coord-1',
+    'rev-skirt-1',
+    'rev-kidset-1',
+  ]);
 
   function getCatalogForServer(): Array<Record<string, unknown>> {
     if (cachedCatalogRows && cachedCatalogVersion === db.catalogVersion) {
       return cachedCatalogRows;
     }
     let saved = db.getProducts();
+    let didMigrateLegacyRows = false;
     if (!Array.isArray(saved)) {
       saved = DEFAULT_SERVER_CATALOG as unknown as Array<Record<string, unknown>>;
       // Seed local SQLite only; NEVER overwrite state/catalog.json in Supabase with demo defaults
       origSaveProducts(saved);
+    } else if (
+      saved.some(
+        (prod) =>
+          Boolean(prod?.isSample) ||
+          isMockupProduct(String(prod?.id ?? '')) ||
+          LEGACY_DEMO_TITLES.has(String(prod?.name ?? '')),
+      )
+    ) {
+      const existingIds = new Set(saved.map((prod) => String(prod?.id ?? '')));
+      const missingSeeds = DEFAULT_SERVER_CATALOG.filter((seed) => !existingIds.has(seed.id));
+      if (missingSeeds.length > 0) {
+        saved = [
+          ...saved,
+          ...(missingSeeds as unknown as Array<Record<string, unknown>>),
+        ];
+        didMigrateLegacyRows = true;
+      }
     }
     const groupedReviews = db.getAllReviewsGrouped();
     const assembled = saved.map((prod) => {
       const pid = String(prod.id ?? '');
       const seedMatch = DEFAULT_SERVER_CATALOG.find((s) => s.id === pid);
-      const baseProd: Record<string, unknown> = seedMatch
-        ? { ...seedMatch, ...prod }
-        : { ...prod };
+      const existingReviews = Array.isArray(prod.reviews)
+        ? (prod.reviews as ProductReview[])
+        : [];
+      const hasLegacyReview = existingReviews.some((r) =>
+        LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? '')),
+      );
+      const isLegacyDemoRow =
+        Boolean(seedMatch) &&
+        (LEGACY_DEMO_TITLES.has(String(prod.name ?? '')) ||
+          prod.isSample === true ||
+          hasLegacyReview);
+      let baseProd: Record<string, unknown>;
+      if (isLegacyDemoRow && seedMatch) {
+        didMigrateLegacyRows = true;
+        const preservedVariants =
+          Array.isArray(prod.variants) && prod.variants.length > 0
+            ? prod.variants
+            : seedMatch.variants;
+        baseProd = {
+          ...seedMatch,
+          ...(typeof prod.soldCount === 'number' ? { soldCount: prod.soldCount } : {}),
+          ...(typeof prod.status === 'string' ? { status: prod.status } : {}),
+          ...(typeof prod.approvalStatus === 'string' ? { approvalStatus: prod.approvalStatus } : {}),
+          ...(typeof prod.createdAt === 'string' ? { createdAt: prod.createdAt } : {}),
+          variants: preservedVariants,
+          reviews: existingReviews.filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? ''))),
+          isSample: false,
+        };
+      } else {
+        baseProd = seedMatch ? { ...seedMatch, ...prod } : { ...prod };
+        if (hasLegacyReview) {
+          didMigrateLegacyRows = true;
+          baseProd.reviews = existingReviews.filter(
+            (r) => !LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? '')),
+          );
+        }
+        if (baseProd.isSample === true) {
+          didMigrateLegacyRows = true;
+          baseProd.isSample = false;
+        }
+      }
       if (
         pid === 'kids-tracksuit-set' &&
         seedMatch &&
@@ -942,12 +1129,80 @@ export async function createApp(options: CreateAppOptions = {}) {
         baseProd.measurements = seedMatch.measurements;
         baseProd.variants = seedMatch.variants;
       }
+      if (
+        pid === 'jeans-shirt' &&
+        seedMatch &&
+        Array.isArray(baseProd.images) &&
+        baseProd.images.length === 1 &&
+        String(baseProd.images[0] ?? '').includes('belika_mens_jacket_1795607163902')
+      ) {
+        baseProd.images = seedMatch.images;
+      }
+      const LEGACY_MISMATCHED_SECONDARY: Record<string, string> = {
+        kemis: 'product_womens_jumpsuit_1795708830374',
+        'womens-linen-jumpsuit': 'belika_womens_kemis_1795607165539',
+        polo: 'product_cotton_tee_1795708828630',
+        'mens-tailored-suit': 'belika_mens_jacket_1795607163902',
+        'diplomat-jacket': 'product_mens_suit_1795708831098',
+        'cotton-tee': 'belika_polo_trio_1795607162911',
+        'womens-ribbed-coord': 'product_womens_jumpsuit_1795708830374',
+        'womens-pleated-skirt': 'belika_womens_kemis_1795607165539',
+        'kids-tracksuit-set': 'belika_kids_sneakers_1795607164963',
+      };
+      const mismatchedNeedle = LEGACY_MISMATCHED_SECONDARY[pid];
+      const seedPrimarySlug =
+        Array.isArray(seedMatch?.images) && seedMatch.images.length > 0
+          ? String(seedMatch.images[0] ?? '').split('/').pop()?.replace(/\.\w+$/, '') ?? ''
+          : '';
+      if (
+        seedMatch &&
+        Array.isArray(seedMatch.images) &&
+        seedMatch.images.length > 0 &&
+        Array.isArray(baseProd.images) &&
+        seedPrimarySlug &&
+        String(baseProd.images[0] ?? '').includes(seedPrimarySlug)
+      ) {
+        if (
+          seedMatch.images.length === 1 &&
+          mismatchedNeedle &&
+          baseProd.images.length === 2 &&
+          String(baseProd.images[1] ?? '').includes(mismatchedNeedle)
+        ) {
+          baseProd.images = seedMatch.images;
+        } else if (
+          seedMatch.images.length >= 2 &&
+          (baseProd.images.length === 1 ||
+            (mismatchedNeedle &&
+              baseProd.images.length === 2 &&
+              String(baseProd.images[1] ?? '').includes(mismatchedNeedle)))
+        ) {
+          baseProd.images = seedMatch.images;
+        }
+      }
       baseProd.approvalStatus = normalizeApprovalStatus(baseProd.approvalStatus);
-      const seedOrExistingReviews = Array.isArray(baseProd.reviews)
-        ? (baseProd.reviews as ProductReview[])
-        : [];
+      const seedOrExistingReviews = (
+        Array.isArray(baseProd.reviews) ? (baseProd.reviews as ProductReview[]) : []
+      ).filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? '')));
       const dbReviews = groupedReviews[pid] ?? [];
-      if (dbReviews.length === 0) return baseProd;
+      if (dbReviews.length === 0) {
+        if (hasLegacyReview || isLegacyDemoRow) {
+          const avgOnlyExisting =
+            seedOrExistingReviews.length > 0
+              ? Math.round(
+                  (seedOrExistingReviews.reduce((acc, r) => acc + r.rating, 0) /
+                    seedOrExistingReviews.length) *
+                    10,
+                ) / 10
+              : Number(seedMatch?.rating ?? baseProd.rating ?? 5);
+          return {
+            ...baseProd,
+            reviews: seedOrExistingReviews,
+            reviewCount: seedOrExistingReviews.length,
+            rating: avgOnlyExisting,
+          };
+        }
+        return baseProd;
+      }
       const seenIds = new Set(dbReviews.map((r) => r.id));
       const mergedReviews = [
         ...dbReviews,
@@ -966,6 +1221,9 @@ export async function createApp(options: CreateAppOptions = {}) {
         rating: avgRating,
       };
     });
+    if (didMigrateLegacyRows) {
+      origSaveProducts(assembled);
+    }
     cachedCatalogVersion = db.catalogVersion;
     cachedCatalogRows = assembled;
     return assembled;
@@ -5645,25 +5903,45 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.use(
     '/api',
     (
-      err: { status?: number; type?: string; message?: string },
+      err: {
+        status?: number;
+        statusCode?: number;
+        type?: string;
+        message?: string;
+        cause?: { message?: string; code?: string };
+      },
       _req: express.Request,
       res: express.Response,
       _next: express.NextFunction,
     ) => {
-      if (err?.type === 'entity.too.large' || err?.status === 413) {
+      const rawStatus =
+        typeof err?.status === 'number'
+          ? err.status
+          : typeof err?.statusCode === 'number'
+            ? err.statusCode
+            : undefined;
+      if (err?.type === 'entity.too.large' || rawStatus === 413) {
         res.status(413).json({
           error: 'Uploaded photo payload is too large. Please try fewer or smaller photos.',
         });
         return;
       }
-      if (err instanceof SyntaxError || err?.status === 400) {
-        res.status(400).json({ error: 'Invalid JSON request body.' });
+      if (err instanceof SyntaxError || rawStatus === 400) {
+        res.status(400).json({ error: err?.message || 'Invalid JSON request body.' });
         return;
       }
       const statusCode =
-        typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+        typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
       if (statusCode >= 500) {
-        console.error('[belika:api] Unhandled server error:', err?.message || 'unknown error');
+        const causeDetail =
+          err?.cause && typeof err.cause === 'object'
+            ? [err.cause.code, err.cause.message].filter(Boolean).join(': ')
+            : '';
+        console.error(
+          '[belika:api] Unhandled server error:',
+          err?.message || 'unknown error',
+          causeDetail ? `(${causeDetail})` : '',
+        );
       }
       res.status(statusCode).json({
         error:

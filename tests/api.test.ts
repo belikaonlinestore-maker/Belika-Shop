@@ -479,7 +479,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({
         productId: 'cargo',
-        productName: 'Utility Ripstop Cargo Trousers',
+        productName: 'Tapered Ripstop Multi-Pocket Cargos',
         variantId: 'cargo-v0-0',
         size: 'M',
         color: 'Olive Green',
@@ -734,7 +734,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(orderAlert).toBeDefined();
     expect(orderAlert?.productId).toBe('cargo');
     expect(orderAlert?.actionType).toBe('order');
-    expect(orderAlert?.itemSummary?.productName).toBe('Utility Ripstop Cargo Trousers');
+    expect(orderAlert?.itemSummary?.productName).toBe('Tapered Ripstop Multi-Pocket Cargos');
     expect(orderAlert?.itemSummary?.quantity).toBe(1);
 
     const saleAlert = alertList.find((n) => n.kind === 'sale' && n.productId === 'cargo');
@@ -1253,7 +1253,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
     expect(jsonRes.body.report?.version).toBe('v2.5.0');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-08');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-13');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(7);
 
@@ -3462,19 +3462,19 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(retryOrder.status).toBe(201);
   });
 
-  it('Item #5: ships 13 compressed WebP seed images (0 raw product/hero JPGs) and falls back legacy /catalog-images/*.jpg requests to WebP', async () => {
+  it('Item #5: ships 36 compressed WebP seed images (0 raw product/hero JPGs) and falls back legacy /catalog-images/*.jpg requests to WebP', async () => {
     const imagesDir = path.resolve(process.cwd(), 'src/assets/images');
     const files = fs.readdirSync(imagesDir);
     const seedJpgs = files.filter((f) => /^(belika_|product_).*\.jpe?g$/i.test(f));
     const seedWebps = files.filter((f) => /^(belika_|product_).*\.webp$/i.test(f));
     expect(seedJpgs).toEqual([]);
-    expect(seedWebps.length).toBe(13);
+    expect(seedWebps.length).toBe(36);
 
     const totalBytes = seedWebps.reduce(
       (sum, f) => sum + fs.statSync(path.join(imagesDir, f)).size,
       0,
     );
-    expect(totalBytes).toBeLessThan(2 * 1024 * 1024);
+    expect(totalBytes).toBeLessThan(3 * 1024 * 1024);
 
     // Legacy .jpg path stored in older SQLite rows resolves seamlessly to .webp
     const fallbackRes = await request(ctx.app).get(
@@ -3778,7 +3778,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
       const tinyPng = fs.readFileSync(path.join(root, 'public/pwa-192x192.png'));
       const res = await store.storeDataUrl(`data:image/png;base64,${tinyPng.toString('base64')}`);
       expect(res.ok).toBe(true);
-      expect(capturedUrl).toMatch(/^https:\/\/supaproj123\.supabase\.co\/storage\/v1\/(?:object|s3)\/belika-media\/products\/[a-f0-9]{64}\.png$/);
+      expect(capturedUrl).toMatch(/^https:\/\/supaproj123(?:\.storage)?\.supabase\.co\/storage\/v1\/(?:object|s3)\/belika-media\/products\/[a-f0-9]{64}\.png$/);
       expect(capturedAuth).toMatch(/aws4_request|Bearer secretkey123/);
     } finally {
       global.fetch = originalFetch;
@@ -4522,7 +4522,7 @@ describe('Belika Store Free Telegram Integration (Bot, 3 Channels, Staff Ops, 2-
     );
     expect(channelPostCall).toBeDefined();
     const captionOrText = channelPostCall?.body?.caption || channelPostCall?.body?.text;
-    expect(captionOrText).toContain('Tibeb Kemis');
+    expect(captionOrText).toContain('Tibeb Gown');
     expect(captionOrText).toContain('ETB');
     expect(captionOrText).toContain('@Belikastore_bot');
   });

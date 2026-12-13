@@ -105,6 +105,9 @@ export interface InventoryUploadModuleProps {
   exportingCsvType: 'sales' | 'inventory' | null;
   onDownloadCsvReport: (type: 'sales' | 'inventory') => Promise<void>;
   onStaffSetProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  onRefreshCatalog?: () => Promise<Product[] | null>;
+  onSaveProduct?: (product: Product) => Promise<{ ok: boolean; product?: Product; error?: string }>;
+  onSaveProductsBatch?: (products: Product[]) => Promise<{ ok: boolean; products?: Product[]; error?: string }>;
   onStaffSetCategories: React.Dispatch<React.SetStateAction<StoreCategory[]>>;
   onCreateCategory?: (cat: StoreCategory) => void;
   onDeleteCategory?: (catId: string) => void;
@@ -158,6 +161,9 @@ export function InventoryUploadModule({
   exportingCsvType,
   onDownloadCsvReport,
   onStaffSetProducts,
+  onRefreshCatalog,
+  onSaveProduct,
+  onSaveProductsBatch,
   onStaffSetCategories,
   onCreateCategory,
   onDeleteCategory,
@@ -242,6 +248,7 @@ export function InventoryUploadModule({
   const [newFabric, setNewFabric] = useState('');
   const [newPattern, setNewPattern] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newCareInstructions, setNewCareInstructions] = useState('');
   const [newStyleTags, setNewStyleTags] = useState('');
   const [newSizeGuidance, setNewSizeGuidance] = useState('');
   const [newSizeGuidanceAm, setNewSizeGuidanceAm] = useState('');
@@ -256,6 +263,7 @@ export function InventoryUploadModule({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiBatchLoading, setAiBatchLoading] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [savingEditProduct, setSavingEditProduct] = useState(false);
   const [pullingTelegram, setPullingTelegram] = useState(false);
   const [aiResult, setAiResult] = useState<AiGarmentAnalysis | null>(null);
   const [autoSplitSummary, setAutoSplitSummary] = useState<{
@@ -373,6 +381,7 @@ export function InventoryUploadModule({
       const parsed = await safeReadJsonResponse<{
         ok?: boolean;
         items?: Array<{ fullUrl: string; thumbnailUrl: string }>;
+        error?: string;
       }>(res);
       if (parsed.ok && parsed.data?.items && parsed.data.items.length === pairs.length) {
         return parsed.data.items.map((item, idx) => ({
@@ -380,7 +389,15 @@ export function InventoryUploadModule({
           thumbnail: item.thumbnailUrl || item.fullUrl || pairs[idx].thumbnail,
         }));
       }
-      onToast('error', isEn ? 'Could not save uploaded photos to server. Please retry.' : 'ፎቶዎቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም፤ እባክዎ እንደገና ይሞክሩ።');
+      const serverErr = parsed.data?.error || parsed.errorText;
+      onToast(
+        'error',
+        serverErr
+          ? serverErr
+          : isEn
+            ? 'Could not save uploaded photos to server. Please retry.'
+            : 'ፎቶዎቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም፤ እባክዎ እንደገና ይሞክሩ።',
+      );
     } catch {
       onToast('error', isEn ? 'Media upload server unreachable. Check your connection and retry.' : 'የፎቶ ሰርቨር አልተገኘም፤ ግንኙነትዎን አረጋግጠው ይሞክሩ።');
     }
@@ -516,11 +533,27 @@ export function InventoryUploadModule({
     const groupLabels = groupImgs.map(
       (_, pos) => group.perImageColors?.[pos]?.trim() || '',
     );
-    const swatchNames =
-      Array.isArray(group.colors) && group.colors.length > 0
-        ? Array.from(new Set(group.colors.map((c) => c.name).filter(Boolean)))
-        : Array.from(new Set(groupLabels.filter(Boolean)));
-    const finalColorNames = swatchNames;
+    const swatchColors: ColorSwatch[] = [];
+    const seenSwatchNames = new Set<string>();
+    for (const c of Array.isArray(group.colors) ? group.colors : []) {
+      const cName = c?.name?.trim();
+      if (!cName || seenSwatchNames.has(cName.toLowerCase())) continue;
+      seenSwatchNames.add(cName.toLowerCase());
+      swatchColors.push({
+        name: cName,
+        nameAm: c.nameAm,
+        hex: c.hex || colorSwatchHex(cName),
+      });
+    }
+    for (const labelColor of groupLabels) {
+      if (!labelColor || seenSwatchNames.has(labelColor.toLowerCase())) continue;
+      seenSwatchNames.add(labelColor.toLowerCase());
+      swatchColors.push({
+        name: labelColor,
+        hex: colorSwatchHex(labelColor),
+      });
+    }
+    const finalColorNames = swatchColors.map((c) => c.name);
     const prodId = `prod-${Date.now()}-${batchSuffix}`;
 
     return {
@@ -538,10 +571,12 @@ export function InventoryUploadModule({
       sizeGuidanceAm: group.sizeGuidanceAm || '',
       fabric: group.fabric || undefined,
       pattern: group.pattern || undefined,
+      description: group.description || undefined,
+      careInstructions: undefined,
       styleTags: group.styleTags || [],
-      colorSwatches: group.colors || [],
+      colorSwatches: swatchColors,
       customizable: Boolean(group.customizable),
-      tint: group.colors?.[0]?.hex || '#F5A25A',
+      tint: swatchColors[0]?.hex || '#F5A25A',
       images: groupImgs,
       thumbnail: groupThumbs[0] || groupImgs[0] || '',
       thumbnails: groupThumbs.filter(Boolean),
@@ -646,7 +681,14 @@ export function InventoryUploadModule({
         }
 
         if (createdDrafts.length > 0) {
-          onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
+          if (onSaveProductsBatch) {
+            const batchSaveRes = await onSaveProductsBatch(createdDrafts);
+            if (!batchSaveRes.ok) {
+              throw new Error(batchSaveRes.error || 'Could not save split drafts to server.');
+            }
+          } else {
+            onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
+          }
         }
 
         setNewImages(firstImgs);
@@ -763,7 +805,14 @@ export function InventoryUploadModule({
       }
 
       if (createdDrafts.length > 0) {
-        onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
+        if (onSaveProductsBatch) {
+          const batchSaveRes = await onSaveProductsBatch(createdDrafts);
+          if (!batchSaveRes.ok) {
+            throw new Error(batchSaveRes.error || 'Could not save draft products to server.');
+          }
+        } else {
+          onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
+        }
       }
       resetUploadForm();
       setSubTab('stocks');
@@ -805,6 +854,7 @@ export function InventoryUploadModule({
     setNewFabric('');
     setNewPattern('');
     setNewDescription('');
+    setNewCareInstructions('');
     setNewStyleTags('');
     setNewSizeGuidance('');
     setNewSizeGuidanceAm('');
@@ -850,7 +900,7 @@ export function InventoryUploadModule({
     setCustomSizeInput('');
   };
 
-  const handleSaveProduct = (publishMode: 'draft' | 'published') => {
+  const handleSaveProduct = async (publishMode: 'draft' | 'published') => {
     if (savingProduct) return;
     const cleanName = newName.trim();
     const parsedPrice = Number(newPrice);
@@ -965,7 +1015,8 @@ export function InventoryUploadModule({
       sizeGuidanceAm: newSizeGuidanceAm.trim(),
       fabric: newFabric.trim() || undefined,
       pattern: newPattern.trim() || undefined,
-      careInstructions: newDescription.trim() || undefined,
+      description: newDescription.trim() || undefined,
+      careInstructions: newCareInstructions.trim() || undefined,
       styleTags: parsedTags.length > 0 ? parsedTags : undefined,
       colorSwatches,
       customizable: newCustomizable,
@@ -985,25 +1036,33 @@ export function InventoryUploadModule({
 
     setSavingProduct(true);
     try {
-      onStaffSetProducts((prev) => [newProduct, ...prev]);
+      if (onSaveProduct) {
+        const saveRes = await onSaveProduct(newProduct);
+        if (!saveRes.ok) {
+          onToast('error', saveRes.error || (isEn ? 'Could not save product to server.' : 'ምርቱን ወደ ሰርቨር ማስቀመጥ አልተቻለም።'));
+          return;
+        }
+      } else {
+        onStaffSetProducts((prev) => [newProduct, ...prev]);
+      }
       resetUploadForm();
-    } finally {
-      window.setTimeout(() => setSavingProduct(false), 500);
-    }
-    onToast(
-      'info',
-      publishMode === 'draft'
-        ? isEn
-          ? `Saved "${cleanName}" as draft.`
-          : `"${cleanName}" እንደ ረቂቅ ተቀምጧል።`
-        : isOwner
+      onToast(
+        'info',
+        publishMode === 'draft'
           ? isEn
-            ? `Published "${cleanName}" to Belika Shop!`
-            : `"${cleanName}" ወደ መደብሩ ታትሟል!`
-          : isEn
-            ? `Submitted "${cleanName}" for owner approval.`
-            : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።`,
-    );
+            ? `Saved "${cleanName}" as draft.`
+            : `"${cleanName}" እንደ ረቂቅ ተቀምጧል።`
+          : isOwner
+            ? isEn
+              ? `Published "${cleanName}" to Belika Shop!`
+              : `"${cleanName}" ወደ መደብሩ ታትሟል!`
+            : isEn
+              ? `Submitted "${cleanName}" for owner approval.`
+              : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።`,
+      );
+    } finally {
+      setSavingProduct(false);
+    }
   };
 
   // ---------------------------
@@ -1484,7 +1543,12 @@ export function InventoryUploadModule({
     setNewPattern(product.pattern || '');
     setNewBrand(product.brand || '');
     setNewStyleTags((product.styleTags ?? []).join(', '));
-    setNewDescription(product.sizeGuidance || '');
+    setNewDescription(product.description || '');
+    setNewCareInstructions(
+      product.careInstructions && product.careInstructions !== product.description
+        ? product.careInstructions
+        : '',
+    );
     setNewSizeGuidance(product.sizeGuidance || '');
     setNewSizeGuidanceAm(product.sizeGuidanceAm || '');
     setNewCustomizable(Boolean(product.customizable));
@@ -1602,9 +1666,9 @@ export function InventoryUploadModule({
     }
   };
 
-  const handleSaveEditedProduct = (e: React.FormEvent) => {
+  const handleSaveEditedProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingProduct) return;
+    if (!editingProduct || savingEditProduct) return;
     if (!editingProduct.name.trim()) {
       onToast('error', isEn ? 'Product name is required.' : 'የምርት ስም ያስፈልጋል።');
       return;
@@ -1665,12 +1729,17 @@ export function InventoryUploadModule({
     const validCompareAt =
       Number.isFinite(compareAt) && compareAt > editingProduct.price ? compareAt : undefined;
 
+    const rawCare = editingProduct.careInstructions?.trim();
+    const rawDesc = editingProduct.description?.trim();
+
     const updatedProduct: Product = {
       ...editingProduct,
       compareAtPrice: validCompareAt,
       badge: (editBadge as Product['badge']) || undefined,
       subcategory: editSubcategory.trim() || undefined,
       pattern: editPattern.trim() || undefined,
+      description: rawDesc || undefined,
+      careInstructions: rawCare || undefined,
       styleTags,
       sizeGuidance: editSizeGuidance.trim() || editingProduct.sizeGuidance || 'Standard boutique fit.',
       sizeGuidanceAm: editSizeGuidanceAm.trim() || editingProduct.sizeGuidanceAm || 'መደበኛ የሱቁ ልክ።',
@@ -1683,16 +1752,29 @@ export function InventoryUploadModule({
       thumbnail: editingProduct.thumbnails?.[0] || editingProduct.images?.[0] || editingProduct.thumbnail,
     };
 
-    onStaffSetProducts((prev) =>
-      prev.map((item) => (item.id === updatedProduct.id ? updatedProduct : item)),
-    );
-    setEditingProduct(null);
-    onToast(
-      'info',
-      isEn
-        ? `Updated "${updatedProduct.name}".`
-        : `"${updatedProduct.nameAm || updatedProduct.name}" ተዘምኗል።`,
-    );
+    setSavingEditProduct(true);
+    try {
+      if (onSaveProduct) {
+        const saveRes = await onSaveProduct(updatedProduct);
+        if (!saveRes.ok) {
+          onToast('error', saveRes.error || (isEn ? 'Could not save changes to server.' : 'ለውጦቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም።'));
+          return;
+        }
+      } else {
+        onStaffSetProducts((prev) =>
+          prev.map((item) => (item.id === updatedProduct.id ? updatedProduct : item)),
+        );
+      }
+      setEditingProduct(null);
+      onToast(
+        'info',
+        isEn
+          ? `Updated "${updatedProduct.name}".`
+          : `"${updatedProduct.nameAm || updatedProduct.name}" ተዘምኗል።`,
+      );
+    } finally {
+      setSavingEditProduct(false);
+    }
   };
 
   const handleEditPhotos = async (files: FileList | null) => {
@@ -2246,8 +2328,8 @@ export function InventoryUploadModule({
               </h2>
               <p className="text-[11px] text-[#71717A]">
                 {isEn
-                  ? 'Enter real ETB price & quantity. Unselected sizes default to Free size.'
-                  : 'ትክክለኛ ዋጋ (ብር) እና ብዛት ያስገቡ። መጠን ካልተመረጠ ነጻ መጠን (Free size) ይሆናል።'}
+                  ? 'Enter real ETB price & quantity. Select the actual sizes or choose Free size.'
+                  : 'ትክክለኛ ዋጋ (ብር) እና ብዛት ያስገቡ። ትክክለኛ መጠኖችን ይምረጡ ወይም Free size በግልጽ ይምረጡ።'}
               </p>
             </div>
 
@@ -2771,9 +2853,9 @@ export function InventoryUploadModule({
                       className="min-h-[40px] w-full rounded-xl border border-border bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Description & Care Notes' : 'የምርት መግለጫ'}
+                      {isEn ? 'Product Description' : 'የምርት መግለጫ'}
                     </label>
                     <textarea
                       rows={2}
@@ -2783,6 +2865,22 @@ export function InventoryUploadModule({
                         isEn
                           ? 'AI fills description automatically; refine if needed…'
                           : 'AI መግለጫውን በራስ-ሰር ይሞላል…'
+                      }
+                      className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      {isEn ? 'Care Instructions' : 'የአጠባበቅ መመሪያ'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={newCareInstructions}
+                      onChange={(e) => setNewCareInstructions(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Optional (e.g. Hand wash cold, iron low)…'
+                          : 'አማራጭ (ለምሳሌ፦ በቀዝቃዛ ውሃ ይጠቡ)…'
                       }
                       className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
@@ -2856,12 +2954,15 @@ export function InventoryUploadModule({
                     if (authToken) tgH.Authorization = 'Bearer ' + authToken;
                     const r = await fetch('/api/admin/telegram/sync-now', { method: 'POST', credentials: 'include', headers: tgH });
                     const d = await r.json().catch(() => ({}));
-                    if (r.ok && (d.processed ?? 0) > 0) {
-                      const cRes = await fetch('/api/products?includeDrafts=1', { credentials: 'include', headers: tgH });
-                      const cData = await cRes.json().catch(() => ({}));
-                      if (cRes.ok && Array.isArray(cData?.products)) onStaffSetProducts(cData.products as Product[]);
+                    if (r.ok) {
+                      await onRefreshCatalog?.();
                     }
-                    onToast(r.ok ? 'info' : 'error', r.ok ? ('Pulled ' + (d.processed ?? 0) + ' from Telegram.') : (d.error || 'Webhook active.'));
+                    onToast(
+                      r.ok ? 'info' : 'error',
+                      r.ok
+                        ? `Pulled ${d.processed ?? 0} update(s) from Telegram.`
+                        : d.error || 'Webhook active.',
+                    );
                   } catch {
                     onToast('error', isEn ? 'Network error syncing Telegram.' : 'ከቴሌግራም ማምጣት አልተቻለም።');
                   } finally {
@@ -3389,7 +3490,7 @@ export function InventoryUploadModule({
                           </span>
                         ) : (
                           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-[#1F7A4D]/90 px-1 text-[8px] font-bold text-white whitespace-nowrap shadow-xs">
-                            {product.status === 'draft' ? (isEn ? 'Draft' : 'ረቂቅ') : (isEn ? 'Uploaded' : 'የተጫነ')}
+                            {product.status === 'draft' ? (isEn ? 'Draft' : 'ረቂቅ') : (isEn ? 'Live' : 'ቀጥታ')}
                           </span>
                         )}
                       </div>
@@ -3987,6 +4088,7 @@ export function InventoryUploadModule({
         confirmDeleteInEdit={confirmDeleteInEdit}
         setConfirmDeleteInEdit={setConfirmDeleteInEdit}
         editPhotoInputRef={editPhotoInputRef}
+        savingEditProduct={savingEditProduct}
         handleSaveEditedProduct={handleSaveEditedProduct}
         handleEditPhotos={handleEditPhotos}
         handleToggleEditSize={handleToggleEditSize}
