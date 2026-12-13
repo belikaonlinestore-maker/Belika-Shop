@@ -121,6 +121,38 @@ async function cropDataUrlByBox2d(
   });
 }
 
+
+async function computePhotoFingerprint(dataUrl: string): Promise<string> {
+  if (typeof document === "undefined") return dataUrl.slice(-64);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 9; canvas.height = 8;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl.slice(-64));
+      ctx.drawImage(img, 0, 0, 9, 8);
+      const px = ctx.getImageData(0, 0, 9, 8).data;
+      let bits = "";
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 8; x += 1) {
+          const i1 = (y * 9 + x) * 4; const i2 = (y * 9 + x + 1) * 4;
+          bits += (px[i1] * 0.3 + px[i1 + 1] * 0.59 + px[i1 + 2] * 0.11) > (px[i2] * 0.3 + px[i2 + 1] * 0.59 + px[i2 + 2] * 0.11) ? "1" : "0";
+        }
+      }
+      resolve(bits);
+    };
+    img.onerror = () => resolve(dataUrl.slice(-64));
+    img.src = dataUrl;
+  });
+}
+function hammingDistance(a: string, b: string): number {
+  if (a.length !== b.length) return 999;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) diff += 1;
+  return diff;
+}
+
 export interface InventoryUploadModuleProps {
   language: Language;
   currentUser: AuthUser;
@@ -296,6 +328,8 @@ export function InventoryUploadModule({
 
   const [aiNote, setAiNote] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [polishingPhotoIdx, setPolishingPhotoIdx] = useState<number | null>(null);
+  const [originalPhotoBackups, setOriginalPhotoBackups] = useState<Record<number, string>>({});
   const [aiBatchLoading, setAiBatchLoading] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const [savingEditProduct, setSavingEditProduct] = useState(false);
@@ -565,7 +599,7 @@ export function InventoryUploadModule({
     const matchedCategory = group.category?.trim() ? resolveCategoryForDept(dept, group.category) : '';
     // AI-created drafts must not invent available sizes or colour variants.
     // Staff confirms these facts in the draft before publication.
-    const effectiveSizes: string[] = [];
+    const effectiveSizes: string[] = (Array.isArray(selectedSizes) ? selectedSizes.join(",") : String(selectedSizes || "")).split(/[,/]+/).map((s) => s.trim()).filter(Boolean).slice(0, 12);
     const groupLabels = groupImgs.map(
       (_, pos) => group.perImageColors?.[pos]?.trim() || '',
     );
@@ -600,7 +634,7 @@ export function InventoryUploadModule({
       name: group.name || `AI draft ${batchSuffix + 1} — needs review`,
       nameAm: group.nameAm || '',
       brand: group.brand || '',
-      price: 0,
+      price: Math.max(0, Math.round(Number(newPrice || 0))),
       badge: 'New',
       sizes: effectiveSizes.join(', '),
       sizeGuidance: group.sizeGuidance || '',
@@ -635,7 +669,7 @@ export function InventoryUploadModule({
   const analyzeSinglePhotoSet = async (
     imgsToAnalyze: string[],
     noteText: string,
-    options?: { splitOutfitItems?: boolean },
+    options?: { splitOutfitItems?: boolean; singleProductMode?: boolean },
   ): Promise<AiGarmentAnalysis> => {
     if (isOffline) {
       throw new Error(
@@ -668,6 +702,7 @@ export function InventoryUploadModule({
         existingCategories: deptCategories,
         existingCategoriesByDept,
         ...(options?.splitOutfitItems ? { splitOutfitItems: true } : {}),
+        ...(options?.singleProductMode ? { singleProductMode: true } : {}),
       },
       1,
       headers,
@@ -686,12 +721,66 @@ export function InventoryUploadModule({
     throw new Error(reason);
   };
 
+  const handleStudioPolishPhoto = async (photoIndex: number) => {
+    const targetSrc = newImages[photoIndex];
+    if (!targetSrc || polishingPhotoIdx !== null) return;
+    if (originalPhotoBackups[photoIndex]) {
+      const orig = originalPhotoBackups[photoIndex];
+      setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? orig : img)));
+      const origThumb = await dataUrlToThumbnail(orig);
+      setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? origThumb : th)));
+      setOriginalPhotoBackups((prev) => { const next = { ...prev }; delete next[photoIndex]; return next; });
+      onToast("info", isEn ? "Reverted to original shop photo." : "\u12c8\u12f0 \u1218\u1300\u1218\u122a\u12eb\u12cd \u134e\u1276 \u1270\u1218\u120d\u1237\u120d\u1362");
+      return;
+    }
+    setPolishingPhotoIdx(photoIndex);
+    try {
+      const prepared = await downscaleDataUrlForAi(targetSrc, 1024, 0.88);
+      const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetchAiJsonWithRetry<{ ok?: boolean; dataUrl?: string; error?: string }>(
+        "/api/ai/studio-polish",
+        { imageBase64: prepared, garmentHint: newName.trim() || aiNote.trim() },
+        1,
+        headers,
+      );
+      if (!res.ok || !res.data?.dataUrl) throw new Error(res.data?.error || res.errorText || "Studio Polish failed.");
+      const polishedUrl = res.data.dataUrl;
+      const polishedThumb = await dataUrlToThumbnail(polishedUrl);
+      setOriginalPhotoBackups((prev) => ({ ...prev, [photoIndex]: targetSrc }));
+      setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? polishedUrl : img)));
+      setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? polishedThumb : th)));
+      onToast("info", isEn ? "Studio Polish applied! Tap again to toggle Original vs. Studio." : "\u12e8\u1235\u1271\u12f2\u12ee \u12ad\u120a\u1295 \u1270\u1328\u121d\u122f\u120d!");
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "Studio Polish failed.");
+    } finally {
+      setPolishingPhotoIdx(null);
+    }
+  };
+
+  const handleRemoveDuplicatePhotos = async () => {
+    if (newImages.length < 2) return;
+    const fps = await Promise.all(newImages.map((img) => computePhotoFingerprint(img)));
+    const keepIndices: number[] = [];
+    for (let i = 0; i < fps.length; i += 1) {
+      const isDup = keepIndices.some((k) => hammingDistance(fps[i], fps[k]) <= 4);
+      if (!isDup) keepIndices.push(i);
+    }
+    const removedCount = newImages.length - keepIndices.length;
+    if (removedCount === 0) {
+      onToast("info", isEn ? "No duplicate photos found." : "\u1270\u12f0\u130b\u130b\u121a \u134e\u1276\u12ce\u127d \u12a0\u120d\u1270\u1308\u1299\u121d\u1362");
+      return;
+    }
+    setNewImages(keepIndices.map((i) => newImages[i]));
+    setNewThumbnails(keepIndices.map((i) => newThumbnails[i] || newImages[i]));
+    setNewImageLabels(keepIndices.map((i) => newImageLabels[i] || ""));
+    setActivePreviewPhotoIdx(0);
+    onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} \u1270\u12f0\u130b\u130b\u121a \u134e\u1276(\u12ce\u127d) \u1270\u12c8\u130d\u12f0\u12cb\u120d\u1362`);
+  };
+
   const handleAnalyzeWithAi = async (splitOutfitItems = false) => {
     if (newImages.length === 0) {
-      onToast(
-        'error',
-        isEn ? 'Upload at least 1 product photo first.' : 'እባክዎ መጀመሪያ ቢያንስ 1 የምርት ፎቶ ይጫኑ።',
-      );
+      onToast("error", isEn ? "Upload at least 1 product photo first." : "\u12a5\u1263\u12ad\u12ce \u1218\u1300\u1218\u122a\u12eb \u1262\u12eb\u1295\u1235 1 \u12e8\u121d\u122d\u1275 \u134e\u1276 \u12ed\u132b\u1291\u1362");
       return;
     }
     setAiLoading(true);
@@ -699,12 +788,16 @@ export function InventoryUploadModule({
     try {
       const snapshotImages = [...newImages];
       const snapshotThumbs = [...newThumbnails];
-      const result = await analyzeSinglePhotoSet(snapshotImages, aiNote, { splitOutfitItems });
+      const result = await analyzeSinglePhotoSet(
+        snapshotImages,
+        aiNote,
+        splitOutfitItems ? { splitOutfitItems: true } : { singleProductMode: true },
+      );
       const validGroups = Array.isArray(result.productGroups)
         ? result.productGroups.filter((g) => Array.isArray(g.photoIndices) && g.photoIndices.length > 0)
         : [];
 
-      if (validGroups.length > 1) {
+      if (splitOutfitItems && validGroups.length > 1) {
         const [firstGroup, ...otherGroups] = validGroups;
         const rawFirstImgs = firstGroup.photoIndices.map((idx) => snapshotImages[idx]).filter(Boolean);
         const firstImgs = firstGroup.box2d ? await Promise.all(rawFirstImgs.map((img) => cropDataUrlByBox2d(img, firstGroup.box2d))) : rawFirstImgs;
@@ -712,39 +805,21 @@ export function InventoryUploadModule({
 
         const createdDrafts: Product[] = [];
         for (let gIdx = 0; gIdx < otherGroups.length; gIdx += 1) {
-          const draft = await buildDraftProductFromGroup(
-            otherGroups[gIdx],
-            snapshotImages,
-            snapshotThumbs,
-            gIdx + 1,
-          );
-          if ((draft.images?.length ?? 0) > 0) {
-            createdDrafts.push(draft);
-          }
+          const draft = await buildDraftProductFromGroup(otherGroups[gIdx], snapshotImages, snapshotThumbs, gIdx + 1);
+          if ((draft.images?.length ?? 0) > 0) createdDrafts.push(draft);
         }
-
         if (createdDrafts.length > 0) {
           if (onSaveProductsBatch) {
             const batchSaveRes = await onSaveProductsBatch(createdDrafts);
-            if (!batchSaveRes.ok) {
-              throw new Error(batchSaveRes.error || 'Could not save split drafts to server.');
-            }
+            if (!batchSaveRes.ok) throw new Error(batchSaveRes.error || "Could not save split drafts to server.");
           } else {
             onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
           }
         }
-
         setNewImages(firstImgs);
         setNewThumbnails(firstThumbs);
         setActivePreviewPhotoIdx(0);
-        applyAiAnalysisToForm(
-          {
-            ...firstGroup,
-            suggestedPriceEtb: result.suggestedPriceEtb,
-            aiSource: result.aiSource,
-          },
-          firstImgs,
-        );
+        applyAiAnalysisToForm({ ...firstGroup, suggestedPriceEtb: result.suggestedPriceEtb, aiSource: result.aiSource }, firstImgs);
         setAutoSplitSummary({
           totalProducts: validGroups.length,
           currentName: firstGroup.name,
@@ -757,31 +832,23 @@ export function InventoryUploadModule({
             colors: (d.imageLabels || []).filter(Boolean),
           })),
         });
-
         onToast(
-          'info',
+          "info",
           isEn
-            ? `Grouped ${snapshotImages.length} photos into ${validGroups.length} products: "${firstGroup.name}" loaded here, and ${createdDrafts.length} other item(s) saved as Drafts in Stocks.`
-            : `${snapshotImages.length} ፎቶዎች ወደ ${validGroups.length} ምርቶች ተከፋፍለዋል፦ "${firstGroup.nameAm || firstGroup.name}" እዚህ ቀርቧል፤ ${createdDrafts.length} ሌሎች በክምችት ረቂቅ ተቀምጠዋል።`,
+            ? `Extracted ${validGroups.length} items/colorways: "${firstGroup.name}" loaded here, and ${createdDrafts.length} saved as Drafts with your price & sizes.`
+            : `${validGroups.length} \u121d\u122d\u1276\u127d \u1270\u1208\u12ed\u1270\u12cb\u120d: "${firstGroup.nameAm || firstGroup.name}" \u12a5\u12da\u1205 \u1240\u122d\u1267\u120d\u1363 ${createdDrafts.length} \u1260\u1228\u1242\u1245 \u1270\u1240\u121d\u1320\u12cb\u120d\u1362`,
         );
       } else {
         applyAiAnalysisToForm(result, snapshotImages);
         onToast(
-          'info',
+          "info",
           isEn
-            ? `AI identified "${result.name}" (${snapshotImages.length} photo colors). Enter your ETB price manually to publish.`
-            : `AI "${result.nameAm || result.name}" (${snapshotImages.length} ፎቶ ከለሮች) ለይቷል። ለማተም ዋጋውን በብር ያስገቡ።`,
+            ? `AI identified "${result.name}" as 1 product (${result.colors?.length || snapshotImages.length} color(s)).`
+            : `AI "${result.nameAm || result.name}" \u12601 \u121d\u122d\u1275 \u1208\u12ed\u1277\u120d\u1362`,
         );
       }
     } catch (err) {
-      onToast(
-        'error',
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'AI recognition failed. Fill product name & price manually.'
-            : 'የAI ትንተና አልተሳካም።',
-      );
+      onToast("error", err instanceof Error ? err.message : isEn ? "AI recognition failed. Fill product name & price manually." : "\u12e8AI \u1275\u1295\u1270\u1293 \u12a0\u120d\u1270\u1233\u12ab\u121d\u1362");
     } finally {
       setAiLoading(false);
     }
@@ -2247,6 +2314,73 @@ export function InventoryUploadModule({
                 ))}
               </div>
             )}
+
+            {newImages.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={polishingPhotoIdx !== null || aiLoading}
+                  onClick={() => void handleStudioPolishPhoto(activePreviewPhotoIdx)}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-accent-strong/40 bg-accent-soft/40 px-3 text-[11px] font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
+                  <span>
+                    {polishingPhotoIdx === activePreviewPhotoIdx
+                      ? isEn ? "Polishing Photo..." : "\u1260\u121b\u1235\u12c8\u1265 \u120b\u12ed..."
+                      : originalPhotoBackups[activePreviewPhotoIdx]
+                        ? isEn ? "Toggle Original / Studio" : "\u1218\u1300\u1218\u122a\u12eb / \u1235\u1271\u12f2\u12ee \u1240\u12ed\u122d"
+                        : isEn ? `Studio Polish Photo #${activePreviewPhotoIdx + 1}` : `\u134e\u1276 #${activePreviewPhotoIdx + 1} \u1260\u1235\u1271\u12f2\u12ee \u12a0\u1235\u12c8\u1265`}
+                  </span>
+                </button>
+                {newImages.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveDuplicatePhotos()}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 text-[11px] font-semibold text-[#52525B] hover:border-charcoal hover:text-charcoal"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{isEn ? "Clean Duplicate Photos" : "\u1270\u12f0\u130b\u130b\u121a \u134e\u1276\u12ce\u127d\u1295 \u12a0\u1325\u134b"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {(() => {
+              const queryName = newName.trim().toLowerCase();
+              if (queryName.length < 4) return null;
+              const tokens = queryName.split(/\s+/).filter((t) => t.length >= 3);
+              if (tokens.length === 0) return null;
+              const dupMatch = products.find((p) => {
+                if (p.status !== "published") return false;
+                if (newDepartment && p.department !== newDepartment) return false;
+                const pName = String(p.name || "").toLowerCase();
+                return tokens.every((tk) => pName.includes(tk));
+              });
+              if (!dupMatch) return null;
+              const totalStock = (dupMatch.variants || []).reduce((s, v) => s + Math.max(0, Number(v.stock || 0)), 0);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2 text-[11px]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-[#92400E]">
+                      {isEn ? `Already in Catalog: "${dupMatch.name}" (${totalStock} in stock)` : `\u1260\u12ab\u1273\u120e\u130d \u12cd\u1235\u1325 \u12a0\u1208: "${dupMatch.name}" (${totalStock} \u1260\u12ad\u121d\u127d\u1275)`}
+                    </p>
+                    <p className="text-[#78350F]">
+                      {isEn ? "Avoid duplicate cards ? open the published item to restock or add new colors." : "\u1270\u12f0\u130b\u130b\u121a \u12ab\u122d\u12f5 \u1208\u121b\u1235\u12c8\u1308\u12f5 \u12e8\u1270\u1273\u1270\u1218\u12cd\u1295 \u121d\u122d\u1275 \u12ad\u1348\u1271\u1362"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubTab("stocks");
+                      handleStartEditingProduct(dupMatch);
+                    }}
+                    className="min-h-[34px] shrink-0 rounded-lg bg-[#92400E] px-3 font-bold text-white hover:bg-[#78350F]"
+                  >
+                    {isEn ? "Restock Existing" : "\u12eb\u1208\u12cd\u1295 \u12a0\u12f5\u1235"}
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Clean Gemini 4 Flash Detection + Hint */}
             <div className="space-y-2.5 border-t border-border pt-3">

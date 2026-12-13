@@ -1,4 +1,4 @@
-import { getConfiguredAiSources, runGeminiVision } from "../../serverAiRouter.ts";
+import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
 import { colorSwatchHex, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
@@ -215,6 +215,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
 
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
     const splitOutfitItems = req.body?.splitOutfitItems === true;
+    const singleProductMode = req.body?.singleProductMode === true;
     const existingCategories = Array.isArray(req.body?.existingCategories)
       ? req.body.existingCategories.filter((c: unknown): c is string => typeof c === 'string').slice(0, 30)
       : [];
@@ -240,7 +241,12 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
 You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
 ${categoryHint}
 ${note ? `Merchant note: ${note}` : ''}
-${splitOutfitItems
+${singleProductMode
+  ? `1. SINGLE-PRODUCT MULTI-ANGLE MODE: All ${parsedImages.length} photos belong to ONE single product listing.
+2. Fill "productGroups" with ONE single entry containing all photoNumbers [1..${parsedImages.length}]:
+   - Write ONE unified product title and ONE combined description covering all visible details across the photos (do NOT split secondary stripes, soles, laces, or group cover shots into separate listings or duplicate color swatches).
+   - If a single photo shows multiple colorways of the same sneaker/garment together on display pedestals/racks, list each distinct colorway separately in "colors".`
+  : splitOutfitItems
   ? `1. OUTFIT ITEM SPLITTING MODE: A single photo may show a full outfit or mannequin wearing multiple distinct items (jacket + top + trousers + shoes + bag). Detect EACH distinct wearable item separately.
 2. Fill "productGroups":
    - Create a SEPARATE entry in "productGroups" for each distinct wearable item (even from the same photo number, e.g. photoNumbers: [1]).
@@ -454,6 +460,18 @@ ${splitOutfitItems
     res.json(data);
   });
 
+
+  app.post("/api/ai/studio-polish", async (req, res) => {
+    const acc = getAuthAccount(req);
+    if (!acc || (acc.role !== "merchant" && acc.role !== "owner")) { res.status(403).json({ error: "Merchant or Owner access required." }); return; }
+    if (!requireAnyStaffPermission(acc, ["approve_products", "adjust_stock"])) { res.status(403).json({ error: "Product or stock permission required." }); return; }
+    const parsedImage = parseImagePayload(req.body?.imageBase64, req.body?.mimeType);
+    if (!parsedImage.ok) { res.status(400).json({ error: parsedImage.error }); return; }
+    const garmentHint = typeof req.body?.garmentHint === "string" ? req.body.garmentHint.trim().slice(0, 140) : "";
+    const polished = await polishProductPhotoWithGemini({ image: { data: parsedImage.data, mimeType: parsedImage.mimeType }, garmentHint });
+    if (!polished.ok) { res.status(polished.status).json({ error: polished.error }); return; }
+    res.json({ ok: true, dataUrl: polished.dataUrl, aiSource: polished.aiSource });
+  });
   app.post('/api/ai/visual-search', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`ai-search:${ip}`, 20, 15 * 60 * 1000)) {

@@ -10,10 +10,17 @@ export type AiSourceMeta = {
   label: string;
 };
 
-const GEMINI_VISION_MODEL = {
-  id: 'gemini-2.5-flash',
-  label: 'Gemini 2.5 Flash',
-} as const;
+type GeminiModelEntry = { id: string; label: string; supportsThinkingLevel?: boolean };
+function getGeminiVisionModels(): GeminiModelEntry[] {
+  const custom = (process.env.GEMINI_MODEL || "").trim();
+  const defaults: GeminiModelEntry[] = [
+    { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite", supportsThinkingLevel: false },
+    { id: "gemini-3-flash-preview", label: "Gemini 3 Flash", supportsThinkingLevel: true },
+    { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", supportsThinkingLevel: false },
+  ];
+  if (!custom) return defaults;
+  return [{ id: custom, label: custom, supportsThinkingLevel: /^gemini-3/i.test(custom) }, ...defaults.filter((m) => m.id !== custom)];
+}
 
 function isQuotaError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -41,6 +48,11 @@ function isAuthOrKeyError(err: unknown): boolean {
   );
 }
 
+function isModelUnavailableError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = err instanceof Error ? err.message : String(err);
+  return status === 404 || /not found|no longer available|deprecated|not supported for generateContent|models\//i.test(msg);
+}
 function isRetryableError(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
   const msg = err instanceof Error ? err.message : String(err);
@@ -280,17 +292,12 @@ const VISUAL_SEARCH_RESPONSE_SCHEMA = {
 export function getConfiguredAiSources(): Array<{ id: string; label: string; coolingDown: boolean }> {
   const keys = getGeminiKeys();
   if (keys.length === 0) return [];
-  return [
-    {
-      id: `gemini:${GEMINI_VISION_MODEL.id}`,
-      label: GEMINI_VISION_MODEL.label,
-      coolingDown: false,
-    },
-  ];
+  return getGeminiVisionModels().map((m) => ({ id: "gemini:" + m.id, label: m.label, coolingDown: false }));
 }
 
 async function runSingleGeminiRequest(options: {
   apiKey: string;
+  model: GeminiModelEntry;
   mode: 'garment' | 'visual-search';
   images: ParsedImage[];
   prompt: string;
@@ -316,24 +323,19 @@ async function runSingleGeminiRequest(options: {
 
   const response = await withTimeout(
     ai.models.generateContent({
-      model: GEMINI_VISION_MODEL.id,
-      contents: {
-        parts: contentParts,
-      },
+      model: options.model.id,
+      contents: { parts: contentParts },
       config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
+        ...(options.model.supportsThinkingLevel ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        responseMimeType: "application/json",
         responseSchema: schema,
       },
     }),
-    options.mode === 'garment' ? 35000 : 25000,
-    GEMINI_VISION_MODEL.label,
+    options.mode === "garment" ? 35000 : 25000,
+    options.model.label,
   );
-
   const text = response.text?.trim();
-  if (!text) {
-    throw new Error(`${GEMINI_VISION_MODEL.label} returned an empty response.`);
-  }
+  if (!text) throw new Error(options.model.label + " returned an empty response.");
   return extractJsonObject(text);
 }
 
@@ -355,37 +357,26 @@ export async function runGeminiVision(options: {
   }
 
   let lastError: unknown = null;
-  const maxAttempts = 3;
-
+  const maxAttempts = 2;
+  const models = getGeminiVisionModels();
   for (let keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
     const apiKey = keys[keyIndex];
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      try {
-        const data = await runSingleGeminiRequest({
-          apiKey,
-          mode: options.mode,
-          images: options.images,
-          prompt: options.prompt,
-        });
-        return {
-          ok: true,
-          data,
-          aiSource: {
-            id: `gemini:${GEMINI_VISION_MODEL.id}`,
-            label: GEMINI_VISION_MODEL.label,
-          },
-        };
-      } catch (err) {
-        lastError = err;
-        if (isAuthOrKeyError(err)) {
+    for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+      const model = models[modelIndex];
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const data = await runSingleGeminiRequest({ apiKey, model, mode: options.mode, images: options.images, prompt: options.prompt });
+          console.info("[ai] Gemini " + options.mode + " succeeded using " + model.id);
+          return { ok: true, data, aiSource: { id: "gemini:" + model.id, label: model.label } };
+        } catch (err) {
+          lastError = err;
+          console.warn("[ai] Gemini " + model.id + " attempt " + attempt + " failed:", err instanceof Error ? err.message : String(err));
+          if (isAuthOrKeyError(err) || isModelUnavailableError(err)) break;
+          if (isRetryableError(err) && attempt < maxAttempts) { await sleep(650 * attempt); continue; }
           break;
         }
-        if (isRetryableError(err) && attempt < maxAttempts) {
-          await sleep(750 * attempt);
-          continue;
-        }
-        break;
       }
+      if (isAuthOrKeyError(lastError)) break;
     }
   }
 
@@ -469,6 +460,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
   caption: string;
   department: 'Women' | 'Men' | 'Kids';
   image?: ParsedImage;
+  images?: ParsedImage[];
 }): Promise<TelegramChannelPostExtraction | null> {
   const keys = getGeminiKeys();
   if (keys.length === 0) return null;
@@ -485,29 +477,31 @@ export async function parseTelegramChannelPostWithGemini(options: {
     'Return comma-separated sizes only when explicitly stated in the caption. Never recommend or infer available sizes.',
   ].join('\n');
 
-  const contentParts = options.image
-    ? [
-        { inlineData: { data: options.image.data, mimeType: options.image.mimeType } },
-        { text: prompt },
-      ]
-    : [{ text: prompt }];
-
+  const allImages: ParsedImage[] = Array.isArray(options.images) && options.images.length > 0 ? options.images.slice(0, 6) : options.image ? [options.image] : [];
+  const multiHint = allImages.length > 1
+    ? "Inspecting " + allImages.length + " photos of ONE single Telegram product post. Write ONE unified product name and ONE combined description, and list EVERY distinct colorway shown across all " + allImages.length + " photos in colors."
+    : "If this photo displays multiple colorways of the SAME shoe/garment together on risers/racks, list each distinct colorway separately in colors.";
+  const contentParts = allImages.length > 0
+    ? [...allImages.map((img) => ({ inlineData: { data: img.data, mimeType: img.mimeType } })), { text: prompt + "\n" + multiHint }]
+    : [{ text: prompt + "\n" + multiHint }];
+  const models = getGeminiVisionModels();
   for (const apiKey of keys) {
-    try {
-      const ai = createGeminiClient(apiKey);
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: GEMINI_VISION_MODEL.id,
-          contents: { parts: contentParts },
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            responseMimeType: 'application/json',
-            responseSchema: TELEGRAM_CHANNEL_POST_SCHEMA,
-          },
-        }),
-        25_000,
-        GEMINI_VISION_MODEL.label,
-      );
+    for (const model of models) {
+      try {
+        const ai = createGeminiClient(apiKey);
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: model.id,
+            contents: { parts: contentParts },
+            config: {
+              ...(model.supportsThinkingLevel ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+              responseMimeType: "application/json",
+              responseSchema: TELEGRAM_CHANNEL_POST_SCHEMA,
+            },
+          }),
+          25_000,
+          model.label,
+        );
       const text = response.text?.trim();
       if (!text) continue;
       const parsed = extractJsonObject(text);
@@ -554,9 +548,42 @@ export async function parseTelegramChannelPostWithGemini(options: {
       console.warn(
         '[telegram:ai] Failed to parse Telegram channel post with Gemini:',
         err instanceof Error ? err.message : String(err),
-      );
+        );
+      }
     }
   }
   return null;
 }
 
+
+export async function polishProductPhotoWithGemini(options: { image: ParsedImage; garmentHint?: string }): Promise<{ ok: true; dataUrl: string; aiSource: AiSourceMeta } | { ok: false; status: number; error: string }> {
+  const keys = getGeminiKeys();
+  if (keys.length === 0) return { ok: false, status: 503, error: "Gemini AI key is not configured in Settings > Secrets (GEMINI_API_KEY)." };
+  const imageModels = ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"];
+  const editPrompt = [
+    "Clean up this boutique product photo into a professional studio e-commerce image while keeping the physical item 100% identical.",
+    options.garmentHint ? ("Item: " + options.garmentHint + ".") : "",
+    "STRICT PRESERVATION: Keep the exact garment or footwear shape, color, fabric texture, pattern, logos, stitching, laces, buttons, and sole 100% unchanged. Do NOT redesign or replace the item.",
+    "BACKGROUND: Remove holding hands, tissue paper stuffing, outdoor balcony railings, plastic stools, or cluttered shelves. Place the exact item centered on a clean warm off-white (#F8F7F4) studio surface with soft natural studio lighting and gentle shadow."
+  ].filter(Boolean).join(" ");
+  let lastError: unknown = null;
+  for (const apiKey of keys) {
+    const ai = createGeminiClient(apiKey);
+    for (const modelId of imageModels) {
+      try {
+        const response = await withTimeout(ai.models.generateContent({ model: modelId, contents: { parts: [{ inlineData: { data: options.image.data, mimeType: options.image.mimeType } }, { text: editPrompt }] } }), 40_000, modelId);
+        const parts = response.candidates?.[0]?.content?.parts || [];
+        const imgPart = parts.find((p) => p.inlineData?.data && p.inlineData?.mimeType);
+        if (imgPart?.inlineData?.data) {
+          return { ok: true, dataUrl: "data:" + (imgPart.inlineData.mimeType || "image/png") + ";base64," + imgPart.inlineData.data, aiSource: { id: "gemini:" + modelId, label: "Gemini Studio Polish" } };
+        }
+        lastError = new Error(modelId + " did not return an edited image.");
+      } catch (err) {
+        lastError = err;
+        if (isAuthOrKeyError(err)) break;
+      }
+    }
+    if (isAuthOrKeyError(lastError)) break;
+  }
+  return { ok: false, status: isAuthOrKeyError(lastError) ? 403 : 502, error: lastError instanceof Error ? lastError.message : "Studio photo polish failed." };
+}

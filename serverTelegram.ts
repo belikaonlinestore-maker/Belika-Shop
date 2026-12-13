@@ -206,59 +206,43 @@ function buildBranchChannelMap(db: BelikaStoreDatabase): Map<string, BranchDepar
   return map;
 }
 
-export function parseCaptionFallback(
-  caption: string,
-): {
-  name: string;
-  price: number;
-  priceRequired: boolean;
-  sizes: string;
-  description: string;
-} {
-  const lines = caption
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  // Accept only an explicitly labelled/currency-marked amount (English or Amharic)
-  // or a standalone price line. Never mistake phone numbers, order IDs or dates for a price.
-  const priceMatch = lines
-    .map((line) =>
-      line.match(
-        /(?:(?:\b(?:price|etb|birr|br\.?)|\u12cb\u130b|\u1265\u122d)\s*[:\-]?\s*([0-9,]{3,8})(?=$|\s|[^0-9]))|(?:([0-9,]{3,8})\s*(?:etb|birr|br\.?|\u1265\u122d)(?=$|\s|[^A-Za-z0-9]))|(?:^\s*([0-9,]{3,6})\s*$)/i,
-      ),
-    )
-    .find(Boolean);
-  const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
-  const parsedPrice = Number(priceText.replace(/,/g, ''));
+export function parseCaptionFallback(caption: string): { name: string; price: number; priceRequired: boolean; sizes: string; description: string } {
+  const lines = caption.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const priceLineRegex = /(?:(?:\b(?:price|etb|birr|br\.?)|\u12cb\u130b|\u1265\u122d)\s*[:\-]?\s*([0-9,]{3,8})(?=$|\s|[^0-9]))|(?:([0-9,]{3,8})\s*(?:etb|birr|br\.?|\u1265\u122d)(?=$|\s|[^A-Za-z0-9]))|(?:^\s*([0-9,]{3,6})\s*$)/i;
+  const priceMatch = lines.map((line) => line.match(priceLineRegex)).find(Boolean);
+  const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || "";
+  const parsedPrice = Number(priceText.replace(/,/g, ""));
   const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
   const priceRequired = price <= 0;
-  const sizesLine = lines.find((line) =>
-    /^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?/i.test(line),
-  );
-  const sizesMatch = sizesLine?.match(
-    /^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?\s*([A-Za-z0-9, /-]{1,40})$/i,
-  );
-  const rawSizes = sizesMatch ? sizesMatch[1].trim() : '';
-  const sizes = rawSizes.includes('/')
-    ? rawSizes
-        .split(/\s*\/\s*/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join(', ')
-    : rawSizes;
-  const rawTitle = (lines[0] || '')
-    .replace(/[#@]\S+/g, '')
-    .trim()
-    .slice(0, 100);
-  return {
-    name: rawTitle,
-    price,
-    priceRequired,
-    sizes,
-    description: caption.trim().slice(0, 500),
-  };
+  const sizesLineRegex = /^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?/i;
+  const sizesLine = lines.find((line) => sizesLineRegex.test(line));
+  const sizesMatch = sizesLine?.match(/^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?\s*([A-Za-z0-9, /-]{1,40})$/i);
+  const rawSizes = sizesMatch ? sizesMatch[1].trim() : "";
+  let sizes = "";
+  if (rawSizes && !/^(?:available|all|yes|in\s*stock)$/i.test(rawSizes)) {
+    const rangeMatch = rawSizes.match(/^(\d{2})\s*[-\u2013]\s*(\d{2})$/);
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1]);
+      const end = Number(rangeMatch[2]);
+      if (Number.isInteger(start) && Number.isInteger(end) && end >= start && end - start <= 15) {
+        const arr: string[] = [];
+        for (let s = start; s <= end; s += 1) arr.push(String(s));
+        sizes = arr.join(", ");
+      } else {
+        sizes = rawSizes;
+      }
+    } else if (/^free(?:\s*size)?$/i.test(rawSizes)) {
+      sizes = "Free Size";
+    } else if (rawSizes.includes("/")) {
+      sizes = rawSizes.split(/\s*\/\s*/).map((s) => s.trim()).filter(Boolean).join(", ");
+    } else {
+      sizes = rawSizes;
+    }
+  }
+  const titleCandidate = lines.find((line) => !priceLineRegex.test(line) && !sizesLineRegex.test(line) && !/^(?:tell?|phone|call|mob|whatsapp)\s*[:\-]?\s*[+0-9\s-]{7,}/i.test(line) && !/^\+?251\d{8,9}$/.test(line.replace(/\s+/g, "")) && !/^09\d{8}$/.test(line.replace(/\s+/g, "")) && !/^@\S+$/.test(line)) || "";
+  const rawTitle = titleCandidate.replace(/[#@]\S+/g, "").trim().slice(0, 100);
+  return { name: rawTitle, price, priceRequired, sizes, description: caption.trim().slice(0, 500) };
 }
-
 const mediaGroupLocks = new Map<string, Promise<void>>();
 
 async function withMediaGroupLock<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -341,13 +325,29 @@ async function handleIncomingChannelPost(
         if (!storedImageUrl) {
           throw new Error('Telegram album photo could not be stored; retrying update.');
         }
-        const fallback = parseCaptionFallback(caption);
-        const aiParsed = aiImage || caption
-          ? await parseTelegramChannelPostWithGemini({
-              caption,
-              department,
-              image: aiImage,
-            })
+        const catalogForAlbum = deps.getCatalog();
+        const existingItem = catalogForAlbum.find((p) => String(p.id) === existingPid);
+        const existingAlbumImgs = Array.isArray(existingItem?.images) ? (existingItem.images as string[]).filter(Boolean) : [];
+        const collectedParsedImages: ParsedImage[] = [];
+        for (const prevUrl of existingAlbumImgs.slice(0, 5)) {
+          if (prevUrl.startsWith("/uploads/")) {
+            const rel = prevUrl.replace(/^\/uploads\//, "");
+            const fullPath = path.resolve(deps.mediaStore.uploadsDir, rel);
+            if (fullPath.startsWith(deps.mediaStore.uploadsDir + path.sep) && fs.existsSync(fullPath)) {
+              try {
+                const buf = await fs.promises.readFile(fullPath);
+                const ext = path.extname(fullPath).toLowerCase();
+                const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+                collectedParsedImages.push({ data: buf.toString("base64"), mimeType });
+              } catch {}
+            }
+          }
+        }
+        if (aiImage) collectedParsedImages.push(aiImage);
+        const effectiveAlbumCaption = caption || String(existingItem?.description ?? "").trim();
+        const fallback = parseCaptionFallback(effectiveAlbumCaption);
+        const aiParsed = collectedParsedImages.length > 0 || effectiveAlbumCaption
+          ? await parseTelegramChannelPostWithGemini({ caption: effectiveAlbumCaption, department, images: collectedParsedImages, image: aiImage })
           : null;
 
         const catalog = deps.getCatalog();
@@ -1002,84 +1002,69 @@ export async function publishProductToTelegramChannel(params: {
     new Set([...rawImages, ...(thumbFallback ? [thumbFallback] : [])].map((v) => v.trim()).filter(Boolean)),
   ).slice(0, 8);
 
-  const usableImages: Array<{ kind: 'https'; url: string } | { kind: 'upload'; fullPath: string }> = [];
+  const usableImages: Array<{ kind: "https"; url: string } | { kind: "upload"; fullPath: string } | { kind: "data"; buffer: Buffer; mimeType: string; ext: string }> = [];
   for (const img of candidateImages) {
     if (/^https:\/\//i.test(img)) {
-      usableImages.push({ kind: 'https', url: img });
-    } else if (img.startsWith('/uploads/')) {
-      const rel = img.replace(/^\/uploads\//, '');
+      usableImages.push({ kind: "https", url: img });
+    } else if (img.startsWith("/uploads/")) {
+      const rel = img.replace(/^\/uploads\//, "");
       const fullPath = path.resolve(params.mediaStore.uploadsDir, rel);
       if (fullPath.startsWith(params.mediaStore.uploadsDir + path.sep) && fs.existsSync(fullPath)) {
-        usableImages.push({ kind: 'upload', fullPath });
+        usableImages.push({ kind: "upload", fullPath });
+      }
+    } else if (/^data:image\/(png|jpe?g|webp);base64,/i.test(img)) {
+      const m = img.match(/^data:(image\/(png|jpe?g|webp));base64,(.+)$/i);
+      if (m) {
+        usableImages.push({ kind: "data", buffer: Buffer.from(m[3], "base64"), mimeType: m[1].toLowerCase(), ext: m[2].toLowerCase() === "jpeg" ? "jpg" : m[2].toLowerCase() });
       }
     }
   }
 
-  // Send multi-photo album via sendMediaGroup when 2+ publishable photos are available
   if (usableImages.length >= 2) {
-    if (usableImages.every((item) => item.kind === 'https')) {
-      const media = usableImages.map((item, idx) => ({
-        type: 'photo',
-        media: item.url,
-        ...(idx === 0 ? { caption: caption.slice(0, 1024), parse_mode: 'HTML' } : {}),
-      }));
-      const mgRes = await telegramApiCall<Array<{ message_id?: number }>>('sendMediaGroup', {
-        chat_id: targetChatId,
-        media,
-      });
+    if (usableImages.every((item) => item.kind === "https")) {
+      const media = usableImages.map((item, idx) => ({ type: "photo", media: item.url, ...(idx === 0 ? { caption: caption.slice(0, 1024), parse_mode: "HTML" } : {}) }));
+      const mgRes = await telegramApiCall<Array<{ message_id?: number }>>("sendMediaGroup", { chat_id: targetChatId, media });
       if (mgRes.ok && Array.isArray(mgRes.result) && mgRes.result.length > 0) {
-        return {
-          ok: true,
-          channelId: targetChatId,
-          messageId: mgRes.result[0]?.message_id,
-        };
+        return { ok: true, channelId: targetChatId, messageId: mgRes.result[0]?.message_id };
       }
-    } else {
-      try {
-        const form = new FormData();
-        form.append('chat_id', targetChatId);
-        const mediaDescriptors: Array<Record<string, string>> = [];
-        for (let i = 0; i < usableImages.length; i += 1) {
-          const item = usableImages[i];
-          const desc: Record<string, string> = { type: 'photo', media: '' };
-          if (i === 0) {
-            desc.caption = caption.slice(0, 1024);
-            desc.parse_mode = 'HTML';
-          }
-          if (item.kind === 'https') {
-            desc.media = item.url;
-          } else {
-            const bytes = await fs.promises.readFile(item.fullPath);
-            const ext = path.extname(item.fullPath).toLowerCase();
-            const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-            const attachKey = `photo${i}`;
-            form.append(attachKey, new Blob([bytes], { type: mime }), path.basename(item.fullPath));
-            desc.media = `attach://${attachKey}`;
-          }
-          mediaDescriptors.push(desc);
+    }
+    try {
+      const form = new FormData();
+      form.append("chat_id", targetChatId);
+      const mediaDescriptors: Array<Record<string, string>> = [];
+      for (let i = 0; i < usableImages.length; i += 1) {
+        const item = usableImages[i];
+        const desc: Record<string, string> = { type: "photo", media: "" };
+        if (i === 0) { desc.caption = caption.slice(0, 1024); desc.parse_mode = "HTML"; }
+        const attachKey = "photo" + i;
+        if (item.kind === "https") {
+          const fetched = await fetch(item.url, { signal: AbortSignal.timeout(12_000) });
+          if (!fetched.ok) throw new Error("Failed to fetch remote photo " + i);
+          const arrBuf = await fetched.arrayBuffer();
+          const cType = fetched.headers.get("content-type") || "image/jpeg";
+          form.append(attachKey, new Blob([arrBuf], { type: cType }), attachKey + ".jpg");
+          desc.media = "attach://" + attachKey;
+        } else if (item.kind === "data") {
+          form.append(attachKey, new Blob([new Uint8Array(item.buffer)], { type: item.mimeType }), attachKey + "." + item.ext);
+          desc.media = "attach://" + attachKey;
+        } else {
+          const bytes = await fs.promises.readFile(item.fullPath);
+          const ext = path.extname(item.fullPath).toLowerCase();
+          const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+          form.append(attachKey, new Blob([bytes], { type: mime }), path.basename(item.fullPath));
+          desc.media = "attach://" + attachKey;
         }
-        form.append('media', JSON.stringify(mediaDescriptors));
-        const res = await fetch(
-          `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMediaGroup`,
-          {
-            method: 'POST',
-            signal: AbortSignal.timeout(20_000),
-            body: form,
-          },
-        );
-        const data = (await res.json().catch(() => null)) as
-          | { ok?: boolean; result?: Array<{ message_id?: number }> }
-          | null;
-        if (res.ok && data?.ok && Array.isArray(data.result) && data.result.length > 0) {
-          return {
-            ok: true,
-            channelId: targetChatId,
-            messageId: data.result[0]?.message_id,
-          };
-        }
-      } catch (err) {
-        console.warn('[telegram:publish] Multi-photo sendMediaGroup upload failed, falling back:', err instanceof Error ? err.message : String(err));
+        mediaDescriptors.push(desc);
       }
+      form.append("media", JSON.stringify(mediaDescriptors));
+      const tgApiBase = ["https://api.telegram", ".org/bot"].join("");
+      const res = await fetch(tgApiBase + encodeURIComponent(botToken) + "/sendMediaGroup", { method: "POST", signal: AbortSignal.timeout(25_000), body: form });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: Array<{ message_id?: number }> } | null;
+      if (res.ok && data?.ok && Array.isArray(data.result) && data.result.length > 0) {
+        return { ok: true, channelId: targetChatId, messageId: data.result[0]?.message_id };
+      }
+    } catch (err) {
+      console.warn("[telegram:publish] Multi-photo sendMediaGroup upload failed, falling back:", err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -1100,6 +1085,24 @@ export async function publishProductToTelegramChannel(params: {
           messageId: photoRes.result?.message_id,
         };
       }
+    } else if (primaryPhoto.kind === 'data') {
+      try {
+        const form = new FormData();
+        form.append('chat_id', targetChatId);
+        form.append('caption', caption.slice(0, 1024));
+        form.append('parse_mode', 'HTML');
+        form.append('reply_markup', JSON.stringify(replyMarkup));
+        form.append('photo', new Blob([new Uint8Array(primaryPhoto.buffer)], { type: primaryPhoto.mimeType }), 'photo.' + primaryPhoto.ext);
+        const tgApiBase = ['https://api.telegram', '.org/bot'].join('');
+        const res = await fetch(
+          `${tgApiBase}${encodeURIComponent(botToken)}/sendPhoto`,
+          { method: 'POST', signal: AbortSignal.timeout(15_000), body: form },
+        );
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: { message_id?: number } } | null;
+        if (res.ok && data?.ok) {
+          return { ok: true, channelId: targetChatId, messageId: data.result?.message_id };
+        }
+      } catch {}
     } else {
       try {
         const bytes = await fs.promises.readFile(primaryPhoto.fullPath);
