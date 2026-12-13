@@ -5055,7 +5055,7 @@ export default function App() {
                                 setDealsOnly(true);
                                 scrollToCatalog();
                               }}
-                              className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
+                              className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
                             >
                               <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Percent
@@ -5064,7 +5064,7 @@ export default function App() {
                                 />
                                 <span className="truncate">{title}</span>
                               </span>
-                              <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/85">
+                              <span className="line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
                                 {subtitle}
                               </span>
                             </button>
@@ -5080,7 +5080,7 @@ export default function App() {
                                   `${title} — ${subtitle}`,
                                 )
                               }
-                              className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                              className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
                             >
                               <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Truck
@@ -5107,7 +5107,7 @@ export default function App() {
                               handleApplyPromoCode(codeToApply);
                               setShowBagDrawer(true);
                             }}
-                            className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
+                            className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
                           >
                             <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
                               <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
@@ -5130,7 +5130,7 @@ export default function App() {
                               : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
                           )
                         }
-                        className="flex h-[64px] w-[150px] shrink-0 snap-start flex-col justify-center rounded-[4px] bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                        className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
                       >
                         <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                           <ShieldCheck
