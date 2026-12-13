@@ -23,3 +23,7 @@ uploads/
 *.zip
 
 
+
+test-results/
+playwright-report/
+
