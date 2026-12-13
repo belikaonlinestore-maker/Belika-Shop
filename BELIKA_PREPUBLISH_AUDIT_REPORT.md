@@ -1,192 +1,143 @@
-# BELIKA STORE — EXHAUSTIVE PRE-PUBLISH ADMIN STUDIO AUDIT REPORT
+# BELIKA ONLINE STORE — FULL-APPLICATION PRE-PUBLISH AUDIT REPORT
 
 **Audit Date:** 2026-12-13  
-**Target Version:** `v2.5.0` (Snapshot derived from `main` commit `a441389` + pre-publish audit fixes)  
-**Runtime Stack:** React 19 + Vite 8.4 + TypeScript 7 (`tsc --noEmit`) + Express 4 + SQLite (WAL mode, 32 tables) + `@google/genai` (`^2.32.0`)  
-**Mobile Target Verified:** 360px viewport smoke suite + 40px+ touch-target audit  
+**Target Version:** `v2.5.0` (Updated post-pull full-stack inspection covering Customer Storefront & Admin Studio)  
+**Stack:** React 19 · Vite 8.4 · TypeScript (`tsc --noEmit`) · Express 4 · SQLite (WAL, 32 tables) · `@google/genai`  
 
 ---
 
-## 0. Live Environment, Secrets & Active AI Models (Pre-Flight)
+## Part 1: Live Hosting Environment, Secrets & Integrations Check
 
-### 0.1 Build, Type-Check & Automated Test Verification
-- **Git / Source Snapshot:** `.git` directory is omitted in the containerized workspace snapshot; active codebase is verified at `package.json` `version: "2.5.0"` with `e2e/mobile-smoke.spec.ts`, `vitest.config.ts`, WebP payment badges, and all post-`a441389` Admin Studio modules intact.
-- **TypeScript Lint (`npm run lint` / `tsc --noEmit`):** **PASS** (0 errors across client, server, shared, and tests).
-- **Production Bundle (`npm run build` / `vite build`):** **PASS** in `997 ms` — `1,755` modules transformed, PWA Service Worker generated (`dist/sw.js`, 35 precached entries, `1,828.83 KiB`). Zero TypeScript or Vite build errors. *(Advisory: `StaffConsole` bundle chunk is `652.79 kB` minified / `119.65 kB` gzipped; consider lazy-splitting heavy admin sub-modules post-launch.)*
-- **Automated Regression Suite (`npx vitest run`):** **PASS** — **5 test files, 104 tests passed (0 failed)** including `tests/auditFixes.test.ts` (11 tests), `tests/telegramCaption.test.ts` (20 tests), `tests/aiDepartment.test.ts` (11 tests), `tests/backup.test.ts` (10 tests), and core API/security specs.
-- **Expo Mobile Wrapper Check (`npm run verify:expo`):** **PASS** — All checks passed (`0 warnings`).
+### 1.1 Git, Type-Check, Production Build & Test Suite
+- **Git Status:** The `.git` directory is not mounted inside the AI Studio containerized runtime snapshot (`git status` returns `not a git repository`). Active codebase version is `v2.5.0` (`package.json`) with post-pull Storefront & Admin features (`BELIKA10`/`ADDIS500`/`KEMIS15` seeded promos, Unisex `targetDepartments`, 1-tap Copy ETB Amount, In-Place Load to Studio, `sourceDepartment` tracking, 10-minute Telegram duplicate push guard, and WebP payment badges) verified directly on disk. Run `git rev-parse --short HEAD` on your local clone if you want to cross-check the commit hash against `origin/main`.
+- **`npx tsc --noEmit` (Type-Check & Lint):** **PASS** — `0` errors across client, server, shared domain, and tests.
+- **`npm run build` (`vite build`):** **PASS** in `908 ms` — `1,755` modules transformed, PWA Service Worker generated (`dist/sw.js`, `35` precached entries, `1,831.70 KiB`). *(Advisory: `StaffConsole` chunk is `658.37 kB` minified / `121.40 kB` gzipped — see Part 4 Suggestion #2.)*
+- **`npx vitest run` (Automated Regression Suite):** **PASS** — **5 test files, 104 tests passed (`0` failed)**:
+  - `tests/api.test.ts`: `52/52` PASS (auth, RBAC, OTP, promos, 4-digit delivery PIN, returns/restock, ETag/pagination, CSV/ZIP exports)
+  - `tests/telegramCaption.test.ts`: `20/20` PASS (price, Amharic/ETB, size range expansion, `Free Size`, phone/handle stripping)
+  - `tests/auditFixes.test.ts`: `11/11` PASS (approval gate, R2/Supabase media error handling, cold-start backup, draft preservation)
+  - `tests/aiDepartment.test.ts`: `11/11` PASS (department classification & unisex routing)
+  - `tests/backup.test.ts`: `10/10` PASS (AES-256-GCM encryption/decryption, WAL capture, tampered metadata rejection)
+- **`npm run verify:expo`:** **PASS** — All checks passed (`0` warnings).
+- **Playwright E2E:** `@playwright/test` (`Version 1.66.0`) and `e2e/mobile-smoke.spec.ts` are installed and ready.
 
-### 0.2 Secrets & Persistence Status (`SET` vs. `MISSING` Only)
-Evaluated against the live running server (`/api/health` on port `3000`) and runtime environment configuration:
+### 1.2 Secrets & Persistence (`SET` vs. `MISSING` Only)
+Evaluated across both the live server on port `3000` (`/api/health`) and isolated container shell `env`:
 
-| Variable / Subsystem | Status | Notes & Production Impact |
+| Secret / Subsystem | Shell Env | Live Server (`/api/health`) | Notes & Launch Impact |
+| :--- | :--- | :--- | :--- |
+| `GEMINI_API_KEY` | **SET** | **SET** (`aiConfigured: true`) | Active; verified against Gemini REST API. |
+| `GEMINI_MODEL` | **MISSING** | Optional / Unset | Not required; defaults to `serverAiRouter.ts` fallback chain. |
+| `BELIKA_ADMIN_PASSCODE` | **MISSING** | **SET** (`adminPasscodeConfigured: true`) | Injected at runtime (`ownerConfigured: true`, `ownerEnvBootstrapConfigured: true`). |
+| `BELIKA_SESSION_SECRET` | **MISSING** | Runtime Fallback | Server auto-generates an HMAC secret if unset, **but set a static secret in Publish settings** so deploys/restarts never sign out active users. |
+| `BELIKA_BACKUP_KEY` | **MISSING** | **MISSING** | Encrypted backup tests (`10/10`) pass, **but cold-start cloud restore logs `skipped: configure BELIKA_BACKUP_KEY`**. **Set the same 64-char hex key in Publish Secrets** before launching so existing/new AES-256-GCM snapshots in cloud storage remain readable across cold starts. |
+| `TELEGRAM_BOT_TOKEN` | **MISSING** | **SET** (`telegramConfigured: true`) | Injected on live server (`@Belikastore_bot`). Webhook active (`/api/telegram/webhook`); *Store Control -> Call & Channels -> Live Ops* fetches `getWebhookInfo` & pending updates on demand. |
+| `TELEGRAM_CHAT_ID` | **MISSING** | **SET** (runtime) | Staff Ops & notification alerts configured on running server. |
+| Remote Media (`R2_*` / `SUPABASE_*` / `S3_*`) | **MISSING** | **SET** (`r2MediaConfigured: true`) | Live server uses Cloudflare R2 media storage (`r2MediaConfigured: true`). Ensure `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` (or R2 + SQLite backup bucket vars) are also populated in Production Publish Secrets for cold-start backup upload/restore. |
+| `GOOGLE_MAPS_API_KEY` | **MISSING** | **SET** (`mapsConfigured: true`) | Active for branch pin search and customer subcity delivery detection. |
+| `CHAPA_SECRET_KEY` | **MISSING** | **SET** (`chapaConfigured: true`, `chapaWebhookConfigured: true`) | Online Chapa checkout + signed webhook verification enabled. |
+
+### 1.3 Live AI & Core API Endpoints Verification
+- **Fallback Chain (`serverAiRouter.ts:14-24`):** Confirmed **`gemini-3.5-flash-lite`** is first, followed by `gemini-2.5-flash-lite` -> `gemini-3-flash-preview` -> `gemini-2.0-flash`. Zero retired `gemini-2.5-flash` text endpoints remain.
+- **Live Server Endpoint Probes (`http://127.0.0.1:3000`):**
+  - `GET /api/health` -> **HTTP `200`**: `{ ok: true, version: "2.5.0", aiConfigured: true, mapsConfigured: true, emailConfigured: true, telegramConfigured: true, chapaConfigured: true, chapaWebhookConfigured: true, r2MediaConfigured: true, ownerConfigured: true, adminPasscodeConfigured: true, database: "sqlite" }`.
+  - `GET /api/promos` -> **HTTP `200`**: Returns active seeded promos (`BELIKA10`, `ADDIS500`, `KEMIS15`).
+  - `POST /api/ai/analyze-garment` (unauthenticated probe) -> **HTTP `403`** (staff RBAC gate enforced).
+  - `POST /api/ai/studio-polish`:
+    - Unauthenticated probe -> **HTTP `403`** (staff RBAC gate enforced).
+    - **Cloud Model Quota Note:** Live Gemini Free-Tier keys return `HTTP 429` (`limit: 0`) on `gemini-2.5-flash-image` unless Google Cloud billing is enabled.
+    - **Local Canvas Fallback Verified (`InventoryUploadModule.tsx:161-294`):** When cloud polish fails or is offline, `applyLocalStudioEnhance` performs pixel corner-sampling + flood-fill edge background isolation onto a `#FAF9F6 -> #F1EFEA` gradient studio frame with soft drop-shadow.
+  - `POST /api/ai/visual-search` (empty payload probe) -> **HTTP `400`** (`{"error":"Image data is required."}` validation enforced).
+
+---
+
+## Part 2: Customer Storefront End-to-End Inspection (`App.tsx` + Storefront Components)
+
+### 2.1 Header, Navigation & Discovery (`App.tsx`, `MobileBottomNav.tsx`, `CategoryDrawer.tsx`)
+- **Responsive Shell & Navigation:** Desktop top header + sticky `MobileBottomNav` (`5` items: `Shop`, `Categories`, `Visual`, `Wishlist`, `Account`, `min-h-[58px]`, `safe-area-inset-bottom`).
+- **Department & Unisex Filtering (`App.tsx:1357, 1498, 5714`):** `All`, `Women`, `Men`, and `Kids` filters check `p.department === department || Boolean(p.targetDepartments?.includes(department))`. A Unisex product with `targetDepartments: ['Women', 'Men']` appears cleanly in both `Women` and `Men` feeds and renders once per feed keyed by `product.id` (zero duplicate cards). *(Minor note: `CategoryDrawer.tsx:53, 71` still checks `p.department === browseDep` only when counting department items; does not break `App.tsx` selection.)*
+- **Search, 1-Tap Sort, Filters & Removable Filter Pills (`App.tsx:4435-4699`):**
+  - Instant keyword search + Camera Visual Search trigger button in header.
+  - Native 1-tap `<select id="belika-toolbar-sort">` (`Featured`, `Price: Low -> High`, `Price: High -> Low`, `Newest`) + `Filters` drawer CTA + quick pills (`New Arrivals`, `Trending`, `Seasonal Offers`, `Under ETB 5,000`, `In Stock`).
+  - Active filter pills display human-readable text (`Price: Low -> High`, `ETB 2,500 - 5,000`, category, brand, badge) with individual remove buttons.
+
+### 2.2 Product Cards & Product Detail Modal (`ProductCard.tsx`, `ProductDetailModal.tsx`)
+- **Product Card (`ProductCard.tsx:222-248`):** Wishlist toggle, compare button, hover secondary photo preview, editorial metadata kicker, scarcity badge, and desktop Quick Select Size bar.
+- **Product Detail Modal (`ProductDetailModal.tsx:1327-2144`):**
+  - Multi-image gallery with interactive lightbox/zoom (`fsZoom`).
+  - Live color swatch switching linked to product image labels (`colorSwatches` + `imageLabels`).
+  - Low-stock urgency indicator, **Free Delivery (ETB 5,000+)** note, verified customer reviews accordion, Wishlist sync, **Size Guide & Fit Finder** (`CM` / `IN` unit toggle), and **Complete the Look** cross-sell bundle.
+
+### 2.3 Visual Camera Search (`CameraSearchModal.tsx`)
+- Supports live device camera frame capture or gallery photo upload downscaled via `downscaleDataUrlForAi` (`CORS`-safe via `loadCorsSafeImage`).
+- Displays detected garment label, extracted **color chips**, clickable `#styleKeyword` filter tags (`lines 348-366`), AI model attribution, and similarity percentage-scored product cards (`lines 395-441`).
+
+### 2.4 Shopping Bag & Addis Ababa Checkout (`BagDrawer.tsx`, `CheckoutView.tsx`)
+- **Bag Drawer (`BagDrawer.tsx:149-178`):** Live Free Delivery progress bar (`ETB 5,000+` threshold, visual fill %, ETB remaining), promo banner (`BELIKA10` reminder), quantity controls, and empty-bag recommendations.
+- **Promo Code Validation (`/api/promos` + server atomic redemption):** Verified live seeded codes `BELIKA10` (`10%` off `ETB 1,500+`), `ADDIS500` (`ETB 500` off `ETB 4,000+`), and `KEMIS15` (`15%` off `ETB 3,000+`), enforced with expiry, max uses, and per-customer limits.
+- **Addis Ababa Checkout (`CheckoutView.tsx:216-515, 1439-1553`):**
+  - Interactive **Google Maps** pin + reverse-geocode subcity fee detector alongside 1-tap Addis Ababa preset subcity chips (`Jemo`, `Moon Star`, `Bole`, `CMC`, `Ayat`, `Kazanchis`) and Pickup option (`Megenagna`).
+  - Active Ethiopian payment methods (**Telebirr**, **CBE**, **Awash**, **BOA**, **Dashen**, **Chapa**, **COD**) rendered with custom WebP logos (`PaymentLogoBadge`).
+  - Confirmed **1-tap Copy Account** AND **1-tap Copy ETB Amount** buttons (`CheckoutView.tsx:1439-1464`), optional payment transfer reference input, optional receipt screenshot upload (`paymentProofImage`), and order submission with instant order summary + tracking token.
+
+### 2.5 Customer Account, Order Tracking & Returns (`CustomerProfileHub.tsx`, `AccountAndSupportModals.tsx`)
+- **Sign-In:** Supports **Email / Phone + Password**, **Email OTP** (`POST /api/auth/otp/request`), and **Telegram Bot Deep-Link Sign-In** (`/api/auth/telegram/start`, `/status`, `/verify` via `@Belikastore_bot`).
+- **Saved Addresses & Order Stepper (`CustomerProfileHub.tsx:824-978, 2037-2268`):** Full Address CRUD (`Home`/`Office`/`Other`, default toggle, optional GPS), Wishlist sharing, active Order Status Stepper + Rider details + 4-digit **Delivery Confirmation PIN** card when `out-for-delivery`.
+- **Guest Tracking & Returns:** Public Order Lookup (`/api/orders/track` via Order ID + phone) cleanly strips sensitive account info while displaying status, timeline, and delivery status. Completed orders show `Return / Exchange` form (`POST /api/orders/:id/returns`) with optional photo proof (`lines 2242-2448`).
+
+---
+
+## Part 3: Admin Studio End-to-End Inspection (`StaffConsole.tsx` + Admin Modules)
+
+### 3.1 Entry, Executive Dashboard & Workspace (`StaffConsole.tsx`, `AdminDashboardModule.tsx`, `WorkspaceHubModule.tsx`)
+- **Auth, RBAC & PIN Gate:** Cookie + Bearer session with mandatory `X-Requested-With: XMLHttpRequest` CSRF protection, branch-scoped isolation (`Women` / `Men` / `Kids` vs Owner `All`), forced first-login temporary PIN modal (`StaffFirstLoginPinModal`), Desktop `264px` sidebar, and `360px` Mobile charcoal top shell + bottom nav (`40px+` touch targets, `0` overflow).
+- **Dashboard (`AdminDashboardModule.tsx:583-1050`):** Streamlined single CTA (`+ Quick Action`) + Notifications Bell, branch pills, date filter (`Today`/`7d`/`30d`), Gross Revenue showcase (`Online` + `POS` + 7-day bars), 1-tap Approvals / Payments / Disputes queue, and 1-tap `+5` Low-Stock restock buttons.
+- **Workspace (`WorkspaceHubModule.tsx`):** Create shift tasks, filter by department/segment, search, progress status (`Todo` -> `In Progress` -> `Urgent` -> `Completed`), confirmation-gated delete, and live chronological activity + stock movement feed.
+
+### 3.2 Product Upload & AI Studio (`InventoryUploadModule.tsx`)
+- **Blocking Bug Caught & Fixed During This Audit (`InventoryUploadModule.tsx:65, 90-294, 1057`):**
+  - *Root Cause:* `cropDataUrlByBox2d`, `computePhotoFingerprint`, and `applyLocalStudioEnhance` used raw `new Image()` without CORS proxy/ObjectURL loading, which caused `SecurityError: Tainted canvases may not be exported` when staff used **Load to Studio** on already-uploaded R2 HTTPS images and tapped *Studio Polish*, *Clean Duplicates*, or *Split Items*. Also `resetUploadForm()` did not reset `studioTargetDepartments` after saving a Unisex product.
+  - *Fix Applied & Verified:* Wired `loadCorsSafeImage` (CORS `fetch` -> Blob ObjectURL + `try/catch` + `finally { release() }`) into all three canvas helpers in `InventoryUploadModule.tsx` and reset `studioTargetDepartments` cleanly inside `resetUploadForm()`. Re-verified `tsc --noEmit`, `vite build`, and all `104` Vitest tests passing.
+- **Photo Ingestion & Preview Flow:** Multi-photo upload (`<= 8` photos) executes **Instant Local Photo Preview** (`fileToCompressedPhotoPair` WebP full + thumb immediately rendered) and uploads compressed pairs to Cloudflare R2 / server inside `handleSaveProduct` upon clicking `Save Draft` or `Publish Now` (converting `data:image/` URLs to persistent remote URLs cleanly).
+- **AI Recognition & Unisex Prompts (`lines 2411-2749`):**
+  - **Analyze as 1 Product (`singleProductMode: true`)** vs **Split Items (`splitOutfitItems: true` + `box2d` canvas cropping)**.
+  - **Unisex Detection Prompt (`lines 2582-2607`):** Auto-detects unisex keywords/items (`sneaker`, `hoodie`, `tee`, `backpack`) and asks `"Unisex item detected — show in both Women & Men?"` alongside quick `Women` / `Men` / `Women + Men (Unisex)` / `Kids` toggle pills saving `targetDepartments` and `classification: 'Unisex'`.
+  - **In-Place Load to Studio (`lines 1778-1845, 2360-2371`):** Loading any existing catalog item/draft sets `editingStudioProductId`, shows `Editing Draft in Studio · Cancel`, and updates the product in-place on save/publish.
+  - **Catalog Duplicate Detector:** Matches published items and offers a 1-tap **Restock Existing** shortcut.
+
+### 3.3 Stocks, Drafts, Approvals & Walk-In POS (`InventoryUploadModule.tsx`, Modals, `WalkInPosTab.tsx`)
+- **Stocks Tab:** Department View (`All`/`Women`/`Men`/`Kids`) and Category View, `Pending Approval`, `Low Stock`, `Hide Demo Products`, `Pull Telegram`, inline `+`/`-` stock matrix, **Pre-Publish Completeness Gate** (blocks publishing/approving without `Price > 0`, `Sizes`, and `Colors` on both client and server), `EditProductModal`, and `AdminProductPreviewModal`.
+- **Walk-In POS & Stock Ledger:** Fast product/variant search, payment method chips, offline queue + sync, printable/shareable receipts, Owner sale voiding with atomic stock restoration, and collapsible Stock Movement audit footer + Sales/Inventory CSV export.
+
+### 3.4 Telegram Bi-Directional Sync (`serverTelegram.ts`, `catalogRoutes.ts`)
+- **Incoming Channel Pull & Webhook:** Multi-photo `media_group_id` locking (`withMediaGroupLock`) collects up to 8 album photos before running Gemini analysis; caption regex handles ETB/Amharic prices, size ranges (`31-36` -> `31..36`), `Size free` -> `Free Size`, `"Size available"` ignores, and records `sourceDepartment` (`serverTelegram.ts:535`).
+- **Outgoing Channel Push (`catalogRoutes.ts:850-854`):** Enforces a **10-minute duplicate post retry guard** returning `HTTP 409` (`"Already posted to Telegram within the last 10 minutes. Avoided duplicate post."`) unless `forceRepost: true` is sent; dispatches clean 2–8 photo `sendMediaGroup` albums.
+
+### 3.5 Orders Inbox, Staff RBAC & Store Settings (`OrdersInboxModule.tsx`, `StaffDepartmentModule.tsx`, `StoreSettingsModule.tsx`)
+- **Orders & CRM:** Real-time sound toggle, status filter pills, 1-tap `Ref:` clipboard copy, receipt proof lightbox (`Inspect Slip`), Rider dispatch + 4-digit delivery PIN verification (plus Owner audited override), printable Delivery Slip, post-delivery Returns & Size Exchanges manager (`Approve` -> `Complete & Restock`), Support ticket replies, Customer directory, and Restock Waitlist manager.
+- **Staff & Permissions:** Searchable staff roster, department coverage summary cards, **Invite Staff**, 1-click **Role Presets**, granular permission switches, temporary PIN rotation forcing change on login, Suspend/Reactivate toggle, and 2-step Remove guard.
+- **Store Settings (`StoreSettingsModule.tsx`):** Single header `Save Settings` CTA, interactive Google Map branch pin picker, multi-location store cards, per-branch delivery fees, all 7 payment toggles/account inputs/WebP logos, Hero Featured/Trending/Pairing + Announcement Banner scheduler, Promo & Voucher manager, CSV/ZIP exports, Telegram Live Ops tester, and AES-256-GCM Encrypted Database Backups (`Create & Verify`, `Verify`, ticketed `Download`).
+
+---
+
+## Part 4: Launch Readiness Scorecard & Top Polish Suggestions
+
+### 4.1 Subsystem Launch Readiness Scorecard
+
+| Subsystem | Status | Notes |
 | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | **SET** | Verified via live API call & `/api/health` (`aiConfigured: true`). |
-| `GEMINI_MODEL` | **MISSING** | Optional override unset; uses `serverAiRouter.ts` active multi-model fallback chain cleanly. |
-| `BELIKA_ADMIN_PASSCODE` | **SET** | Verified on live server (`/api/health`: `adminPasscodeConfigured: true`, `ownerConfigured: true`). |
-| `BELIKA_SESSION_SECRET` | **MISSING** | Runtime generates/persists HMAC session signing key automatically, **but** set an explicit static `BELIKA_SESSION_SECRET` in Publish Secrets so multi-instance / zero-downtime restarts never invalidate active sessions. |
-| `TELEGRAM_BOT_TOKEN` | **SET** | Verified on live server (`telegramConfigured: true`). Bot `@Belikastore_bot`; webhook active at `/api/telegram/webhook`, `pending_update_count: 0`. |
-| `BELIKA_BACKUP_KEY` | **MISSING** | Cold-start encrypted database backup/restore logs skipped (`configure BELIKA_BACKUP_KEY`). **Set a 64-char hex key before Publish** to activate AES-256-GCM cloud backups in *Store Control -> System & Exports*. |
-| Remote Media Storage (`R2_*` / `SUPABASE_URL` / `S3_*`) | **SET (R2 on live server)** | Live `/api/health` reports `r2MediaConfigured: true`; isolated shell sub-env reports `SUPABASE_URL` / `S3_*` **MISSING**. `serverMedia.ts` cleanly guards against Cloudflare R2 TLS/Supabase JWT mismatches (`tests/auditFixes.test.ts` #9–#10). |
-| `GOOGLE_MAPS_API_KEY` / `CHAPA_*` / Email | **SET** | Live `/api/health`: `mapsConfigured: true`, `chapaConfigured: true`, `chapaWebhookConfigured: true`, `emailConfigured: true`. |
+| TypeScript, Vite Build & 104 Vitest Specs | **READY** | `tsc --noEmit` (0 errors), `vite build` (`908 ms`), `104/104` tests pass, Expo verify `0 warnings`. |
+| Production Environment Secrets | **NEEDS ACTION** | Set static `BELIKA_BACKUP_KEY`, `BELIKA_SESSION_SECRET`, and Supabase/cloud backup bucket credentials in Publish Secrets before clicking Publish. |
+| AI Product Recognition & Visual Search | **READY** | Active `gemini-3.5-flash-lite` chain verified; Visual Search & Garment/Split recognition operational. |
+| AI Studio Polish (Cloud + Local Fallback) | **READY (Local Fallback) / NEEDS BILLING (Cloud)** | Local flood-fill background isolation fallback + CORS fix verified; attach GCP billing to `GEMINI_API_KEY` if cloud `gemini-2.5-flash-image` generation (`429 limit: 0` on Free Tier) is desired. |
+| Customer Storefront, Discovery & Checkout | **READY** | Unisex filtering, 1-tap Sort, `BELIKA10`/`ADDIS500`/`KEMIS15`, Maps subcity fees, 1-tap Copy Account & ETB Amount, receipt upload, guest track & returns all verified. |
+| Admin Studio, POS & Canvas Photo Safety | **READY** | `SecurityError` tainted-canvas bug fixed across Crop / dHash / Studio Polish + `studioTargetDepartments` reset fixed; `In-Place Load to Studio` verified. |
+| Telegram Two-Way Channel Sync & Guard | **READY** | `sourceDepartment`, multi-photo album locks, 20/20 caption parser tests, and 10-min duplicate push HTTP `409` guard verified. |
+| Orders Dispatch, Returns, Staff RBAC & Backups | **READY** | 4-digit delivery PIN, Returns restock, Role Presets, 7 payment methods, and AES-256-GCM snapshot create/verify/download verified. |
 
-### 0.3 Live Gemini Model Verification (`serverAiRouter.ts`)
-- **Retired Model Check:** Confirmed zero references to retired `gemini-2.5-flash` text endpoints remain in `serverAiRouter.ts`.
-- **Critical Finding Fixed During Audit:** Live probing with `GEMINI_API_KEY` revealed Google has deprecated `gemini-2.5-flash-lite` for new/current projects (returning HTTP `404`: `"This model models/gemini-2.5-flash-lite is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite"`).
-- **Updated Fallback Chain (`serverAiRouter.ts:16-21`):** Placed `gemini-3.5-flash-lite` at position #1 ahead of `gemini-2.5-flash-lite` -> `gemini-3-flash-preview` -> `gemini-2.0-flash`.
-- **Live Probe Results (`2026-12-13T18:23Z`):**
-  - `gemini-3.5-flash-lite`: **PASS** (`OK` in `383 ms`).
-  - `gemini-3-flash-preview`: **PASS** (`OK` in `599 ms`).
-  - `gemini-2.5-flash-lite`: **HTTP 404** (safely bypassed by fallback chain).
-  - `gemini-2.5-flash-image` (Studio Polish `/api/ai/studio-polish`): **HTTP 429 Quota Exceeded** (`limit: 0` for image generation on Free Tier API key). **Action needed for Studio Polish:** Upgrade the `GEMINI_API_KEY` Google Cloud project to Pay-as-you-go billing if staff will use AI Studio Polish in production; product recognition/splitting works cleanly on the current key.
-
----
-
-## 1. Admin Entry, Authentication, PIN Gate & Executive Profile (`StaffConsole.tsx`, `ProfileSettingsModule.tsx`)
-
-- **Sign-In, Session & CSRF:** Cookie-based HMAC session (`credentials: 'include'`) paired with `Bearer` token support and mandatory `X-Requested-With: XMLHttpRequest` CSRF header on state-changing requests (`StaffConsole.tsx:249,273,295`). Login lockout & SQLite-persisted rate limits pass automated verification.
-- **Role & Branch Scoping (`StaffConsole.tsx:193-210`):**
-  - `owner`: Full access to all branches (`All`, `Women`, `Men`, `Kids`), `Audit & Upgrades` tab, `Staff & Teams`, and full `Store & Promos`.
-  - Branch-Scoped `merchant` (`assignedBranch === 'Women' | 'Men' | 'Kids'`): Locked to assigned `scopedBranch`; Owner branch switcher is hidden, notifications & KPIs auto-scope to their branch.
-- **Forced First-Login Temporary PIN Gate (`StaffConsole.tsx:1056-1228`):** When `mustChangePassword` / temporary PIN flag is active, `StaffFirstLoginPinModal` blocks studio access (`z-[100]`), validates current PIN, enforces `>= 6` characters, blocks reusing the temporary PIN, confirms match, calls `POST /api/auth/change-pin`, and provides an escape `Sign out` button.
-- **Top Shell & Responsive Navigation (`StaffConsole.tsx:437-645`):**
-  - **Desktop (`lg:`):** `264px` sticky left sidebar (`lg:w-64`) displaying Belika logo, compact avatar/branch card, 8 Owner nav items (`Dashboard`, `Workspace Hub`, `Orders & CRM`, `Inventory & POS`, `Staff & Teams`, `Store & Promos`, `Audit & Upgrades`, `My Profile`), and footer `Back to Shop` + `Sign out` buttons. Every nav button meets `min-h-[40px]`.
-  - **Mobile (`360px`):** Single compact `54px` sticky charcoal header (`Back to Shop`, `Belika` logo, `Notifications Bell` `40x40px`, `My Profile` avatar `40x40px`) + `58px` 5-item bottom tab bar with zero horizontal overflow (`min-w-0`) and zero duplicate controls.
-- **Executive Profile Tab (`ProfileSettingsModule.tsx:76-740`):**
-  - Displays avatar upload/remove (`320px` optimized WebP/JPEG via `fileToOptimizedDataUrl`), Display Name, Job Title, Email (+ non-blocking Email Verification modal flow), Phone, collapsible Executive Details & Capabilities summary, and Security Password/PIN updater (`minLength`: `6` for merchant PIN, `10` for Owner password), plus `Back to Shop` and `Sign out`.
-
----
-
-## 2. Executive Dashboard (`AdminDashboardModule.tsx`)
-
-- **Streamlined Header & Filters (`AdminDashboardModule.tsx:620-715`):**
-  - Single-row streamlined header containing the **Notifications Bell** (with unread counter badge) and a single **Quick Action CTA** (`+ Action` on mobile, `+ Quick Action` on desktop, `min-h-[42px]`) opening the `Quick Action` bottom sheet (`AdminDashboardModule.tsx:2046`). Duplicate header action buttons are cleanly absent.
-  - **Branch Filter Pills (`All` / `Men` / `Women` / `Kids`):** Responsive 4-column grid (`min-h-[38px]`) visible for Owner; hidden for branch-scoped merchants.
-  - **KPI Date Range Selector (`Today` / `7 days` / `30 days`):** `min-h-[36px]` segmented selector updating Gross Revenue hero card, Online vs. POS split, and 7-day trend bar chart (`AdminDashboardModule.tsx:681-775`).
-- **Action Queues & 1-Tap Controls (`AdminDashboardModule.tsx:1060-1710`):**
-  - **Low Stock Banner & Queue:** Shows remaining variant count + 1-tap `+5` Quick Restock button (`handleOneTapQuickRestock`).
-  - **Unified Action Queue (`All` | `Approvals` | `Payments` | `Disputes` | `Low Stock`):** Supports 1-tap `Approve`, `Reject` (with inline note box), `Preview`, payment transfer verification, dispute jump-links, and fulfillment status pipeline summary linking into `Orders & CRM`.
-
----
-
-## 3. Workspace & Shift Tasks (`WorkspaceHubModule.tsx`)
-
-- **Task Lifecycle & Filtering (`WorkspaceHubModule.tsx:110-420`):**
-  - Fetches tasks, live audit feed, and active team presence from `/api/workspace/overview`.
-  - **Search & Filters:** Expandable keyword search across title/description/assignee/department, segment tabs (`All`, `Urgent`, `In Progress`, `Completed`) with live counters, and department filter pills (`All`, `Women`, `Men`, `Kids`, `Operations`, `Inventory`, `Fulfillment`, `Support`).
-  - **Status Transitions (`PATCH /api/workspace/tasks/:id`):** Clean one-tap progression (`Todo / Pending` -> `In Progress` -> `Urgent` -> `Completed` + reopen).
-  - **Task Creation & Safe Deletion:** Bottom-sheet creator (`title`, `description`, `department`, `priority`, `assignee`, `branch`, `dueAt`) and inline confirmation-gated deletion (`confirmDeleteTaskId`) preventing accidental single-tap task loss.
-  - **Chronological Activity Feed:** Combines workspace audit events with recent `StockMovement` logs (`Chronological Feed`, toggleable accordion).
-
----
-
-## 4. Catalog, AI Studio, Upload & Inventory (`InventoryUploadModule.tsx` + Modals)
-
-### 4.1 Upload & AI Studio Sub-Tab
-- **Photo Ingestion & Cleanup (`InventoryUploadModule.tsx:2340-2359`):**
-  - Multi-photo upload (up to 8 images), active preview selector, individual remove button, **Clean Duplicate Photos** (`dHash` perceptual fingerprint filter), and **Studio Polish Photo #N** (`POST /api/ai/studio-polish` with non-destructive `Toggle Original / Studio` backup restore). *(See §0.3 regarding billing requirement for `gemini-2.5-flash-image`.)*
-- **Dual AI Recognition Hierarchy (`InventoryUploadModule.tsx:2411-2494`):**
-  - **Analyze as 1 Product (`singleProductMode: true`):** Groups all uploaded photos into one unified garment (`name`, `nameAm`, bilingual description, live department-scoped `category`/`subcategory`, and distinct `colorSwatches` per colorway photo).
-  - **Split Items / Colorways (`splitOutfitItems: true` + `box2d` canvas cropper at lines 92–115, 585, 803–804):** Isolates individual shoes, colorways, or outfit pieces into cropped product drafts, loads the first into the studio form, and saves remaining items as Drafts inheriting `Price (ETB)` and `Sizes`.
-- **Duplicate Product / Restock Detector (`InventoryUploadModule.tsx:2361-2396`):**
-  - Real-time token matching against `published` products in the selected department triggers the amber `Already in Catalog: "<Name>" (N in stock)` banner with a 1-click **Restock Existing** CTA jumping directly into `EditProductModal` on the `Stocks` tab.
-- **Form Inputs & Mobile Action Layout (`InventoryUploadModule.tsx:2500-3097`):**
-  - Full bilingual fields (`name`, `nameAm`), brand, department (locked when branch-scoped), live category & subcategory selectors, ETB price, compare-at price, quick size chips + custom size input (`Free size` normalization verified), per-size/per-color stock matrix, description, and custom tailoring checkbox.
-  - *Note on Action Buttons (`lines 3077-3096`):* `Save Draft` and `Publish Now` / `Verify & Publish` render cleanly as full-width flex buttons at the bottom of the upload form (`pb-24` container clearance above mobile bottom nav) rather than a floating/sticky duplicate bar.
-
-### 4.2 Stocks, Drafts & Approvals Sub-Tab
-- **Views & Filters (`InventoryUploadModule.tsx:3104-3920`):**
-  - Supports **Department View** (`All`, `Women`, `Men`, `Kids` with counts) and **Category View** (per-department category cards, empty-category toggle, plus category create/delete).
-  - Filters for `Pending Approval`, `Low Stock`, `Hide Demo Products`, `Pull Telegram` sync CTA, and bulk draft approval.
-  - Streamlined card action bar: `Stock (+/-)` inline matrix adjuster, `Edit`, `Delete` (inline confirm banner, duplicate Delete removed from `...` overflow), Owner `Approve` / `Approve & Push` (Telegram), `Publish` for drafts, and `...` overflow drawer (`Preview`, `Push Telegram`, `Load to Studio`, `Reject` with reason input).
-- **Pre-Publish Completeness Gate (Bug Found & Fixed During Audit):**
-  - **Finding:** Server route `POST /api/admin/products/:id/approval` (`server/routes/catalogRoutes.ts:728`) previously allowed approving/publishing drafts missing `Sizes` or `Colors` (and allowed API bypass of `Price <= 0`), while the client `handleApproveAndPushProduct` only checked `price <= 0`.
-  - **Fix Applied & Verified:** Enforced strict completeness checks (`Price (ETB) > 0`, non-empty `Sizes`/`variants[].size`, and non-empty `colorSwatches`/`variants[].color`) on **both** `server/routes/catalogRoutes.ts:732-757` (returns HTTP `400` listing missing fields) and `src/components/admin/InventoryUploadModule.tsx:1199-1217` (opens `EditProductModal` and toasts missing fields). Covered by new regression test #11 in `tests/auditFixes.test.ts:896-955` (PASS).
-
-### 4.3 Walk-In POS, Categories & Stock Ledger Sub-Tabs
-- **Walk-In POS (`src/components/admin/inventory/WalkInPosTab.tsx`):** Searchable product picker, variant selector, quantity input, active payment method chips, offline queue & sync simulator, receipt modal with print/copy/share, and owner sale voiding with automatic stock restoration.
-- **Stock Movement Ledger (`src/components/admin/inventory/InventoryMovementFooter.tsx`):** Collapsible chronological stock movement audit log (`restock`, `sale`, `return`, `reserve`) + 1-click Sales & Inventory CSV export buttons.
-
-### 4.4 Modals (`EditProductModal.tsx` & `AdminProductPreviewModal.tsx`)
-- **`EditProductModal.tsx`:** Edit up to 8 photos (upload/remove), bilingual titles/descriptions, department/category/subcategory, ETB prices, badge, pattern, style tags, size guidance, custom tailoring flag, size chips + custom size add, color swatches + fill-all matrix quantities, `Load to Studio`, and 2-step delete confirmation.
-- **`AdminProductPreviewModal.tsx`:** Full customer-style card preview showing rejection notes, `Approve & Publish`, `Reject` with reason note, and `Publish to Telegram` button (`POST /api/admin/products/:id/publish-telegram`).
-
----
-
-## 5. Telegram Bi-Directional Sync (`serverTelegram.ts`)
-
-- **Incoming Channel Pull (`Pull Telegram` + Webhook `POST /api/telegram/webhook`):**
-  - **Multi-Photo Albums (`serverTelegram.ts:317-455`):** Serialized per `media_group_id` via `withMediaGroupLock`. Appends arriving photos (up to 8) to the existing draft without duplicating products, collects previous + newly downloaded album images, sends all collected album images + caption together to `parseTelegramChannelPostWithGemini(...)`, and merges color swatches, `imageLabels`, variants, price, and sizes cleanly.
-  - **Caption Parsing (`serverTelegram.ts:209-245`, 20/20 `tests/telegramCaption.test.ts` PASS):**
-    - Explicit prices parsed reliably (`Price 3500`, `ዋጋ: 4,500`, `1,200 ETB`); visual AI never hallucinates price (`priceRequired = true` if missing).
-    - Titleless posts (e.g., `"Price 1200"`) receive clean garment title from Gemini AI vision instead of raw caption strings.
-    - Numeric size ranges expand automatically (`Size 31-36` -> `31, 32, 33, 34, 35, 36`).
-    - `"Size available"` / `"Size yes"` / `"Size all"` ignored cleanly without generating fake size chips.
-    - `"size free"` normalizes to `"Free Size"`.
-    - Phone-number lines (`Tell 09...`, `09...`, `+251...`) and `@handle` / `#hashtag` tokens are stripped from candidate titles. *(Minor edge case: an inline phone fragment appended to the same line as a title, e.g., `Linen Dress Tell 0911...`, stays on the title line unless put on its own line.)*
-- **Outgoing Channel Push (`publishProductToTelegramChannel` at `serverTelegram.ts:970-1085`):**
-  - Formats HTML caption (name, Amharic name, ETB price, sizes, brand, department, description, bot CTA) and inline order button.
-  - Dedupes 2–8 images (`https://`, `/uploads/...`, and `data:image/...` buffers) and transmits them as a multi-photo `sendMediaGroup` album (JSON URLs when all `https://`, or `multipart/form-data` `attach://photoN` blobs for mixed/local buffers) with safe single-photo fallback.
-
----
-
-## 6. Orders, Returns, Support & CRM (`OrdersInboxModule.tsx`)
-
-- **Orders Sub-Tab (`OrdersInboxModule.tsx:497-1510`):**
-  - **Sound Alert Toggle:** Accessible top-right `Sound On` / `Sound Off` button (`aria-pressed`).
-  - **Status Filters:** Horizontal scroll-safe filter pills (`All`, `Requested`, `Confirmed`, `Out for Delivery`, `Completed`, `Cancelled`).
-  - **Payment & Receipt Tools:** Branded `PaymentLogoBadge`, 1-click `Ref: <txId>` clipboard copy button (`lines 1024-1039`), status badge (`Verified` / `Pending Review` / `Rejected`), and receipt image lightbox modal (`proofModalOrder`, `Inspect Slip`, `lines 2005-2065`).
-  - **Streamlined Card Action Bar (`lines 1400-1502`):** Clean next lifecycle CTA progression (`Confirm Payment` -> `Confirm Order` -> `Dispatch` with rider name/phone + optional 4-digit delivery PIN toggle -> `Complete` verifying customer 4-digit delivery PIN or Owner audited override) + `Cancel` + `Details & Slip`.
-  - **Details & Slip Modal (`lines 1765-2330`):** Full item breakdown, clickable preview, delivery GPS pin/address, printable thermal/sheet `Delivery Slip` (`Print Slip` + `Copy Summary` / `Copy Text`).
-- **Returns & Exchanges, Support Inbox & CRM Sub-Tabs:**
-  - **Returns:** Approve/reject post-delivery size exchanges and trigger `Complete & Restock` vs `Complete (No Restock)`.
-  - **Support Inbox:** Filter open/resolved tickets, send bilingual replies (`onReplySupport`), mark resolved.
-  - **Customers & Waitlist CRM:** Searchable registered customer table (active/suspended state, order stats) + live waitlist count & back-in-stock notifications.
-
----
-
-## 7. Staff & Permissions (`StaffDepartmentModule.tsx`)
-
-- **Directory & Department Filters:** Clean staff roster segmented by department/branch with active/suspended status indicators and `min-h-[40px]` action targets.
-- **Invite Staff Modal & 1-Click Role Presets (`StaffDepartmentModule.tsx:294,515,982,1185,1389`):** Applies `STAFF_ROLE_PRESETS` (e.g., Branch Merchant, Inventory Clerk, Order Dispatcher, Support Agent) auto-populating granular boolean permissions (`manage_products`, `manage_orders`, `verify_payments`, `manage_promos`, `pos_sales`, `manage_staff`, etc.) which remain individually toggleable.
-- **Account Lifecycle Controls:**
-  - **PIN Reset:** Sets temporary `6+` character PIN and forces `mustChangePassword` on next login (`StaffDepartmentModule.tsx:350`).
-  - **Suspend / Activate (`handleToggleSuspend`, `lines 360,885`):** Instant studio access lock/unlock.
-  - **Confirmation-Gated Deletion (`confirmDeleteMemberId`, `lines 905-912`):** Inline `Confirm Remove` / `Cancel` guard protects against accidental deletion; Owner accounts cannot be deleted.
-
----
-
-## 8. Store Control, Payments, Promos & System (`StoreSettingsModule.tsx`)
-
-- **Header & Save Guard (`StoreSettingsModule.tsx:1023-1041`):** Streamlined single `Save Settings` button in the header for all branch-edited tabs (`Locations & Map`, `Delivery Pricing`, `Banks & Payments`, `Call & Channels`, `Hero & Pairings`); duplicate inner save buttons have been removed. *(Note: No floating unsaved-changes `Save Changes / Discard` banner currently tracks dirty state across sub-tabs.)*
-- **Locations & Map (`lines 1400-1560`):** Multi-location branch editor with lazy-loaded interactive `DeliveryAddressMap` pin picker, `Copy Active Map Pin` shortcut, department tags (`Women`/`Men`/`Kids`), and live dark-theme `Footer Card Preview`.
-- **Delivery Pricing & Payments (`lines 1818-1935`):** Per-branch delivery fee tiers and toggles + account number fields for **Telebirr**, **CBE**, **Awash Bank**, **Bank of Abyssinia (BOA)**, **Dashen Bank**, **Chapa**, and **Cash on Delivery (COD)** with WebP payment logos.
-- **Promo Codes (`lines 901-958, 2841-2995`):** Percent or ETB fixed discounts, minimum subtotal, expiry date, max uses, per-customer usage limit, active toggle, and delete.
-- **Hero & Pairings:** Storefront announcement bar, hero promo cards, and outfit pairing schedules (`isWithinScheduleWindow`).
-- **System & Exports (`lines 165-295, 3150-3227`):** Live SQLite table & byte telemetry, Sales/Inventory CSV exports, Telegram Live Ops tester (`@Belikastore_bot`), and AES-256-GCM **Encrypted Backups** (`Create & Verify Backup`, `Verify`, and ticket-secured `Download`).
-
----
-
-## 9. Final Verdict & Concrete Improvement Suggestions
-
-### 1. Verified Working (Ready for Production)
-- **Build & Automated Regression:** `vite build` (`997ms`, 0 errors), `tsc --noEmit` (0 errors), `vitest` (**104/104 passing**), and `verify:expo` (15/15 passing).
-- **Pre-Flight Health & AI Recognition:** Live server `/api/health` is green across AI, Maps, Telegram, Chapa, R2 Media, and SQLite. Active fallback chain with `gemini-3.5-flash-lite` + `gemini-3-flash-preview` verified live (`~380-600ms` latency).
-- **Admin Navigation & Scoping:** Desktop sidebar + 54px mobile header + 58px 5-tab mobile bar (`40px+` touch targets, 0 overflow), forced PIN rotation on first staff login, and strict branch scoping.
-- **Executive Dashboard & Workspace Hub:** Streamlined 1-CTA header, branch/date filters, 1-tap approvals/restock/payment queues, shift task lifecycle, and live chronological audit feed.
-- **Inventory, AI Studio & Pre-Publish Gate:** Multi-photo upload, `dHash` duplicate cleanup, single-product vs `box2d` split-item AI modes, live catalog duplicate detector, Walk-In POS, Stock Ledger, `EditProductModal`, `AdminProductPreviewModal`, and server+client completeness gate (blocking incomplete Price/Size/Color publishing).
-- **Telegram Bi-Directional Sync:** Serialized multi-photo album recognition, Amharic/ETB price & size range parsing, `"Size available"` ignore / `"Free Size"` normalization, and multi-photo `sendMediaGroup` publishing.
-- **Orders, CRM, Staff & Store Control:** Sound alerts, 1-click reference copy, receipt slip lightbox, 4-digit delivery PIN handoff, printable delivery slips, role presets + granular permission matrix, interactive map pins, all 7 Ethiopian payment methods, promos, CSV exports, and AES-256-GCM snapshot verification/download.
-
-### 2. Bugs or Edge Cases Found
-1. **[FIXED DURING AUDIT] Retired `gemini-2.5-flash-lite` Default (`serverAiRouter.ts:16-21`):** Live API call failed with HTTP `404` because Google deprecated `gemini-2.5-flash-lite` for new/current environments. **Fix applied:** Prepended `gemini-3.5-flash-lite` to `getGeminiVisionModels()` and verified live response (`383 ms`).
-2. **[FIXED DURING AUDIT] Incomplete Product Approval Bypass (`server/routes/catalogRoutes.ts:732-757`, `src/components/admin/InventoryUploadModule.tsx:1199-1217`):** Drafts or Telegram imports missing `Sizes` or `Colors` (or `Price <= 0` via direct API call) could previously be marked `approved` / `published`. **Fix applied:** Added server-side HTTP `400` completeness validation + matching client completeness guard + regression test #11 (`tests/auditFixes.test.ts:896-955`).
-3. **[ENVIRONMENT / BILLING BLOCKER] Studio Polish Image Quota (`gemini-2.5-flash-image` -> HTTP 429):** Live probe confirmed the current `GEMINI_API_KEY` has `limit: 0` for `gemini-2.5-flash-image` (Free Tier restriction). **Action before Publish:** Attach billing to the Gemini API project if staff will use **Studio Polish Photo #N**, otherwise that button will surface a quota toast.
-4. **[PUBLISH SECRETS CHECKLIST]:** Before clicking Publish, set explicit static secrets in deployment Secrets for **`BELIKA_BACKUP_KEY`** (64-char hex, required for encrypted backups & cold-start restore) and **`BELIKA_SESSION_SECRET`** (prevents session sign-outs across server restarts).
-5. **[MINOR REGEX EDGE CASE] Inline Phone Fragment in Telegram Title (`serverTelegram.ts:242-243`):** Full lines starting with `Tell 09...` or `@handle` are stripped cleanly, but a phone number appended inline at the end of a title sentence (e.g., `"Silk Dress Call 0911223344"`) is not stripped inline when AI fallback triggers.
-
-### 3. Top UI/UX Polish Suggestions
-1. **Dirty-State Unsaved Guard in Store Settings (`StoreSettingsModule.tsx`):** Track a `hasUnsavedBranchChanges` diff against `branches` and render a compact floating **`Save Changes` / `Discard`** bar above the mobile bottom nav whenever edits are pending across Locations, Delivery, Payments, or Hero tabs.
-2. **Sticky Contextual Action Bar in Upload Studio (`InventoryUploadModule.tsx`):** Surface a lightweight floating **`Save Draft` / `Publish`** footer bar (sits just above the 58px mobile nav) once at least 1 photo + product name are entered so staff do not have to scroll back down long size matrices after editing photo swatches.
-3. **Inline Code-Splitting for `StaffConsole` (`vite.config.ts` / `StaffConsole.tsx`):** Lazy-load `StoreSettingsModule`, `ProjectAuditCenterModule`, and `InventoryUploadModule` tabs (`React.lazy`) to shrink the `652.79 kB` `StaffConsole` chunk under Vite's `500 kB` threshold and speed up initial Admin Portal load on 3G/4G mobile connections in Addis Ababa.
-4. **Friendly Studio Polish Quota State (`InventoryUploadModule.tsx`):** When `/api/ai/studio-polish` returns a billing/429 error, show a concise 1-line inline banner noting `"Studio Polish paused (image quota reached)"` with a quick link to upload without polish so staff do not retry repeatedly.
+### 4.2 Top 5 High-Impact Post-Audit Polish Suggestions
+1. **Include `targetDepartments` in `CategoryDrawer.tsx` (`lines 53, 71`):** Update the category product counter and thumbnail lookup to match `(p.department === browseDep || Boolean(p.targetDepartments?.includes(browseDep)))` so Unisex products increment category counts consistently inside the mobile Categories drawer as well as the main Storefront grid.
+2. **Lazy-Load Heavy Admin Sub-Modules (`StaffConsole.tsx`):** Code-split `StoreSettingsModule`, `ProjectAuditCenterModule`, and `InventoryUploadModule` with `React.lazy()` to reduce the `658.37 kB` `StaffConsole` bundle chunk under Vite's `500 kB` threshold for faster loads on mobile networks in Addis Ababa.
+3. **Dirty-State Unsaved Guard in Store Settings (`StoreSettingsModule.tsx`):** Track edits to `branchDrafts` against saved `branches` and display a compact floating `Save Changes` / `Discard` bar when switching Store Settings sub-tabs with pending edits.
+4. **Friendly Studio Polish Quota Indicator (`InventoryUploadModule.tsx`):** Surface a concise 1-line caption `"Applied local Studio frame (Cloud AI image quota reached)"` whenever `/api/ai/studio-polish` falls back due to a `429` quota limit so staff know why the local frame ran instead.
+5. **Inline Phone Fragment Stripping in Telegram Titles (`serverTelegram.ts`):** Extend the fallback candidate-title sanitizer to strip trailing phone phrases appended on the same line as a garment title (e.g., `"Silk Dress Call 0911223344"` -> `"Silk Dress"`).

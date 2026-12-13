@@ -62,6 +62,7 @@ import {
   downscaleDataUrlForAi,
   fetchAiJsonWithRetry,
   fileToCompressedPhotoPair,
+  loadCorsSafeImage,
   safeReadJsonResponse,
 } from '../../utils/imageHelper';
 import { triggerSheetPrint } from '../../utils/adminPrintAndSound';
@@ -94,156 +95,214 @@ async function cropDataUrlByBox2d(
   if (!box2d || box2d.length !== 4 || typeof document === 'undefined') return dataUrl;
   const [ymin, xmin, ymax, xmax] = box2d;
   if (ymax <= ymin + 20 || xmax <= xmin + 20) return dataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h) return resolve(dataUrl);
-      const padY = Math.round((ymax - ymin) * 0.06);
-      const padX = Math.round((xmax - xmin) * 0.06);
-      const top = Math.max(0, Math.floor(((ymin - padY) / 1000) * h));
-      const left = Math.max(0, Math.floor(((xmin - padX) / 1000) * w));
-      const bottom = Math.min(h, Math.ceil(((ymax + padY) / 1000) * h));
-      const right = Math.min(w, Math.ceil(((xmax + padX) / 1000) * w));
-      const cropW = Math.max(32, right - left);
-      const cropH = Math.max(32, bottom - top);
-      const canvas = document.createElement('canvas');
-      canvas.width = cropW;
-      canvas.height = cropH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
-      resolve(canvas.toDataURL('image/webp', 0.88));
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    const { img } = loaded;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return dataUrl;
+    const padY = Math.round((ymax - ymin) * 0.06);
+    const padX = Math.round((xmax - xmin) * 0.06);
+    const top = Math.max(0, Math.floor(((ymin - padY) / 1000) * h));
+    const left = Math.max(0, Math.floor(((xmin - padX) / 1000) * w));
+    const bottom = Math.min(h, Math.ceil(((ymax + padY) / 1000) * h));
+    const right = Math.min(w, Math.ceil(((xmax + padX) / 1000) * w));
+    const cropW = Math.max(32, right - left);
+    const cropH = Math.max(32, bottom - top);
+    const canvas = document.createElement('canvas');
+    canvas.width = cropW;
+    canvas.height = cropH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
+    return canvas.toDataURL('image/webp', 0.88);
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
-
 
 async function computePhotoFingerprint(dataUrl: string): Promise<string> {
-  if (typeof document === "undefined") return dataUrl.slice(-64);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width || 64;
-      const h = img.naturalHeight || img.height || 64;
-      const sx = Math.floor(w * 0.1);
-      const sy = Math.floor(h * 0.1);
-      const sw = Math.max(16, Math.floor(w * 0.8));
-      const sh = Math.max(16, Math.floor(h * 0.8));
-      const canvas = document.createElement("canvas");
-      canvas.width = 9; canvas.height = 8;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl.slice(-64));
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 9, 8);
-      const px = ctx.getImageData(0, 0, 9, 8).data;
-      let bits = "";
-      for (let y = 0; y < 8; y += 1) {
-        for (let x = 0; x < 8; x += 1) {
-          const i1 = (y * 9 + x) * 4; const i2 = (y * 9 + x + 1) * 4;
-          bits += (px[i1] * 0.3 + px[i1 + 1] * 0.59 + px[i1 + 2] * 0.11) > (px[i2] * 0.3 + px[i2 + 1] * 0.59 + px[i2 + 2] * 0.11) ? "1" : "0";
-        }
+  if (typeof document === 'undefined') return dataUrl.slice(-64);
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl.slice(-64);
+  try {
+    const { img } = loaded;
+    const w = img.naturalWidth || img.width || 64;
+    const h = img.naturalHeight || img.height || 64;
+    const sx = Math.floor(w * 0.1);
+    const sy = Math.floor(h * 0.1);
+    const sw = Math.max(16, Math.floor(w * 0.8));
+    const sh = Math.max(16, Math.floor(h * 0.8));
+    const canvas = document.createElement('canvas');
+    canvas.width = 9;
+    canvas.height = 8;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl.slice(-64);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 9, 8);
+    const px = ctx.getImageData(0, 0, 9, 8).data;
+    let bits = '';
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        const i1 = (y * 9 + x) * 4;
+        const i2 = (y * 9 + x + 1) * 4;
+        bits +=
+          px[i1] * 0.3 + px[i1 + 1] * 0.59 + px[i1 + 2] * 0.11 >
+          px[i2] * 0.3 + px[i2 + 1] * 0.59 + px[i2 + 2] * 0.11
+            ? '1'
+            : '0';
       }
-      resolve(bits);
-    };
-    img.onerror = () => resolve(dataUrl.slice(-64));
-    img.src = dataUrl;
-  });
+    }
+    return bits;
+  } catch {
+    return dataUrl.slice(-64);
+  } finally {
+    loaded.release();
+  }
 }
+
 function hammingDistance(a: string, b: string): number {
   if (a.length !== b.length) return 999;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) diff += 1;
   return diff;
 }
+
 async function applyLocalStudioEnhance(dataUrl: string): Promise<string> {
-  if (typeof document === "undefined") return dataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
-      if (!iw || !ih) return resolve(dataUrl);
-      const workW = Math.min(800, iw);
-      const workH = Math.round((ih / iw) * workW);
-      const work = document.createElement("canvas");
-      work.width = workW; work.height = workH;
-      const wctx = work.getContext("2d");
-      if (!wctx) return resolve(dataUrl);
-      wctx.drawImage(img, 0, 0, workW, workH);
-      const imgData = wctx.getImageData(0, 0, workW, workH);
-      const d = imgData.data;
-      const corners = [[2, 2], [workW - 4, 2], [2, workH - 4], [workW - 4, workH - 4], [Math.floor(workW / 2), 2], [2, Math.floor(workH / 2)], [workW - 4, Math.floor(workH / 2)]];
-      let bgR = 0, bgG = 0, bgB = 0, count = 0;
-      for (const [cx, cy] of corners) {
-        if (cx >= 0 && cy >= 0 && cx < workW && cy < workH) {
-          const idx = (cy * workW + cx) * 4;
-          bgR += d[idx]; bgG += d[idx + 1]; bgB += d[idx + 2]; count += 1;
-        }
+  if (typeof document === 'undefined') return dataUrl;
+  const loaded = await loadCorsSafeImage(dataUrl);
+  if (!loaded) return dataUrl;
+  try {
+    const { img } = loaded;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return dataUrl;
+    const workW = Math.min(800, iw);
+    const workH = Math.round((ih / iw) * workW);
+    const work = document.createElement('canvas');
+    work.width = workW;
+    work.height = workH;
+    const wctx = work.getContext('2d');
+    if (!wctx) return dataUrl;
+    wctx.drawImage(img, 0, 0, workW, workH);
+    const imgData = wctx.getImageData(0, 0, workW, workH);
+    const d = imgData.data;
+    const corners = [
+      [2, 2],
+      [workW - 4, 2],
+      [2, workH - 4],
+      [workW - 4, workH - 4],
+      [Math.floor(workW / 2), 2],
+      [2, Math.floor(workH / 2)],
+      [workW - 4, Math.floor(workH / 2)],
+    ];
+    let bgR = 0;
+    let bgG = 0;
+    let bgB = 0;
+    let count = 0;
+    for (const [cx, cy] of corners) {
+      if (cx >= 0 && cy >= 0 && cx < workW && cy < workH) {
+        const idx = (cy * workW + cx) * 4;
+        bgR += d[idx];
+        bgG += d[idx + 1];
+        bgB += d[idx + 2];
+        count += 1;
       }
-      bgR /= Math.max(1, count); bgG /= Math.max(1, count); bgB /= Math.max(1, count);
-      const visited = new Uint8Array(workW * workH);
-      const stack: number[] = [];
-      for (let x = 0; x < workW; x += 1) { stack.push(x); stack.push((workH - 1) * workW + x); }
-      for (let y = 0; y < workH; y += 1) { stack.push(y * workW); stack.push(y * workW + (workW - 1)); }
-      const isBgColor = (pIdx: number) => {
-        const dr = d[pIdx] - bgR; const dg = d[pIdx + 1] - bgG; const db = d[pIdx + 2] - bgB;
-        return Math.sqrt(dr * dr + dg * dg + db * db) < 58;
-      };
-      let minX = workW, minY = workH, maxX = 0, maxY = 0;
-      while (stack.length > 0) {
-        const pos = stack.pop()!;
-        if (visited[pos]) continue;
-        visited[pos] = 1;
-        const pIdx = pos * 4;
-        if (!isBgColor(pIdx)) continue;
-        d[pIdx + 3] = 0;
-        const x = pos % workW; const y = (pos - x) / workW;
-        if (x > 0 && !visited[pos - 1]) stack.push(pos - 1);
-        if (x + 1 < workW && !visited[pos + 1]) stack.push(pos + 1);
-        if (y > 0 && !visited[pos - workW]) stack.push(pos - workW);
-        if (y + 1 < workH && !visited[pos + workW]) stack.push(pos + workW);
-      }
-      for (let y = 1; y < workH - 1; y += 1) {
-        for (let x = 1; x < workW - 1; x += 1) {
-          const pos = y * workW + x; const pIdx = pos * 4;
-          if (d[pIdx + 3] > 0) {
-            if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
-            const adjZero = (visited[pos - 1] && d[(pos - 1) * 4 + 3] === 0) || (visited[pos + 1] && d[(pos + 1) * 4 + 3] === 0) || (visited[pos - workW] && d[(pos - workW) * 4 + 3] === 0) || (visited[pos + workW] && d[(pos + workW) * 4 + 3] === 0);
-            if (adjZero) d[pIdx + 3] = 150;
-          }
-        }
-      }
-      wctx.putImageData(imgData, 0, 0);
-      const hasSubject = maxX > minX + 20 && maxY > minY + 20;
-      const sx = hasSubject ? Math.max(0, minX - 8) : 0;
-      const sy = hasSubject ? Math.max(0, minY - 8) : 0;
-      const sw = hasSubject ? Math.min(workW - sx, maxX - minX + 16) : workW;
-      const sh = hasSubject ? Math.min(workH - sy, maxY - minY + 16) : workH;
-      const outW = 900; const outH = 1125;
-      const canvas = document.createElement("canvas");
-      canvas.width = outW; canvas.height = outH;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl);
-      const grad = ctx.createLinearGradient(0, 0, 0, outH);
-      grad.addColorStop(0, "#FAF9F6"); grad.addColorStop(1, "#F1EFEA");
-      ctx.fillStyle = grad; ctx.fillRect(0, 0, outW, outH);
-      const pad = Math.round(outW * 0.1);
-      const scale = Math.min((outW - pad * 2) / sw, (outH - pad * 2) / sh);
-      const dw = Math.round(sw * scale); const dh = Math.round(sh * scale);
-      const dx = Math.round((outW - dw) / 2); const dy = Math.round((outH - dh) / 2);
-      ctx.save();
-      ctx.shadowColor = "rgba(24, 24, 27, 0.18)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 14;
-      ctx.filter = "brightness(1.03) contrast(1.06) saturate(1.1)";
-      ctx.drawImage(work, sx, sy, sw, sh, dx, dy, dw, dh);
-      ctx.restore();
-      resolve(canvas.toDataURL("image/webp", 0.9));
+    }
+    bgR /= Math.max(1, count);
+    bgG /= Math.max(1, count);
+    bgB /= Math.max(1, count);
+    const visited = new Uint8Array(workW * workH);
+    const stack: number[] = [];
+    for (let x = 0; x < workW; x += 1) {
+      stack.push(x);
+      stack.push((workH - 1) * workW + x);
+    }
+    for (let y = 0; y < workH; y += 1) {
+      stack.push(y * workW);
+      stack.push(y * workW + (workW - 1));
+    }
+    const isBgColor = (pIdx: number) => {
+      const dr = d[pIdx] - bgR;
+      const dg = d[pIdx + 1] - bgG;
+      const db = d[pIdx + 2] - bgB;
+      return Math.sqrt(dr * dr + dg * dg + db * db) < 58;
     };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
+    let minX = workW;
+    let minY = workH;
+    let maxX = 0;
+    let maxY = 0;
+    while (stack.length > 0) {
+      const pos = stack.pop()!;
+      if (visited[pos]) continue;
+      visited[pos] = 1;
+      const pIdx = pos * 4;
+      if (!isBgColor(pIdx)) continue;
+      d[pIdx + 3] = 0;
+      const x = pos % workW;
+      const y = (pos - x) / workW;
+      if (x > 0 && !visited[pos - 1]) stack.push(pos - 1);
+      if (x + 1 < workW && !visited[pos + 1]) stack.push(pos + 1);
+      if (y > 0 && !visited[pos - workW]) stack.push(pos - workW);
+      if (y + 1 < workH && !visited[pos + workW]) stack.push(pos + workW);
+    }
+    for (let y = 1; y < workH - 1; y += 1) {
+      for (let x = 1; x < workW - 1; x += 1) {
+        const pos = y * workW + x;
+        const pIdx = pos * 4;
+        if (d[pIdx + 3] > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          const adjZero =
+            (visited[pos - 1] && d[(pos - 1) * 4 + 3] === 0) ||
+            (visited[pos + 1] && d[(pos + 1) * 4 + 3] === 0) ||
+            (visited[pos - workW] && d[(pos - workW) * 4 + 3] === 0) ||
+            (visited[pos + workW] && d[(pos + workW) * 4 + 3] === 0);
+          if (adjZero) d[pIdx + 3] = 150;
+        }
+      }
+    }
+    wctx.putImageData(imgData, 0, 0);
+    const hasSubject = maxX > minX + 20 && maxY > minY + 20;
+    const sx = hasSubject ? Math.max(0, minX - 8) : 0;
+    const sy = hasSubject ? Math.max(0, minY - 8) : 0;
+    const sw = hasSubject ? Math.min(workW - sx, maxX - minX + 16) : workW;
+    const sh = hasSubject ? Math.min(workH - sy, maxY - minY + 16) : workH;
+    const outW = 900;
+    const outH = 1125;
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    const grad = ctx.createLinearGradient(0, 0, 0, outH);
+    grad.addColorStop(0, '#FAF9F6');
+    grad.addColorStop(1, '#F1EFEA');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, outW, outH);
+    const pad = Math.round(outW * 0.1);
+    const scale = Math.min((outW - pad * 2) / sw, (outH - pad * 2) / sh);
+    const dw = Math.round(sw * scale);
+    const dh = Math.round(sh * scale);
+    const dx = Math.round((outW - dw) / 2);
+    const dy = Math.round((outH - dh) / 2);
+    ctx.save();
+    ctx.shadowColor = 'rgba(24, 24, 27, 0.18)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 14;
+    ctx.filter = 'brightness(1.03) contrast(1.06) saturate(1.1)';
+    ctx.drawImage(work, sx, sy, sw, sh, dx, dy, dw, dh);
+    ctx.restore();
+    return canvas.toDataURL('image/webp', 0.9);
+  } catch {
+    return dataUrl;
+  } finally {
+    loaded.release();
+  }
 }
 
 export interface InventoryUploadModuleProps {
@@ -1057,6 +1116,7 @@ export function InventoryUploadModule({
   const resetUploadForm = () => {
     setOriginalPhotoBackups({});
     setEditingStudioProductId(null);
+    setStudioTargetDepartments([activeScope ?? 'Women']);
     setNewName('');
     setNewNameAm('');
     setNewBrand('');
