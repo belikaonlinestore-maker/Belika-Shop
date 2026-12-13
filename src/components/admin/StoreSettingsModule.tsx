@@ -1500,15 +1500,6 @@ export function StoreSettingsModule({
                                 <MapPin className="h-3 w-3 text-accent-strong" />
                                 <span>Copy Active Map Pin</span>
                               </button>
-
-                              <button
-                                type="button"
-                                disabled={savingBranches}
-                                onClick={() => void handleCommitBranches()}
-                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-charcoal px-3 text-[11px] font-semibold text-white transition hover:bg-accent-strong disabled:opacity-50"
-                              >
-                                <span>{savingBranches ? 'Saving…' : 'Save Changes'}</span>
-                              </button>
                             </div>
                           </div>
 

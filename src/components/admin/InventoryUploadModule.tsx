@@ -2399,51 +2399,26 @@ export function InventoryUploadModule({
                 <button
                   type="button"
                   disabled={aiLoading || aiBatchLoading || newImages.length === 0}
-                  onClick={() => void handleAnalyzeWithAi()}
+                  onClick={() => void handleAnalyzeWithAi(false)}
                   className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                 >
-                  {aiLoading ? (
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-4 w-4 text-accent" />
-                  )}
+                  {aiLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-accent" />}
                   <span>
                     {aiLoading
-                      ? isEn
-                        ? 'Analyzing Garment…'
-                        : 'AI በመተንተን ላይ…'
-                      : t.analyzeWithAi}
+                      ? isEn ? "Analyzing..." : "\u1260\u1218\u1270\u1295\u1270\u1295 \u120b\u12ed..."
+                      : isEn ? "Analyze as 1 Product" : "\u12601 \u121d\u122d\u1275 \u1208\u12ed"}
                   </span>
                 </button>
                 <button
                   type="button"
                   disabled={aiLoading || aiBatchLoading || newImages.length === 0}
                   onClick={() => void handleAnalyzeWithAi(true)}
+                  title={isEn ? "Extract separate shoes, colorways, or outfit items into individual drafts" : "\u12e8\u1270\u1208\u12eb\u12e9 \u132b\u121b\u12ce\u127d\u1295 \u12c8\u12ed\u121d \u120d\u1265\u1236\u127d\u1295 \u1208\u12ed\u1276 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
-                  <span>{isEn ? 'Split Outfit Items' : '\u1219\u1209 \u120d\u1265\u1235 \u12ad\u134b\u12ed'}</span>
+                  <Layers className="h-3.5 w-3.5 text-accent-strong" />
+                  <span>{isEn ? "Split Items / Colorways" : "\u121d\u122d\u1276\u127d\u1295 \u12ad\u134b\u12ed"}</span>
                 </button>
-
-                {newImages.length > 1 && (
-                  <button
-                    type="button"
-                    disabled={aiLoading || aiBatchLoading}
-                    onClick={() => void handleBatchAiCreateDrafts()}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-background px-3.5 text-xs font-bold text-charcoal hover:border-accent-strong disabled:opacity-50"
-                  >
-                    <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                    <span>
-                      {aiBatchLoading
-                        ? isEn
-                          ? 'Splitting…'
-                          : 'በመከፋፈል ላይ…'
-                        : isEn
-                          ? `Split ${newImages.length} Drafts`
-                          : `${newImages.length} ረቂቅ`}
-                    </span>
-                  </button>
-                )}
               </div>
 
               {aiResult && (
@@ -3916,20 +3891,6 @@ export function InventoryUploadModule({
                             className="inline-flex min-h-[34px] items-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 font-semibold text-[#DC2626]"
                           >
                             {isEn ? 'Reject' : 'ውድቅ'}
-                          </button>
-                        )}
-
-                        {!isMockupProduct(product.id) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setExpandedCardMenuId(null);
-                              void handleDeleteProductInternal(product.id);
-                            }}
-                            className="ml-auto inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 font-semibold text-[#DC2626]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>{isEn ? 'Delete' : 'ሰርዝ'}</span>
                           </button>
                         )}
                       </div>

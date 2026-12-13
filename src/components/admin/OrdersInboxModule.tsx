@@ -1489,30 +1489,14 @@ export function OrdersInboxModule({
                         </button>
                       )}
 
-                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSlipModalOrder(order)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
-                        >
-                          <Printer className="h-3.5 w-3.5 text-charcoal" />
-                          <span>Slip</span>
-                        </button>
+                      <div className="ml-auto flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setDetailOrderId(order.id)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
+                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-3 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Eye className="h-3.5 w-3.5 text-accent-strong" />
-                          <span>Details</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyOrderSummary(order)}
-                          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[#E5E7EB] bg-background px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Copy</span>
+                          <span>{isEn ? "Details & Slip" : "\u12dd\u122d\u12dd\u122d"}</span>
                         </button>
                       </div>
                     </div>

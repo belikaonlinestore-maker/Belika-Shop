@@ -611,15 +611,6 @@ export function AdminDashboardModule({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigateTab('workspace')}
-                className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-[#FFFFFF] px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong sm:inline-flex"
-              >
-                <Briefcase className="h-3.5 w-3.5 text-accent-strong" />
-                <span>{language === 'en' ? 'Shift Tasks' : 'ተግባራት'}</span>
-              </button>
-
               {/* Desktop Notifications Bell (Mobile Bell sits in the compact charcoal top bar) */}
               <button
                 type="button"
