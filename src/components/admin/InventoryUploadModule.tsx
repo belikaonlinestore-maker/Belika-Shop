@@ -127,11 +127,17 @@ async function computePhotoFingerprint(dataUrl: string): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
+      const w = img.naturalWidth || img.width || 64;
+      const h = img.naturalHeight || img.height || 64;
+      const sx = Math.floor(w * 0.1);
+      const sy = Math.floor(h * 0.1);
+      const sw = Math.max(16, Math.floor(w * 0.8));
+      const sh = Math.max(16, Math.floor(h * 0.8));
       const canvas = document.createElement("canvas");
       canvas.width = 9; canvas.height = 8;
       const ctx = canvas.getContext("2d");
       if (!ctx) return resolve(dataUrl.slice(-64));
-      ctx.drawImage(img, 0, 0, 9, 8);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 9, 8);
       const px = ctx.getImageData(0, 0, 9, 8).data;
       let bits = "";
       for (let y = 0; y < 8; y += 1) {
@@ -151,6 +157,46 @@ function hammingDistance(a: string, b: string): number {
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) diff += 1;
   return diff;
+}
+async function applyLocalStudioEnhance(dataUrl: string): Promise<string> {
+  if (typeof document === "undefined") return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      if (!iw || !ih) return resolve(dataUrl);
+      const outW = Math.min(1080, Math.max(640, iw));
+      const outH = Math.round(outW * 1.25);
+      const canvas = document.createElement("canvas");
+      canvas.width = outW; canvas.height = outH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      const grad = ctx.createLinearGradient(0, 0, 0, outH);
+      grad.addColorStop(0, "#FAF9F6");
+      grad.addColorStop(1, "#F1EFEA");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, outW, outH);
+      const pad = Math.round(outW * 0.06);
+      const maxW = outW - pad * 2;
+      const maxH = outH - pad * 2;
+      const scale = Math.min(maxW / iw, maxH / ih);
+      const dw = Math.round(iw * scale);
+      const dh = Math.round(ih * scale);
+      const dx = Math.round((outW - dw) / 2);
+      const dy = Math.round((outH - dh) / 2);
+      ctx.save();
+      ctx.shadowColor = "rgba(24, 24, 27, 0.14)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.filter = "brightness(1.04) contrast(1.08) saturate(1.12)";
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+      resolve(canvas.toDataURL("image/webp", 0.9));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
 }
 
 export interface InventoryUploadModuleProps {
@@ -735,24 +781,38 @@ export function InventoryUploadModule({
     }
     setPolishingPhotoIdx(photoIndex);
     try {
-      const prepared = await downscaleDataUrlForAi(targetSrc, 1024, 0.88);
-      const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
-      if (authToken) headers.Authorization = `Bearer ${authToken}`;
-      const res = await fetchAiJsonWithRetry<{ ok?: boolean; dataUrl?: string; error?: string }>(
-        "/api/ai/studio-polish",
-        { imageBase64: prepared, garmentHint: newName.trim() || aiNote.trim() },
-        1,
-        headers,
-      );
-      if (!res.ok || !res.data?.dataUrl) throw new Error(res.data?.error || res.errorText || "Studio Polish failed.");
-      const polishedUrl = res.data.dataUrl;
+      let polishedUrl = "";
+      let usedAi = false;
+      if (!isOffline) {
+        try {
+          const prepared = await downscaleDataUrlForAi(targetSrc, 1024, 0.88);
+          const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+          if (authToken) headers.Authorization = "Bearer " + authToken;
+          const res = await fetchAiJsonWithRetry<{ ok?: boolean; dataUrl?: string; error?: string }>(
+            "/api/ai/studio-polish",
+            { imageBase64: prepared, garmentHint: newName.trim() || aiNote.trim() },
+            0,
+            headers,
+          );
+          if (res.ok && res.data?.dataUrl) {
+            polishedUrl = res.data.dataUrl;
+            usedAi = true;
+          }
+        } catch {}
+      }
+      if (!polishedUrl) {
+        polishedUrl = await applyLocalStudioEnhance(targetSrc);
+      }
       const polishedThumb = await dataUrlToThumbnail(polishedUrl);
       setOriginalPhotoBackups((prev) => ({ ...prev, [photoIndex]: targetSrc }));
       setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? polishedUrl : img)));
       setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? polishedThumb : th)));
-      onToast("info", isEn ? "Studio Polish applied! Tap again to toggle Original vs. Studio." : "\u12e8\u1235\u1271\u12f2\u12ee \u12ad\u120a\u1295 \u1270\u1328\u121d\u122f\u120d!");
-    } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Studio Polish failed.");
+      onToast(
+        "info",
+        usedAi
+          ? (isEn ? "AI Studio Polish applied! Tap again to toggle Original vs. Studio." : "AI \u1235\u1271\u12f2\u12ee \u12ad\u120a\u1295 \u1270\u1328\u121d\u122f\u120d!")
+          : (isEn ? "Studio Frame & Lighting applied! Tap again to toggle Original vs. Studio." : "\u12e8\u1235\u1271\u12f2\u12ee \u134d\u122c\u121d \u12a5\u1293 \u1265\u122d\u1203\u1295 \u1270\u1328\u121d\u122f\u120d!"),
+      );
     } finally {
       setPolishingPhotoIdx(null);
     }
@@ -763,7 +823,7 @@ export function InventoryUploadModule({
     const fps = await Promise.all(newImages.map((img) => computePhotoFingerprint(img)));
     const keepIndices: number[] = [];
     for (let i = 0; i < fps.length; i += 1) {
-      const isDup = keepIndices.some((k) => hammingDistance(fps[i], fps[k]) <= 4);
+      const isDup = keepIndices.some((k) => hammingDistance(fps[i], fps[k]) <= 11);
       if (!isDup) keepIndices.push(i);
     }
     const removedCount = newImages.length - keepIndices.length;

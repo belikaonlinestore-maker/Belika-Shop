@@ -240,7 +240,8 @@ export function parseCaptionFallback(caption: string): { name: string; price: nu
     }
   }
   const titleCandidate = lines.find((line) => !priceLineRegex.test(line) && !sizesLineRegex.test(line) && !/^(?:tell?|phone|call|mob|whatsapp)\s*[:\-]?\s*[+0-9\s-]{7,}/i.test(line) && !/^\+?251\d{8,9}$/.test(line.replace(/\s+/g, "")) && !/^09\d{8}$/.test(line.replace(/\s+/g, "")) && !/^@\S+$/.test(line)) || "";
-  const rawTitle = titleCandidate.replace(/[#@]\S+/g, "").trim().slice(0, 100);
+  const inlinePhoneStrip = titleCandidate.replace(/\b(?:tell?|phone|call|mob|whatsapp)\s*[:\-]?\s*[+0-9\s-]{7,}/gi, "").replace(/\b(?:\+?251|0)9\d{8}\b/g, "");
+  const rawTitle = inlinePhoneStrip.replace(/[#@]\S+/g, "").trim().slice(0, 100);
   return { name: rawTitle, price, priceRequired, sizes, description: caption.trim().slice(0, 500) };
 }
 const mediaGroupLocks = new Map<string, Promise<void>>();
