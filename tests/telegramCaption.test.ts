@@ -44,3 +44,24 @@ describe('Telegram caption size parsing', () => {
     expect(parsed.priceRequired).toBe(true);
   });
 });
+
+describe('Amharic price and size labels in Telegram captions', () => {
+  it.each([
+    ['\u12cb\u130b: 4,500', 4500],
+    ['\u12cb\u130b 3200 \u1265\u122d', 3200],
+    ['2,800 \u1265\u122d', 2800],
+  ])('parses Amharic price label "%s"', (caption, expected) => {
+    const parsed = parseCaptionFallback(caption);
+    expect(parsed.price).toBe(expected);
+    expect(parsed.priceRequired).toBe(false);
+  });
+
+  it('parses Amharic size labels and slash-separated sizes', () => {
+    const shoe = parseCaptionFallback('Leather Sneakers\n\u1241\u1325\u122d: 40, 41, 42\n\u12cb\u130b: 3,800');
+    expect(shoe.sizes).toBe('40, 41, 42');
+    expect(shoe.price).toBe(3800);
+
+    const slashSizes = parseCaptionFallback('Cotton Hoodie\n\u1218\u1320\u1295: S/M/L/XL\nPrice: 2,400 ETB');
+    expect(slashSizes.sizes).toBe('S, M, L, XL');
+  });
+});

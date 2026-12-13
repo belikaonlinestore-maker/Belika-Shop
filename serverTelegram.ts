@@ -219,19 +219,33 @@ export function parseCaptionFallback(
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  // Accept only an explicitly labelled/currency-marked amount or a line containing
-  // only a price. Do not mistake phone numbers, order IDs or dates for a price.
+  // Accept only an explicitly labelled/currency-marked amount (English or Amharic)
+  // or a standalone price line. Never mistake phone numbers, order IDs or dates for a price.
   const priceMatch = lines
-    .map((line) => line.match(/(?:\b(?:price|etb|birr|br\.?)\s*[:\-]?\s*([0-9,]{3,8})\b)|(?:\b([0-9,]{3,8})\s*(?:etb|birr|br\.?)\b)|(?:^\s*([0-9,]{3,6})\s*$)/i))
+    .map((line) =>
+      line.match(
+        /(?:(?:\b(?:price|etb|birr|br\.?)|\u12cb\u130b|\u1265\u122d)\s*[:\-]?\s*([0-9,]{3,8})(?=$|\s|[^0-9]))|(?:([0-9,]{3,8})\s*(?:etb|birr|br\.?|\u1265\u122d)(?=$|\s|[^A-Za-z0-9]))|(?:^\s*([0-9,]{3,6})\s*$)/i,
+      ),
+    )
     .find(Boolean);
   const priceText = priceMatch?.[1] || priceMatch?.[2] || priceMatch?.[3] || '';
   const parsedPrice = Number(priceText.replace(/,/g, ''));
   const price = Number.isFinite(parsedPrice) && parsedPrice >= 100 ? Math.round(parsedPrice) : 0;
   const priceRequired = price <= 0;
-  const sizesLine = lines.find((line) => /^(?:sizes?|መጠን)\s*[:-]?/i.test(line));
-  const sizesMatch = sizesLine?.match(/^(?:sizes?|መጠን)\s*[:-]?\s*([A-Za-z0-9, /-]{1,40})$/i);
-  // Available sizes must come from the seller's labelled line, never later caption lines.
-  const sizes = sizesMatch ? sizesMatch[1].trim() : '';
+  const sizesLine = lines.find((line) =>
+    /^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?/i.test(line),
+  );
+  const sizesMatch = sizesLine?.match(
+    /^(?:sizes?|\u1218\u1320\u1295|\u1241\u1325\u122d)\s*[:-]?\s*([A-Za-z0-9, /-]{1,40})$/i,
+  );
+  const rawSizes = sizesMatch ? sizesMatch[1].trim() : '';
+  const sizes = rawSizes.includes('/')
+    ? rawSizes
+        .split(/\s*\/\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(', ')
+    : rawSizes;
   const rawTitle = (lines[0] || '')
     .replace(/[#@]\S+/g, '')
     .trim()
