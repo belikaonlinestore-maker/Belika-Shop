@@ -1,4 +1,4 @@
-﻿import { defineConfig } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,6 +20,8 @@ export default defineConfig({
       ...process.env,
       PORT: '4173',
       NODE_ENV: 'production',
+      BELIKA_ADMIN_PASSCODE: process.env.BELIKA_ADMIN_PASSCODE || 'ci-passcode-12345',
+      BELIKA_SESSION_SECRET: process.env.BELIKA_SESSION_SECRET || 'ci-session-secret-12345',
     },
   },
 });
