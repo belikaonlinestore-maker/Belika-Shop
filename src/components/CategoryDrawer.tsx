@@ -50,7 +50,7 @@ export function CategoryDrawer({
   const depProductCount = useMemo(
     () =>
       products.filter(
-        (p) => p.status !== 'draft' && (browseDep === 'All' || p.department === browseDep),
+        (p) => p.status !== 'draft' && (browseDep === 'All' || ((p.department === browseDep || Boolean(p.targetDepartments?.includes(browseDep))) || Boolean(p.targetDepartments?.includes(browseDep)))),
       ).length,
     [products, browseDep],
   );
@@ -68,7 +68,7 @@ export function CategoryDrawer({
     const match = products.find(
       (p) =>
         p.status !== 'draft' &&
-        (browseDep === 'All' || p.department === browseDep) &&
+        (browseDep === 'All' || ((p.department === browseDep || Boolean(p.targetDepartments?.includes(browseDep))) || Boolean(p.targetDepartments?.includes(browseDep)))) &&
         matchesCategoryFilter(p.category, catName),
     );
     return (match ? getProductThumbnail(match, 0) : '') ?? '';
