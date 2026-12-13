@@ -1139,6 +1139,11 @@ export type Product = {
   branchStock?: Partial<Record<BranchDepartment, number>>;
   createdAt?: string;
   sourceUrl?: string;
+  sourceDepartment?: BranchDepartment;
+  classification?: 'Women' | 'Men' | 'Kids' | 'Unisex';
+  targetDepartments?: BranchDepartment[];
+  classificationStatus?: 'ai_suggested' | 'needs_review' | 'staff_confirmed';
+  telegramPublishedAt?: string;
   sourceChannel?: string;
   sourceDate?: string;
 };

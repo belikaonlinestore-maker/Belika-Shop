@@ -532,6 +532,8 @@ async function handleIncomingChannelPost(
       approvalStatus: 'pending_approval',
       submittedBy: `Telegram Channel Sync (${department})`,
       createdByBranch: department,
+      sourceDepartment: department,
+      classificationStatus: 'needs_review',
       telegramSourceChannelId: channelId,
       telegramSourceMessageId: post.message_id,
       rating: 0,

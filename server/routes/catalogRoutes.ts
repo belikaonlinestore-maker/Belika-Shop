@@ -819,6 +819,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         res.status(400).json({ error: 'Only approved and published products can be posted to Telegram channels.' });
         return;
       }
+      const lastTgAt = target.telegramPublishedAt ? Date.parse(String(target.telegramPublishedAt)) : NaN;
+      if (Number.isFinite(lastTgAt) && Date.now() - lastTgAt < 10 * 60 * 1000 && req.body?.forceRepost !== true) {
+        res.status(409).json({ error: "Already posted to Telegram within the last 10 minutes. Avoided duplicate post." });
+        return;
+      }
       const dept = String(target.department || 'Women');
       const branch = db.getBranches()[dept] || {};
       const fwdHost = String(req.header('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
@@ -829,6 +834,8 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
         return;
       }
+      const stampedCatalog = fullCatalog.map((p) => String(p.id) === productId ? { ...p, telegramPublishedAt: new Date().toISOString() } : p);
+      db.saveProducts(stampedCatalog);
       res.json({
         ok: true,
         channel: String((branch as Record<string, unknown>).name || 'Belika ' + dept),

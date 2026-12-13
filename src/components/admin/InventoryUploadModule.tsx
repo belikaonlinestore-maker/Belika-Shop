@@ -349,6 +349,8 @@ export function InventoryUploadModule({
   const [newBrand, setNewBrand] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [newSubcategory, setNewSubcategory] = useState('');
+  const [editingStudioProductId, setEditingStudioProductId] = useState<string | null>(null);
+  const [studioTargetDepartments, setStudioTargetDepartments] = useState<BranchDepartment[]>(['Women']);
   const [newPrice, setNewPrice] = useState('');
   const [newQuantity, setNewQuantity] = useState('');
   const [newCompareAtPrice, setNewCompareAtPrice] = useState('');
@@ -1007,6 +1009,7 @@ export function InventoryUploadModule({
   };
 
   const resetUploadForm = () => {
+    setEditingStudioProductId(null);
     setNewName('');
     setNewNameAm('');
     setNewBrand('');
@@ -1108,7 +1111,7 @@ export function InventoryUploadModule({
     }
 
     const generatedVariants: ProductVariant[] = [];
-    const prodId = `prod-${Date.now()}`;
+    const prodId = editingStudioProductId || `prod-${Date.now()}`;
     let varIdx = 0;
 
     if (!usesMatrixInventory) {
@@ -1172,6 +1175,9 @@ export function InventoryUploadModule({
     const newProduct: Product = {
       id: prodId,
       department: selectedDepartment,
+      targetDepartments: studioTargetDepartments.length > 0 ? studioTargetDepartments : [selectedDepartment],
+      classification: studioTargetDepartments.includes('Women') && studioTargetDepartments.includes('Men') ? 'Unisex' : selectedDepartment,
+      classificationStatus: 'staff_confirmed',
       category: newCategory,
       subcategory: newSubcategory.trim() || undefined,
       name: cleanName,
@@ -1204,6 +1210,7 @@ export function InventoryUploadModule({
       createdAt: new Date().toISOString(),
     };
 
+    const wasEditingStudioId = editingStudioProductId;
     setSavingProduct(true);
     try {
       if (onSaveProduct) {
@@ -1213,7 +1220,7 @@ export function InventoryUploadModule({
           return;
         }
       } else {
-        onStaffSetProducts((prev) => [newProduct, ...prev]);
+        onStaffSetProducts((prev) => editingStudioProductId ? prev.map((it) => (it.id === newProduct.id ? newProduct : it)) : [newProduct, ...prev]);
       }
       resetUploadForm();
       onToast(
@@ -1231,6 +1238,7 @@ export function InventoryUploadModule({
               : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።`,
       );
     } finally {
+      if (wasEditingStudioId) setEditingStudioProductId(null);
       setSavingProduct(false);
     }
   };
@@ -1701,6 +1709,8 @@ export function InventoryUploadModule({
   };
 
   const handleLoadIntoStudio = (product: Product) => {
+    setEditingStudioProductId(product.id);
+    setStudioTargetDepartments(product.targetDepartments && product.targetDepartments.length > 0 ? [...product.targetDepartments] : [product.department]);
     setNewName(product.name || '');
     setNewNameAm(product.nameAm || '');
     setNewDepartment(product.department);
@@ -2590,7 +2600,9 @@ export function InventoryUploadModule({
                     value={activeScope ?? newDepartment}
                     disabled={Boolean(activeScope)}
                     onChange={(e) => {
-                      setNewDepartment(e.target.value as BranchDepartment);
+                      const nextDept = e.target.value as BranchDepartment;
+                      setNewDepartment(nextDept);
+                      setStudioTargetDepartments([nextDept]);
                       setNewCategory('');
                       setNewSubcategory('');
                     }}
@@ -2601,6 +2613,31 @@ export function InventoryUploadModule({
                     <option value="Men">{t.men}</option>
                     <option value="Kids">{t.kids}</option>
                   </select>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    {(['Women', 'Men', 'Unisex', 'Kids'] as const).map((mode) => {
+                      const active = mode === 'Unisex'
+                        ? (studioTargetDepartments.includes('Women') && studioTargetDepartments.includes('Men'))
+                        : (studioTargetDepartments.length === 1 && studioTargetDepartments[0] === mode);
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            if (mode === 'Unisex') {
+                              setNewDepartment('Women');
+                              setStudioTargetDepartments(['Women', 'Men']);
+                            } else {
+                              setNewDepartment(mode);
+                              setStudioTargetDepartments([mode]);
+                            }
+                          }}
+                          className={active ? 'rounded-full bg-charcoal px-2 py-0.5 text-[10px] font-semibold text-white' : 'rounded-full border border-border bg-white px-2 py-0.5 text-[10px] font-medium text-muted hover:border-charcoal'}
+                        >
+                          {mode === 'Unisex' ? (isEn ? 'Women + Men (Unisex)' : 'ሴቶች + ወንዶች') : mode}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

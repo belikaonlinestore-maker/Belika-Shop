@@ -1354,7 +1354,7 @@ export default function App() {
   const { newArrivalShelfItems, flashDealsShelfItems, shelfSpotlightIds } = useMemo(() => {
     const heroId = currentHeroSlide?.featuredProduct?.id;
     const deptPool = publishedProducts.filter(
-      (p) => department === 'All' || p.department === department,
+      (p) => department === 'All' || p.department === department || Boolean(p.targetDepartments?.includes(department)),
     );
 
     const newestPool = [...deptPool]
@@ -1495,7 +1495,7 @@ export default function App() {
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
     const filtered = publishedProducts.filter((product) => {
-      const inDepartment = department === 'All' || product.department === department;
+      const inDepartment = department === 'All' || product.department === department || Boolean(product.targetDepartments?.includes(department));
       const inCategory =
         selectedCategory === 'All' ||
         matchesCategoryFilter(product.category, selectedCategory);
