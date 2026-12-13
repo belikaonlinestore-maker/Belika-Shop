@@ -1,9 +1,9 @@
-import awashLogo from './awash.png';
-import boaLogo from './boa.png';
-import cbeLogo from './cbe.png';
-import chapaLogo from './chapa.png';
-import dashenLogo from './dashen.png';
-import telebirrLogo from './telebirr.png';
+import awashLogo from './awash.webp';
+import boaLogo from './boa.webp';
+import cbeLogo from './cbe.webp';
+import chapaLogo from './chapa.webp';
+import dashenLogo from './dashen.webp';
+import telebirrLogo from './telebirr.webp';
 
 export interface FooterPaymentLogo {
   id: 'telebirr' | 'chapa' | 'dashen' | 'cbe' | 'awash' | 'boa';
