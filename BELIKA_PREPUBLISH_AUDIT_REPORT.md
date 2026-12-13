@@ -1,14 +1,14 @@
-# BELIKA ONLINE STORE — FINAL END-TO-END AUDIT & LAUNCH REPORT
-**Version:** v2.5.0 · **Location:** Addis Ababa, Ethiopia · **Stack:** React 19, Vite 8.4 PWA, TypeScript, Express 4, SQLite (WAL, 32 tables), @google/genai, Expo React Native
+# BELIKA ONLINE STORE - FINAL END-TO-END AUDIT & LAUNCH REPORT
+**Version:** v2.5.0 | **Location:** Addis Ababa, Ethiopia | **Stack:** React 19, Vite 8.4 PWA, TypeScript, Express 4, SQLite (WAL, 32 tables), @google/genai, Expo React Native
 
 ---
 
-## 1. Overall Readiness Score: 9.8 / 10 — Ready for Public Launch & Commercial Sale
+## 1. Overall Readiness Score: 9.8 / 10 - Ready for Public Launch & Commercial Sale
 
 | Subsystem | Status | Verified Capabilities |
 | :--- | :--- | :--- |
 | TypeScript, Vite PWA & Automated Tests | READY | tsc --noEmit (0 errors), vite build (~1.5s, PWA dist/sw.js generated), 111/111 Vitest tests (6 suites) & 15/15 Expo checks passing. |
-| Customer Storefront & Mobile 360px UX | READY | Bilingual EN/አማ, rounded-2xl charcoal-left + blended-photo-right Hero banner, compact rounded-full promo strip, Unisex (Women + Men) multi-department visibility & Category Drawer counts, 1-tap Sort, and styleKeyword visual camera search. |
+| Customer Storefront & Mobile 360px UX | READY | Bilingual EN/Amharic, rounded-2xl charcoal-left + blended-photo-right Hero banner, compact rounded-full promo strip, Unisex (Women + Men) multi-department visibility & Category Drawer counts, 1-tap Sort, and styleKeyword visual camera search. |
 | Addis Ababa Checkout & Payments | READY | Telebirr, CBE, Awash, BOA, Dashen, Chapa (with signed webhook), and COD; 1-tap Copy Account & Copy ETB Amount; receipt screenshot upload; Google Maps + Addis subcity delivery fee engine; seeded promos (BELIKA10, ADDIS500, KEMIS15); 4-digit Proof-of-Delivery PIN. |
 | AI Studio & Catalog Automation | READY | gemini-3.5-flash-lite primary chain, Instant Local Photo Preview + cloud upload on Save/Publish, Studio Polish (flood-fill background isolation + Original/Studio toggle), Split by Product Group, In-Place Load to Studio editing, and automatic Category/Subcategory creation + New / Flash Drop / Trending / Restocked classification. |
 | Two-Way Telegram Sync (@Belikastore_bot) | READY | Multi-photo album (media_group_id) channel imports with sourceDepartment provenance, Amharic/ETB & size-range parsing, inline phone stripping, 1-tap Publish + Telegram with 10-minute duplicate push protection, Telegram OTP login, and 2-way customer support. |
