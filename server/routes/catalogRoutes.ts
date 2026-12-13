@@ -477,7 +477,78 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         existingIdx >= 0
           ? existingCatalog.map((p, idx) => (idx === existingIdx ? normalized : p))
           : [normalized, ...existingCatalog];
+      // AUTO_CATEGORY_AND_BADGE_SYNC: automatic badge/restock classification & category/subcategory creation
+      const sumStock = (rec: Record<string, unknown> | undefined) =>
+        Array.isArray(rec?.variants)
+          ? (rec.variants as Array<{ stock?: unknown }>).reduce((accV, v) => accV + Math.max(0, Number(v?.stock ?? 0)), 0)
+          : 0;
+      const prevTotalStock = sumStock(existing);
+      const nextTotalStock = sumStock(normalized);
+      const normPrice = Number(normalized.price ?? 0);
+      const normCompareAt = Number(normalized.compareAtPrice ?? 0);
+      const normSold = Number(normalized.soldCount ?? 0);
+      const existingTags = Array.isArray(normalized.styleTags)
+        ? (normalized.styleTags as unknown[]).map((t) => String(t).trim()).filter(Boolean)
+        : [];
+
+      if (normCompareAt > normPrice && normPrice > 0) {
+        normalized.badge = 'Flash Drop';
+      } else if (normSold >= 5 && normalized.badge !== 'Flash Drop') {
+        normalized.badge = 'Trending';
+      } else if (!existing && !normalized.badge) {
+        normalized.badge = 'New';
+      }
+
+      if (existing && nextTotalStock > prevTotalStock) {
+        if (!existingTags.some((t) => t.toLowerCase() === 'restocked')) {
+          normalized.styleTags = [...existingTags, 'restocked'];
+        }
+        if (normalized.badge !== 'Flash Drop' && normalized.badge !== 'Trending') {
+          normalized.badge = 'New';
+        }
+      }
+
       db.saveProducts(nextCatalog);
+
+      // Automatically register any new Category or Subcategory in SQLite store_categories
+      const normCatName = String(normalized.category ?? '').trim();
+      const normSubName = String(normalized.subcategory ?? '').trim();
+      const normDept = (normalized.department === 'Women' || normalized.department === 'Men' || normalized.department === 'Kids')
+        ? normalized.department
+        : 'All';
+      if (normCatName) {
+        const currentCats = db.getCategories();
+        const catIdx = currentCats.findIndex(
+          (c) =>
+            c.name.trim().toLowerCase() === normCatName.toLowerCase() &&
+            (c.department === normDept || c.department === 'All' || normDept === 'All')
+        );
+        if (catIdx === -1) {
+          const autoCat: StoreCategory = {
+            id: `cat-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: normCatName.slice(0, 80),
+            nameAm: normCatName.slice(0, 80),
+            department: normDept,
+            subcategories: normSubName ? [normSubName.slice(0, 80)] : [],
+            accentColor: '#0B0B0A',
+            isCustom: true,
+          };
+          db.saveCategories([...currentCats, autoCat]);
+        } else if (normSubName) {
+          const targetCat = currentCats[catIdx];
+          const hasSub = (targetCat.subcategories || []).some(
+            (s) => s.trim().toLowerCase() === normSubName.toLowerCase()
+          );
+          if (!hasSub) {
+            const updatedCats = currentCats.map((c, idx) =>
+              idx === catIdx
+                ? { ...c, subcategories: [...(c.subcategories || []), normSubName.slice(0, 80)] }
+                : c
+            );
+            db.saveCategories(updatedCats);
+          }
+        }
+      }
 
       // v2.5.0: Automatic price-drop notification dispatch
       const prevPrice = Number(existing?.price ?? 0);

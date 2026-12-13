@@ -1091,6 +1091,40 @@ export function InventoryUploadModule({
           onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
         }
       }
+      // AUTO_SYNC_NEW_CATEGORY_UI: keep client category & subcategory dropdowns updated immediately
+      const cleanCatName = newCategory.trim();
+      const cleanSubName = newSubcategory.trim();
+      if (cleanCatName) {
+        const existingCat = categories.find(
+          (c) =>
+            c.name.trim().toLowerCase() === cleanCatName.toLowerCase() &&
+            (c.department === selectedDepartment || c.department === 'All')
+        );
+        if (!existingCat) {
+          const newCatObj: StoreCategory = {
+            id: `cat-${Date.now()}`,
+            name: cleanCatName,
+            nameAm: cleanCatName,
+            department: selectedDepartment,
+            subcategories: cleanSubName ? [cleanSubName] : [],
+            accentColor: '#0B0B0A',
+            isCustom: true,
+          };
+          if (onCreateCategory) onCreateCategory(newCatObj);
+          else onStaffSetCategories((prev) => [...prev, newCatObj]);
+        } else if (
+          cleanSubName &&
+          !(existingCat.subcategories || []).some((s) => s.trim().toLowerCase() === cleanSubName.toLowerCase())
+        ) {
+          onStaffSetCategories((prev) =>
+            prev.map((c) =>
+              c.id === existingCat.id
+                ? { ...c, subcategories: [...(c.subcategories || []), cleanSubName] }
+                : c
+            )
+          );
+        }
+      }
       resetUploadForm();
       setSubTab('stocks');
       onToast(
