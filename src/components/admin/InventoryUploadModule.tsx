@@ -1315,7 +1315,7 @@ export function InventoryUploadModule({
 
     const newProduct: Product = {
       id: prodId,
-      department: selectedDepartment,
+      department: ((activeScope || newDepartment || 'Women') as BranchDepartment),
       targetDepartments: studioTargetDepartments.length > 0 ? studioTargetDepartments : [selectedDepartment],
       classification: studioTargetDepartments.includes('Women') && studioTargetDepartments.includes('Men') ? 'Unisex' : selectedDepartment,
       classificationStatus: 'staff_confirmed',
