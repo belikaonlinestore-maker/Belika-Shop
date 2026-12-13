@@ -1180,7 +1180,7 @@ export function InventoryUploadModule({
     setCustomSizeInput('');
   };
 
-  const handleSaveProduct = async (publishMode: 'draft' | 'published') => {
+  const handleSaveProduct = async (publishMode: 'draft' | 'published', pushToTelegram = false) => {
     if (savingProduct) return;
     const cleanName = newName.trim();
     const parsedPrice = Number(newPrice);
@@ -1340,30 +1340,52 @@ export function InventoryUploadModule({
         newProduct.thumbnail = finalThumbs[0] || finalImages[0];
         newProduct.thumbnails = finalThumbs;
       }
+      let savedProductId = newProduct.id;
       if (onSaveProduct) {
         const saveRes = await onSaveProduct(newProduct);
         if (!saveRes.ok) {
           onToast('error', saveRes.error || (isEn ? 'Could not save product to server.' : 'ምርቱን ወደ ሰርቨር ማስቀመጥ አልተቻለም።'));
           return;
         }
+        if (saveRes.product?.id) savedProductId = saveRes.product.id;
       } else {
         onStaffSetProducts((prev) => editingStudioProductId ? prev.map((it) => (it.id === newProduct.id ? newProduct : it)) : [newProduct, ...prev]);
       }
       resetUploadForm();
-      onToast(
-        'info',
-        publishMode === 'draft'
-          ? isEn
-            ? `Saved "${cleanName}" as draft.`
-            : `"${cleanName}" እንደ ረቂቅ ተቀምጧል።`
-          : isOwner
+      if (pushToTelegram && publishMode === 'published') {
+        try {
+          const tgH: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
+          if (authToken) tgH.Authorization = 'Bearer ' + authToken;
+          const tgRes = await fetch('/api/admin/products/' + encodeURIComponent(savedProductId) + '/publish-telegram', {
+            method: 'POST',
+            credentials: 'include',
+            headers: tgH,
+          });
+          const tgData = (await tgRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+          if (tgRes.ok && tgData?.ok) {
+            onToast('info', isEn ? `Published "${cleanName}" to Belika Shop & Telegram!` : `"${cleanName}" ወደ መደብርና ቴሌግራም ተልኳል!`);
+          } else {
+            onToast('error', tgData?.error || (isEn ? 'Published to Shop, but Telegram post failed.' : 'ወደ መደብር ወጥቷል ግን ቴሌግራም አልተሳካም።'));
+          }
+        } catch {
+          onToast('error', isEn ? 'Published to Shop, but Telegram post failed.' : 'ወደ መደብር ወጥቷል ግን ቴሌግራም አልተሳካም።');
+        }
+      } else {
+        onToast(
+          'info',
+          publishMode === 'draft'
             ? isEn
-              ? `Published "${cleanName}" to Belika Shop!`
-              : `"${cleanName}" ወደ መደብሩ ታትሟል!`
-            : isEn
-              ? `Submitted "${cleanName}" for owner approval.`
-              : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።`,
-      );
+              ? `Saved "${cleanName}" as draft.`
+              : `"${cleanName}" እንደ ረቂቅ ተቀምጧል።"`
+            : isOwner
+              ? isEn
+                ? `Published "${cleanName}" to Belika Shop!`
+                : `"${cleanName}" ወደ መደብሩ ታትሟል!"`
+              : isEn
+                ? `Submitted "${cleanName}" for owner approval.`
+                : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።"`,
+        );
+      }
     } finally {
       if (wasEditingStudioId) setEditingStudioProductId(null);
       setSavingProduct(false);
@@ -2622,11 +2644,11 @@ export function InventoryUploadModule({
                   type="button"
                   disabled={aiLoading || aiBatchLoading || newImages.length === 0}
                   onClick={() => void handleAnalyzeWithAi(true)}
-                  title={isEn ? "Extract separate shoes, colorways, or outfit items into individual drafts" : "\u12e8\u1270\u1208\u12eb\u12e9 \u132b\u121b\u12ce\u127d\u1295 \u12c8\u12ed\u121d \u120d\u1265\u1236\u127d\u1295 \u1208\u12ed\u1276 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
+                  title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "\u134e\u1276\u12ce\u127d\u1295 \u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
                 >
                   <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                  <span>{isEn ? "Split Items / Colorways" : "\u121d\u122d\u1276\u127d\u1295 \u12ad\u134b\u12ed"}</span>
+                  <span>{isEn ? "Split by Product Group" : "\u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ad\u134b\u134d\u120d"}</span>
                 </button>
               </div>
 
@@ -3346,6 +3368,17 @@ export function InventoryUploadModule({
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
                 <span>{isOwner ? t.publishNow : t.verifyPublish}</span>
               </button>
+              {(isOwner || currentUser.permissions?.approve_products) && (
+                <button
+                  type="button"
+                  disabled={savingProduct}
+                  onClick={() => handleSaveProduct('published', true)}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0088cc] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-50"
+                >
+                  <Share2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isEn ? 'Publish + Telegram' : 'አትም + ቴሌግራም'}</span>
+                </button>
+              )}
             </div>
           </section>
         </div>
