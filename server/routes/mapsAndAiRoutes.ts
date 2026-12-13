@@ -214,23 +214,43 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
     }
 
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+    const splitOutfitItems = req.body?.splitOutfitItems === true;
     const existingCategories = Array.isArray(req.body?.existingCategories)
-      ? req.body.existingCategories.filter((c: unknown): c is string => typeof c === 'string').slice(0, 20)
+      ? req.body.existingCategories.filter((c: unknown): c is string => typeof c === 'string').slice(0, 30)
       : [];
-
-    const categoryHint = existingCategories.length
-      ? `Prefer matching one of these store categories if appropriate: ${existingCategories.join(', ')}.`
-      : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
+    const byDeptRaw = req.body?.existingCategoriesByDept && typeof req.body.existingCategoriesByDept === 'object'
+      ? (req.body.existingCategoriesByDept as Record<string, unknown>)
+      : null;
+    const deptCategoryLines: string[] = [];
+    if (byDeptRaw) {
+      for (const deptName of ['Women', 'Men', 'Kids']) {
+        const list = Array.isArray(byDeptRaw[deptName])
+          ? (byDeptRaw[deptName] as unknown[]).filter((c): c is string => typeof c === 'string').slice(0, 15)
+          : [];
+        if (list.length > 0) deptCategoryLines.push(`${deptName}: ${list.join(', ')}`);
+      }
+    }
+    const categoryHint = deptCategoryLines.length > 0
+      ? `Prefer matching one of these exact store categories per department -> ${deptCategoryLines.join(' | ')}.`
+      : existingCategories.length
+        ? `Prefer matching one of these store categories if appropriate: ${existingCategories.join(', ')}.`
+        : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
 
     const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
 You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
 ${categoryHint}
 ${note ? `Merchant note: ${note}` : ''}
-1. Decide which photos show the SAME product (same cut, style, seams, collar, design, and brand — just different colors or angles) versus DIFFERENT products (different garment type, silhouette, shoe, bag, or unrelated item).
+${splitOutfitItems
+  ? `1. OUTFIT ITEM SPLITTING MODE: A single photo may show a full outfit or mannequin wearing multiple distinct items (jacket + top + trousers + shoes + bag). Detect EACH distinct wearable item separately.
 2. Fill "productGroups":
-   - Group matching photos together into one entry with their 1-based "photoNumbers" (for example [1, 3, 5]).
-   - Put different/non-matching products into SEPARATE entries in "productGroups".
-   - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.
+   - Create a SEPARATE entry in "productGroups" for each distinct wearable item (even from the same photo number, e.g. photoNumbers: [1]).
+   - Set "box2d" to its tight normalized bounding box [ymin, xmin, ymax, xmax] on a 0..1000 scale within that photo.
+   - Every photo number from 1 to ${parsedImages.length} must be referenced by at least one entry.`
+  : `1. Decide which photos show the SAME product (same cut, style, seams, collar, design, and brand) versus DIFFERENT products.
+2. Fill "productGroups":
+   - Group matching photos together into one entry with their 1-based "photoNumbers" (e.g. [1, 3, 5]).
+   - Put different products into SEPARATE entries in "productGroups".
+   - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.`}
 3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
 4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
 5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, one-size status, or ETB price from a photo. Leave uncertain optional fields empty so staff confirm them.
@@ -269,7 +289,7 @@ ${note ? `Merchant note: ${note}` : ''}
       const photoIndices: number[] = [];
       for (const n of rawNums) {
         const idx = Number(n) - 1;
-        if (Number.isInteger(idx) && idx >= 0 && idx < totalPhotos && !seenPhotoIdx.has(idx)) {
+        if (Number.isInteger(idx) && idx >= 0 && idx < totalPhotos && (splitOutfitItems || !seenPhotoIdx.has(idx))) {
           seenPhotoIdx.add(idx);
           photoIndices.push(idx);
         }

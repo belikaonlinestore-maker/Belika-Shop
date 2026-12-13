@@ -1369,6 +1369,7 @@ export type AiSourceInfo = {
 
 export type AiProductGroup = {
   photoIndices: number[];
+  box2d?: [number, number, number, number];
   name: string;
   nameAm: string;
   brand: string;

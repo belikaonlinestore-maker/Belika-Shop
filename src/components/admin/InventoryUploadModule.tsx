@@ -86,6 +86,41 @@ import { InventoryActionModals } from "./inventory/InventoryActionModals";
 
 export type { InventorySubTab, StocksViewMode };
 
+
+async function cropDataUrlByBox2d(
+  dataUrl: string,
+  box2d?: [number, number, number, number],
+): Promise<string> {
+  if (!box2d || box2d.length !== 4 || typeof document === 'undefined') return dataUrl;
+  const [ymin, xmin, ymax, xmax] = box2d;
+  if (ymax <= ymin + 20 || xmax <= xmin + 20) return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return resolve(dataUrl);
+      const padY = Math.round((ymax - ymin) * 0.06);
+      const padX = Math.round((xmax - xmin) * 0.06);
+      const top = Math.max(0, Math.floor(((ymin - padY) / 1000) * h));
+      const left = Math.max(0, Math.floor(((xmin - padX) / 1000) * w));
+      const bottom = Math.min(h, Math.ceil(((ymax + padY) / 1000) * h));
+      const right = Math.min(w, Math.ceil(((xmax + padX) / 1000) * w));
+      const cropW = Math.max(32, right - left);
+      const cropH = Math.max(32, bottom - top);
+      const canvas = document.createElement('canvas');
+      canvas.width = cropW;
+      canvas.height = cropH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
+      resolve(canvas.toDataURL('image/webp', 0.88));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 export interface InventoryUploadModuleProps {
   language: Language;
   currentUser: AuthUser;
@@ -512,7 +547,8 @@ export function InventoryUploadModule({
     sourceThumbs: string[],
     batchSuffix: number,
   ): Promise<Product> => {
-    const groupImgs = group.photoIndices.map((idx) => sourceImages[idx]).filter(Boolean);
+    const rawGroupImgs = group.photoIndices.map((idx) => sourceImages[idx]).filter(Boolean);
+    const groupImgs = group.box2d ? await Promise.all(rawGroupImgs.map((img) => cropDataUrlByBox2d(img, group.box2d))) : rawGroupImgs;
     const groupThumbs = await Promise.all(
       group.photoIndices.map(async (idx, pos) => {
         if (sourceThumbs[idx]) return sourceThumbs[idx];
@@ -599,6 +635,7 @@ export function InventoryUploadModule({
   const analyzeSinglePhotoSet = async (
     imgsToAnalyze: string[],
     noteText: string,
+    options?: { splitOutfitItems?: boolean },
   ): Promise<AiGarmentAnalysis> => {
     if (isOffline) {
       throw new Error(
@@ -618,12 +655,19 @@ export function InventoryUploadModule({
     const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
+    const existingCategoriesByDept = {
+      Women: categories.filter((c) => c.department === 'Women').map((c) => c.name),
+      Men: categories.filter((c) => c.department === 'Men').map((c) => c.name),
+      Kids: categories.filter((c) => c.department === 'Kids').map((c) => c.name),
+    };
     const res = await fetchAiJsonWithRetry<AiGarmentAnalysis & { error?: string }>(
       '/api/ai/analyze-garment',
       {
         images: downscaled,
         note: noteText,
         existingCategories: deptCategories,
+        existingCategoriesByDept,
+        ...(options?.splitOutfitItems ? { splitOutfitItems: true } : {}),
       },
       1,
       headers,
@@ -642,7 +686,7 @@ export function InventoryUploadModule({
     throw new Error(reason);
   };
 
-  const handleAnalyzeWithAi = async () => {
+  const handleAnalyzeWithAi = async (splitOutfitItems = false) => {
     if (newImages.length === 0) {
       onToast(
         'error',
@@ -655,17 +699,16 @@ export function InventoryUploadModule({
     try {
       const snapshotImages = [...newImages];
       const snapshotThumbs = [...newThumbnails];
-      const result = await analyzeSinglePhotoSet(snapshotImages, aiNote);
+      const result = await analyzeSinglePhotoSet(snapshotImages, aiNote, { splitOutfitItems });
       const validGroups = Array.isArray(result.productGroups)
         ? result.productGroups.filter((g) => Array.isArray(g.photoIndices) && g.photoIndices.length > 0)
         : [];
 
       if (validGroups.length > 1) {
         const [firstGroup, ...otherGroups] = validGroups;
-        const firstImgs = firstGroup.photoIndices.map((idx) => snapshotImages[idx]).filter(Boolean);
-        const firstThumbs = firstGroup.photoIndices.map(
-          (idx, pos) => snapshotThumbs[idx] || firstImgs[pos],
-        );
+        const rawFirstImgs = firstGroup.photoIndices.map((idx) => snapshotImages[idx]).filter(Boolean);
+        const firstImgs = firstGroup.box2d ? await Promise.all(rawFirstImgs.map((img) => cropDataUrlByBox2d(img, firstGroup.box2d))) : rawFirstImgs;
+        const firstThumbs = firstGroup.box2d ? await Promise.all(firstImgs.map((img) => dataUrlToThumbnail(img))) : firstGroup.photoIndices.map((idx, pos) => snapshotThumbs[idx] || firstImgs[pos]);
 
         const createdDrafts: Product[] = [];
         for (let gIdx = 0; gIdx < otherGroups.length; gIdx += 1) {
@@ -2237,6 +2280,15 @@ export function InventoryUploadModule({
                         : 'AI በመተንተን ላይ…'
                       : t.analyzeWithAi}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={aiLoading || aiBatchLoading || newImages.length === 0}
+                  onClick={() => void handleAnalyzeWithAi(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
+                  <span>{isEn ? 'Split Outfit Items' : '\u1219\u1209 \u120d\u1265\u1235 \u12ad\u134b\u12ed'}</span>
                 </button>
 
                 {newImages.length > 1 && (
