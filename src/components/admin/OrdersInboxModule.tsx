@@ -1021,9 +1021,21 @@ export function OrdersInboxModule({
                               {formatPaymentMethodLabel(order.paymentMethod, language)}
                             </span>
                             {order.paymentReference && (
-                              <span className="break-all font-mono text-[11px] text-[#52525B]">
+                              <button
+                                type="button"
+                                title={isEn ? 'Copy transaction reference' : '\u12e8\u12ad\u134d\u12eb \u1218\u1208\u12eb \u1241\u1325\u122d \u12ed\u1245\u12f1'}
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(String(order.paymentReference));
+                                    onToast('info', isEn ? `Copied ref: ${order.paymentReference}` : `\u1270\u1240\u12f5\u1277\u120d: ${order.paymentReference}`);
+                                  } catch {
+                                    onToast('error', 'Clipboard unavailable.');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 break-all rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-[#52525B] transition-colors hover:border-accent-strong hover:text-charcoal"
+                              >
                                 · Ref: {order.paymentReference}
-                              </span>
+                              </button>
                             )}
                             {order.paymentMethod !== 'cod' && (
                               <span
