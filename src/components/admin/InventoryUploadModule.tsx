@@ -1098,14 +1098,14 @@ export function InventoryUploadModule({
         const existingCat = categories.find(
           (c) =>
             c.name.trim().toLowerCase() === cleanCatName.toLowerCase() &&
-            (c.department === selectedDepartment || c.department === 'All')
+            (c.department === ((activeScope || newDepartment || 'Women') as BranchDepartment) || c.department === 'All')
         );
         if (!existingCat) {
           const newCatObj: StoreCategory = {
             id: `cat-${Date.now()}`,
             name: cleanCatName,
             nameAm: cleanCatName,
-            department: selectedDepartment,
+            department: ((activeScope || newDepartment || 'Women') as BranchDepartment),
             subcategories: cleanSubName ? [cleanSubName] : [],
             accentColor: '#0B0B0A',
             isCustom: true,
