@@ -2290,6 +2290,18 @@ export function InventoryUploadModule({
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-charcoal">
                 {isEn ? 'Step 1 · Photos & AI' : 'ደረጃ 1 · ፎቶ እና AI'}
+                {editingStudioProductId && (
+                  <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-accent-strong/40 bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-charcoal">
+                    <span>{isEn ? 'Editing Draft in Studio' : 'ረቂቅ በማረም ላይ'}</span>
+                    <button
+                      type="button"
+                      onClick={() => resetUploadForm()}
+                      className="text-[#DC2626] underline hover:opacity-80"
+                    >
+                      {isEn ? 'Cancel' : 'ተው'}
+                    </button>
+                  </span>
+                )}
               </h2>
               <span className="font-mono text-xs font-semibold text-[#71717A] tabular-nums">
                 {newImages.length}/8
