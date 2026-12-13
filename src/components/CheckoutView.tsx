@@ -1454,6 +1454,14 @@ export function CheckoutView({
                               </span>
                             </button>
                           ) : null}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAccount(String(orderTotalWithDelivery), 'amount-' + selectedPaymentOption.id)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-accent-border bg-accent-soft/60 px-2.5 py-1 text-[10px] font-bold text-charcoal hover:border-accent-strong tabular-nums"
+                          >
+                            {copiedKey === 'amount-' + selectedPaymentOption.id ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3 text-accent-strong" />}
+                            <span>{copiedKey === 'amount-' + selectedPaymentOption.id ? 'Copied ETB' : 'ETB ' + orderTotalWithDelivery.toLocaleString('en-US')}</span>
+                          </button>
                         </div>
                         {selectedPaymentOption.id === 'chapa' && (
                           <div className="space-y-2 rounded-[2px] border border-[#E5E7EB] bg-white p-2.5">

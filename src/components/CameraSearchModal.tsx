@@ -348,12 +348,19 @@ export function CameraSearchModal({
                     {result.styleKeywords.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {result.styleKeywords.map((kw) => (
-                          <span
+                          <button
                             key={kw}
-                            className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#52525B]"
+                            type="button"
+                            onClick={() => {
+                              if (onApplyColorFilter) {
+                                onApplyColorFilter(kw);
+                                onClose();
+                              }
+                            }}
+                            className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                           >
                             #{kw}
-                          </span>
+                          </button>
                         ))}
                       </div>
                     )}

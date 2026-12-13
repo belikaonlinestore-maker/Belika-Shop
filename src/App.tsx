@@ -4428,14 +4428,26 @@ export default function App() {
 
               {/* Action Controls Cluster — Single Row */}
               <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCameraSearch(true)}
-                  className="hidden h-11 items-center gap-2 rounded-[3px] border border-charcoal bg-charcoal px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:border-accent-strong hover:bg-accent-strong lg:inline-flex"
+                <label className="sr-only" htmlFor="belika-toolbar-sort">
+                  {t.sortBy}
+                </label>
+                <select
+                  id="belika-toolbar-sort"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setView("shop");
+                    setSortBy(e.target.value as SortOption);
+                  }}
+                  aria-label={t.sortBy}
+                  className="h-11 max-w-[148px] shrink-0 rounded-[3px] border border-border bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none sm:max-w-[180px] sm:px-3"
                 >
-                  <Camera className="h-4 w-4" />
-                  <span>{t.cameraSearch}</span>
-                </button>
+                  <option value="featured">{language === "en" ? "Sort: Featured" : "\u12e8\u1270\u1218\u1228\u1321"}</option>
+                  <option value="newest">{language === "en" ? "Newest Drops" : "\u12a0\u12f2\u1235 \u12e8\u1308\u1261"}</option>
+                  <option value="price-asc">{language === "en" ? "Price: Low \u2192 High" : "\u12cb\u130b: \u12dd\u1245\u1270\u129b \u2192 \u12a8\u134d\u1270\u129b"}</option>
+                  <option value="price-desc">{language === "en" ? "Price: High \u2192 Low" : "\u12cb\u130b: \u12a8\u134d\u1270\u129b \u2192 \u12dd\u1245\u1270\u129b"}</option>
+                  <option value="bestselling">{language === "en" ? "Best Selling" : "\u1265\u12d9 \u12e8\u1270\u1238\u1321"}</option>
+                  <option value="rating">{language === "en" ? "Top Rated" : "\u12a8\u134d\u1270\u129b \u12f0\u1228\u1303"}</option>
+                </select>
 
                 <button
                   type="button"
@@ -4605,9 +4617,15 @@ export default function App() {
                         onClear: () => setSortBy('featured'),
                       });
                     } else if (sortBy !== 'featured') {
+                      const sortLabels: Record<string, string> = {
+                        bestselling: language === 'en' ? 'Best Selling' : '\u1265\u12d9 \u12e8\u1270\u1238\u1321',
+                        'price-asc': language === 'en' ? 'Price: Low \u2192 High' : '\u12cb\u130b: \u12dd\u1245\u1270\u129b \u2192 \u12a8\u134d\u1270\u129b',
+                        'price-desc': language === 'en' ? 'Price: High \u2192 Low' : '\u12cb\u130b: \u12a8\u134d\u1270\u129b \u2192 \u12dd\u1245\u1270\u129b',
+                        rating: language === 'en' ? 'Top Rated' : '\u12a8\u134d\u1270\u129b \u12f0\u1228\u1303',
+                      };
                       activeItems.push({
                         key: 'sort',
-                        label: sortBy,
+                        label: sortLabels[sortBy] || sortBy,
                         onClear: () => setSortBy('featured'),
                       });
                     }
@@ -4626,14 +4644,15 @@ export default function App() {
                       });
                     }
                     if (priceBand !== 'all') {
+                      const priceLabels: Record<string, string> = {
+                        'under-2500': '< ETB 2,500',
+                        'under-5000': language === 'en' ? 'Under ETB 5,000' : '\u12a85,000 \u1265\u122d \u1260\u1273\u127d',
+                        '2500-5000': 'ETB 2,500 \u2013 5,000',
+                        'over-5000': 'ETB 5,000+',
+                      };
                       activeItems.push({
                         key: 'price',
-                        label:
-                          priceBand === 'under-5000'
-                            ? language === 'en'
-                              ? 'Under ETB 5,000'
-                              : 'ከ5,000 በታች'
-                            : priceBand,
+                        label: priceLabels[priceBand] || priceBand,
                         onClear: () => setPriceBand('all'),
                       });
                     }
