@@ -540,11 +540,9 @@ export function InventoryUploadModule({
           }),
         ),
       );
-      const stored = await uploadCompressedPairsToServer(pairs);
-      if (!stored) return;
-      setNewImages((prev) => [...prev, ...stored.map((p) => p.full)]);
-      setNewThumbnails((prev) => [...prev, ...stored.map((p) => p.thumbnail)]);
-      setNewImageLabels((prev) => [...prev, ...stored.map(() => '')]);
+      setNewImages((prev) => [...prev, ...pairs.map((p) => p.full)]);
+      setNewThumbnails((prev) => [...prev, ...pairs.map((p) => p.thumbnail)]);
+      setNewImageLabels((prev) => [...prev, ...pairs.map(() => '')]);
       if (newImages.length === 0) setActivePreviewPhotoIdx(0);
     } catch (err) {
       onToast(
@@ -1213,6 +1211,26 @@ export function InventoryUploadModule({
     const wasEditingStudioId = editingStudioProductId;
     setSavingProduct(true);
     try {
+      let finalImages = [...newImages];
+      let finalThumbs = [...newThumbnails];
+      if (!isOffline && finalImages.some((src) => src.startsWith('data:image/'))) {
+        const localIndices = finalImages
+          .map((src, idx) => (src.startsWith('data:image/') ? idx : -1))
+          .filter((idx) => idx >= 0);
+        const pairsToUpload = localIndices.map((idx) => ({
+          full: finalImages[idx],
+          thumbnail: finalThumbs[idx] || finalImages[idx],
+        }));
+        const uploaded = await uploadCompressedPairsToServer(pairsToUpload);
+        if (!uploaded) return;
+        localIndices.forEach((origIdx, pos) => {
+          finalImages[origIdx] = uploaded[pos].full;
+          finalThumbs[origIdx] = uploaded[pos].thumbnail;
+        });
+        newProduct.images = finalImages;
+        newProduct.thumbnail = finalThumbs[0] || finalImages[0];
+        newProduct.thumbnails = finalThumbs;
+      }
       if (onSaveProduct) {
         const saveRes = await onSaveProduct(newProduct);
         if (!saveRes.ok) {
