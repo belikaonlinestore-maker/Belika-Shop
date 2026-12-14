@@ -175,6 +175,17 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
       jwtProjectRef ||
       (r2PointsToSupabase || explicitProvider === 'supabase' ? extractSupabaseProjectRef(accountId) : '');
 
+    // 0. Prefer Supabase Storage REST API whenever SUPABASE_SERVICE_ROLE_KEY is configured
+    if (supabaseServiceKey) {
+      const directUrl = normalizeSupabaseProjectUrl(supabaseUrlEnv) || normalizeSupabaseProjectUrl(publicUrl) || (projectRef ? `https://${projectRef}.supabase.co` : '');
+      if (directUrl) {
+        const effectivePublicUrl = resolveSupabasePublicUrl(publicUrl, directUrl, bucket, '');
+        if (effectivePublicUrl) {
+          return { provider: 'supabase', mode: 'rest', serviceKey: supabaseServiceKey, bucket, publicUrl: effectivePublicUrl, supabaseUrl: directUrl };
+        }
+      }
+    }
+
     // 1. Supabase Storage S3 API (explicit R2_ENDPOINT OR 5-var .env.example S3 credentials without JWT key)
     const hasExplicitS3Endpoint =
       Boolean(r2Endpoint) &&
