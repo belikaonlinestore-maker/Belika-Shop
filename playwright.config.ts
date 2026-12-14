@@ -10,6 +10,9 @@ export default defineConfig({
     isMobile: true,
     hasTouch: true,
     trace: 'on-first-retry',
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : undefined,
   },
   webServer: {
     command: 'npx tsx server.ts',

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -35,26 +35,35 @@ import { DEFAULT_STOREFRONT_ANNOUNCEMENT } from '../../shared/belikaDomain';
 import { useWaitlist } from './WaitlistManager';
 import belikaLogoWhiteText from '../assets/belika_logo_white_text.png';
 import { safeReadJsonResponse } from '../utils/imageHelper';
-import {
-  AdminDashboardModule,
-  AdminModuleTab,
-} from './admin/AdminDashboardModule';
-import { WorkspaceHubModule } from './admin/WorkspaceHubModule';
-import {
-  OrdersInboxModule,
-  OrdersInboxSubTab,
-} from './admin/OrdersInboxModule';
-import {
-  InventorySubTab,
-  InventoryUploadModule,
-} from './admin/InventoryUploadModule';
-import { StaffDepartmentModule } from './admin/StaffDepartmentModule';
-import {
-  StoreControlSubTab,
-  StoreSettingsModule,
-} from './admin/StoreSettingsModule';
-import { ProfileSettingsModule } from './admin/ProfileSettingsModule';
-import { ProjectAuditCenterModule } from './admin/ProjectAuditCenterModule';
+import type { AdminModuleTab } from './admin/AdminDashboardModule';
+import type { OrdersInboxSubTab } from './admin/OrdersInboxModule';
+import type { InventorySubTab } from './admin/InventoryUploadModule';
+import type { StoreControlSubTab } from './admin/StoreSettingsModule';
+
+const AdminDashboardModule = lazy(() =>
+  import('./admin/AdminDashboardModule').then((m) => ({ default: m.AdminDashboardModule })),
+);
+const WorkspaceHubModule = lazy(() =>
+  import('./admin/WorkspaceHubModule').then((m) => ({ default: m.WorkspaceHubModule })),
+);
+const OrdersInboxModule = lazy(() =>
+  import('./admin/OrdersInboxModule').then((m) => ({ default: m.OrdersInboxModule })),
+);
+const InventoryUploadModule = lazy(() =>
+  import('./admin/InventoryUploadModule').then((m) => ({ default: m.InventoryUploadModule })),
+);
+const StaffDepartmentModule = lazy(() =>
+  import('./admin/StaffDepartmentModule').then((m) => ({ default: m.StaffDepartmentModule })),
+);
+const StoreSettingsModule = lazy(() =>
+  import('./admin/StoreSettingsModule').then((m) => ({ default: m.StoreSettingsModule })),
+);
+const ProfileSettingsModule = lazy(() =>
+  import('./admin/ProfileSettingsModule').then((m) => ({ default: m.ProfileSettingsModule })),
+);
+const ProjectAuditCenterModule = lazy(() =>
+  import('./admin/ProjectAuditCenterModule').then((m) => ({ default: m.ProjectAuditCenterModule })),
+);
 
 interface StaffConsoleProps {
   language: Language;
@@ -713,6 +722,15 @@ export function StaffConsole({
             </div>
           )}
 
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+                <div className="rounded-2xl border border-border bg-white p-6 text-center text-xs font-medium text-[#71717A] shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
+                  {language === 'en' ? 'Loading studio workspace…' : 'የአስተዳዳሪ ገጽ በመጫን ላይ…'}
+                </div>
+              </div>
+            }
+          >
           {/* 1. Executive Dashboard */}
           {staffTab === 'dashboard' && (
             <AdminDashboardModule
@@ -941,6 +959,7 @@ export function StaffConsole({
               onToast={(type, text) => setFeedback({ type, text })}
             />
           )}
+          </Suspense>
         </div>
       </div>
 

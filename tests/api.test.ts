@@ -1253,7 +1253,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
     expect(jsonRes.body.report?.version).toBe('v2.5.0');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-13');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-14');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(7);
 
