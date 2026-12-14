@@ -1,4 +1,4 @@
-import 'dotenv/config';
+if (!process.env.VITEST && process.env.NODE_ENV !== 'test') { await import('dotenv/config'); }
 
 process.on('unhandledRejection', (reason) => {
   console.warn('[belika:process] Unhandled Promise Rejection caught safely:', reason instanceof Error ? reason.message : String(reason));
