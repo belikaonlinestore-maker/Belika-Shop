@@ -4036,7 +4036,7 @@ export default function App() {
                     handleApplyPromoCode(bannerCode);
                     setShowBagDrawer(true);
                   }}
-                  className="shrink-0 rounded-[2px] bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wider text-charcoal uppercase whitespace-nowrap transition-colors hover:bg-accent-strong hover:text-white"
+                  className="inline-flex min-h-[32px] shrink-0 items-center rounded-[2px] bg-accent px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-charcoal uppercase whitespace-nowrap transition-colors hover:bg-accent-strong hover:text-white sm:min-h-0"
                 >
                   {bannerCode}
                 </button>
@@ -4046,7 +4046,7 @@ export default function App() {
               type="button"
               onClick={() => setShowAnnouncement(false)}
               aria-label="Dismiss announcement"
-              className="shrink-0 text-white/70 hover:text-white"
+              className="-mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center text-white/70 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -4279,8 +4279,8 @@ export default function App() {
         <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-6 lg:px-8">
           {/* Discovery Search, Filter Toolbar & Quick-Filter Pill Strip */}
           <section className="mb-4 sm:mb-5">
-            <div className="flex items-center gap-2 lg:gap-3">
-              {/* Search Bar with Integrated Camera Trigger + Instant Suggestions */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:gap-3">
+              {/* Search Bar with Instant Suggestions */}
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                 <input
@@ -4298,29 +4298,22 @@ export default function App() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.search}
                   aria-label="Search Belika collection"
-                  className="h-11 w-full rounded-[3px] border border-border bg-[#FFFFFF] pr-24 pl-10 text-xs text-charcoal placeholder:text-[#71717A] transition-colors focus:border-accent-strong focus:outline-none sm:text-sm"
+                  className={`h-11 w-full rounded-[3px] border border-border bg-[#FFFFFF] ${
+                    query ? 'pr-11' : 'pr-3'
+                  } pl-10 text-xs text-charcoal placeholder:text-[#71717A] transition-colors focus:border-accent-strong focus:outline-none sm:text-sm`}
                 />
-                <div className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center">
-                  {query && (
+                {query && (
+                  <div className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center">
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
-                      className="flex h-11 w-10 items-center justify-center text-[#52525B] hover:text-charcoal"
+                      className="flex h-11 w-11 items-center justify-center text-[#52525B] hover:text-charcoal"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowCameraSearch(true)}
-                    aria-label={t.cameraSearch}
-                    title={t.cameraSearch}
-                    className="flex h-11 w-11 items-center justify-center rounded-r-[3px] bg-charcoal text-white transition-colors hover:bg-accent-strong lg:hidden"
-                  >
-                    <Camera className="h-4 w-4" />
-                  </button>
-                </div>
+                  </div>
+                )}
 
                 {searchFocused && hasSearchSuggestions && (
                   <div className="absolute right-0 left-0 z-30 mt-1 border border-[#E5E7EB] bg-white p-3 shadow-xl">
@@ -4426,8 +4419,8 @@ export default function App() {
                 )}
               </div>
 
-              {/* Action Controls Cluster — Single Row */}
-              <div className="flex shrink-0 items-center gap-2">
+              {/* Action Controls Cluster */}
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
                 <label className="sr-only" htmlFor="belika-toolbar-sort">
                   {t.sortBy}
                 </label>
@@ -4439,7 +4432,7 @@ export default function App() {
                     setSortBy(e.target.value as SortOption);
                   }}
                   aria-label={t.sortBy}
-                  className="h-11 max-w-[148px] shrink-0 rounded-[3px] border border-border bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none sm:max-w-[180px] sm:px-3"
+                  className="h-11 w-full rounded-[3px] border border-border bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none sm:w-auto sm:max-w-[180px] sm:shrink-0 sm:px-3"
                 >
                   <option value="featured">{language === "en" ? "Sort: Featured" : "\u12e8\u1270\u1218\u1228\u1321"}</option>
                   <option value="newest">{language === "en" ? "Newest Drops" : "\u12a0\u12f2\u1235 \u12e8\u1308\u1261"}</option>
@@ -4452,7 +4445,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-[3px] border border-border bg-white px-3.5 text-xs font-semibold text-charcoal whitespace-nowrap shrink-0 transition-colors hover:border-accent-strong sm:px-4"
+                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[3px] border border-border bg-white px-3.5 text-xs font-semibold text-charcoal whitespace-nowrap transition-colors hover:border-accent-strong sm:w-auto sm:shrink-0 sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-accent-strong" />
                   <span>{t.filters}</span>
@@ -4857,7 +4850,7 @@ export default function App() {
                                   setActiveHeroIdx(idx);
                                 }}
                                 aria-label={`Slide ${idx + 1}`}
-                                className="-my-1.5 flex h-11 min-w-[26px] items-center justify-center px-1"
+                                className="-my-1.5 flex h-11 min-w-[36px] items-center justify-center px-1.5"
                               >
                                 <span
                                   className={`block h-[2px] transition-all duration-200 ${
@@ -4887,7 +4880,7 @@ export default function App() {
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-3 font-display mt-2.5 line-clamp-2 font-display text-[2.25rem] leading-[1.06] font-semibold tracking-tight text-charcoal lg:text-[2.35rem] xl:text-[2.75rem]">
+                      <h1 className="mt-2.5 line-clamp-2 font-display text-[2.25rem] leading-[1.06] font-semibold tracking-tight text-charcoal lg:text-[2.35rem] xl:text-[2.75rem]">
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -5010,9 +5003,51 @@ export default function App() {
                           fetchPriority="high"
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImageErrorId(currentHeroSlide.id)}
-                          className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03] lg:hidden"/><div onClick={(e)=>e.stopPropagation()} className="hidden h-full w-full grid-cols-3 gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4">{[currentHeroSlide.featuredProduct,...publishedProducts.filter(p=>p.id!==currentHeroSlide.featuredProduct?.id&&(currentHeroSlide.department==='All'||p.department===currentHeroSlide.department)).slice(0,2)].filter(Boolean).slice(0,3).map((it,i)=>(<button key={'hc-'+it!.id+'-'+i} type="button" onClick={()=>openProductDetails(it!)} className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"><img src={getProductThumbnail(it!,0)} alt={it!.name} className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/c:scale-105"/><div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5"><p className="truncate text-[11px] font-medium text-white/90">{language==='en'?it!.name:it!.nameAm}</p><span className="mt-1 inline-block rounded-full bg-white/95 px-2.5 py-0.5 font-mono text-[11px] font-bold text-charcoal">ETB {it!.price.toLocaleString('en-US')}</span></div></button>))}</div>{/*
+                          className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03] lg:hidden"
                         />
-                        */}<div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="hidden h-full w-full grid-cols-3 gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4"
+                        >
+                          {[
+                            currentHeroSlide.featuredProduct,
+                            ...publishedProducts
+                              .filter(
+                                (p) =>
+                                  p.id !== currentHeroSlide.featuredProduct?.id &&
+                                  (currentHeroSlide.department === 'All' ||
+                                    p.department === currentHeroSlide.department),
+                              )
+                              .slice(0, 2),
+                          ]
+                            .filter(Boolean)
+                            .slice(0, 3)
+                            .map((it, i) => (
+                              <button
+                                key={'hc-' + it!.id + '-' + i}
+                                type="button"
+                                onClick={() => openProductDetails(it!)}
+                                className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"
+                              >
+                                <img
+                                  src={getProductThumbnail(it!, 0)}
+                                  alt={it!.name}
+                                  className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/c:scale-105"
+                                />
+                                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5">
+                                  <p className="truncate text-[11px] font-medium text-white/90">
+                                    {language === 'en' ? it!.name : it!.nameAm}
+                                  </p>
+                                  <span className="mt-1 inline-block rounded-[2px] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
+                                    ETB {it!.price.toLocaleString('en-US')}
+                                  </span>
+                                </div>
+                              </button>
+                            ))}
+                        </div>
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
                         />
                       </>
                     )}
@@ -5055,7 +5090,7 @@ export default function App() {
                                 setDealsOnly(true);
                                 scrollToCatalog();
                               }}
-                              className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-accent px-3 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:w-auto"
+                              className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] bg-accent px-3.5 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:h-12 sm:w-auto"
                             >
                               <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Percent
@@ -5080,16 +5115,16 @@ export default function App() {
                                   `${title} — ${subtitle}`,
                                 )
                               }
-                              className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                              className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] border border-border bg-white px-3.5 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:w-auto"
                             >
                               <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Truck
-                                  className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                                  className="h-3.5 w-3.5 shrink-0 text-accent-strong"
                                   strokeWidth={2}
                                 />
                                 <span className="truncate">{title}</span>
                               </span>
-                              <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                              <span className="line-clamp-1 text-[10.5px] leading-tight font-medium text-[#52525B]">
                                 {subtitle}
                               </span>
                             </button>
@@ -5107,20 +5142,20 @@ export default function App() {
                               handleApplyPromoCode(codeToApply);
                               setShowBagDrawer(true);
                             }}
-                            className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-charcoal px-3 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:w-auto"
+                            className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] bg-charcoal px-3.5 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:h-12 sm:w-auto"
                           >
                             <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
                               <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
                               <span className="truncate tracking-wide">{title}</span>
                             </span>
-                            <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-white/85">
+                            <span className="line-clamp-1 text-[10.5px] leading-tight font-medium text-white/85">
                               {subtitle}
                             </span>
                           </button>
                         );
                       })}
 
-                      {/* Card 4: Pay with Telebirr or COD (Light grey #ECE8E2 bg + Charcoal text) */}
+                      {/* Card 4: Pay with Telebirr or COD */}
                       <button
                         type="button"
                         onClick={() =>
@@ -5130,18 +5165,18 @@ export default function App() {
                               : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
                           )
                         }
-                        className="inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full sm:h-12 sm:w-auto sm:rounded-xl bg-border px-3 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:w-auto"
+                        className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] border border-border bg-white px-3.5 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:w-auto"
                       >
                         <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                           <ShieldCheck
-                            className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                            className="h-3.5 w-3.5 shrink-0 text-accent-strong"
                             strokeWidth={2}
                           />
                           <span className="truncate">
                             {language === 'en' ? 'Telebirr or COD' : 'ቴሌብር ወይም ሲደርስ'}
                           </span>
                         </span>
-                        <span className="mt-1 line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                        <span className="line-clamp-1 text-[10.5px] leading-tight font-medium text-[#52525B]">
                           {language === 'en' ? 'Pay your way' : 'በቀላሉ ይክፈሉ'}
                         </span>
                       </button>
@@ -6067,48 +6102,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Sticky Mobile View Bag Summary Bar */}
-      {cartCount > 0 &&
-        cartSubtotal > 0 &&
-        view !== 'cart' &&
-        !selectedProduct &&
-        !showBagDrawer &&
-        !showCategoryDrawer && (
-          <div className="fixed inset-x-3 bottom-[calc(68px+env(safe-area-inset-bottom))] z-30 md:hidden">
-            <button
-              type="button"
-              onClick={() => setShowBagDrawer(true)}
-              className="flex w-full items-center justify-between gap-2.5 rounded-[4px] border border-white/15 bg-charcoal px-3 py-2.5 text-left text-white shadow-[0_8px_24px_rgba(36,36,44,0.28)] transition hover:bg-charcoal-soft active:scale-[0.99] sm:gap-3 sm:px-4"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-accent text-charcoal">
-                  <ShoppingBag className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-xs leading-snug font-bold tabular-nums">
-                    {language === 'en'
-                      ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ETB ${cartSubtotal.toLocaleString('en-US')}`
-                      : `${cartCount} ዕቃ · ETB ${cartSubtotal.toLocaleString('en-US')}`}
-                  </p>
-                  <p className="truncate text-[10.5px] leading-tight text-accent-border">
-                    {cartSubtotal >= FREE_DELIVERY_THRESHOLD
-                      ? language === 'en'
-                        ? 'Complimentary Addis delivery unlocked'
-                        : 'ነጻ የአዲስ አበባ መላኪያ ተከፍቷል'
-                      : language === 'en'
-                        ? `Add ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} for free delivery`
-                        : `ለነጻ መላኪያ ETB ${(FREE_DELIVERY_THRESHOLD - cartSubtotal).toLocaleString('en-US')} ይጨምሩ`}
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-accent-strong px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
-                <span>{language === 'en' ? 'View Bag' : 'ቦርሳ እይ'}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-        )}
 
       {/* Shared Customer Mobile Bottom Navigation Bar (Android & iOS safe-area aware) */}
       <MobileBottomNav

@@ -1268,7 +1268,7 @@ export function CustomerProfileHub({
       aria-modal="true"
       aria-label="BELIKA Customer Profile Hub"
       onClick={(e) => e.stopPropagation()}
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-charcoal shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-[540px] sm:rounded-2xl sm:border sm:border-[#E5E7EB] lg:max-w-[980px]"
+      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-charcoal shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-[540px] sm:rounded-xl sm:border sm:border-[#E5E7EB] lg:max-w-[980px]"
     >
       {/* Hidden file input for real avatar upload */}
       <input
@@ -1283,21 +1283,16 @@ export function CustomerProfileHub({
       <header className="shrink-0 border-b-2 border-accent bg-charcoal px-4 py-3 text-white sm:px-6 sm:py-3.5">
         <div className="flex items-center justify-between gap-3">
           {section === 'overview' ? (
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <img
-                  src={belikaLogoWhiteText}
-                  alt="BELIKA"
-                  className="h-6 w-auto shrink-0 object-contain sm:h-7"
-                  draggable={false}
-                />
-                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-white/25" />
-                <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-white/80">
-                  {isEn ? 'Online Store' : 'ኦንላይን መደብር'}
-                </span>
-              </div>
-              <span className="text-[10.5px] font-medium tracking-wide text-white/65">
-                {isEn ? 'Fashion for Everyone' : 'ፋሽን ለሁሉም'}
+            <div className="flex min-w-0 items-center gap-2">
+              <img
+                src={belikaLogoWhiteText}
+                alt="BELIKA"
+                className="h-6 w-auto shrink-0 object-contain sm:h-7"
+                draggable={false}
+              />
+              <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-white/25" />
+              <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-white/80">
+                {isEn ? 'Online Store' : 'ኦንላይን መደብር'}
               </span>
             </div>
           ) : (
@@ -1309,7 +1304,7 @@ export function CustomerProfileHub({
                   setShowAddressForm(false);
                 }}
                 aria-label="Back to Profile Hub"
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition-colors duration-150 hover:bg-white/20 ${FOCUS_RING}`}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition-colors duration-150 hover:bg-white/20 sm:h-10 sm:w-10 ${FOCUS_RING}`}
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
@@ -1327,7 +1322,7 @@ export function CustomerProfileHub({
               type="button"
               onClick={() => setSection('notifications')}
               aria-label="Notifications"
-              className={`relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors duration-150 ${
+              className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-150 sm:h-10 sm:w-10 ${
                 section === 'notifications' ? 'bg-white/20 text-accent' : 'text-white hover:bg-white/10'
               } ${FOCUS_RING}`}
             >
@@ -1342,7 +1337,7 @@ export function CustomerProfileHub({
               type="button"
               onClick={() => setSection('profile')}
               aria-label="Account Settings"
-              className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors duration-150 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-150 sm:h-10 sm:w-10 ${
                 section === 'profile' ? 'bg-white/20 text-accent' : 'text-white hover:bg-white/10'
               } ${FOCUS_RING}`}
             >
@@ -1352,7 +1347,7 @@ export function CustomerProfileHub({
               type="button"
               onClick={onClose}
               aria-label="Close profile hub"
-              className={`flex h-10 w-10 items-center justify-center rounded-lg text-white/80 transition-colors duration-150 hover:bg-white/15 hover:text-white ${FOCUS_RING}`}
+              className={`flex h-11 w-11 items-center justify-center rounded-lg text-white/80 transition-colors duration-150 hover:bg-white/15 hover:text-white sm:h-10 sm:w-10 ${FOCUS_RING}`}
             >
               <X className="h-5 w-5" />
             </button>
@@ -1376,7 +1371,7 @@ export function CustomerProfileHub({
                 setProfileViewMode('executive');
                 setSection('overview');
               }}
-              className={`min-h-[34px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+              className={`min-h-[40px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                 profileViewMode === 'executive'
                   ? 'bg-charcoal text-white'
                   : 'text-[#52525B] hover:text-charcoal'
@@ -1392,7 +1387,7 @@ export function CustomerProfileHub({
                 setProfileViewMode('personal');
                 setSection('overview');
               }}
-              className={`min-h-[34px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+              className={`min-h-[40px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                 profileViewMode === 'personal'
                   ? 'bg-charcoal text-white'
                   : 'text-[#52525B] hover:text-charcoal'
@@ -1405,7 +1400,7 @@ export function CustomerProfileHub({
           <button
             type="button"
             onClick={onGoToStaff}
-            className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white transition-colors duration-150 hover:bg-charcoal ${FOCUS_RING}`}
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-charcoal px-3.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-accent-strong ${FOCUS_RING}`}
           >
             <span>{isEn ? 'Admin Studio' : 'ስቱዲዮ ክፈት'}</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -1660,7 +1655,7 @@ export function CustomerProfileHub({
                   <button
                     type="button"
                     onClick={() => (onNavigateHome ? onNavigateHome() : onClose())}
-                    className={`mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-[12px] font-bold text-charcoal whitespace-nowrap transition-colors duration-150 hover:bg-accent-soft ${FOCUS_RING}`}
+                    className={`mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[12px] font-bold text-charcoal whitespace-nowrap transition-colors duration-150 hover:bg-accent-soft ${FOCUS_RING}`}
                   >
                     <span>{isEn ? 'Browse Store' : 'ሱቁን ይጎብኙ'}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1739,7 +1734,7 @@ export function CustomerProfileHub({
                                 setSection('orders');
                               }
                             }}
-                            className={`mt-2.5 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-border bg-background px-3.5 py-1.5 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
+                            className={`mt-2.5 inline-flex min-h-[40px] items-center justify-center rounded-lg border border-border bg-background px-3.5 py-1.5 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
                           >
                             {isEn ? 'Track Order' : 'ትዕዛዝ ተከታተል'}
                           </button>
@@ -1763,7 +1758,7 @@ export function CustomerProfileHub({
                       <button
                         type="button"
                         onClick={() => (onNavigateHome ? onNavigateHome() : onClose())}
-                        className={`rounded-lg bg-charcoal px-4 py-2 text-[12px] font-semibold text-white whitespace-nowrap transition-colors duration-150 hover:bg-accent-strong ${FOCUS_RING}`}
+                        className={`min-h-[40px] rounded-lg bg-charcoal px-4 py-2 text-[12px] font-semibold text-white whitespace-nowrap transition-colors duration-150 hover:bg-accent-strong ${FOCUS_RING}`}
                       >
                         {isEn ? 'Browse Store' : 'ሱቁን ይጎብኙ'}
                       </button>
@@ -1771,7 +1766,7 @@ export function CustomerProfileHub({
                         <button
                           type="button"
                           onClick={onOpenTrackOrder}
-                          className={`rounded-lg border border-border bg-white px-3.5 py-2 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
+                          className={`min-h-[40px] rounded-lg border border-border bg-white px-3.5 py-2 text-[12px] font-semibold text-charcoal whitespace-nowrap transition-colors duration-150 hover:border-charcoal ${FOCUS_RING}`}
                         >
                           {isEn ? 'Track by ID' : 'በመለያ ፈልግ'}
                         </button>
@@ -1827,7 +1822,7 @@ export function CustomerProfileHub({
                             type="button"
                             onClick={() => openEditAddress(addr)}
                             aria-label={`Edit ${addr.label}`}
-                            className={`flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-accent-soft hover:text-accent-strong ${FOCUS_RING}`}
+                            className={`flex h-11 w-11 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-accent-soft hover:text-accent-strong sm:h-9 sm:w-9 ${FOCUS_RING}`}
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -1836,7 +1831,7 @@ export function CustomerProfileHub({
                             disabled={deletingAddressId === addr.id}
                             onClick={() => void handleDeleteAddressClick(addr.id)}
                             aria-label={`Delete ${addr.label}`}
-                            className={`flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-45 ${FOCUS_RING}`}
+                            className={`flex h-11 w-11 items-center justify-center rounded-lg text-[#52525B] transition-colors duration-150 hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-45 sm:h-9 sm:w-9 ${FOCUS_RING}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1984,7 +1979,7 @@ export function CustomerProfileHub({
                         ? 'Account security active'
                         : 'የመለያ ደህንነት'}
                   </p>
-                  <p className="mt-0.5 truncate text-[12px] font-medium text-success tabular-nums">
+                  <p className="mt-0.5 break-words text-[12px] leading-snug font-medium text-success tabular-nums">
                     {securitySubtitle}
                   </p>
                 </div>

@@ -2373,8 +2373,8 @@ export function InventoryUploadModule({
   }, [movements, products, activeScope]);
 
   return (
-    <div className="space-y-4 overflow-x-hidden">
-      {/* Top 3-Section Switcher (Clean & zero-truncation on 360px) */}
+    <div className="space-y-4 overflow-x-hidden pb-6 lg:pb-0">
+      {/* Top Section Switcher */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -2396,20 +2396,20 @@ export function InventoryUploadModule({
           )}
         </div>
 
-        {/* 3 Main Tabs */}
+        {/* 4 Main Catalog Tabs */}
         <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-white p-1">
           <button
             type="button"
             onClick={() => setSubTab('upload')}
-            className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
               subTab === 'upload'
                 ? 'bg-charcoal text-white'
                 : 'text-[#52525B] hover:bg-background hover:text-charcoal'
             }`}
           >
             <Upload className={`h-3.5 w-3.5 shrink-0 ${subTab === 'upload' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? '1. Upload' : '1. ጫን'}</span>
-            <span className="hidden sm:inline">{isEn ? '1. Product Upload' : '1. እቃ መጫን'}</span>
+            <span className="sm:hidden">{isEn ? 'Upload' : 'ጫን'}</span>
+            <span className="hidden sm:inline">{isEn ? 'Product Upload' : 'እቃ መጫን'}</span>
           </button>
 
           <button
@@ -2418,14 +2418,22 @@ export function InventoryUploadModule({
               setSubTab('stocks');
               setApprovalFilter('pending_approval');
             }}
-            className={
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
               subTab === 'stocks' && approvalFilter === 'pending_approval'
-                ? 'flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-600 px-2 text-xs font-semibold text-white transition-colors'
-                : 'flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-50'
-            }
+                ? 'bg-charcoal text-white'
+                : 'text-[#52525B] hover:bg-background hover:text-charcoal'
+            }`}
           >
-            <span className="sm:hidden">Drafts ({pendingApprovalProducts.length})</span>
-            <span className="hidden sm:inline">2. Drafts ({pendingApprovalProducts.length})</span>
+            <span>{isEn ? 'Drafts' : 'ረቂቅ'}</span>
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                subTab === 'stocks' && approvalFilter === 'pending_approval'
+                  ? 'bg-accent text-charcoal'
+                  : 'bg-accent-soft text-accent-strong'
+              }`}
+            >
+              {pendingApprovalProducts.length}
+            </span>
           </button>
 
           <button
@@ -2434,31 +2442,31 @@ export function InventoryUploadModule({
               setSubTab('stocks');
               setApprovalFilter('all');
             }}
-            className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
               subTab === 'stocks' && approvalFilter !== 'pending_approval'
                 ? 'bg-charcoal text-white'
                 : 'text-[#52525B] hover:bg-background hover:text-charcoal'
             }`}
           >
             <Package className={`h-3.5 w-3.5 shrink-0 ${subTab === 'stocks' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? '3. Stocks' : '2. ክምችት'}</span>
+            <span className="sm:hidden">{isEn ? 'Stocks' : 'ክምችት'}</span>
             <span className="hidden sm:inline">
-              {isEn ? `3. Stocks (${deptCounts.All})` : `2. ክምችት (${deptCounts.All})`}
+              {isEn ? `Stocks (${deptCounts.All})` : `ክምችት (${deptCounts.All})`}
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => setSubTab('pos')}
-            className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
               subTab === 'pos'
                 ? 'bg-charcoal text-white'
                 : 'text-[#52525B] hover:bg-background hover:text-charcoal'
             }`}
           >
             <Store className={`h-3.5 w-3.5 shrink-0 ${subTab === 'pos' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? '4. POS' : '3. POS'}</span>
-            <span className="hidden sm:inline">{isEn ? '4. Walk-In POS' : '3. POS ሽያጭ'}</span>
+            <span className="sm:hidden">{isEn ? 'POS' : 'POS'}</span>
+            <span className="hidden sm:inline">{isEn ? 'Walk-In POS' : 'POS ሽያጭ'}</span>
           </button>
         </div>
       </div>
@@ -2674,16 +2682,18 @@ export function InventoryUploadModule({
                       : isEn ? "Analyze as 1 Product" : "\u12601 \u121d\u122d\u1275 \u1208\u12ed"}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  disabled={aiLoading || aiBatchLoading || newImages.length === 0}
-                  onClick={() => void handleAnalyzeWithAi(true)}
-                  title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "\u134e\u1276\u12ce\u127d\u1295 \u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
-                >
-                  <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                  <span>{isEn ? "Split by Product Group" : "\u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ad\u134b\u134d\u120d"}</span>
-                </button>
+                {newImages.length >= 2 && (
+                  <button
+                    type="button"
+                    disabled={aiLoading || aiBatchLoading || newImages.length === 0}
+                    onClick={() => void handleAnalyzeWithAi(true)}
+                    title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "\u134e\u1276\u12ce\u127d\u1295 \u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
+                  >
+                    <Layers className="h-3.5 w-3.5 text-accent-strong" />
+                    <span>{isEn ? "Split by Product Group" : "\u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ad\u134b\u134d\u120d"}</span>
+                  </button>
+                )}
               </div>
 
               {aiResult && (
@@ -2816,49 +2826,56 @@ export function InventoryUploadModule({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-charcoal">
+                  <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t.department}
                   </label>
-                  <select
-                    value={activeScope ?? newDepartment}
-                    disabled={Boolean(activeScope)}
-                    onChange={(e) => {
-                      const nextDept = e.target.value as BranchDepartment;
-                      setNewDepartment(nextDept);
-                      setStudioTargetDepartments([nextDept]);
-                      setNewCategory('');
-                      setNewSubcategory('');
-                    }}
-                    className="min-h-[42px] w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-charcoal disabled:opacity-60 focus:border-accent-strong focus:bg-white focus:outline-none"
-                  >
-                    {!activeScope && <option value="" disabled>{isEn ? 'Select department' : 'የምርት ክፍል ይምረጡ'}</option>}
-                    <option value="Women">{t.women}</option>
-                    <option value="Men">{t.men}</option>
-                    <option value="Kids">{t.kids}</option>
-                  </select>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  <div className="grid grid-cols-4 gap-1.5">
                     {(['Women', 'Men', 'Unisex', 'Kids'] as const).map((mode) => {
-                      const active = mode === 'Unisex'
-                        ? (studioTargetDepartments.includes('Women') && studioTargetDepartments.includes('Men'))
-                        : (studioTargetDepartments.length === 1 && studioTargetDepartments[0] === mode);
+                      const active = activeScope
+                        ? activeScope === mode
+                        : mode === 'Unisex'
+                          ? studioTargetDepartments.includes('Women') &&
+                            studioTargetDepartments.includes('Men')
+                          : studioTargetDepartments.length === 1 &&
+                            studioTargetDepartments[0] === mode;
+                      const isLockedOut = Boolean(activeScope && activeScope !== mode);
+                      const label =
+                        mode === 'Unisex'
+                          ? isEn
+                            ? 'Unisex'
+                            : 'ሁለቱም'
+                          : mode === 'Women'
+                            ? t.women
+                            : mode === 'Men'
+                              ? t.men
+                              : t.kids;
                       return (
                         <button
                           key={mode}
                           type="button"
+                          disabled={isLockedOut}
+                          aria-pressed={active}
                           onClick={() => {
+                            if (activeScope) return;
                             if (mode === 'Unisex') {
                               setNewDepartment('Women');
                               setStudioTargetDepartments(['Women', 'Men']);
                             } else {
                               setNewDepartment(mode);
                               setStudioTargetDepartments([mode]);
+                              setNewCategory('');
+                              setNewSubcategory('');
                             }
                           }}
-                          className={active ? 'rounded-full bg-charcoal px-2 py-0.5 text-[10px] font-semibold text-white' : 'rounded-full border border-border bg-white px-2 py-0.5 text-[10px] font-medium text-muted hover:border-charcoal'}
+                          className={`min-h-[42px] rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-45 ${
+                            active
+                              ? 'border-charcoal bg-charcoal text-white'
+                              : 'border-border bg-background text-charcoal hover:border-accent-strong'
+                          }`}
                         >
-                          {mode === 'Unisex' ? (isEn ? 'Women + Men (Unisex)' : 'ሴቶች + ወንዶች') : mode}
+                          {label}
                         </button>
                       );
                     })}
@@ -3384,12 +3401,12 @@ export function InventoryUploadModule({
             </div>
 
             {/* Publish Actions */}
-            <div className="flex items-center gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:items-center sm:gap-2.5">
               <button
                 type="button"
                 disabled={savingProduct}
                 onClick={() => handleSaveProduct('draft')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-bold text-charcoal hover:border-charcoal disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-bold text-charcoal hover:border-charcoal disabled:opacity-50 sm:flex-1"
               >
                 <span>{t.addDraft}</span>
               </button>
@@ -3397,7 +3414,7 @@ export function InventoryUploadModule({
                 type="button"
                 disabled={savingProduct}
                 onClick={() => handleSaveProduct('published')}
-                className="inline-flex min-h-[44px] flex-[2] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50 sm:flex-[2]"
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
                 <span>{isOwner ? t.publishNow : t.verifyPublish}</span>
@@ -3407,7 +3424,7 @@ export function InventoryUploadModule({
                   type="button"
                   disabled={savingProduct}
                   onClick={() => handleSaveProduct('published', true)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0088cc] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-50"
+                  className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0088cc] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-50 sm:col-span-1 sm:flex-1"
                 >
                   <Share2 className="h-3.5 w-3.5 shrink-0" />
                   <span>{isEn ? 'Publish + Telegram' : 'አትም + ቴሌግራም'}</span>

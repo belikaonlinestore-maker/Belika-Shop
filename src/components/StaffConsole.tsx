@@ -501,7 +501,7 @@ export function StaffConsole({
                   key={`side-${tab.id}`}
                   type="button"
                   onClick={() => setStaffTab(tab.id)}
-                  className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-charcoal text-white'
                       : 'text-[#52525B] hover:bg-background hover:text-charcoal'
@@ -540,7 +540,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onBackToShop}
-              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToShop}</span>
@@ -548,7 +548,7 @@ export function StaffConsole({
             <button
               type="button"
               onClick={onSignOut}
-              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2]"
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2]"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{language === 'en' ? 'Sign out' : 'ውጣ'}</span>
@@ -569,7 +569,7 @@ export function StaffConsole({
                 type="button"
                 onClick={onBackToShop}
                 aria-label={language === 'en' ? 'Return to storefront' : 'ወደ መደብር ተመለስ'}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
               >
                 {isModal ? <X className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
               </button>
@@ -591,7 +591,7 @@ export function StaffConsole({
                   setOpenNotificationsSignal((n) => n + 1);
                 }}
                 aria-label={language === 'en' ? 'Open notifications' : 'ማሳወቂያዎችን ክፈት'}
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                className="relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
               >
                 <Bell className="h-[19px] w-[19px]" strokeWidth={1.85} />
                 {unreadNotificationCount > 0 && (
@@ -605,7 +605,7 @@ export function StaffConsole({
                 type="button"
                 onClick={() => setStaffTab('profile')}
                 aria-label={language === 'en' ? 'My Executive Profile' : 'የግል መገለጫ'}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
                   staffTab === 'profile' ? 'bg-white/15' : ''
                 }`}
               >
@@ -631,7 +631,7 @@ export function StaffConsole({
 
           <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto border-b border-border bg-[#FFFFFF] px-3 py-2 lg:hidden">
             {([{ id: 'workspace' as AdminModuleTab, label: language === 'en' ? 'Workspace' : 'የስራ ማዕከል' }, ...(isOwner ? [{ id: 'staff' as AdminModuleTab, label: language === 'en' ? 'Staff & Teams' : 'ሰራተኞች' }, { id: 'audit' as AdminModuleTab, label: language === 'en' ? 'Audit Center' : 'ኦዲት' }] : [])] as const).map((pill) => (
-              <button key={'mob-q-' + pill.id} type="button" onClick={() => setStaffTab(pill.id)} className={"min-h-[32px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors " + (staffTab === pill.id ? "bg-charcoal text-white" : "border border-border bg-background text-charcoal hover:border-accent-strong")}>{pill.label}</button>
+              <button key={'mob-q-' + pill.id} type="button" onClick={() => setStaffTab(pill.id)} className={"min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3 text-[11px] font-semibold transition-colors " + (staffTab === pill.id ? "bg-charcoal text-white" : "border border-border bg-background text-charcoal hover:border-accent-strong")}>{pill.label}</button>
             ))}
           </div>
 
@@ -646,7 +646,7 @@ export function StaffConsole({
                 type="button"
                 onClick={onBackToShop}
                 aria-label="Close Admin Dashboard"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>{language === 'en' ? 'Close' : 'ዝጋ'}</span>
@@ -955,7 +955,7 @@ export function StaffConsole({
           [
             {
               id: 'dashboard' as AdminModuleTab,
-              label: language === 'en' ? 'Hub' : 'ማዕከል',
+              label: language === 'en' ? 'Dashboard' : 'ዳሽቦርድ',
               icon: <LayoutDashboard className="h-4 w-4 shrink-0" />,
               badge: pendingActionBadge > 0 ? pendingActionBadge : null,
             },

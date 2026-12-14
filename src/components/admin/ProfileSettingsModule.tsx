@@ -508,7 +508,7 @@ export function ProfileSettingsModule({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-col sm:items-end">
-              {onGoToStaff && (
+              {!embedded && onGoToStaff && (
                 <button
                   type="button"
                   onClick={onGoToStaff}
@@ -567,10 +567,10 @@ export function ProfileSettingsModule({
                     <User className="h-4 w-4 text-accent-strong" />
                   </span>
                   <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-charcoal">
+                    <h3 className="text-sm font-semibold leading-snug text-charcoal">
                       {isEn ? 'Personal & Contact Details' : 'የግል እና የመገናኛ መረጃ'}
                     </h3>
-                    <p className="truncate text-xs text-[#71717A]">
+                    <p className="mt-0.5 break-words text-xs leading-snug text-[#71717A]">
                       {name || currentUser.name} · {email || phone || currentUser.identifier}
                     </p>
                   </div>
@@ -706,10 +706,10 @@ export function ProfileSettingsModule({
                     <KeyRound className="h-4 w-4 text-accent-strong" />
                   </span>
                   <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-charcoal">
+                    <h3 className="text-sm font-semibold leading-snug text-charcoal">
                       {isEn ? 'Password & Security' : 'የይለፍ ቃል እና ደህንነት'}
                     </h3>
-                    <p className="truncate text-xs text-[#71717A]">
+                    <p className="mt-0.5 text-xs leading-snug text-[#71717A]">
                       {isOwner
                         ? isEn
                           ? 'Update Owner password (10+ characters)'

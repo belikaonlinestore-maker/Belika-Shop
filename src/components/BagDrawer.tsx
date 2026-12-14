@@ -129,7 +129,7 @@ export function BagDrawer({
               <button
                 type="button"
                 onClick={onViewOrders}
-                className="min-h-[40px] rounded-[2px] border border-border bg-background px-3 py-1.5 text-[11px] font-semibold text-charcoal transition-colors hover:border-accent-strong tabular-nums"
+                className="min-h-[44px] rounded-[2px] border border-border bg-background px-3 py-1.5 text-[11px] font-semibold text-charcoal transition-colors hover:border-accent-strong tabular-nums"
               >
                 {language === 'en' ? `Orders (${ordersCount})` : `ትዕዛዞች (${ordersCount})`}
               </button>
@@ -138,7 +138,7 @@ export function BagDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close shopping bag"
-              className="flex h-10 w-10 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+              className="flex h-11 w-11 items-center justify-center rounded-[2px] border border-border bg-[#FFFFFF] text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong sm:h-10 sm:w-10"
             >
               <X className="h-4 w-4" />
             </button>
@@ -195,7 +195,7 @@ export function BagDrawer({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-[2px] bg-charcoal px-5 py-2.5 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-accent-strong"
+                    className="min-h-[44px] rounded-[2px] bg-charcoal px-5 py-2.5 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-accent-strong"
                   >
                     {t.bannerButton}
                   </button>
@@ -203,7 +203,7 @@ export function BagDrawer({
                     <button
                       type="button"
                       onClick={onViewOrders}
-                      className="rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-charcoal hover:border-charcoal tabular-nums lining-nums"
+                      className="min-h-[44px] rounded-[2px] border border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-charcoal hover:border-charcoal tabular-nums lining-nums"
                     >
                       {t.myOrders} <span className="font-sans font-bold">({ordersCount})</span>
                     </button>
@@ -255,7 +255,7 @@ export function BagDrawer({
                           <button
                             type="button"
                             onClick={() => onQuickAddRecommendation(rec)}
-                            className="mt-2 min-h-[36px] w-full rounded-[2px] bg-charcoal py-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-accent-strong"
+                            className="mt-2 min-h-[40px] w-full rounded-[2px] bg-charcoal py-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-accent-strong"
                           >
                             + {language === 'en' ? 'Add to Bag' : 'ጨምር'}
                           </button>
@@ -304,7 +304,7 @@ export function BagDrawer({
                           type="button"
                           onClick={() => onRemoveItem(item.id)}
                           aria-label="Remove item"
-                          className="-mt-1.5 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] text-[#71717A] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                          className="-mt-1.5 -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] text-[#71717A] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -332,7 +332,7 @@ export function BagDrawer({
                             type="button"
                             onClick={() => onChangeQty(item.id, -1)}
                             aria-label="Decrease"
-                            className="flex h-8 w-8 items-center justify-center text-charcoal transition-colors hover:bg-accent-soft hover:text-accent-strong"
+                            className="flex h-10 w-10 items-center justify-center text-charcoal transition-colors hover:bg-accent-soft hover:text-accent-strong"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
@@ -343,7 +343,7 @@ export function BagDrawer({
                             type="button"
                             onClick={() => onChangeQty(item.id, 1)}
                             aria-label="Increase"
-                            className="flex h-8 w-8 items-center justify-center text-charcoal transition-colors hover:bg-accent-soft hover:text-accent-strong"
+                            className="flex h-10 w-10 items-center justify-center text-charcoal transition-colors hover:bg-accent-soft hover:text-accent-strong"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -354,7 +354,7 @@ export function BagDrawer({
                             type="button"
                             onClick={() => onMoveToWishlist(item)}
                             title={language === 'en' ? 'Save for later' : 'ለኋላ አስቀምጥ'}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-[2px] px-1.5 text-[11px] font-medium text-[#52525B] transition-colors hover:bg-accent-soft/60 hover:text-accent-strong-hover"
+                            className="inline-flex min-h-[40px] items-center gap-1 rounded-[2px] px-2 text-[11px] font-medium text-[#52525B] transition-colors hover:bg-accent-soft/60 hover:text-accent-strong-hover"
                           >
                             <Heart className="h-3 w-3" />
                             <span>{language === 'en' ? 'Save' : 'አስቀምጥ'}</span>
@@ -416,7 +416,7 @@ export function BagDrawer({
                           <button
                             type="button"
                             onClick={() => onQuickAddRecommendation(rec)}
-                            className="min-h-[34px] shrink-0 rounded-[2px] bg-charcoal px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-accent-strong"
+                            className="min-h-[40px] shrink-0 rounded-[2px] bg-charcoal px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FFFFFF] transition-colors hover:bg-accent-strong"
                           >
                             + {language === 'en' ? 'Add' : 'ጨምር'}
                           </button>
@@ -439,12 +439,12 @@ export function BagDrawer({
                   value={promoInput}
                   onChange={(e) => onPromoInputChange(e.target.value.toUpperCase())}
                   placeholder={t.promoPlaceholder}
-                  className="min-h-[38px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-background px-3 text-xs font-semibold uppercase text-charcoal focus:border-accent-strong focus:bg-[#FFFFFF] focus:outline-none"
+                  className="min-h-[44px] flex-1 rounded-[2px] border border-[#E5E7EB] bg-background px-3 text-xs font-semibold uppercase text-charcoal focus:border-accent-strong focus:bg-[#FFFFFF] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => onApplyPromo()}
-                  className="rounded-[2px] bg-charcoal px-4 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-accent-strong"
+                  className="min-h-[44px] rounded-[2px] bg-charcoal px-4 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-accent-strong"
                 >
                   {t.applyPromo}
                 </button>
@@ -458,7 +458,7 @@ export function BagDrawer({
                       key={`drawer-promo-${p.code}`}
                       type="button"
                       onClick={() => onApplyPromo(p.code)}
-                      className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      className={`inline-flex min-h-[36px] items-center gap-1 rounded-[2px] border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                         activePromo?.code === p.code
                           ? 'border-success bg-[#DCFCE7] text-success'
                           : 'border-[#E5E7EB] bg-background text-charcoal hover:border-accent-strong'

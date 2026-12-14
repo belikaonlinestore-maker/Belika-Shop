@@ -560,7 +560,7 @@ export function OrdersInboxModule({
             <button
               type="button"
               onClick={() => setSubTab('orders')}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'orders'
                   ? 'bg-charcoal text-white'
                   : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
@@ -577,7 +577,7 @@ export function OrdersInboxModule({
             <button
               type="button"
               onClick={() => setSubTab('messages')}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'messages'
                   ? 'bg-charcoal text-white'
                   : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
@@ -597,7 +597,7 @@ export function OrdersInboxModule({
                 setSubTab('customers');
                 void onRefreshCustomers?.();
               }}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'customers'
                   ? 'bg-charcoal text-white'
                   : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
@@ -609,7 +609,7 @@ export function OrdersInboxModule({
             <button
               type="button"
               onClick={() => setSubTab('waitlist')}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 subTab === 'waitlist'
                   ? 'bg-charcoal text-white'
                   : 'border border-[#E5E7EB] bg-background text-[#52525B] hover:text-charcoal'
@@ -706,7 +706,7 @@ export function OrdersInboxModule({
                       key={pill.id}
                       type="button"
                       onClick={() => setStatusFilter(pill.id)}
-                      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
+                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-charcoal text-white'
                           : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:text-charcoal'
@@ -893,7 +893,7 @@ export function OrdersInboxModule({
                                     type="button"
                                     disabled={isRetBusy}
                                     onClick={() => void handleReturnDecision(ret.id, 'approved')}
-                                    className="min-h-[34px] rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
+                                    className="min-h-[38px] rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-50"
                                   >
                                     {isEn ? 'Approve' : 'አጽድቅ'}
                                   </button>
@@ -906,7 +906,7 @@ export function OrdersInboxModule({
                                       onClick={() =>
                                         void handleReturnDecision(ret.id, 'completed', true)
                                       }
-                                      className="min-h-[34px] rounded-lg bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
+                                      className="min-h-[38px] rounded-lg bg-success px-3 text-xs font-semibold text-white disabled:opacity-50"
                                     >
                                       {isEn ? 'Complete & Restock' : 'ጨርስ እና ክምችት ጨምር'}
                                     </button>
@@ -916,7 +916,7 @@ export function OrdersInboxModule({
                                       onClick={() =>
                                         void handleReturnDecision(ret.id, 'completed', false)
                                       }
-                                      className="min-h-[34px] rounded-lg border border-success bg-white px-3 text-xs font-semibold text-success disabled:opacity-50"
+                                      className="min-h-[38px] rounded-lg border border-success bg-white px-3 text-xs font-semibold text-success disabled:opacity-50"
                                     >
                                       {isEn ? 'Complete (No Restock)' : 'ጨርስ (ያለ ክምችት)'}
                                     </button>
@@ -926,7 +926,7 @@ export function OrdersInboxModule({
                                   type="button"
                                   disabled={isRetBusy}
                                   onClick={() => void handleReturnDecision(ret.id, 'rejected')}
-                                  className="min-h-[34px] rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
+                                  className="min-h-[38px] rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
                                 >
                                   {isEn ? 'Decline' : 'አትቀበል'}
                                 </button>
@@ -1183,39 +1183,17 @@ export function OrdersInboxModule({
                                 </p>
                               )}
                             </div>
-                            {product && (
+                            {product && onInspectProduct && (
                               <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setPreviewTarget({
-                                      product,
-                                      focusVariant: {
-                                        size: line.size,
-                                        color: line.color,
-                                        quantity: line.quantity,
-                                        customNote: line.customNote,
-                                        variantId: line.variantId,
-                                      },
-                                    })
-                                  }
-                                  aria-label={`Preview ${product.name}`}
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
+                                  onClick={() => onInspectProduct(product.id)}
+                                  aria-label={`Edit ${product.name}`}
+                                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
                                 >
-                                  <Eye className="h-3 w-3 text-accent-strong" />
-                                  <span>View</span>
+                                  <Pencil className="h-3 w-3" />
+                                  <span className="hidden sm:inline">Edit</span>
                                 </button>
-                                {onInspectProduct && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onInspectProduct(product.id)}
-                                    aria-label={`Edit ${product.name}`}
-                                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2 text-[11px] font-semibold text-charcoal hover:border-accent-strong"
-                                  >
-                                    <Pencil className="h-3 w-3" />
-                                    <span className="hidden sm:inline">Edit</span>
-                                  </button>
-                                )}
                               </div>
                             )}
                           </div>

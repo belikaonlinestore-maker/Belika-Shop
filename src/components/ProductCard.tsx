@@ -186,7 +186,7 @@ export function ProductCard({
             }}
             aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
             aria-pressed={isSaved}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-[#FFFFFF]/92 text-charcoal shadow-[0_2px_8px_rgba(36,36,44,0.08)] backdrop-blur-xs transition-[transform,border-color,background-color] duration-150 hover:scale-105 hover:border-accent-strong active:scale-95 focus-visible:outline-2 focus-visible:outline-accent-strong"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-[#FFFFFF]/92 text-charcoal shadow-[0_2px_8px_rgba(36,36,44,0.08)] backdrop-blur-xs transition-[transform,border-color,background-color] duration-150 hover:scale-105 hover:border-accent-strong active:scale-95 focus-visible:outline-2 focus-visible:outline-accent-strong sm:h-9 sm:w-9"
           >
             <Heart
               onAnimationEnd={() => setHeartPop(false)}
@@ -298,16 +298,11 @@ export function ProductCard({
                 aria-label={`${totalSwatchCount} colors available`}
               >
                 {swatches.map((sw) => (
-                  <button
+                  <span
                     key={`${product.id}-sw-${sw.name}`}
-                    type="button"
                     title={sw.name}
-                    aria-label={`${displayName} in ${sw.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenDetails(product, sw.name);
-                    }}
-                    className="h-3 w-3 rounded-full border border-charcoal/20 transition-transform hover:scale-125 focus-visible:outline-1 focus-visible:outline-accent-strong"
+                    aria-hidden="true"
+                    className="pointer-events-none block h-3 w-3 rounded-full border border-charcoal/20"
                     style={{ backgroundColor: sw.hex }}
                   />
                 ))}
@@ -320,23 +315,15 @@ export function ProductCard({
             )}
           </div>
 
-          {/* Primary Card Action (Out-of-stock Notify Me or Clean Select Options) */}
-          {totalStock <= 0 ? (
+          {/* Out-of-stock Notify Action */}
+          {totalStock <= 0 && (
             <button
               type="button"
               onClick={() => onOpenDetails(product)}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] border border-charcoal bg-paper px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:bg-charcoal hover:text-white active:scale-[0.99]"
+              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[2px] border border-charcoal bg-paper px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:bg-charcoal hover:text-white active:scale-[0.99] sm:h-9"
             >
               <Bell className="h-3 w-3 shrink-0" />
               <span>{language === 'en' ? 'Notify When Back' : 'ሲመጣ አሳውቁኝ'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onOpenDetails(product)}
-              className="inline-flex h-9 w-full items-center justify-center rounded-[2px] border border-charcoal bg-charcoal px-2.5 text-[11px] font-semibold text-white whitespace-nowrap transition-colors hover:border-accent-strong hover:bg-accent-strong active:scale-[0.99]"
-            >
-              {language === 'en' ? 'Select Options' : 'መጠን ይምረጡ'}
             </button>
           )}
         </div>

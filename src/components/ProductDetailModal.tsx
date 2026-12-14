@@ -669,7 +669,7 @@ export function ProductDetailModal({
                   <button
                     type="button"
                     onClick={() => validateAndAddToCart(true, false)}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] bg-charcoal px-3 text-[11px] font-bold text-white transition hover:bg-accent-strong"
+                    className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] bg-charcoal px-3 text-[11px] font-bold text-white transition hover:bg-accent-strong sm:inline-flex"
                   >
                     <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
                     <span>{language === 'en' ? 'Add to Bag' : 'ወደ ቅርጫት'}</span>
@@ -683,7 +683,7 @@ export function ProductDetailModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close product details"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal hover:text-charcoal"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white text-[#52525B] hover:border-charcoal hover:text-charcoal sm:h-9 sm:w-9"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -717,7 +717,7 @@ export function ProductDetailModal({
                   type="button"
                   onClick={() => onShare(product)}
                   aria-label="Share product"
-                  className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
+                  className="flex h-11 w-11 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong sm:h-9 sm:w-9"
                 >
                   <Share2 className="h-4 w-4" />
                 </button>
@@ -725,7 +725,7 @@ export function ProductDetailModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close product details"
-                  className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong"
+                  className="flex h-11 w-11 items-center justify-center rounded-[2px] border border-border bg-white text-[#52525B] transition-colors hover:border-accent-strong hover:text-accent-strong sm:h-9 sm:w-9"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -866,7 +866,7 @@ export function ProductDetailModal({
                           });
                         }}
                         aria-label="Zoom out"
-                        className="flex h-7 w-7 items-center justify-center rounded-[2px] hover:bg-white/20"
+                        className="flex h-9 w-9 items-center justify-center rounded-[2px] hover:bg-white/20 sm:h-7 sm:w-7"
                       >
                         <ZoomOut className="h-3.5 w-3.5" />
                       </button>
@@ -880,7 +880,7 @@ export function ProductDetailModal({
                           setZoomLevel((z) => Math.min(3.5, Number((z + 0.5).toFixed(1))));
                         }}
                         aria-label="Zoom in"
-                        className="flex h-7 w-7 items-center justify-center rounded-[2px] hover:bg-white/20"
+                        className="flex h-9 w-9 items-center justify-center rounded-[2px] hover:bg-white/20 sm:h-7 sm:w-7"
                       >
                         <ZoomIn className="h-3.5 w-3.5" />
                       </button>
@@ -893,7 +893,7 @@ export function ProductDetailModal({
                         }}
                         aria-label={language === 'en' ? 'Open full-screen photo' : 'ፎቶውን በሙሉ ስክሪን እይ'}
                         title={language === 'en' ? 'Full-screen zoom' : 'ሙሉ ስክሪን'}
-                        className="flex h-7 w-7 items-center justify-center rounded-[2px] hover:bg-white/20"
+                        className="flex h-9 w-9 items-center justify-center rounded-[2px] hover:bg-white/20 sm:h-7 sm:w-7"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
                       </button>
@@ -914,7 +914,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Previous image"
-                      className="absolute top-1/2 left-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-charcoal shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
+                      className="absolute top-1/2 left-2 z-15 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-charcoal shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95 sm:h-8 sm:w-8"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -928,7 +928,7 @@ export function ProductDetailModal({
                         );
                       }}
                       aria-label="Next image"
-                      className="absolute top-1/2 right-2 z-15 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-charcoal shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95"
+                      className="absolute top-1/2 right-2 z-15 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-white/90 text-charcoal shadow-sm backdrop-blur-xs transition hover:bg-white active:scale-95 sm:h-8 sm:w-8"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -996,7 +996,7 @@ export function ProductDetailModal({
                     <button
                       type="button"
                       onClick={() => openAndScrollSection('reviews')}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-charcoal tabular-nums hover:underline"
+                      className="inline-flex min-h-[36px] items-center gap-1 py-1 text-xs font-semibold text-charcoal tabular-nums hover:underline sm:min-h-0"
                     >
                       {revCount > 0 ? (
                         <>
@@ -1092,7 +1092,7 @@ export function ProductDetailModal({
                           setZoomOffset({ x: 0, y: 0 });
                           setSelectedImageIndex(imgIndex);
                         }}
-                        className={`group flex min-w-0 items-center gap-2 rounded-[2px] border px-2 py-1.5 transition-all sm:max-w-[200px] ${
+                        className={`group flex min-h-[44px] min-w-0 items-center gap-2 rounded-[2px] border px-2 py-1.5 transition-all sm:max-w-[200px] ${
                           active
                             ? 'border-charcoal bg-background ring-1 ring-charcoal'
                             : 'border-[#E5E7EB] bg-white hover:border-charcoal'
@@ -1140,7 +1140,7 @@ export function ProductDetailModal({
                   <button
                     type="button"
                     onClick={() => openAndScrollSection('sizeGuide')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-charcoal underline hover:text-accent-strong-hover"
+                    className="inline-flex min-h-[36px] items-center gap-1 py-1 text-xs font-semibold text-charcoal underline hover:text-accent-strong-hover sm:min-h-0"
                   >
                     <Ruler className="h-3.5 w-3.5 text-accent-strong" />
                     <span>{language === 'en' ? 'Size Guide & Fit Finder' : 'የመጠን ሰንጠረዥ'}</span>
@@ -1209,7 +1209,7 @@ export function ProductDetailModal({
                       disabled={detailQty <= 1}
                       onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
                       aria-label={language === 'en' ? 'Decrease quantity' : 'ብዛት ቀንስ'}
-                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-background disabled:opacity-40"
+                      className="flex h-11 w-11 items-center justify-center text-[#52525B] hover:bg-background disabled:opacity-40 sm:h-9 sm:w-9"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
@@ -1225,7 +1225,7 @@ export function ProductDetailModal({
                         )
                       }
                       aria-label={language === 'en' ? 'Increase quantity' : 'ብዛት ጨምር'}
-                      className="flex h-9 w-9 items-center justify-center text-[#52525B] hover:bg-background disabled:opacity-40"
+                      className="flex h-11 w-11 items-center justify-center text-[#52525B] hover:bg-background disabled:opacity-40 sm:h-9 sm:w-9"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -1419,7 +1419,7 @@ export function ProductDetailModal({
                     <button
                       type="button"
                       onClick={handleAddBundle}
-                      className="shrink-0 whitespace-nowrap rounded-[2px] bg-charcoal px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-[2px] bg-charcoal px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-white transition hover:bg-accent-strong"
                     >
                       {includePartner
                         ? language === 'en'

@@ -953,5 +953,88 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(approveOk.body.product.approvalStatus).toBe('approved');
     expect(approveOk.body.product.status).toBe('published');
   });
+
+  it('12. handles cold-start store-state restore with conflicting account identifiers without UNIQUE constraint failed error', async () => {
+    const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'belika-coldstart-account-conflict-'));
+    const testDbPath = path.join(testDir, 'conflict.sqlite');
+    let testCtx: AppContext | null = null;
+    const prevFetch = globalThis.fetch;
+    const prevEnvOwnerPwd = process.env.BELIKA_OWNER_PASSWORD;
+    const prevEnvOwnerEmail = process.env.BELIKA_OWNER_EMAIL;
+
+    try {
+      // Set BELIKA_OWNER_PASSWORD so line 405 bootstraps an owner with a dynamic timestamp ID
+      process.env.BELIKA_OWNER_PASSWORD = 'bootstrap-owner-pass-123';
+      process.env.BELIKA_OWNER_EMAIL = 'owner@belika.et';
+      process.env.SUPABASE_URL = 'https://conflict-test.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb-conflict-key';
+      process.env.SUPABASE_BACKUP_BUCKET = 'belika-media';
+
+      const cloudOwnerId = 'usr-cloud-owner-persisted-999';
+      const cloudOrderId = 'ORD-CLOUD-RESTORED-999';
+
+      globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+        const url = String(input);
+        const method = String(init?.method || 'GET').toUpperCase();
+        if (url.includes('conflict-test.supabase.co') && url.includes('store-state.json') && method === 'GET') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              accounts: [
+                {
+                  id: cloudOwnerId,
+                  name: 'Cloud Owner',
+                  identifier: 'owner@belika.et',
+                  role: 'owner',
+                  assignedBranch: 'All',
+                  active: true,
+                  salt: 'salt-cloud',
+                  passwordHash: 'hash-cloud',
+                  createdAt: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+              orders: [
+                {
+                  id: cloudOrderId,
+                  customerName: 'Abebe Bikila',
+                  customerPhone: '0911002233',
+                  status: 'confirmed',
+                  total: 4500,
+                  items: [],
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            }),
+          } as unknown as Response;
+        }
+        return prevFetch(input as any, init);
+      }) as unknown as typeof globalThis.fetch;
+
+      // Start the app - this must not throw or fail on UNIQUE constraint failed: accounts.identifier
+      testCtx = await createApp({ dbPath: testDbPath, attachVite: false });
+
+      // Verify cloud owner was restored under cloudOwnerId
+      const restoredOwner = testCtx.db.findAccountById(cloudOwnerId);
+      expect(restoredOwner).toBeDefined();
+      expect(restoredOwner?.identifier).toBe('owner@belika.et');
+      expect(restoredOwner?.name).toBe('Cloud Owner');
+
+      // Verify orders were restored
+      const restoredOrder = testCtx.db.getOrderById(cloudOrderId);
+      expect(restoredOrder).toBeDefined();
+      expect(restoredOrder?.customerName).toBe('Abebe Bikila');
+      expect(restoredOrder?.total).toBe(4500);
+    } finally {
+      if (prevEnvOwnerPwd !== undefined) process.env.BELIKA_OWNER_PASSWORD = prevEnvOwnerPwd;
+      else delete process.env.BELIKA_OWNER_PASSWORD;
+      if (prevEnvOwnerEmail !== undefined) process.env.BELIKA_OWNER_EMAIL = prevEnvOwnerEmail;
+      else delete process.env.BELIKA_OWNER_EMAIL;
+      globalThis.fetch = prevFetch;
+      testCtx?.db.close();
+      fs.rmSync(testDir, { recursive: true, force: true });
+    }
+  });
 });
+
 

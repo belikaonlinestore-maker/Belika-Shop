@@ -943,18 +943,39 @@ export async function createApp(options: CreateAppOptions = {}) {
             origSaveBranches(st.branches);
           }
           if (Array.isArray(st?.accounts) && origUpsertAccount) {
+            let restoredAccounts = 0;
             for (const a of st.accounts) {
-              if (a?.id && !db.findAccountById(String(a.id))) {
-                origUpsertAccount(a);
+              if (!a?.id) continue;
+              try {
+                if (!db.findAccountById(String(a.id))) {
+                  origUpsertAccount(a);
+                  restoredAccounts += 1;
+                }
+              } catch (accErr) {
+                console.warn(
+                  `[cloud-backup] Could not restore account ${a.id} (${a.identifier}):`,
+                  accErr instanceof Error ? accErr.message : String(accErr)
+                );
               }
+            }
+            if (restoredAccounts > 0) {
+              console.log(`Restored ${restoredAccounts} accounts from Supabase backup`);
             }
           }
           if (Array.isArray(st?.orders)) {
             let restoredOrders = 0;
             for (const o of st.orders) {
-              if (o?.id && !db.getOrderById(String(o.id))) {
-                origUpsertOrder(o);
-                restoredOrders += 1;
+              if (!o?.id) continue;
+              try {
+                if (!db.getOrderById(String(o.id))) {
+                  origUpsertOrder(o);
+                  restoredOrders += 1;
+                }
+              } catch (ordErr) {
+                console.warn(
+                  `[cloud-backup] Could not restore order ${o.id}:`,
+                  ordErr instanceof Error ? ordErr.message : String(ordErr)
+                );
               }
             }
             if (restoredOrders > 0) console.log(`Restored ${restoredOrders} orders from Supabase backup`);

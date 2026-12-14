@@ -1363,8 +1363,44 @@ export class BelikaStoreDatabase {
   }
 
   upsertAccount(acc: StoredAccount) {
-    const cleanUsername = acc.username ? normalizeUsername(acc.username) || null : null;
-    const cleanTgUsername = acc.telegramUsername ? normalizeUsername(acc.telegramUsername) || null : null;
+    let targetAcc = acc;
+    let cleanUsername = targetAcc.username ? normalizeUsername(targetAcc.username) || null : null;
+    const cleanTgUsername = targetAcc.telegramUsername ? normalizeUsername(targetAcc.telegramUsername) || null : null;
+
+    // Resolve any conflicting account with the same unique identifier under a different ID
+    const existingByIdentifier = this.db
+      .prepare('SELECT id FROM accounts WHERE identifier = ? LIMIT 1')
+      .get(targetAcc.identifier) as { id: string } | undefined;
+
+    if (existingByIdentifier && existingByIdentifier.id !== targetAcc.id) {
+      const activeSessions = this.listActiveSessionsForAccount(existingByIdentifier.id);
+      const orderCount = Number(
+        (
+          this.db
+            .prepare('SELECT COUNT(1) as cnt FROM orders WHERE user_id = ?')
+            .get(existingByIdentifier.id) as { cnt?: number }
+        )?.cnt ?? 0
+      );
+
+      if (activeSessions.length === 0 && orderCount === 0) {
+        // Safe to remove the conflicting unreferenced placeholder account (e.g. freshly bootstrapped cold-start owner)
+        // so that the incoming persistent account can be inserted cleanly under targetAcc.id
+        this.deleteAccount(existingByIdentifier.id);
+      } else {
+        // Retain existing ID to preserve relational integrity across foreign keys & sessions
+        targetAcc = { ...targetAcc, id: existingByIdentifier.id };
+      }
+    }
+
+    if (cleanUsername) {
+      const existingByUsername = this.db
+        .prepare('SELECT id FROM accounts WHERE lower(username) = ? AND id != ? LIMIT 1')
+        .get(cleanUsername.toLowerCase(), targetAcc.id) as { id: string } | undefined;
+      if (existingByUsername) {
+        cleanUsername = null;
+      }
+    }
+
     this.db
       .prepare(
         `INSERT INTO accounts (id, name, identifier, username, phone, email, role, assigned_branch, department, job_title, avatar_url, email_verified, telegram_chat_id, telegram_username, must_change_pin, permissions_json, preferences_json, last_login_at, last_seen_at, active, salt, password_hash, expo_push_token, created_at)
@@ -1394,30 +1430,30 @@ export class BelikaStoreDatabase {
            expo_push_token = COALESCE(excluded.expo_push_token, accounts.expo_push_token)`,
       )
       .run(
-        acc.id,
-        acc.name,
-        acc.identifier,
+        targetAcc.id,
+        targetAcc.name,
+        targetAcc.identifier,
         cleanUsername,
-        acc.phone ?? null,
-        acc.email ?? null,
-        acc.role,
-        acc.assignedBranch,
-        acc.department ?? null,
-        acc.jobTitle ?? null,
-        acc.avatarUrl ?? null,
-        acc.emailVerified ? 1 : 0,
-        acc.telegramChatId ?? null,
+        targetAcc.phone ?? null,
+        targetAcc.email ?? null,
+        targetAcc.role,
+        targetAcc.assignedBranch,
+        targetAcc.department ?? null,
+        targetAcc.jobTitle ?? null,
+        targetAcc.avatarUrl ?? null,
+        targetAcc.emailVerified ? 1 : 0,
+        targetAcc.telegramChatId ?? null,
         cleanTgUsername,
-        acc.mustChangePin ? 1 : 0,
-        acc.permissions ? JSON.stringify(acc.permissions) : null,
-        acc.preferences ? JSON.stringify(acc.preferences) : null,
-        acc.lastLoginAt ?? null,
-        acc.lastSeenAt ?? null,
-        acc.active ? 1 : 0,
-        acc.salt,
-        acc.passwordHash,
-        acc.expoPushToken ?? null,
-        acc.createdAt,
+        targetAcc.mustChangePin ? 1 : 0,
+        targetAcc.permissions ? JSON.stringify(targetAcc.permissions) : null,
+        targetAcc.preferences ? JSON.stringify(targetAcc.preferences) : null,
+        targetAcc.lastLoginAt ?? null,
+        targetAcc.lastSeenAt ?? null,
+        targetAcc.active ? 1 : 0,
+        targetAcc.salt,
+        targetAcc.passwordHash,
+        targetAcc.expoPushToken ?? null,
+        targetAcc.createdAt,
       );
     this.checkpointWal();
   }

@@ -213,7 +213,7 @@ export function DiscoveryRailSection({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 truncate text-xs font-semibold text-[#24242C]">
+                <p className="mt-2 line-clamp-2 min-h-[2.35em] text-xs leading-snug font-semibold text-[#24242C]">
                   {isEn ? card.name : card.nameAm}
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-1">

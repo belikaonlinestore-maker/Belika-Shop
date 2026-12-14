@@ -664,7 +664,7 @@ export function AdminDashboardModule({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onChangeBranchFilter(branchBtn.id)}
-                      className={`min-h-[38px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors sm:px-3.5 ${
+                      className={`min-h-[40px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors sm:px-3.5 ${
                         active
                           ? 'bg-charcoal text-white'
                           : 'text-[#52525B] hover:bg-background hover:text-charcoal'
@@ -700,7 +700,7 @@ export function AdminDashboardModule({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setHubDateRange(rangeBtn.id)}
-                    className={`min-h-[36px] whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
+                    className={`min-h-[40px] whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
                       active
                         ? 'bg-accent text-charcoal'
                         : 'text-[#52525B] hover:bg-background hover:text-charcoal'
@@ -1036,7 +1036,7 @@ export function AdminDashboardModule({
                       lowStockOnly: true,
                     })
                   }
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong hover:text-accent-strong"
                 >
                   <span>{language === 'en' ? 'View all' : 'ሁሉንም'}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1105,7 +1105,7 @@ export function AdminDashboardModule({
                             `${item.product.name} (${item.size})`,
                           )
                         }
-                        className="inline-flex min-h-[32px] items-center gap-0.5 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-accent-strong"
+                        className="inline-flex min-h-[38px] items-center gap-0.5 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-accent-strong"
                       >
                         <Plus className="h-3 w-3" />
                         <span>5</span>
@@ -1239,7 +1239,7 @@ export function AdminDashboardModule({
                       <p className="text-xs font-semibold text-charcoal">
                         {language === 'en' ? 'All clear' : 'ሁሉም ንጹህ ነው'}
                       </p>
-                      <p className="truncate text-[11px] text-[#71717A]">
+                      <p className="text-[11px] leading-snug text-[#71717A]">
                         {language === 'en'
                           ? 'No pending approvals, transfers, disputes, or low stock.'
                           : 'ምንም የሚጠበቅ አፋጣኝ ስራ የለም።'}
