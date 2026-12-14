@@ -386,8 +386,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(savedIds.some((id) => id.startsWith('tg-women-'))).toBe(true);
   });
 
-  it('2. cleanly isolates Cloudflare R2 SigV4 uploads from Supabase REST and rejects mixed-provider credentials', async () => {
-    // 2a. Explicit Cloudflare R2 configuration
+  it('2. ignores unsupported R2 provider selection and keeps Supabase Storage uploads working', async () => {
     process.env.MEDIA_STORAGE_PROVIDER = 'r2';
     process.env.R2_ACCOUNT_ID = 'cf-acct-12345';
     process.env.R2_ACCESS_KEY_ID = 'r2-access-key';
@@ -395,31 +394,13 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     process.env.R2_BUCKET_NAME = 'belika-media';
     process.env.R2_PUBLIC_URL = 'https://cdn.belikashop.example';
 
-    const r2Store = new BelikaMediaStore(path.join(tempDir, 'uploads-r2'));
-    expect(r2Store.getStorageProvider()).toBe('r2');
-    expect(r2Store.isR2Enabled()).toBe(true);
+    const diskStore = new BelikaMediaStore(path.join(tempDir, 'uploads-disk-fallback'));
+    expect(diskStore.getStorageProvider()).toBe('disk');
+    const diskResult = await diskStore.storeDataUrl(TINY_PNG_DATA_URL);
+    expect(diskResult.ok).toBe(true);
+    if (diskResult.ok) expect(diskResult.storage).toBe('disk');
+    expect(fetchCalls.some((c) => c.url.includes('r2.cloudflarestorage.com'))).toBe(false);
 
-    const r2Result = await r2Store.storeDataUrl(TINY_PNG_DATA_URL);
-    expect(r2Result.ok).toBe(true);
-    if (r2Result.ok) {
-      expect(r2Result.storage).toBe('r2');
-      expect(r2Result.url.startsWith('https://cdn.belikashop.example/products/')).toBe(true);
-    }
-
-    const r2UploadCall = fetchCalls.find((c) => c.url.includes('r2.cloudflarestorage.com'));
-    expect(r2UploadCall).toBeDefined();
-    expect(r2UploadCall?.method).toBe('PUT');
-    expect(r2UploadCall?.headers.authorization).toContain('AWS4-HMAC-SHA256');
-    expect(r2UploadCall?.headers['x-amz-content-sha256']).toBeTruthy();
-    expect(r2UploadCall?.headers.apikey).toBeUndefined();
-
-    // 2b. Mismatched provider: MEDIA_STORAGE_PROVIDER=r2 with .supabase.co R2_PUBLIC_URL must NOT mix APIs
-    process.env.R2_PUBLIC_URL = 'https://wrongref.supabase.co';
-    const mixedStore = new BelikaMediaStore(path.join(tempDir, 'uploads-mixed'));
-    expect(mixedStore.getStorageProvider()).toBe('disk');
-    expect(mixedStore.isR2Enabled()).toBe(false);
-
-    // 2c. Explicit Supabase Storage REST configuration
     delete process.env.R2_ACCOUNT_ID;
     delete process.env.R2_ACCESS_KEY_ID;
     delete process.env.R2_SECRET_ACCESS_KEY;
@@ -443,6 +424,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(sbCall?.method).toBe('POST');
     expect(sbCall?.headers.authorization).toBe('Bearer sb-service-role-secret');
     expect(sbCall?.headers.apikey).toBe('sb-service-role-secret');
+    expect(fetchCalls.some((c) => c.url.includes('r2.cloudflarestorage.com'))).toBe(false);
   });
 
   it('3. authenticates Telegram publishing via session cookie + X-Requested-With after refresh and publishes multi-photo albums via sendMediaGroup', async () => {
@@ -826,7 +808,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(uploadRes.body.error).toContain('fetch failed');
   });
 
-  it('10. prevents Cloudflare R2 TLS handshake failure when R2_PUBLIC_URL/SUPABASE_URL is bare https://supabase.co and extracts authoritative ref from service_role JWT', async () => {
+  it('10. derives the Supabase project reference from the service-role JWT without an R2 provider', async () => {
     const fakeHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
     const fakePayload = Buffer.from(
       JSON.stringify({ iss: 'supabase', ref: 'realsbprojref1', role: 'service_role' }),
@@ -863,34 +845,6 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(sbRestUpload).toBeDefined();
     expect(sbRestUpload?.method).toBe('POST');
     expect(sbRestUpload?.headers.authorization).toBe(`Bearer ${fakeJwt}`);
-
-    // Also verify real Cloudflare R2 TLS alert 40 surfaces a clear actionable diagnostic
-    delete process.env.SUPABASE_URL;
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    process.env.MEDIA_STORAGE_PROVIDER = 'r2';
-    process.env.R2_ACCOUNT_ID = 'cf-bad-account';
-    process.env.R2_PUBLIC_URL = 'https://cdn.belikashop.example';
-
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (String(input).includes('r2.cloudflarestorage.com')) {
-        const tlsErr = new TypeError('fetch failed') as TypeError & { cause?: { code?: string; message?: string } };
-        tlsErr.cause = {
-          code: 'ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE',
-          message: 'SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:SSL alert number 40',
-        };
-        throw tlsErr;
-      }
-      return prevFetch(input as any, init);
-    }) as unknown as typeof globalThis.fetch;
-
-    const tlsFail = await store.storeDataUrl(TINY_PNG_DATA_URL);
-    expect(tlsFail.ok).toBe(false);
-    if (!tlsFail.ok) {
-      expect(tlsFail.remoteError).toBe(true);
-      expect(tlsFail.error).toContain('SSL alert number 40');
-      expect(tlsFail.error).toContain('R2_ACCOUNT_ID');
-    }
   });
 
   it('11. enforces Pre-Publish Completeness Gate blocking approval of products missing Price (ETB), Sizes, or Colors', async () => {
