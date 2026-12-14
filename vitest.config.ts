@@ -1,11 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  envDir: './tests/.no-env',
   test: {
-    include: ['tests/**/*.test.ts'],
-    exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
-    fileParallelism: false,
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    environment: 'node',
+    testTimeout: 30000,
+    hookTimeout: 30000,
   },
 });
