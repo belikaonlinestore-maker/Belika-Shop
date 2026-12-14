@@ -38,7 +38,7 @@ Configure secrets in your runtime environment (never commit `.env` files):
 - `GOOGLE_MAPS_API_KEY` — Google Maps Platform key (optional interactive map pin)
 - `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` — Optional Chapa online payments
 - `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` / `GMAIL_SMTP_USER` / `GMAIL_SMTP_APP_PASSWORD` — Optional notifications & email codes
-- `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_URL` — Supabase Storage S3 media storage (`eu-west-1` path-style S3 endpoint, recommended for persistent product photos across redeploys)
+- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_STORAGE_BUCKET` (`belika-media`) / `SUPABASE_BACKUP_BUCKET` (`belika-private`) — Supabase Storage S3 media storage (`eu-west-1` path-style S3 endpoint, recommended for persistent product photos across redeploys)
 - `BELIKA_BACKUP_KEY` — Optional 64-char hex AES-256-GCM key for encrypted database backups
 
 ---

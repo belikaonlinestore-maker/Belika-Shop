@@ -600,7 +600,7 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
         database: 'Node 22 Built-in SQLite WAL (Free, persistent local disk)',
         mediaStorage:
           mediaStore.getStorageProvider() === 'r2'
-            ? 'Cloudflare R2 Object Storage (10GB Free, Zero Egress)'
+            ? 'Supabase Storage (belika-media public + belika-private encrypted backups)'
             : mediaStore.getStorageProvider() === 'supabase'
               ? 'Supabase Storage Object Store'
               : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',

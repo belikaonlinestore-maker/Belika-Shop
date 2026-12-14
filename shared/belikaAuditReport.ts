@@ -344,7 +344,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       feature: 'Content-addressed media upload (R2 / Supabase Storage S3) & single-item product upsert',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
-      evidence: 'serverMedia.ts (auto S3 endpoint derivation, S3-vs-JWT isolation, HTTP 502 JSON error mapping, 5 MB cap + magic-byte checks), POST /api/admin/products/upsert, r2MediaConfigured=true.',
+      evidence: 'serverMedia.ts (auto S3 endpoint derivation, S3-vs-JWT isolation, HTTP 502 JSON error mapping, 5 MB cap + magic-byte checks), POST /api/admin/products/upsert, supabaseMediaConfigured=true.',
     },
     {
       id: 'fi-backups',

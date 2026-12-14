@@ -148,17 +148,18 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
   const explicitProvider =
     explicitProviderRaw === 'r2' || explicitProviderRaw === 'supabase' ? explicitProviderRaw : '';
 
-  const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
-  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || '').trim();
-  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
+  const accountId = (process.env.SUPABASE_PROJECT_REF || process.env.R2_ACCOUNT_ID || '').trim();
+  const accessKeyId = (process.env.SUPABASE_S3_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = (process.env.SUPABASE_S3_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '').trim();
   const r2Bucket = (process.env.R2_BUCKET || process.env.R2_BUCKET_NAME || '').trim();
-  const publicUrl = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-  const r2Endpoint = (process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '');
-  const r2Region = (process.env.R2_REGION || '').trim();
+  const publicUrl = (process.env.SUPABASE_PUBLIC_URL || process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  const r2Endpoint = (process.env.SUPABASE_S3_ENDPOINT || process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '');
+  const r2Region = (process.env.SUPABASE_STORAGE_REGION || process.env.R2_REGION || '').trim();
 
   const supabaseUrlEnv = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const supabaseServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const supabaseBucket = (process.env.SUPABASE_STORAGE_BUCKET || r2Bucket || '').trim();
+  const hasAnySupabaseSignal = Boolean(supabaseUrlEnv || supabaseServiceKey || process.env.SUPABASE_STORAGE_BUCKET || process.env.SUPABASE_PUBLIC_URL || accessKeyId);
+  const supabaseBucket = (process.env.SUPABASE_STORAGE_BUCKET || r2Bucket || (hasAnySupabaseSignal ? 'belika-media' : '')).trim();
 
   const r2PointsToSupabase = isSupabaseHostname(publicUrl) || isSupabaseHostname(r2Endpoint);
 
@@ -502,12 +503,22 @@ export class BelikaMediaStore {
     return resolveMediaStorageConfig()?.provider ?? 'disk';
   }
 
-  public isR2Enabled(): boolean {
+  public isSupabaseMediaEnabled(): boolean {
     return resolveMediaStorageConfig() !== null;
   }
 
-  public getR2PublicUrl(): string | null {
+  public getSupabasePublicUrl(): string | null {
     return resolveMediaStorageConfig()?.publicUrl ?? null;
+  }
+
+  /** @deprecated Use isSupabaseMediaEnabled() */
+  public isR2Enabled(): boolean {
+    return this.isSupabaseMediaEnabled();
+  }
+
+  /** @deprecated Use getSupabasePublicUrl() */
+  public getR2PublicUrl(): string | null {
+    return this.getSupabasePublicUrl();
   }
 
   public async storeDataUrl(

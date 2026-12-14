@@ -286,7 +286,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   };
   const supabaseBackupUrl = deriveSupabaseRestUrl();
   const supabaseBackupKey = deriveSupabaseBackupKey(supabaseBackupUrl);
-  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+  const supabaseBackupBucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
   let fullDbBackupKeyWarningShown = false;
   const hasBackupEncryptionKey = Boolean(
     process.env.BELIKA_BACKUP_KEY?.trim() ||
@@ -823,7 +823,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     void queueEncryptedFullDatabaseBackup('catalog-change');
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
-    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     if (!baseUrl || !secretKey || !bucket) return;
     if (catalogSyncInFlight) {
       catalogSyncPending = true;
@@ -863,7 +863,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   const syncStoreStateBackupToCloud = async () => {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
-    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     if (!baseUrl || !secretKey || !bucket) return;
     if (storeSyncInFlight) {
       storeSyncPending = true;
@@ -930,7 +930,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   if (hasNoLocalOrders || hasMinimalLocalAccounts) {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
-    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     if (baseUrl && secretKey && bucket) {
       try {
         const sr = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/store-state.json?t=${Date.now()}`, {
@@ -997,7 +997,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   if (!Array.isArray(db.getProducts())) {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
-    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || process.env.SUPABASE_STORAGE_BUCKET || process.env.R2_BUCKET || 'belika-media').trim().toLowerCase();
+    const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
     let restoredFromCloud = false;
     if (baseUrl && secretKey && bucket) {
@@ -1755,7 +1755,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       ),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
-      r2MediaConfigured: mediaStore.isR2Enabled(),
+      supabaseMediaConfigured: mediaStore.isSupabaseMediaEnabled(), r2MediaConfigured: mediaStore.isSupabaseMediaEnabled(),
       ownerConfigured: db.hasActiveOwner(),
       ownerEnvBootstrapConfigured: Boolean(
         (process.env.BELIKA_OWNER_PASSWORD || '').trim().length >= 6,
