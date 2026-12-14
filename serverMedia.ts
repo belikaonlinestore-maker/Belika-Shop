@@ -30,19 +30,9 @@ export function detectImageMagic(buf: Buffer): StoredImageFormat | null {
   return null;
 }
 
-export type MediaStorageProvider = 'r2' | 'supabase' | 'disk';
+export type MediaStorageProvider = 'supabase' | 'disk';
 
 type RemoteStorageConfig =
-  | {
-      provider: 'r2';
-      accountId: string;
-      accessKeyId: string;
-      secretAccessKey: string;
-      bucket: string;
-      publicUrl: string;
-      endpointBase: string;
-      region: string;
-    }
   | {
       provider: 'supabase';
       mode: 'rest';
@@ -110,7 +100,7 @@ function resolveSupabasePublicUrl(
   rawPublicUrl: string,
   projectUrl: string,
   bucket: string,
-  explicitProvider: '' | 'r2' | 'supabase',
+  explicitProvider: '' | 'supabase',
 ): string {
   const fallback = projectUrl ? `${projectUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}` : '';
   const trimmed = rawPublicUrl.trim().replace(/\/+$/, '');
@@ -145,8 +135,8 @@ function normalizeSupabaseProjectUrl(rawUrl: string): string {
 
 function resolveMediaStorageConfig(): RemoteStorageConfig | null {
   const explicitProviderRaw = (process.env.MEDIA_STORAGE_PROVIDER || '').trim().toLowerCase();
-  const explicitProvider =
-    explicitProviderRaw === 'r2' || explicitProviderRaw === 'supabase' ? explicitProviderRaw : '';
+  // Legacy R2_* names are retained only as aliases for Supabase Storage settings.
+  const explicitProvider = explicitProviderRaw === 'supabase' ? 'supabase' : '';
 
   const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
   const accessKeyId = (process.env.R2_ACCESS_KEY_ID || '').trim();
@@ -174,7 +164,7 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
       jwtProjectRef ||
       (r2PointsToSupabase || explicitProvider === 'supabase' ? extractSupabaseProjectRef(accountId) : '');
 
-    // 1. Supabase Storage S3 API (explicit R2_ENDPOINT OR 5-var .env.example S3 credentials without JWT key)
+    // 1. Supabase Storage S3 API (legacy R2_ENDPOINT / credential variable names remain supported)
     const hasExplicitS3Endpoint =
       Boolean(r2Endpoint) &&
       isSupabaseHostname(r2Endpoint) &&
@@ -218,8 +208,8 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
       (projectRef ? `https://${projectRef}.supabase.co` : '');
     if (!resolvedSupabaseUrl) return null;
 
-    // Never mix Cloudflare R2 secrets into Supabase REST calls; only allow R2_SECRET_ACCESS_KEY
-    // when R2_PUBLIC_URL or R2_ENDPOINT explicitly targets this Supabase URL and no S3 accessKeyId is paired.
+    // Legacy R2_SECRET_ACCESS_KEY is accepted as a Supabase JWT only when the legacy
+    // R2_PUBLIC_URL or R2_ENDPOINT explicitly targets Supabase and no S3 accessKeyId is paired.
     const serviceKey = supabaseServiceKey || (r2PointsToSupabase && !accessKeyId ? secretAccessKey : '');
     if (!serviceKey) return null;
 
@@ -235,52 +225,14 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
     };
   };
 
-  const tryR2 = (): RemoteStorageConfig | null => {
-    if (!accountId || !accessKeyId || !secretAccessKey || !r2Bucket || !publicUrl) {
-      return null;
-    }
-    if (!/^https:\/\//i.test(publicUrl) || !/^[a-z0-9-]+$/i.test(accountId)) {
-      return null;
-    }
-    // Reject mixed Supabase hostnames in R2 mode so R2 S3 requests never target Supabase with R2 credentials
-    if (r2PointsToSupabase) {
-      return null;
-    }
-    let endpointBase = `https://${accountId}.r2.cloudflarestorage.com`;
-    if (r2Endpoint) {
-      if (!/^https:\/\//i.test(r2Endpoint) || isSupabaseHostname(r2Endpoint)) {
-        return null;
-      }
-      endpointBase = r2Endpoint;
-    }
-    return {
-      provider: 'r2',
-      accountId,
-      accessKeyId,
-      secretAccessKey,
-      bucket: r2Bucket,
-      publicUrl,
-      endpointBase,
-      region: r2Region || 'auto',
-    };
-  };
-
-  if (explicitProvider === 'r2') {
-    return tryR2();
-  }
   if (explicitProvider === 'supabase') {
     return trySupabase();
   }
 
   // Auto-detection:
-  // If R2_PUBLIC_URL or R2_ENDPOINT explicitly points to Supabase, honor Supabase cleanly.
+  // Legacy R2_PUBLIC_URL / R2_ENDPOINT values that point to Supabase remain supported.
   if (r2PointsToSupabase) {
     return trySupabase();
-  }
-  // If Cloudflare R2 credentials + non-Supabase R2_PUBLIC_URL are configured, use real Cloudflare R2.
-  const r2 = tryR2();
-  if (r2) {
-    return r2;
   }
   // Otherwise, if dedicated SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are configured, use Supabase Storage.
   return trySupabase();
@@ -311,11 +263,7 @@ function formatFetchFailureMessage(err: unknown, providerLabel: string): string 
       ? [errObj.cause.code, errObj.cause.message].filter(Boolean).join(': ')
       : '';
   const detail = causeMsg ? `${baseMsg} (${causeMsg})` : baseMsg;
-  const tlsHint =
-    providerLabel === 'Cloudflare R2' && /HANDSHAKE_FAILURE|SSL alert number 40/i.test(detail)
-      ? ' — Verify R2_ACCOUNT_ID / R2_ENDPOINT matches your Cloudflare R2 account or Supabase Storage project URL.'
-      : '';
-  return `${providerLabel} storage request failed: ${detail}${tlsHint}`;
+  return `${providerLabel} storage request failed: ${detail}`;
 }
 
 class RemoteStorageError extends Error {
@@ -418,22 +366,6 @@ async function putObjectToRemoteStorage(
   contentType: string,
   cacheControl = 'public, max-age=31536000, immutable',
 ): Promise<string> {
-  if (cfg.provider === 'r2') {
-    return putObjectS3SigV4({
-      endpointBase: cfg.endpointBase,
-      bucket: cfg.bucket,
-      objectKey,
-      region: cfg.region,
-      accessKeyId: cfg.accessKeyId,
-      secretAccessKey: cfg.secretAccessKey,
-      body,
-      contentType,
-      cacheControl,
-      publicUrl: cfg.publicUrl,
-      providerLabel: 'Cloudflare R2',
-    });
-  }
-
   if (cfg.mode === 's3') {
     return putObjectS3SigV4({
       endpointBase: cfg.endpointBase,
