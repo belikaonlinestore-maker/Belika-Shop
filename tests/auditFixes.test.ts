@@ -38,6 +38,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     'SUPABASE_URL',
     'SUPABASE_SERVICE_ROLE_KEY',
     'SUPABASE_STORAGE_BUCKET',
+    'SUPABASE_BACKUP_BUCKET',
     'SUPABASE_STORAGE_REGION',
   ];
 
@@ -386,8 +387,8 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(savedIds.some((id) => id.startsWith('tg-women-'))).toBe(true);
   });
 
-  it('2. cleanly isolates Cloudflare R2 SigV4 uploads from Supabase REST and rejects mixed-provider credentials', async () => {
-    // 2a. Explicit Cloudflare R2 configuration
+  it('2. blocks removed Cloudflare R2 provider while preserving Supabase Storage REST uploads', async () => {
+    // 2a. Unsupported MEDIA_STORAGE_PROVIDER=r2 cannot activate Cloudflare R2
     process.env.MEDIA_STORAGE_PROVIDER = 'r2';
     process.env.R2_ACCOUNT_ID = 'cf-acct-12345';
     process.env.R2_ACCESS_KEY_ID = 'r2-access-key';
@@ -396,28 +397,9 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     process.env.R2_PUBLIC_URL = 'https://cdn.belikashop.example';
 
     const r2Store = new BelikaMediaStore(path.join(tempDir, 'uploads-r2'));
-    expect(r2Store.getStorageProvider()).toBe('r2');
-    expect(r2Store.isR2Enabled()).toBe(true);
-
-    const r2Result = await r2Store.storeDataUrl(TINY_PNG_DATA_URL);
-    expect(r2Result.ok).toBe(true);
-    if (r2Result.ok) {
-      expect(r2Result.storage).toBe('r2');
-      expect(r2Result.url.startsWith('https://cdn.belikashop.example/products/')).toBe(true);
-    }
-
-    const r2UploadCall = fetchCalls.find((c) => c.url.includes('r2.cloudflarestorage.com'));
-    expect(r2UploadCall).toBeDefined();
-    expect(r2UploadCall?.method).toBe('PUT');
-    expect(r2UploadCall?.headers.authorization).toContain('AWS4-HMAC-SHA256');
-    expect(r2UploadCall?.headers['x-amz-content-sha256']).toBeTruthy();
-    expect(r2UploadCall?.headers.apikey).toBeUndefined();
-
-    // 2b. Mismatched provider: MEDIA_STORAGE_PROVIDER=r2 with .supabase.co R2_PUBLIC_URL must NOT mix APIs
-    process.env.R2_PUBLIC_URL = 'https://wrongref.supabase.co';
-    const mixedStore = new BelikaMediaStore(path.join(tempDir, 'uploads-mixed'));
-    expect(mixedStore.getStorageProvider()).toBe('disk');
-    expect(mixedStore.isR2Enabled()).toBe(false);
+    expect(r2Store.getStorageProvider()).toBe('disk');
+    expect(r2Store.isR2Enabled()).toBe(false);
+    expect(fetchCalls.some((c) => c.url.includes('r2.cloudflarestorage.com'))).toBe(false);
 
     // 2c. Explicit Supabase Storage REST configuration
     delete process.env.R2_ACCOUNT_ID;
