@@ -599,11 +599,9 @@ export function registerStaffWorkspaceRoutes(ctx: ServerRouteContext): void {
       freeResources: {
         database: 'Node 22 Built-in SQLite WAL (Free, persistent local disk)',
         mediaStorage:
-          mediaStore.getStorageProvider() === 'r2'
-            ? 'Supabase Storage (belika-media public + belika-private encrypted backups)'
-            : mediaStore.getStorageProvider() === 'supabase'
-              ? 'Supabase Storage Object Store'
-              : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
+          mediaStore.getStorageProvider() === 'supabase'
+            ? 'Supabase Storage (belika-media public + belika-private encrypted backups & receipts)'
+            : 'Local /uploads Disk + Content-Addressed WebP (Free, Zero-Config)',
         aiProviders: getConfiguredAiSources(),
         emailConfigured: hasFreeEmailProviderConfigured(),
         pushNotifications: 'Expo Push API (Free unlimited push delivery)',
