@@ -30,19 +30,10 @@ export function detectImageMagic(buf: Buffer): StoredImageFormat | null {
   return null;
 }
 
-export type MediaStorageProvider = 'r2' | 'supabase' | 'disk';
+export type MediaStorageProvider = 'supabase' | 'disk';
 
 type RemoteStorageConfig =
-  | {
-      provider: 'r2';
-      accountId: string;
-      accessKeyId: string;
-      secretAccessKey: string;
-      bucket: string;
-      publicUrl: string;
-      endpointBase: string;
-      region: string;
-    }
+
   | {
       provider: 'supabase';
       mode: 'rest';
@@ -247,57 +238,21 @@ function resolveMediaStorageConfig(): RemoteStorageConfig | null {
     };
   };
 
-  const tryR2 = (): RemoteStorageConfig | null => {
-    if (!accountId || !accessKeyId || !secretAccessKey || !r2Bucket || !publicUrl) {
-      return null;
-    }
-    if (!/^https:\/\//i.test(publicUrl) || !/^[a-z0-9-]+$/i.test(accountId)) {
-      return null;
-    }
-    // Reject mixed Supabase hostnames in R2 mode so R2 S3 requests never target Supabase with R2 credentials
-    if (r2PointsToSupabase) {
-      return null;
-    }
-    let endpointBase = `https://${accountId}.r2.cloudflarestorage.com`;
-    if (r2Endpoint) {
-      if (!/^https:\/\//i.test(r2Endpoint) || isSupabaseHostname(r2Endpoint)) {
-        return null;
-      }
-      endpointBase = r2Endpoint;
-    }
-    return {
-      provider: 'r2',
-      accountId,
-      accessKeyId,
-      secretAccessKey,
-      bucket: r2Bucket,
-      publicUrl,
-      endpointBase,
-      region: r2Region || 'auto',
-    };
-  };
-
   if (explicitProvider === 'r2') {
-    return tryR2();
+    return null;
   }
-  if (explicitProvider === 'supabase') {
-    return trySupabase();
-  }
-
-  // Auto-detection:
-  // If R2_PUBLIC_URL or R2_ENDPOINT explicitly points to Supabase, honor Supabase cleanly.
-  if (r2PointsToSupabase) {
-    return trySupabase();
-  }
-  // If Cloudflare R2 credentials + non-Supabase R2_PUBLIC_URL are configured, use real Cloudflare R2.
-  const r2 = tryR2();
-  if (r2) {
-    return r2;
-  }
-  // Otherwise, if dedicated SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are configured, use Supabase Storage.
   return trySupabase();
 }
 
+function resolvePrivateReceiptStorageConfig(): RemoteStorageConfig | null {
+  const baseCfg = resolveMediaStorageConfig();
+  if (!baseCfg) return null;
+  const privateBucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim() || 'belika-private';
+  if (baseCfg.mode === 'rest') {
+    return { ...baseCfg, bucket: privateBucket, publicUrl: `${baseCfg.supabaseUrl}/storage/v1/object/authenticated/${encodeURIComponent(privateBucket)}` };
+  }
+  return { ...baseCfg, bucket: privateBucket, publicUrl: `${baseCfg.endpointBase}/${encodeURIComponent(privateBucket)}` };
+}
 function hmacSha256(key: Buffer | string, data: string): Buffer {
   return crypto.createHmac('sha256', key).update(data, 'utf8').digest();
 }
@@ -430,21 +385,6 @@ async function putObjectToRemoteStorage(
   contentType: string,
   cacheControl = 'public, max-age=31536000, immutable',
 ): Promise<string> {
-  if (cfg.provider === 'r2') {
-    return putObjectS3SigV4({
-      endpointBase: cfg.endpointBase,
-      bucket: cfg.bucket,
-      objectKey,
-      region: cfg.region,
-      accessKeyId: cfg.accessKeyId,
-      secretAccessKey: cfg.secretAccessKey,
-      body,
-      contentType,
-      cacheControl,
-      publicUrl: cfg.publicUrl,
-      providerLabel: 'Cloudflare R2',
-    });
-  }
 
   if (cfg.mode === 's3') {
     return putObjectS3SigV4({
@@ -626,21 +566,15 @@ export class BelikaMediaStore {
     const hash = sha256Hex(buffer);
     const fileName = `${hash}.${detected.ext}`;
 
-    const storageCfg = resolveMediaStorageConfig();
-    if (storageCfg) {
+    const privateCfg = resolvePrivateReceiptStorageConfig();
+    if (privateCfg) {
       const objectKey = `receipts/${fileName}`;
       try {
-        const url = await putObjectToRemoteStorage(
-          storageCfg,
-          objectKey,
-          buffer,
-          detected.mime,
-          'private, no-store, max-age=0',
-        );
-        return { ok: true, url, storage: storageCfg.provider, bytes: buffer.length };
+        await putObjectToRemoteStorage(privateCfg, objectKey, buffer, detected.mime, 'private, no-store, max-age=0');
+        return { ok: true, url: `/uploads/receipts/${fileName}`, storage: privateCfg.provider, bytes: buffer.length };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Remote receipt upload failed.';
-        console.warn('[media] Receipt upload failed:', msg);
+        const msg = err instanceof Error ? err.message : 'Private receipt upload failed.';
+        console.warn('[media] Private receipt upload failed:', msg);
         return { ok: false, error: msg, remoteError: true };
       }
     }
@@ -733,8 +667,24 @@ export class BelikaMediaStore {
       return trimmed;
     }
   }
+
+  public async readPrivateReceipt(fileName: string): Promise<Buffer | null> {
+    if (!/^[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(fileName)) return null;
+    const localPath = path.resolve(this.receiptsDir, fileName);
+    if (localPath.startsWith(this.receiptsDir + path.sep) && fs.existsSync(localPath) && fs.statSync(localPath).isFile()) {
+      return fs.promises.readFile(localPath);
+    }
+    const privateCfg = resolvePrivateReceiptStorageConfig();
+    if (!privateCfg || privateCfg.mode !== 'rest') return null;
+    const endpoint = `${privateCfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(privateCfg.bucket)}/receipts/${encodeURIComponent(fileName)}`;
+    try {
+      const res = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${privateCfg.serviceKey}`, apikey: privateCfg.serviceKey },
+        signal: AbortSignal.timeout(15_000),
+      });
+      return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    } catch {
+      return null;
+    }
+  }
 }
-
-
-
-

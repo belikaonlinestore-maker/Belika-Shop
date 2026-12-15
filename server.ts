@@ -5843,7 +5843,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       immutable: false,
     }),
   );
-  app.use('/uploads/receipts', (req, res) => {
+  app.use('/uploads/receipts', async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.status(405).json({ error: 'Method not allowed.' });
       return;
@@ -5880,12 +5880,8 @@ export async function createApp(options: CreateAppOptions = {}) {
         return;
       }
     }
-    const targetPath = path.resolve(mediaStore.receiptsDir, cleanRel);
-    if (!targetPath.startsWith(mediaStore.receiptsDir + path.sep)) {
-      res.status(400).json({ error: 'Invalid receipt path.' });
-      return;
-    }
-    if (!fs.existsSync(targetPath) || !fs.statSync(targetPath).isFile()) {
+    const receiptBuf = await mediaStore.readPrivateReceipt(cleanRel);
+    if (!receiptBuf) {
       res.status(404).json({ error: 'Payment receipt not found.' });
       return;
     }
@@ -5899,7 +5895,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(targetPath);
+    res.send(receiptBuf);
   });
 
   app.use(
