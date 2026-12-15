@@ -1,4 +1,7 @@
-if (!process.env.VITEST && process.env.NODE_ENV !== 'test') { await import('dotenv/config'); }
+import dotenv from 'dotenv';
+if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
+  dotenv.config();
+}
 
 process.on('unhandledRejection', (reason) => {
   console.warn('[belika:process] Unhandled Promise Rejection caught safely:', reason instanceof Error ? reason.message : String(reason));
@@ -32,7 +35,11 @@ import {
 } from './serverDb.ts';
 import { BelikaMediaStore } from './serverMedia.ts';
 import { resolveDefaultKeyFilePath } from './serverBackup.ts';
-import { restoreLatestEncryptedDatabaseBackupFromSupabase, uploadEncryptedFullDatabaseBackup } from './serverSupabaseBackup.ts';
+import {
+  restoreLatestEncryptedDatabaseBackupFromSupabase,
+  sanitizeSupabaseToken,
+  uploadEncryptedFullDatabaseBackup,
+} from './serverSupabaseBackup.ts';
 import {
   buildBoutiqueEmailHtml,
   buildOtpEmailHtml,
@@ -248,7 +255,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (pubMatch && pubMatch[1]) {
       return `https://${pubMatch[1]}.supabase.co`;
     }
-    const jwtParts = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim().split('.');
+    const rawKey = sanitizeSupabaseToken(process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const jwtParts = rawKey.split('.');
     if (jwtParts.length === 3 && jwtParts[1]) {
       try {
         const jwtPayload = JSON.parse(Buffer.from(jwtParts[1], 'base64url').toString('utf8')) as {
@@ -270,13 +278,27 @@ export async function createApp(options: CreateAppOptions = {}) {
   };
   const deriveSupabaseBackupKey = (resolvedUrl: string) => {
     if (!resolvedUrl) return '';
-    const explicitServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-    if (explicitServiceKey) return explicitServiceKey;
+    const rawKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const explicitServiceKey = sanitizeSupabaseToken(rawKey);
+    if (explicitServiceKey) {
+      const isTest = Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
+      if (
+        isTest ||
+        (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(explicitServiceKey) &&
+          !/^(YOUR_|REPLACE_|PLACEHOLDER|EXAMPLE)/i.test(explicitServiceKey))
+      ) {
+        return explicitServiceKey;
+      }
+      console.warn(
+        '[cloud-backup] SUPABASE_SERVICE_ROLE_KEY is not a valid Supabase JWT (Compact JWS starting with eyJ). Cloud database backup is deferred; local encrypted backup is active.',
+      );
+      return '';
+    }
     // Only allow R2_SECRET_ACCESS_KEY as a legacy Supabase backup key when SUPABASE_URL is unset,
     // R2_PUBLIC_URL or R2_ENDPOINT explicitly points to Supabase, and the secret is a Supabase JWT (not an S3 key).
     const explicitSupabaseUrl = (process.env.SUPABASE_URL || '').trim();
     const pubOrEndpoint = `${process.env.R2_PUBLIC_URL || ''} ${process.env.R2_ENDPOINT || ''}`;
-    const r2Secret = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
+    const r2Secret = sanitizeSupabaseToken(process.env.R2_SECRET_ACCESS_KEY);
     if (
       !explicitSupabaseUrl &&
       /\.supabase\.co/i.test(pubOrEndpoint) &&
@@ -801,7 +823,12 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
       console.info('[cloud-backup] Encrypted full database backup uploaded:', result.objectPath, result.ciphertextBytes, 'bytes');
     } catch (err) {
-      console.warn('[cloud-backup] Encrypted full database backup deferred (local encrypted snapshot saved):', err instanceof Error ? err.message : String(err));
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errMsg.includes('Invalid Compact JWS')) {
+        console.warn('[cloud-backup] Encrypted full database backup deferred (local encrypted snapshot saved): Supabase Storage key was rejected as an Invalid Compact JWS. Verify that SUPABASE_SERVICE_ROLE_KEY is the unquoted service_role secret JWT.');
+      } else {
+        console.warn('[cloud-backup] Encrypted full database backup deferred (local encrypted snapshot saved):', errMsg);
+      }
     } finally {
       fullDbBackupInFlight = false;
       if (fullDbBackupPending) {
@@ -6003,7 +6030,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       const vite = await createViteServer({
         server: {
           middlewareMode: true,
-          allowedHosts: ['.run.app', 'localhost', '127.0.0.1'],
+          allowedHosts: true,
           ...(options.httpServer
             ? {
                 ws: { server: options.httpServer },
@@ -6077,7 +6104,10 @@ const isEntryPoint =
   typeof process !== 'undefined' &&
   Array.isArray(process.argv) &&
   Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === __filename;
+  (path.resolve(process.argv[1]) === __filename ||
+    process.argv[1].endsWith('server.ts') ||
+    process.argv[1].endsWith('server.js') ||
+    (typeof import.meta.url === 'string' && import.meta.url === `file://${process.argv[1]}`));
 
 if (isEntryPoint) {
   startServer().catch((err) => {

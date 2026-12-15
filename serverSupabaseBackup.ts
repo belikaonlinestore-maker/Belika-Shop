@@ -83,6 +83,23 @@ function normalizeSupabaseBaseUrl(rawUrl: string): string {
   return trimmed;
 }
 
+export function sanitizeSupabaseToken(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let token = raw.trim();
+  if (!token) return '';
+  if (
+    (token.startsWith('"') && token.endsWith('"')) ||
+    (token.startsWith("'") && token.endsWith("'")) ||
+    (token.startsWith('`') && token.endsWith('`'))
+  ) {
+    token = token.slice(1, -1).trim();
+  }
+  if (/^bearer\s+/i.test(token)) {
+    token = token.replace(/^bearer\s+/i, '').trim();
+  }
+  return token;
+}
+
 function normalizePrefix(rawPrefix?: string): string {
   return (rawPrefix ?? DEFAULT_BACKUP_PREFIX).trim().replace(/^\/+|\/+$/g, '') || DEFAULT_BACKUP_PREFIX;
 }
@@ -160,14 +177,15 @@ async function uploadStorageObject(params: {
   const doFetch = params.fetchImpl ?? fetch;
   const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}/${encodeStoragePath(params.objectPath)}`;
   const payload = typeof params.body === 'string' ? Buffer.from(params.body, 'utf8') : new Uint8Array(params.body);
+  const cleanKey = sanitizeSupabaseToken(params.serviceRoleKey);
   let res: Response;
   try {
     res = await doFetch(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(25_000),
       headers: {
-        Authorization: `Bearer ${params.serviceRoleKey}`,
-        apikey: params.serviceRoleKey,
+        Authorization: `Bearer ${cleanKey}`,
+        apikey: cleanKey,
         'Content-Type': params.contentType,
         'x-upsert': 'true',
       },
@@ -194,12 +212,13 @@ async function listRemoteBackupNames(params: {
 }): Promise<string[]> {
   const doFetch = params.fetchImpl ?? fetch;
   const endpoint = `${params.baseUrl}/storage/v1/object/list/${encodeURIComponent(params.bucket)}`;
+  const cleanKey = sanitizeSupabaseToken(params.serviceRoleKey);
   const res = await doFetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(12_000),
     headers: {
-      Authorization: `Bearer ${params.serviceRoleKey}`,
-      apikey: params.serviceRoleKey,
+      Authorization: `Bearer ${cleanKey}`,
+      apikey: cleanKey,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -250,12 +269,13 @@ async function pruneRemoteBackupsBestEffort(params: {
       prefixes.push(`${params.prefix}/${fileName}.meta.json`);
     }
     const endpoint = `${params.baseUrl}/storage/v1/object/${encodeURIComponent(params.bucket)}`;
+    const cleanKey = sanitizeSupabaseToken(params.serviceRoleKey);
     await doFetch(endpoint, {
       method: 'DELETE',
       signal: AbortSignal.timeout(12_000),
       headers: {
-        Authorization: `Bearer ${params.serviceRoleKey}`,
-        apikey: params.serviceRoleKey,
+        Authorization: `Bearer ${cleanKey}`,
+        apikey: cleanKey,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ prefixes }),
@@ -270,8 +290,8 @@ export async function uploadEncryptedFullDatabaseBackup(
 ): Promise<UploadEncryptedSupabaseBackupResult> {
   const env = options.env ?? process.env;
   const baseUrl = normalizeSupabaseBaseUrl(options.supabaseUrl);
-  const serviceRoleKey = options.serviceRoleKey.trim();
-  const bucket = (options.bucket || 'belika-private').trim().toLowerCase();
+  const serviceRoleKey = sanitizeSupabaseToken(options.serviceRoleKey);
+  const bucket = (options.bucket || env.SUPABASE_BACKUP_BUCKET || 'belika-media').trim().toLowerCase();
   if (!serviceRoleKey) {
     throw new Error('Supabase serviceRoleKey is required to upload encrypted database backup.');
   }
@@ -371,13 +391,13 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   }
 
   const rawUrl = options.supabaseUrl?.trim() || '';
-  const serviceRoleKey = options.serviceRoleKey?.trim() || '';
+  const serviceRoleKey = sanitizeSupabaseToken(options.serviceRoleKey);
   if (!rawUrl || !serviceRoleKey) {
     return { restored: false, reason: 'missing-config' };
   }
 
   const baseUrl = normalizeSupabaseBaseUrl(rawUrl);
-  const bucket = (options.bucket || 'belika-private').trim().toLowerCase();
+  const bucket = (options.bucket || env.SUPABASE_BACKUP_BUCKET || 'belika-media').trim().toLowerCase();
   const prefix = normalizePrefix(options.prefix);
 
   const doFetch = options.fetchImpl ?? fetch;

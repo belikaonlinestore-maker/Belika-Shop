@@ -1,4 +1,4 @@
-﻿import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
+import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
 import { colorSwatchHex, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
@@ -67,6 +67,73 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       }
 
       if (!response.ok || (data.status && data.status !== 'OK' && data.status !== 'ZERO_RESULTS')) {
+        if (data.status === 'REQUEST_DENIED' || response.status === 403) {
+          try {
+            const nearbyRes = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': mapsKey,
+                'X-Goog-FieldMask':
+                  'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.addressComponents',
+                'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+              },
+              body: JSON.stringify({
+                languageCode: lang,
+                regionCode: 'et',
+                maxResultCount: 1,
+                locationRestriction: {
+                  circle: {
+                    center: { latitude: lat, longitude: lng },
+                    radius: 350.0,
+                  },
+                },
+              }),
+              signal: AbortSignal.timeout(8_000),
+            });
+            const nearbyData = (await nearbyRes.json().catch(() => ({}))) as {
+              places?: Array<{
+                id?: string;
+                displayName?: { text?: string };
+                formattedAddress?: string;
+                shortFormattedAddress?: string;
+                addressComponents?: Array<{ longText?: string; shortText?: string; types?: string[] }>;
+              }>;
+              error?: { status?: string };
+            };
+            if (nearbyRes.status === 429 || nearbyData.error?.status === 'RESOURCE_EXHAUSTED') {
+              res.status(429).json({
+                error: 'Google Maps Places quota exceeded. Please try again shortly.',
+                quotaExceeded: true,
+              });
+              return;
+            }
+            const place = nearbyData.places?.[0];
+            if (nearbyRes.ok && place) {
+              const comps = place.addressComponents ?? [];
+              const findComp = (types: string[]) => {
+                const hit = comps.find((comp) => types.some((t) => comp.types?.includes(t)));
+                return hit?.longText ?? hit?.shortText ?? '';
+              };
+              res.json({
+                formattedAddress:
+                  place.formattedAddress ||
+                  place.shortFormattedAddress ||
+                  place.displayName?.text ||
+                  `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                neighborhood:
+                  findComp(['neighborhood', 'sublocality_level_2', 'route']) ||
+                  place.displayName?.text ||
+                  '',
+                subcity: findComp(['sublocality_level_1', 'administrative_area_level_2', 'locality']),
+                placeId: place.id ?? '',
+              });
+              return;
+            }
+          } catch {
+            // Fall through to 502 error if Places Nearby fallback also fails
+          }
+        }
         res.status(502).json({
           error: `Geocoding failed with status: ${data.status ?? response.status}`,
         });
@@ -205,7 +272,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
 
       res.json({ predictions, status: 'OK' });
     } catch {
-      res.json({ predictions: [] });
+      res.status(502).json({ predictions: [], error: 'LOOKUP_UNAVAILABLE' });
     }
   });
 
@@ -368,7 +435,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
         : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
 
     const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
-You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} â€” do not skip any photo.
+You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
 ${categoryHint}
 ${note ? `Merchant note: ${note}` : ''}
 ${singleProductMode
@@ -391,7 +458,7 @@ ${singleProductMode
 4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
 5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, one-size status, or ETB price from a photo. Leave uncertain optional fields empty so staff confirm them.
 6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (in clear professional English) AND "descriptionAm" (fluent, natural Amharic description describing the garment style, material appearance, collar/sleeves, and styling). Never leave "descriptionAm" empty.
-7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") â€” NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
+7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.`;
 
@@ -547,7 +614,7 @@ ${singleProductMode
           );
           normalizedGroups.push({
             photoIndices: [idx],
-            name: String(data.name ?? `AI draft photo ${idx + 1} â€” needs review`).trim(),
+            name: String(data.name ?? `AI draft photo ${idx + 1} — needs review`).trim(),
             nameAm: String(data.nameAm ?? '').trim(),
             brand: String(data.brand ?? '').trim(),
             department: normalizeBranchDepartment(data.department),
@@ -621,7 +688,7 @@ ${singleProductMode
     if (!polished.ok) {
       res.status(polished.status).json({
         error: polished.error,
-        ...('quotaExceeded' in polished && 'quotaExceeded' in polished && polished.quotaExceeded ? { quotaExceeded: true } : {}),
+        ...(polished.quotaExceeded ? { quotaExceeded: true } : {}),
       });
       return;
     }
@@ -724,5 +791,3 @@ ${JSON.stringify(catalog)}`;
   });
 
 }
-
-

@@ -8,12 +8,14 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  RefreshCw,
   Search,
   ShoppingBag,
   ShieldCheck,
   Store,
   Tag,
   Truck,
+  X,
 } from 'lucide-react';
 import {
   AuthUser,
@@ -209,20 +211,42 @@ export function CheckoutView({
   const [checkoutStep, setCheckoutStep] = useState<1 | 2>(1);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showInternational, setShowInternational] = useState(false);
+  const KNOWN_ADDIS_COORDS: Record<string, DeliveryCoordinates> = {
+    jemo: { lat: 8.9485, lng: 38.7052 },
+    'moon star': { lat: 8.9942, lng: 38.7865 },
+    bole: { lat: 8.9974, lng: 38.7868 },
+    cmc: { lat: 9.0254, lng: 38.8421 },
+    ayat: { lat: 9.0321, lng: 38.8685 },
+    kazanchis: { lat: 9.0175, lng: 38.7681 },
+    megenagna: { lat: 9.0205, lng: 38.8022 },
+    sarbet: { lat: 8.9962, lng: 38.7385 },
+    piazza: { lat: 9.0331, lng: 38.7501 },
+    gerji: { lat: 9.0012, lng: 38.8125 },
+    summit: { lat: 9.0185, lng: 38.8552 },
+    lebu: { lat: 8.9565, lng: 38.7215 },
+  };
+  const lookupPresetCoords = (label: string): DeliveryCoordinates | undefined => {
+    const key = label.trim().toLowerCase();
+    for (const [k, coords] of Object.entries(KNOWN_ADDIS_COORDS)) {
+      if (key.includes(k)) return coords;
+    }
+    return undefined;
+  };
   const areaRatesObj = activeBranchInfo.deliveryPricing?.areaRates || {};
   const ADDIS_PRESETS = Object.keys(areaRatesObj).length > 0
     ? Object.keys(areaRatesObj).map((areaKey) => ({
         label: areaKey,
         subcity: 'Addis Ababa',
         address: `${areaKey}, Addis Ababa`,
+        coords: lookupPresetCoords(areaKey),
       }))
     : [
-        { label: 'Jemo', subcity: 'Nifas Silk-Lafto', address: 'Jemo Condominium, Addis Ababa' },
-        { label: 'Moon Star', subcity: 'Bole', address: 'Moon Star Area, Bole, Addis Ababa' },
-        { label: 'Bole', subcity: 'Bole', address: 'Bole Medhanealem, Addis Ababa' },
-        { label: 'CMC', subcity: 'Yeka', address: 'CMC Residential Area, Addis Ababa' },
-        { label: 'Ayat', subcity: 'Yeka', address: 'Ayat Condominium, Addis Ababa' },
-        { label: 'Kazanchis', subcity: 'Kirkos', address: 'Kazanchis, Addis Ababa' },
+        { label: 'Jemo', subcity: 'Nifas Silk-Lafto', address: 'Jemo Condominium, Addis Ababa', coords: KNOWN_ADDIS_COORDS.jemo },
+        { label: 'Moon Star', subcity: 'Bole', address: 'Moon Star Area, Bole, Addis Ababa', coords: KNOWN_ADDIS_COORDS['moon star'] },
+        { label: 'Bole', subcity: 'Bole', address: 'Bole Medhanealem, Addis Ababa', coords: KNOWN_ADDIS_COORDS.bole },
+        { label: 'CMC', subcity: 'Yeka', address: 'CMC Residential Area, Addis Ababa', coords: KNOWN_ADDIS_COORDS.cmc },
+        { label: 'Ayat', subcity: 'Yeka', address: 'Ayat Condominium, Addis Ababa', coords: KNOWN_ADDIS_COORDS.ayat },
+        { label: 'Kazanchis', subcity: 'Kirkos', address: 'Kazanchis, Addis Ababa', coords: KNOWN_ADDIS_COORDS.kazanchis },
       ];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [initializingChapa, setInitializingChapa] = useState(false);
@@ -238,24 +262,28 @@ export function CheckoutView({
   } | null>(null);
   const [verifyErrorMsg, setVerifyErrorMsg] = useState<string | null>(null);
 
-  // Hidden-Map Location Search and Confirmation State
+  // Delivery Location Search, Autocomplete & Interactive Map State
   const [locationSearchInput, setLocationSearchInput] = useState('');
   const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [suggestions, setSuggestions] = useState<
-    Array<{ description: string; placeId?: string; mainText?: string; secondaryText?: string }>
+    Array<{ description: string; placeId?: string; mainText?: string; secondaryText?: string; coords?: DeliveryCoordinates }>
   >([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const [placesRetryCount, setPlacesRetryCount] = useState(0);
   const [confirmedLocationInfo, setConfirmedLocationInfo] = useState<{
     area: string;
     fee: number;
     isExact: boolean;
   } | null>(null);
-  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(true);
   const [isBagSummaryExpanded, setIsBagSummaryExpanded] = useState(false);
   const placesSessionTokenRef = useRef<string>('');
   const lastAutocompleteKeyRef = useRef<string>('');
   const haltedAutocompleteKeyRef = useRef<string | null>(null);
+  const skipNextAutoSearchRef = useRef<boolean>(false);
+  const locationSearchContainerRef = useRef<HTMLDivElement>(null);
 
   const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
   const deliveryDetail = calculateDeliveryFeeDetail({
@@ -293,15 +321,34 @@ export function CheckoutView({
   }, [activePaymentMethods, paymentMethod, onSetPaymentMethod]);
 
   useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        locationSearchContainerRef.current &&
+        !locationSearchContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    if (skipNextAutoSearchRef.current) {
+      skipNextAutoSearchRef.current = false;
+      return;
+    }
+
     const q = locationSearchInput.trim();
     if (q.length < 2) {
       setSuggestions([]);
+      setPlacesError(null);
       placesSessionTokenRef.current = '';
       lastAutocompleteKeyRef.current = '';
       return;
     }
 
-    const requestKey = `${language}:${q.toLowerCase()}`;
+    const requestKey = `${language}:${q.toLowerCase()}:${placesRetryCount}`;
     if (haltedAutocompleteKeyRef.current === requestKey || lastAutocompleteKeyRef.current === requestKey) {
       return;
     }
@@ -317,6 +364,22 @@ export function CheckoutView({
       const token = placesSessionTokenRef.current;
       lastAutocompleteKeyRef.current = requestKey;
       setIsSearchingPlaces(true);
+      setPlacesError(null);
+
+      const qLower = q.toLowerCase();
+      const localMatches = ADDIS_PRESETS.filter(
+        (p) =>
+          p.label.toLowerCase().includes(qLower) ||
+          p.subcity.toLowerCase().includes(qLower) ||
+          p.address.toLowerCase().includes(qLower),
+      ).map((p) => ({
+        description: p.address,
+        placeId: undefined,
+        mainText: p.label,
+        secondaryText: `${p.subcity}, Addis Ababa`,
+        coords: p.coords,
+      }));
+
       try {
         const params = new URLSearchParams({
           input: q,
@@ -336,11 +399,27 @@ export function CheckoutView({
           haltedAutocompleteKeyRef.current = requestKey;
         }
         if (cancelled) return;
+
+        if (!res.ok) {
+          setSuggestions(localMatches.slice(0, 6));
+          setPlacesError(
+            res.status === 429 || data?.quotaExceeded
+              ? language === 'en'
+                ? 'Google Maps quota reached. Pick an area preset or tap the map below.'
+                : 'የGoogle Maps ኮታ ሞልቷል። ከታች ሰፈር ይምረጡ ወይም ካርታውን ይንኩ።'
+              : language === 'en'
+                ? 'Place search could not complete.'
+                : 'የቦታ ፍለጋው አልተሳካም።',
+          );
+          return;
+        }
+
         const apiPredictions: Array<{
           description: string;
           placeId?: string;
           mainText?: string;
           secondaryText?: string;
+          coords?: DeliveryCoordinates;
         }> = Array.isArray(data?.predictions)
           ? data.predictions.map((p) => ({
               description: String(p.description ?? ''),
@@ -349,19 +428,6 @@ export function CheckoutView({
               secondaryText: String(p.structured_formatting?.secondary_text ?? ''),
             }))
           : [];
-
-        const qLower = q.toLowerCase();
-        const localMatches = ADDIS_PRESETS.filter(
-          (p) =>
-            p.label.toLowerCase().includes(qLower) ||
-            p.subcity.toLowerCase().includes(qLower) ||
-            p.address.toLowerCase().includes(qLower),
-        ).map((p) => ({
-          description: p.address,
-          placeId: undefined,
-          mainText: p.label,
-          secondaryText: `${p.subcity}, Addis Ababa`,
-        }));
 
         const combined = [...apiPredictions, ...localMatches];
         const unique = combined.filter(
@@ -373,7 +439,14 @@ export function CheckoutView({
         );
         setSuggestions(unique.slice(0, 6));
       } catch {
-        if (!cancelled) setSuggestions([]);
+        if (!cancelled) {
+          setSuggestions(localMatches.slice(0, 6));
+          setPlacesError(
+            language === 'en'
+              ? 'Place search could not complete.'
+              : 'የቦታ ፍለጋው አልተሳካም።',
+          );
+        }
       } finally {
         if (!cancelled) setIsSearchingPlaces(false);
       }
@@ -383,20 +456,30 @@ export function CheckoutView({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [locationSearchInput, language]);
+  }, [locationSearchInput, language, placesRetryCount]);
+
+  const handleRetryPlacesSearch = () => {
+    haltedAutocompleteKeyRef.current = null;
+    lastAutocompleteKeyRef.current = '';
+    setPlacesError(null);
+    setPlacesRetryCount((c) => c + 1);
+  };
 
   const handleSelectSuggestion = async (item: {
     description: string;
     placeId?: string;
     mainText?: string;
     secondaryText?: string;
+    coords?: DeliveryCoordinates;
   }) => {
     setShowSuggestions(false);
+    skipNextAutoSearchRef.current = true;
     setLocationSearchInput(item.mainText || item.description);
+    setPlacesError(null);
     const activeToken = placesSessionTokenRef.current;
     placesSessionTokenRef.current = '';
 
-    let coords: DeliveryCoordinates | undefined;
+    let coords: DeliveryCoordinates | undefined = item.coords;
     let formattedAddr = item.description;
     let subcityGuess = '';
 
@@ -489,18 +572,92 @@ export function CheckoutView({
     });
   };
 
-  const handleSelectPresetChip = (preset: { label: string; subcity: string; address: string }) => {
+  const handleCheckoutSearchSubmit = async () => {
+    const q = locationSearchInput.trim();
+    if (q.length < 2) return;
+    if (suggestions.length > 0) {
+      await handleSelectSuggestion(suggestions[0]);
+      return;
+    }
+    setIsSearchingPlaces(true);
+    setPlacesError(null);
+    try {
+      if (!placesSessionTokenRef.current) {
+        placesSessionTokenRef.current =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `belika_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+      const params = new URLSearchParams({
+        input: q,
+        language,
+        sessionToken: placesSessionTokenRef.current,
+      });
+      const res = await fetch(`/api/maps/places-autocomplete?${params.toString()}`);
+      const data = (await res.json().catch(() => ({}))) as {
+        predictions?: any[];
+        quotaExceeded?: boolean;
+      };
+      if (res.status === 429 || data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        setPlacesError(
+          language === 'en'
+            ? 'Google Maps quota reached. Pick an area preset or tap the map below.'
+            : 'የGoogle Maps ኮታ ሞልቷል። ከታች ሰፈር ይምረጡ።',
+        );
+        setShowSuggestions(true);
+        return;
+      }
+      const first = Array.isArray(data?.predictions) ? data.predictions[0] : undefined;
+      if (first) {
+        await handleSelectSuggestion({
+          description: String(first.description ?? q),
+          placeId: typeof first.place_id === 'string' && first.place_id ? first.place_id : undefined,
+          mainText: String(first.structured_formatting?.main_text ?? first.description ?? q),
+          secondaryText: String(first.structured_formatting?.secondary_text ?? ''),
+        });
+        return;
+      }
+      setShowSuggestions(true);
+    } catch {
+      setPlacesError(
+        language === 'en'
+          ? 'Place search could not complete.'
+          : 'የቦታ ፍለጋው አልተሳካም።',
+      );
+      setShowSuggestions(true);
+    } finally {
+      setIsSearchingPlaces(false);
+    }
+  };
+
+  const handleSelectPresetChip = (preset: {
+    label: string;
+    subcity: string;
+    address: string;
+    coords?: DeliveryCoordinates;
+  }) => {
     onSetDeliverySubcity(preset.subcity);
     onSetDeliveryAddress(preset.address);
     onSetDeliveryCity('Addis Ababa');
+    skipNextAutoSearchRef.current = true;
     setLocationSearchInput(preset.label);
     setShowSuggestions(false);
+    setPlacesError(null);
+
+    let distKm: number | undefined;
+    if (preset.coords) {
+      onSetDeliveryCoords(preset.coords);
+      distKm = computeDistanceKm(activeBranchInfo.coords, preset.coords);
+      onSetDeliveryDistanceKm(distKm);
+    }
 
     const detail = calculateDeliveryFeeDetail({
       fulfillment: 'delivery',
       deliveryCity: 'Addis Ababa',
       deliverySubcity: preset.subcity,
       deliveryAddress: preset.address,
+      deliveryDistanceKm: distKm,
       discountedSubtotal,
       branch: activeBranchInfo,
     });
@@ -1168,8 +1325,8 @@ export function CheckoutView({
                         </div>
                       </div>
                     )}
-                    {/* Hidden-Map Location Search Bar & GPS */}
-                    <div className="relative">
+                    {/* Delivery Location Search Bar & GPS */}
+                    <div className="relative" ref={locationSearchContainerRef}>
                       <label className="mb-1 block text-xs font-semibold text-charcoal">
                         {language === 'en'
                           ? 'Search Neighborhood, Condominium, or Landmark'
@@ -1183,10 +1340,19 @@ export function CheckoutView({
                             onChange={(e) => {
                               setLocationSearchInput(e.target.value);
                               setShowSuggestions(true);
+                              setPlacesError(null);
                             }}
                             onFocus={() => {
                               if (locationSearchInput.trim().length >= 2 || suggestions.length > 0) {
                                 setShowSuggestions(true);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCheckoutSearchSubmit();
+                              } else if (e.key === 'Escape') {
+                                setShowSuggestions(false);
                               }
                             }}
                             placeholder={
@@ -1194,8 +1360,23 @@ export function CheckoutView({
                                 ? 'Search neighborhood, condominium, or building...'
                                 : 'አካባቢ፣ ኮንዶሚኒየም ወይም ህንፃ ይፈልጉ...'
                             }
-                            className="min-h-[44px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pl-9 pr-3 text-xs text-charcoal focus:border-charcoal focus:outline-none"
+                            className="min-h-[44px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pl-9 pr-9 text-xs text-charcoal focus:border-charcoal focus:outline-none"
                           />
+                          {locationSearchInput && !isSearchingPlaces && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLocationSearchInput('');
+                                setSuggestions([]);
+                                setPlacesError(null);
+                                setShowSuggestions(false);
+                              }}
+                              aria-label={language === 'en' ? 'Clear address search' : 'ፍለጋውን አጽዳ'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#71717A] hover:text-charcoal"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           {isSearchingPlaces && (
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-[#71717A]">
                               ...
@@ -1231,7 +1412,7 @@ export function CheckoutView({
                       )}
 
                       {/* Dropdown Suggestions */}
-                      {showSuggestions && suggestions.length > 0 && (
+                      {showSuggestions && locationSearchInput.trim().length >= 2 && (suggestions.length > 0 || isSearchingPlaces || Boolean(placesError)) && (
                         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-lg">
                           {suggestions.map((item, idx) => (
                             <button
@@ -1253,8 +1434,43 @@ export function CheckoutView({
                               </div>
                             </button>
                           ))}
+                          {isSearchingPlaces && suggestions.length === 0 && (
+                            <div className="p-2.5 text-xs text-[#71717A]">
+                              {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
+                            </div>
+                          )}
+                          {placesError && !isSearchingPlaces && (
+                            <div
+                              role="alert"
+                              className="flex items-center justify-between gap-2 bg-[#FEF2F2] p-2.5 text-xs text-[#B42318]"
+                            >
+                              <span>{placesError}</span>
+                              {!placesError.toLowerCase().includes('quota') && (
+                                <button
+                                  type="button"
+                                  onClick={handleRetryPlacesSearch}
+                                  className="inline-flex shrink-0 items-center gap-1 font-semibold underline hover:text-charcoal"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  <span>{language === 'en' ? 'Retry' : 'እንደገና'}</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
+
+                      {showSuggestions &&
+                        locationSearchInput.trim().length >= 2 &&
+                        !isSearchingPlaces &&
+                        !placesError &&
+                        suggestions.length === 0 && (
+                          <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-[2px] border border-[#E5E7EB] bg-white p-2.5 text-xs text-[#71717A] shadow-lg">
+                            {language === 'en'
+                              ? 'No matching places found — try adding "Addis Ababa" or tap the map below.'
+                              : 'ተዛማጅ ቦታ አልተገኘም — ከታች ካርታውን ይንኩ ወይም ሰፈር ይምረጡ።'}
+                          </div>
+                        )}
                     </div>
 
                     <div>
@@ -1275,7 +1491,7 @@ export function CheckoutView({
                       </div>
                     </div>
 
-                    {/* Interactive Google Map Picker (On-Demand) */}
+                    {/* Interactive Google Map Picker (Open by default) */}
                     <div className="pt-0.5">
                       <button
                         type="button"
@@ -1289,8 +1505,8 @@ export function CheckoutView({
                               ? '▾ Hide Map Picker'
                               : '▾ ካርታ ደብቅ'
                             : language === 'en'
-                              ? '▸ Pin Delivery Location on Map (Optional)'
-                              : '▸ ቦታውን በካርታ ላይ አመልክት (አማራጭ)'}
+                              ? '▸ Show Interactive Map Picker'
+                              : '▸ ቦታውን በካርታ ላይ አሳይ'}
                         </span>
                       </button>
 
@@ -1309,6 +1525,9 @@ export function CheckoutView({
                               focusCoords={deliveryCoords ?? null}
                               onLocationChange={(loc) => {
                                 onMapLocation(loc);
+                                skipNextAutoSearchRef.current = true;
+                                setLocationSearchInput(loc.address);
+                                setShowSuggestions(false);
                                 setConfirmedLocationInfo({
                                   area: loc.zone || loc.address,
                                   fee: loc.estimatedFeeEtb,

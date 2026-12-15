@@ -10,7 +10,16 @@ import {
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
 import type { MapMouseEvent } from '@vis.gl/react-google-maps';
-import { ChevronDown, ChevronUp, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   BELIKA_SHOP_COORDS,
   computeDistanceKm,
@@ -91,8 +100,6 @@ const ADDIS_NEIGHBORHOOD_SUGGESTIONS: Array<{
   { name: 'Kotebe · College / 02 area', nameAm: 'ኮተቤ · ኮሌጅ', subcity: 'Yeka', coords: { lat: 9.0385, lng: 38.8315 } },
 ];
 
-
-
 function isUsableGoogleMapsKey(raw: string | undefined | null): string {
   const candidate = (raw ?? '').trim();
   if (
@@ -105,74 +112,18 @@ function isUsableGoogleMapsKey(raw: string | undefined | null): string {
   return '';
 }
 
-function AddisZoneFallback({
-  language,
-  mode = 'delivery',
-  onLocationChange,
-  onActivateBranchLocation,
-}: {
-  language: Language;
-  mode?: 'delivery' | 'branch';
-  onLocationChange: (loc: SelectedDeliveryLocation) => void;
-  onActivateBranchLocation?: (loc: {
-    address: string;
-    coords: DeliveryCoordinates;
-    mapsUrl: string;
-    zone?: string;
-  }) => void;
-}) {
-  return (
-    <div className="space-y-2 rounded-[2px] border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
-      <p className="font-semibold text-charcoal">
-        {language === 'en'
-          ? mode === 'branch'
-            ? 'Interactive map unavailable — select an Addis Ababa hub to apply coordinates or enter your Google Maps link below:'
-            : 'Interactive map unavailable — select an Addis Ababa delivery zone or enter your street address below:'
-          : 'ካርታው አሁን አይገኝም — ከታች የአዲስ አበባ ሰፈር ይምረጡ ወይም አድራሻ ያስገቡ፡'}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {ADDIS_ZONES.map((hub) => {
-          const dist = computeDistanceKm(BELIKA_SHOP_COORDS, hub.coords);
-          const fee = estimateAddisDeliveryFee(dist);
-          const hubAddress = `${language === 'en' ? hub.label : hub.labelAm}, Addis Ababa`;
-          return (
-            <button
-              key={hub.label}
-              type="button"
-              onClick={() => {
-                onLocationChange({
-                  address: hubAddress,
-                  coords: hub.coords,
-                  zone: language === 'en' ? hub.label : hub.labelAm,
-                  distanceKm: dist,
-                  estimatedFeeEtb: fee,
-                });
-                if (mode === 'branch' && onActivateBranchLocation) {
-                  onActivateBranchLocation({
-                    address: hubAddress,
-                    coords: hub.coords,
-                    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${hub.coords.lat.toFixed(6)},${hub.coords.lng.toFixed(6)}`,
-                    zone: language === 'en' ? hub.label : hub.labelAm,
-                  });
-                }
-              }}
-              className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-accent-strong"
-            >
-              {mode === 'branch'
-                ? language === 'en'
-                  ? `Activate ${hub.label}`
-                  : hub.labelAm
-                : `${language === 'en' ? hub.label : hub.labelAm} (~ETB ${fee})`}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+function createSessionTokenString(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `belika_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function checkQuotaInError(err: unknown): boolean {
-  const errObj = typeof err === 'object' && err !== null ? (err as { status?: unknown; code?: unknown; message?: unknown }) : null;
+  const errObj =
+    typeof err === 'object' && err !== null
+      ? (err as { status?: unknown; code?: unknown; message?: unknown })
+      : null;
   const msg = [
     err instanceof Error ? err.message : String(err ?? ''),
     String(errObj?.status ?? ''),
@@ -194,6 +145,10 @@ function checkQuotaInError(err: unknown): boolean {
 interface PlacesSuggestionPrediction {
   placeId?: string;
   text: { text: string };
+  structuredFormat?: {
+    mainText?: { text?: string };
+    secondaryText?: { text?: string };
+  };
   toPlace: () => {
     displayName?: string | null;
     formattedAddress?: string | null;
@@ -207,11 +162,20 @@ export interface PlacesAutocompleteSuggestion {
   placePrediction?: PlacesSuggestionPrediction | null;
 }
 
+export interface ProxyPlacePrediction {
+  description: string;
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+}
+
 interface PlacesLibraryLike {
   AutocompleteSessionToken: new () => unknown;
   AutocompleteSuggestion: {
     fetchAutocompleteSuggestions: (request: {
       input: string;
+      language?: string;
+      region?: string;
       includedRegionCodes?: string[];
       locationBias?: { center: DeliveryCoordinates; radius: number };
       sessionToken?: unknown;
@@ -221,67 +185,181 @@ interface PlacesLibraryLike {
 
 function useAutocompleteSuggestions(
   inputString: string,
+  language: Language,
 ): {
   suggestions: PlacesAutocompleteSuggestion[];
+  proxySuggestions: ProxyPlacePrediction[];
   isLoading: boolean;
+  error: Error | null;
+  quotaExceeded: boolean;
+  proxySessionTokenRef: { current: string };
+  retry: () => void;
   resetSession: () => void;
 } {
   const placesLib = useMapsLibrary('places') as unknown as PlacesLibraryLike | null;
   const sessionTokenRef = useRef<unknown>(null);
+  const proxySessionTokenRef = useRef<string>('');
   const lastFetchedKeyRef = useRef<string | null>(null);
   const [suggestions, setSuggestions] = useState<PlacesAutocompleteSuggestion[]>([]);
+  const [proxySuggestions, setProxySuggestions] = useState<ProxyPlacePrediction[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const trimmed = inputString.trim();
+
+  const fetchViaProxy = useCallback(
+    async (query: string, lang: Language): Promise<{
+      items: ProxyPlacePrediction[];
+      quotaHit: boolean;
+      errorMessage: string | null;
+    }> => {
+      if (!proxySessionTokenRef.current) {
+        proxySessionTokenRef.current = createSessionTokenString();
+      }
+      const params = new URLSearchParams({
+        input: query,
+        language: lang === 'am' ? 'am' : 'en',
+        sessionToken: proxySessionTokenRef.current,
+      });
+      const res = await fetch(`/api/maps/places-autocomplete?${params.toString()}`);
+      const data = (await res.json().catch(() => ({}))) as {
+        predictions?: Array<{
+          description?: string;
+          place_id?: string;
+          structured_formatting?: {
+            main_text?: string;
+            secondary_text?: string;
+          };
+        }>;
+        quotaExceeded?: boolean;
+        error?: string;
+      };
+      if (res.status === 429 || data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        return {
+          items: [],
+          quotaHit: true,
+          errorMessage: 'Google Maps Places quota reached.',
+        };
+      }
+      if (!res.ok) {
+        return {
+          items: [],
+          quotaHit: false,
+          errorMessage: data?.error || 'Place search failed. Please retry.',
+        };
+      }
+      const items: ProxyPlacePrediction[] = Array.isArray(data?.predictions)
+        ? data.predictions
+            .filter((p) => Boolean(p?.description || p?.place_id))
+            .map((p) => ({
+              description: String(p.description ?? ''),
+              placeId: String(p.place_id ?? ''),
+              mainText: String(p.structured_formatting?.main_text ?? p.description ?? ''),
+              secondaryText: String(p.structured_formatting?.secondary_text ?? ''),
+            }))
+        : [];
+      return { items, quotaHit: false, errorMessage: null };
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!placesLib) return;
-    const trimmed = inputString.trim();
     if (trimmed.length < 2) {
       lastFetchedKeyRef.current = null;
       setSuggestions([]);
+      setProxySuggestions([]);
+      setError(null);
       setIsLoading(false);
       return;
     }
 
-    const requestKey = `places:${trimmed.toLowerCase()}`;
+    const langCode = language === 'am' ? 'am' : 'en';
+    const requestKey = `places:${langCode}:${trimmed.toLowerCase()}:${retryCount}`;
     if (lastFetchedKeyRef.current === requestKey) return;
 
-    const { AutocompleteSessionToken, AutocompleteSuggestion } = placesLib;
     let cancelled = false;
     let completed = false;
 
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
       if (cancelled) return;
       lastFetchedKeyRef.current = requestKey;
-      if (!sessionTokenRef.current) {
-        sessionTokenRef.current = new AutocompleteSessionToken();
-      }
       setIsLoading(true);
+      setError(null);
+      setQuotaExceeded(false);
 
-      const request = {
-        input: trimmed,
-        includedRegionCodes: ['et'],
-        locationBias: {
-          center: BELIKA_SHOP_COORDS,
-          radius: 25000,
-        },
-        sessionToken: sessionTokenRef.current,
-      };
+      try {
+        if (placesLib) {
+          const { AutocompleteSessionToken, AutocompleteSuggestion } = placesLib;
+          if (!sessionTokenRef.current) {
+            sessionTokenRef.current = new AutocompleteSessionToken();
+          }
 
-      AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
-        .then((res) => {
-          if (cancelled) return;
-          completed = true;
-          setSuggestions(res.suggestions ?? []);
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return;
-          completed = true;
-          checkQuotaInError(err);
-          setSuggestions([]);
-        })
-        .finally(() => {
-          if (!cancelled) setIsLoading(false);
-        });
+          try {
+            const res = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
+              input: trimmed,
+              language: langCode,
+              region: 'ET',
+              includedRegionCodes: ['et'],
+              locationBias: {
+                center: BELIKA_SHOP_COORDS,
+                radius: 30000,
+              },
+              sessionToken: sessionTokenRef.current,
+            });
+            if (cancelled) return;
+            const live = res.suggestions ?? [];
+            if (live.length > 0) {
+              completed = true;
+              setSuggestions(live);
+              setProxySuggestions([]);
+              setIsLoading(false);
+              return;
+            }
+          } catch (clientErr) {
+            if (cancelled) return;
+            if (checkQuotaInError(clientErr)) {
+              completed = true;
+              setSuggestions([]);
+              setProxySuggestions([]);
+              setQuotaExceeded(true);
+              setError(
+                clientErr instanceof Error
+                  ? clientErr
+                  : new Error('Google Maps Places quota reached.'),
+              );
+              setIsLoading(false);
+              return;
+            }
+            // Fall through to server proxy on non-quota client Places failure
+          }
+        }
+
+        const proxyRes = await fetchViaProxy(trimmed, language);
+        if (cancelled) return;
+        completed = true;
+        setSuggestions([]);
+        setProxySuggestions(proxyRes.items);
+        if (proxyRes.quotaHit) {
+          setQuotaExceeded(true);
+          setError(new Error(proxyRes.errorMessage || 'Google Maps Places quota reached.'));
+        } else if (proxyRes.errorMessage) {
+          setError(new Error(proxyRes.errorMessage));
+        }
+      } catch (err) {
+        if (cancelled) return;
+        completed = true;
+        setSuggestions([]);
+        setProxySuggestions([]);
+        if (checkQuotaInError(err)) {
+          setQuotaExceeded(true);
+        }
+        setError(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
     }, 260);
 
     return () => {
@@ -292,16 +370,385 @@ function useAutocompleteSuggestions(
         setIsLoading(false);
       }
     };
-  }, [placesLib, inputString]);
+  }, [placesLib, trimmed, language, retryCount, fetchViaProxy]);
+
+  const retry = useCallback(() => {
+    lastFetchedKeyRef.current = null;
+    setError(null);
+    setQuotaExceeded(false);
+    setRetryCount((c) => c + 1);
+  }, []);
 
   const resetSession = useCallback(() => {
     sessionTokenRef.current = null;
+    proxySessionTokenRef.current = '';
     lastFetchedKeyRef.current = null;
+    setError(null);
+    setQuotaExceeded(false);
     setSuggestions([]);
+    setProxySuggestions([]);
     setIsLoading(false);
   }, []);
 
-  return { suggestions, isLoading, resetSession };
+  return {
+    suggestions,
+    proxySuggestions,
+    isLoading,
+    error,
+    quotaExceeded,
+    proxySessionTokenRef,
+    retry,
+    resetSession,
+  };
+}
+
+function AddisZoneFallback({
+  language,
+  mode = 'delivery',
+  enableProxySearch = false,
+  onLocationChange,
+  onActivateBranchLocation,
+}: {
+  language: Language;
+  mode?: 'delivery' | 'branch';
+  enableProxySearch?: boolean;
+  onLocationChange: (loc: SelectedDeliveryLocation) => void;
+  onActivateBranchLocation?: (loc: {
+    address: string;
+    coords: DeliveryCoordinates;
+    mapsUrl: string;
+    zone?: string;
+  }) => void;
+}) {
+  const [fallbackSearch, setFallbackSearch] = useState('');
+  const [proxyResults, setProxyResults] = useState<ProxyPlacePrediction[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+  const lastKeyRef = useRef<string | null>(null);
+  const sessionTokenRef = useRef<string>('');
+
+  const trimmed = fallbackSearch.trim();
+  const qLower = trimmed.toLowerCase();
+  const localHits =
+    qLower.length >= 1
+      ? ADDIS_NEIGHBORHOOD_SUGGESTIONS.filter(
+          (item) =>
+            item.name.toLowerCase().includes(qLower) ||
+            item.nameAm.includes(trimmed) ||
+            item.subcity.toLowerCase().includes(qLower),
+        ).slice(0, 6)
+      : [];
+
+  useEffect(() => {
+    if (!enableProxySearch || trimmed.length < 2) {
+      lastKeyRef.current = null;
+      setProxyResults([]);
+      setLookupError(null);
+      setSearching(false);
+      return;
+    }
+
+    const requestKey = `${language}:${qLower}:${retryCounter}`;
+    if (lastKeyRef.current === requestKey) return;
+
+    let cancelled = false;
+    let completed = false;
+
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      lastKeyRef.current = requestKey;
+      if (!sessionTokenRef.current) {
+        sessionTokenRef.current = createSessionTokenString();
+      }
+      setSearching(true);
+      setLookupError(null);
+      try {
+        const params = new URLSearchParams({
+          input: trimmed,
+          language: language === 'am' ? 'am' : 'en',
+          sessionToken: sessionTokenRef.current,
+        });
+        const res = await fetch(`/api/maps/places-autocomplete?${params.toString()}`);
+        const data = (await res.json().catch(() => ({}))) as {
+          predictions?: Array<{
+            description?: string;
+            place_id?: string;
+            structured_formatting?: { main_text?: string; secondary_text?: string };
+          }>;
+          quotaExceeded?: boolean;
+          error?: string;
+        };
+        if (cancelled) return;
+        completed = true;
+        if (res.status === 429 || data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          setProxyResults([]);
+          setLookupError(
+            language === 'en'
+              ? 'Google Maps Places quota reached. Choose a neighborhood below.'
+              : 'የGoogle Maps ኮታ ሞልቷል። ከታች ሰፈር ይምረጡ።',
+          );
+          return;
+        }
+        if (!res.ok) {
+          setProxyResults([]);
+          setLookupError(
+            language === 'en'
+              ? 'Could not search places right now.'
+              : 'ቦታዎችን መፈለግ አልተቻለም።',
+          );
+          return;
+        }
+        setProxyResults(
+          Array.isArray(data?.predictions)
+            ? data.predictions
+                .filter((p) => Boolean(p?.description || p?.place_id))
+                .map((p) => ({
+                  description: String(p.description ?? ''),
+                  placeId: String(p.place_id ?? ''),
+                  mainText: String(p.structured_formatting?.main_text ?? p.description ?? ''),
+                  secondaryText: String(p.structured_formatting?.secondary_text ?? ''),
+                }))
+            : [],
+        );
+      } catch {
+        if (!cancelled) {
+          completed = true;
+          setProxyResults([]);
+          setLookupError(
+            language === 'en'
+              ? 'Place lookup failed.'
+              : 'የቦታ ፍለጋው አልተሳካም።',
+          );
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (!completed && lastKeyRef.current === requestKey) {
+        lastKeyRef.current = null;
+        setSearching(false);
+      }
+    };
+  }, [enableProxySearch, trimmed, qLower, language, retryCounter]);
+
+  const applyFallbackCoords = (addr: string, coords: DeliveryCoordinates, zone: string) => {
+    const dist = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
+    const fee = estimateAddisDeliveryFee(dist);
+    onLocationChange({
+      address: addr,
+      coords,
+      zone,
+      distanceKm: dist,
+      estimatedFeeEtb: fee,
+    });
+    if (mode === 'branch' && onActivateBranchLocation) {
+      onActivateBranchLocation({
+        address: addr,
+        coords,
+        mapsUrl: `https://www.google.com/maps/search/?api=1&query=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`,
+        zone,
+      });
+    }
+    setFallbackSearch('');
+    setProxyResults([]);
+    sessionTokenRef.current = '';
+  };
+
+  const selectProxyItem = async (item: ProxyPlacePrediction) => {
+    if (!item.placeId) return;
+    setSearching(true);
+    setLookupError(null);
+    try {
+      const params = new URLSearchParams({
+        place_id: item.placeId,
+        language: language === 'am' ? 'am' : 'en',
+      });
+      if (sessionTokenRef.current) {
+        params.set('sessionToken', sessionTokenRef.current);
+      }
+      const res = await fetch(`/api/maps/place-details?${params.toString()}`);
+      const data = (await res.json().catch(() => ({}))) as {
+        quotaExceeded?: boolean;
+        result?: {
+          formatted_address?: string;
+          name?: string;
+          geometry?: { location?: { lat?: number; lng?: number } };
+        };
+      };
+      if (res.status === 429 || data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        return;
+      }
+      const loc = data?.result?.geometry?.location;
+      if (res.ok && loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+        const coords = { lat: loc.lat, lng: loc.lng };
+        const addr = data.result?.formatted_address || item.description;
+        const zone = data.result?.name || item.mainText || 'Addis Ababa';
+        applyFallbackCoords(addr, coords, zone);
+      } else {
+        setLookupError(
+          language === 'en'
+            ? 'Could not resolve coordinates for that place.'
+            : 'የቦታውን ኮርዲኔት ማምጣት አልተቻለም።',
+        );
+      }
+    } catch {
+      setLookupError(
+        language === 'en'
+          ? 'Could not load place details.'
+          : 'የቦታውን ዝርዝር ማምጣት አልተቻለም።',
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2.5 rounded-[2px] border border-[#E5E7EB] bg-background p-3 text-xs text-[#52525B]">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
+        <input
+          type="text"
+          value={fallbackSearch}
+          onChange={(e) => setFallbackSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (localHits.length > 0) {
+                const hit = localHits[0];
+                const chosenName = language === 'am' ? hit.nameAm : hit.name;
+                applyFallbackCoords(`${chosenName}, ${hit.subcity}, Addis Ababa`, hit.coords, chosenName);
+              } else if (proxyResults.length > 0) {
+                void selectProxyItem(proxyResults[0]);
+              }
+            }
+          }}
+          placeholder={
+            language === 'en'
+              ? 'Search Addis neighborhood, building, or street…'
+              : 'በአዲስ አበባ ሰፈር፣ ሕንፃ ወይም መንገድ ይፈልጉ…'
+          }
+          className="min-h-[40px] w-full rounded-[2px] border border-[#E5E7EB] bg-white pr-8 pl-9 text-xs text-charcoal placeholder:text-[#71717A] focus:border-charcoal focus:outline-none"
+        />
+        {fallbackSearch && (
+          <button
+            type="button"
+            onClick={() => {
+              setFallbackSearch('');
+              setProxyResults([]);
+              setLookupError(null);
+            }}
+            className="absolute top-1/2 right-2 -translate-y-1/2 p-1 text-[#71717A] hover:text-charcoal"
+            aria-label={language === 'en' ? 'Clear search' : 'ፍለጋውን አጽዳ'}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {trimmed.length >= 1 && (localHits.length > 0 || proxyResults.length > 0 || searching || lookupError) && (
+          <div className="mt-1 max-h-56 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-lg">
+            {localHits.map((item) => {
+              const chosenName = language === 'am' ? item.nameAm : item.name;
+              return (
+                <button
+                  key={`${item.name}-${item.subcity}`}
+                  type="button"
+                  onClick={() =>
+                    applyFallbackCoords(
+                      `${chosenName}, ${item.subcity}, Addis Ababa`,
+                      item.coords,
+                      chosenName,
+                    )
+                  }
+                  className="flex w-full items-center justify-between border-b border-[#F4F4F5] px-3 py-2 text-left text-xs text-charcoal hover:bg-background"
+                >
+                  <span className="font-medium">{chosenName}</span>
+                  <span className="text-[10px] text-[#71717A]">{item.subcity}</span>
+                </button>
+              );
+            })}
+            {proxyResults.map((item) => (
+              <button
+                key={item.placeId || item.description}
+                type="button"
+                onClick={() => void selectProxyItem(item)}
+                className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3 py-2 text-left text-xs text-charcoal last:border-b-0 hover:bg-background"
+              >
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
+                <div>
+                  <p className="font-medium">{item.mainText || item.description}</p>
+                  {item.secondaryText && (
+                    <p className="text-[11px] text-[#71717A]">{item.secondaryText}</p>
+                  )}
+                </div>
+              </button>
+            ))}
+            {searching && (
+              <div className="px-3 py-2 text-xs text-[#52525B]">
+                {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
+              </div>
+            )}
+            {lookupError && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-[#B42318]">
+                <span>{lookupError}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    lastKeyRef.current = null;
+                    setRetryCounter((c) => c + 1);
+                  }}
+                  className="font-semibold underline"
+                >
+                  {language === 'en' ? 'Retry' : 'እንደገና ሞክር'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <p className="font-semibold text-charcoal">
+        {language === 'en'
+          ? mode === 'branch'
+            ? 'Interactive map view unavailable — select an Addis Ababa hub or search above:'
+            : 'Interactive map view unavailable — select an Addis Ababa hub or search above:'
+          : 'ካርታው አሁን አይገኝም — ከላይ ይፈልጉ ወይም ከታች የአዲስ አበባ ሰፈር ይምረጡ፡'}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {ADDIS_ZONES.map((hub) => {
+          const dist = computeDistanceKm(BELIKA_SHOP_COORDS, hub.coords);
+          const fee = estimateAddisDeliveryFee(dist);
+          const hubAddress = `${language === 'en' ? hub.label : hub.labelAm}, Addis Ababa`;
+          return (
+            <button
+              key={hub.label}
+              type="button"
+              onClick={() =>
+                applyFallbackCoords(
+                  hubAddress,
+                  hub.coords,
+                  language === 'en' ? hub.label : hub.labelAm,
+                )
+              }
+              className="rounded-[2px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-accent-strong"
+            >
+              {mode === 'branch'
+                ? language === 'en'
+                  ? `Activate ${hub.label}`
+                  : hub.labelAm
+                : `${language === 'en' ? hub.label : hub.labelAm} (~ETB ${fee})`}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function InteractiveDeliveryMapInner({
@@ -317,6 +764,7 @@ function InteractiveDeliveryMapInner({
   const placesLib = useMapsLibrary('places');
 
   const [searchText, setSearchText] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [pinCoords, setPinCoords] = useState<DeliveryCoordinates>(
     focusCoords ?? BELIKA_SHOP_COORDS,
   );
@@ -325,12 +773,26 @@ function InteractiveDeliveryMapInner({
   const [branchActivated, setBranchActivated] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
-  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(true);
   const lastFocusedRef = useRef<string>('');
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setStagedAddress(address);
   }, [address]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   useEffect(() => {
     if (!focusCoords) return;
@@ -342,7 +804,22 @@ function InteractiveDeliveryMapInner({
     map?.setZoom(mode === 'branch' ? 15 : 14);
   }, [focusCoords, map, mode]);
 
-  const { suggestions, isLoading, resetSession } = useAutocompleteSuggestions(searchText);
+  useEffect(() => {
+    if (isMapExpanded && map) {
+      map.panTo(pinCoords);
+    }
+  }, [isMapExpanded, map, pinCoords]);
+
+  const {
+    suggestions,
+    proxySuggestions,
+    isLoading,
+    error: autocompleteError,
+    quotaExceeded,
+    proxySessionTokenRef,
+    retry,
+    resetSession,
+  } = useAutocompleteSuggestions(searchText, language);
 
   const emitLocation = useCallback(
     (nextAddress: string, coords: DeliveryCoordinates, zone: string) => {
@@ -372,7 +849,7 @@ function InteractiveDeliveryMapInner({
           language: language === 'am' ? 'am' : 'en',
         });
         const response = await fetch(`/api/maps/reverse-geocode?${params.toString()}`);
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (response.status === 429 || data?.quotaExceeded) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
@@ -402,6 +879,9 @@ function InteractiveDeliveryMapInner({
     suggestion: PlacesAutocompleteSuggestion,
   ) => {
     if (!placesLib || !suggestion.placePrediction) return;
+    setResolvingAddress(true);
+    setMapNotice(null);
+    setDropdownOpen(false);
     try {
       const place = suggestion.placePrediction.toPlace();
       await place.fetchFields({
@@ -416,6 +896,7 @@ function InteractiveDeliveryMapInner({
           lng: place.location.lng(),
         };
         setPinCoords(coords);
+        setIsMapExpanded(true);
         if (map) {
           if (place.viewport) {
             map.fitBounds(place.viewport as Parameters<typeof map.fitBounds>[0]);
@@ -431,14 +912,97 @@ function InteractiveDeliveryMapInner({
         const zone = place.displayName || 'Addis Ababa';
         setZoneName(zone);
         emitLocation(formatted, coords, zone);
+      } else {
+        setMapNotice(
+          language === 'en'
+            ? 'Selected place has no map coordinates. Tap the map directly to drop your pin.'
+            : 'የተመረጠው ቦታ ኮርዲኔት የለውም። በካርታው ላይ በመንካት ቦታዎን ይምረጡ።',
+        );
       }
     } catch (err) {
       checkQuotaInError(err);
       setMapNotice(
         language === 'en'
-          ? 'Could not load place details. Tap the map directly to place your delivery pin.'
+          ? 'Could not load place details. Tap the map directly to place your pin.'
           : 'የቦታውን ዝርዝር ማምጣት አልተቻለም። በካርታው ላይ በመንካት ቦታዎን ይምረጡ።',
       );
+    } finally {
+      setResolvingAddress(false);
+    }
+  };
+
+  const handleSelectProxyPrediction = async (item: ProxyPlacePrediction) => {
+    setDropdownOpen(false);
+    setResolvingAddress(true);
+    setMapNotice(null);
+    const activeToken = proxySessionTokenRef.current;
+    try {
+      if (item.placeId) {
+        const params = new URLSearchParams({
+          place_id: item.placeId,
+          language: language === 'am' ? 'am' : 'en',
+        });
+        if (activeToken) {
+          params.set('sessionToken', activeToken);
+        }
+        const res = await fetch(`/api/maps/place-details?${params.toString()}`);
+        const data = (await res.json().catch(() => ({}))) as {
+          quotaExceeded?: boolean;
+          result?: {
+            formatted_address?: string;
+            name?: string;
+            geometry?: { location?: { lat?: number; lng?: number } };
+            address_components?: Array<{ long_name: string; types: string[] }>;
+          };
+        };
+        if (res.status === 429 || data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          setMapNotice(
+            language === 'en'
+              ? 'Google Maps quota reached. Tap the map or select an Addis Ababa hub above.'
+              : 'የGoogle Maps ኮታ ሞልቷል። ካርታውን ይንኩ ወይም ከላይ ሰፈር ይምረጡ።',
+          );
+          return;
+        }
+        const loc = data?.result?.geometry?.location;
+        if (res.ok && loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+          const coords = { lat: loc.lat, lng: loc.lng };
+          setPinCoords(coords);
+          setIsMapExpanded(true);
+          if (map) {
+            map.panTo(coords);
+            map.setZoom(15);
+          }
+          const formatted = data.result?.formatted_address || item.description;
+          const zoneComp = data.result?.address_components?.find((c) =>
+            c.types?.some(
+              (t) =>
+                t === 'sublocality_level_1' ||
+                t === 'neighborhood' ||
+                t === 'sublocality',
+            ),
+          )?.long_name;
+          const zone = data.result?.name || zoneComp || item.mainText || 'Addis Ababa';
+          setZoneName(zone);
+          emitLocation(formatted, coords, zone);
+          setSearchText('');
+          resetSession();
+          return;
+        }
+      }
+      setMapNotice(
+        language === 'en'
+          ? 'Could not resolve coordinates for this address. Tap the map directly to place your pin.'
+          : 'የዚህን አድራሻ ኮርዲኔት ማግኘት አልተቻለም። በካርታው ላይ ይንኩ።',
+      );
+    } catch {
+      setMapNotice(
+        language === 'en'
+          ? 'Could not load place details. Tap the map directly to place your pin.'
+          : 'የቦታውን ዝርዝር ማምጣት አልተቻለም። በካርታው ላይ ይንኩ።',
+      );
+    } finally {
+      setResolvingAddress(false);
     }
   };
 
@@ -510,6 +1074,7 @@ function InteractiveDeliveryMapInner({
       <AddisZoneFallback
         language={language}
         mode={mode}
+        enableProxySearch
         onLocationChange={onLocationChange}
         onActivateBranchLocation={onActivateBranchLocation}
       />
@@ -522,7 +1087,7 @@ function InteractiveDeliveryMapInner({
       ? ADDIS_NEIGHBORHOOD_SUGGESTIONS.filter(
           (item) =>
             item.name.toLowerCase().includes(query) ||
-            item.nameAm.includes(query) ||
+            item.nameAm.includes(searchText.trim()) ||
             item.subcity.toLowerCase().includes(query),
         ).slice(0, 6)
       : [];
@@ -533,6 +1098,7 @@ function InteractiveDeliveryMapInner({
     const chosenName = language === 'am' ? item.nameAm : item.name;
     const fullAddress = `${chosenName}, ${item.subcity}, Addis Ababa`;
     setPinCoords(item.coords);
+    setIsMapExpanded(true);
     if (map) {
       map.panTo(item.coords);
       map.setZoom(15);
@@ -540,21 +1106,28 @@ function InteractiveDeliveryMapInner({
     setZoneName(chosenName);
     emitLocation(fullAddress, item.coords, chosenName);
     setSearchText('');
+    setDropdownOpen(false);
+    setMapNotice(null);
     resetSession();
   };
 
-  const handleSearchSubmit = () => {
-    const q = searchText.trim().toLowerCase();
+  const handleSearchSubmit = async () => {
+    const rawQuery = searchText.trim();
+    const q = rawQuery.toLowerCase();
     if (!q) return;
 
-    if (localMatches.length > 0) {
-      handleSelectLocalMatch(localMatches[0]);
+    if (suggestions.length > 0) {
+      await handleSelectSuggestion(suggestions[0]);
       return;
     }
 
-    // Check if there is an active Places suggestion
-    if (suggestions.length > 0) {
-      void handleSelectSuggestion(suggestions[0]);
+    if (proxySuggestions.length > 0) {
+      await handleSelectProxyPrediction(proxySuggestions[0]);
+      return;
+    }
+
+    if (localMatches.length > 0) {
+      handleSelectLocalMatch(localMatches[0]);
       return;
     }
 
@@ -564,55 +1137,116 @@ function InteractiveDeliveryMapInner({
         z.label.toLowerCase().includes(q) ||
         z.labelAm.toLowerCase().includes(q) ||
         q.includes(z.label.toLowerCase()) ||
-        q.includes(z.label.toLowerCase().slice(0, 5)),
+        (q.length >= 4 && z.label.toLowerCase().startsWith(q.slice(0, 4))),
     );
 
     if (matchedZone) {
       const label = language === 'en' ? matchedZone.label : matchedZone.labelAm;
       setPinCoords(matchedZone.coords);
+      setIsMapExpanded(true);
       map?.panTo(matchedZone.coords);
       map?.setZoom(15);
+      setDropdownOpen(false);
       void reverseGeocodeCoords(matchedZone.coords, label);
       setSearchText('');
       resetSession();
       return;
     }
 
-    // Search via server Places API (New) proxy endpoint
-    fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(searchText.trim())}&language=${language}`)
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 429 || data?.quotaExceeded) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        if (data?.predictions?.[0]?.description) {
-          const zoneDesc = data.predictions[0].description;
-          setZoneName(zoneDesc);
-        }
-      })
-      .catch(() => {});
+    if (rawQuery.length < 2) return;
+
+    // One-shot server Places API (New) lookup + Place Details coordinate resolution
+    setResolvingAddress(true);
+    setMapNotice(null);
+    try {
+      const token = proxySessionTokenRef.current || createSessionTokenString();
+      proxySessionTokenRef.current = token;
+      const params = new URLSearchParams({
+        input: rawQuery,
+        language: language === 'am' ? 'am' : 'en',
+        sessionToken: token,
+      });
+      const res = await fetch(`/api/maps/places-autocomplete?${params.toString()}`);
+      const data = (await res.json().catch(() => ({}))) as {
+        predictions?: Array<{
+          description?: string;
+          place_id?: string;
+          structured_formatting?: { main_text?: string; secondary_text?: string };
+        }>;
+        quotaExceeded?: boolean;
+      };
+      if (res.status === 429 || data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        setMapNotice(
+          language === 'en'
+            ? 'Google Maps Places quota reached. Tap the map or pick a zone above.'
+            : 'የGoogle Maps ኮታ ሞልቷል። ካርታውን ይንኩ ወይም ከላይ ሰፈር ይምረጡ።',
+        );
+        return;
+      }
+      const first = Array.isArray(data?.predictions) ? data.predictions[0] : undefined;
+      if (first?.place_id) {
+        await handleSelectProxyPrediction({
+          description: String(first.description ?? rawQuery),
+          placeId: String(first.place_id),
+          mainText: String(first.structured_formatting?.main_text ?? first.description ?? rawQuery),
+          secondaryText: String(first.structured_formatting?.secondary_text ?? ''),
+        });
+        return;
+      }
+      setMapNotice(
+        language === 'en'
+          ? 'No matching places found. Try adding "Addis Ababa" or tap the map directly.'
+          : 'ተዛማጅ ቦታ አልተገኘም። "Addis Ababa" ብለው ይጨምሩ ወይም በካርታው ላይ ይንኩ።',
+      );
+    } catch {
+      setMapNotice(
+        language === 'en'
+          ? 'Place search failed. Tap the map directly or select a zone above.'
+          : 'የቦታ ፍለጋው አልተሳካም። በካርታው ላይ ይንኩ።',
+      );
+    } finally {
+      setResolvingAddress(false);
+    }
   };
+
+  const hasDropdownContent =
+    dropdownOpen &&
+    searchText.trim().length >= 1 &&
+    (localMatches.length > 0 ||
+      suggestions.length > 0 ||
+      proxySuggestions.length > 0 ||
+      isLoading ||
+      Boolean(autocompleteError) ||
+      searchText.trim().length >= 2);
 
   return (
     <div className="space-y-2.5">
       {/* Search Box */}
-      <div className="relative">
+      <div className="relative" ref={searchContainerRef}>
         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
         <input
           type="text"
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onFocus={() => setDropdownOpen(true)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setDropdownOpen(true);
+            setMapNotice(null);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              handleSearchSubmit();
+              void handleSearchSubmit();
+            } else if (e.key === 'Escape') {
+              setDropdownOpen(false);
             }
           }}
           placeholder={
             mode === 'branch'
               ? language === 'en'
                 ? 'Search & pin exact shop address on Google Maps (press Enter)…'
-                : 'የሱቁን ትክክለኛ አድራሻ በGoogle Maps ይፈልጉ (Enter ይጫኑ)…'
+                : 'የሱቁን ትክክኛ አድራሻ በGoogle Maps ይፈልጉ (Enter ይጫኑ)…'
               : language === 'en'
                 ? 'Search Addis neighborhood, building, or street…'
                 : 'በአዲስ አበባ ሰፈር፣ ሕንፃ ወይም መንገድ ይፈልጉ…'
@@ -625,6 +1259,8 @@ function InteractiveDeliveryMapInner({
             type="button"
             onClick={() => {
               setSearchText('');
+              setDropdownOpen(false);
+              setMapNotice(null);
               resetSession();
             }}
             className="absolute top-1/2 right-2.5 -translate-y-1/2 p-1 text-[#71717A] hover:text-charcoal"
@@ -634,13 +1270,15 @@ function InteractiveDeliveryMapInner({
           </button>
         )}
 
-        {(localMatches.length > 0 || isLoading || suggestions.length > 0) && searchText.trim().length >= 1 && (
-          <div className="absolute right-0 left-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-xl">
+        {hasDropdownContent && (
+          <div className="absolute right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-[2px] border border-[#E5E7EB] bg-white shadow-xl">
             {/* Instant Addis Ababa Neighborhood & Landmark Matches */}
             {localMatches.length > 0 && (
               <div>
                 <div className="border-b border-[#F4F4F5] bg-[#FAF8F5] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                  {language === 'en' ? 'Addis Ababa Neighborhoods & Landmarks' : 'የአዲስ አበባ ሰፈሮች እና ማዕከላት'}
+                  {language === 'en'
+                    ? 'Addis Ababa Neighborhoods & Landmarks'
+                    : 'የአዲስ አበባ ሰፈሮች እና ማዕከላት'}
                 </div>
                 {localMatches.map((item) => (
                   <button
@@ -663,7 +1301,7 @@ function InteractiveDeliveryMapInner({
               </div>
             )}
 
-            {/* Google Places Live Predictions */}
+            {/* Google Places Live JS Predictions */}
             {suggestions.length > 0 && (
               <div>
                 <div className="border-b border-[#F4F4F5] bg-[#FAF8F5] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
@@ -683,11 +1321,80 @@ function InteractiveDeliveryMapInner({
               </div>
             )}
 
-            {isLoading && suggestions.length === 0 && localMatches.length === 0 && (
-              <div className="px-3.5 py-2.5 text-xs text-[#52525B]">
-                {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
+            {/* Server Proxy Places (New) Fallback Predictions */}
+            {suggestions.length === 0 && proxySuggestions.length > 0 && (
+              <div>
+                <div className="border-b border-[#F4F4F5] bg-[#FAF8F5] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+                  {language === 'en' ? 'Google Maps Addresses' : 'የGoogle Maps አድራሻዎች'}
+                </div>
+                {proxySuggestions.map((item, idx) => (
+                  <button
+                    key={`${item.placeId || item.description}-${idx}`}
+                    type="button"
+                    onClick={() => void handleSelectProxyPrediction(item)}
+                    className="flex w-full items-start gap-2 border-b border-[#F4F4F5] px-3.5 py-2.5 text-left text-xs text-charcoal last:border-b-0 hover:bg-background"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-strong" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{item.mainText || item.description}</p>
+                      {item.secondaryText && (
+                        <p className="truncate text-[11px] text-[#71717A]">
+                          {item.secondaryText}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                ))}
               </div>
             )}
+
+            {isLoading &&
+              suggestions.length === 0 &&
+              proxySuggestions.length === 0 && (
+                <div className="px-3.5 py-2.5 text-xs text-[#52525B]">
+                  {language === 'en' ? 'Searching places…' : 'ቦታዎችን በመፈለግ ላይ…'}
+                </div>
+              )}
+
+            {!isLoading && autocompleteError && suggestions.length === 0 && proxySuggestions.length === 0 && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 border-t border-[#F4F4F5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B42318]"
+              >
+                <span>
+                  {quotaExceeded
+                    ? language === 'en'
+                      ? 'Google Maps Places quota reached. Tap the map or select a zone.'
+                      : 'የGoogle Maps ኮታ ሞልቷል። ካርታውን ይንኩ ወይም ሰፈር ይምረጡ።'
+                    : language === 'en'
+                      ? 'Place search could not complete.'
+                      : 'የቦታ ፍለጋው አልተሳካም።'}
+                </span>
+                {!quotaExceeded && (
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold underline hover:text-charcoal"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>{language === 'en' ? 'Retry' : 'እንደገና'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!isLoading &&
+              !autocompleteError &&
+              localMatches.length === 0 &&
+              suggestions.length === 0 &&
+              proxySuggestions.length === 0 &&
+              searchText.trim().length >= 2 && (
+                <div className="px-3.5 py-2.5 text-xs text-[#71717A]">
+                  {language === 'en'
+                    ? 'No matching places found — try adding "Addis Ababa" or tap the map below.'
+                    : 'ተዛማጅ ቦታ አልተገኘም — "Addis Ababa" ብለው ይሞክሩ ወይም ካርታውን ይንኩ።'}
+                </div>
+              )}
           </div>
         )}
       </div>
@@ -709,6 +1416,7 @@ function InteractiveDeliveryMapInner({
             type="button"
             onClick={() => {
               setPinCoords(hub.coords);
+              setIsMapExpanded(true);
               map?.panTo(hub.coords);
               map?.setZoom(14);
               void reverseGeocodeCoords(
@@ -723,7 +1431,7 @@ function InteractiveDeliveryMapInner({
         ))}
       </div>
 
-      {/* Map Expand / Collapse Toggle (Hidden by default unless clicked) */}
+      {/* Map Expand / Collapse Toggle (Open by default) */}
       <button
         type="button"
         onClick={() => setIsMapExpanded((prev) => !prev)}
@@ -734,35 +1442,35 @@ function InteractiveDeliveryMapInner({
           <span>
             {isMapExpanded
               ? language === 'en'
-                ? 'Hide Interactive Map'
-                : 'ካርታውን ደብቅ'
+                ? 'Interactive Map (Tap map or drag pin to fine-tune)'
+                : 'ካርታ (ቦታውን ለማስተካከል ካርታውን ይንኩ ወይም ፒኑን ይጎትቱ)'
               : language === 'en'
-                ? 'Expand Map & Satellite View (Pin & Fine-tune)'
-                : 'ካርታ እና ሳተላይት ዘርጋ (ቦታውን በካርታ ለማስተካከል)'}
+                ? 'Show Interactive Map & Satellite View'
+                : 'ካርታ እና ሳተላይት አሳይ'}
           </span>
         </span>
         <span className="flex items-center gap-1 text-[11px] font-semibold text-accent-strong">
           {isMapExpanded ? (
             <>
-              <span>{language === 'en' ? 'Collapse' : 'አሳንስ'}</span>
+              <span>{language === 'en' ? 'Hide Map' : 'ካርታ ደብቅ'}</span>
               <ChevronUp className="h-4 w-4" />
             </>
           ) : (
             <>
-              <span>{language === 'en' ? 'Expand Map' : 'ካርታ ክፈት'}</span>
+              <span>{language === 'en' ? 'Show Map' : 'ካርታ አሳይ'}</span>
               <ChevronDown className="h-4 w-4" />
             </>
           )}
         </span>
       </button>
 
-      {/* Interactive Map (Shown only when expanded) */}
+      {/* Interactive Map (Open by default) */}
       {isMapExpanded && (
-        <div className="relative h-[240px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
+        <div className="relative h-[260px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
           <GoogleMap
             mapId="DEMO_MAP_ID"
-            defaultCenter={BELIKA_SHOP_COORDS}
-            defaultZoom={13}
+            defaultCenter={focusCoords ?? BELIKA_SHOP_COORDS}
+            defaultZoom={mode === 'branch' ? 15 : 13}
             gestureHandling="greedy"
             disableDefaultUI={false}
             internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
@@ -919,6 +1627,7 @@ export function DeliveryAddressMap({
       <AddisZoneFallback
         language={language}
         mode={mode}
+        enableProxySearch={false}
         onLocationChange={onLocationChange}
         onActivateBranchLocation={onActivateBranchLocation}
       />

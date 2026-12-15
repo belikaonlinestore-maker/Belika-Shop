@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,7 +54,7 @@ describe('Supabase encrypted full-database backup', () => {
       keyFile,
       supabaseUrl: 'https://example.supabase.co/',
       serviceRoleKey: 'test-service-role-key',
-      bucket: 'belika-private',
+      bucket: 'belika-media',
       fetchImpl: fetchMock,
     });
 
@@ -66,7 +66,7 @@ describe('Supabase encrypted full-database backup', () => {
 
     const [archiveCall] = fetchMock.mock.calls;
     expect(String(archiveCall[0])).toBe(
-      `https://example.supabase.co/storage/v1/object/belika-private/${result.objectPath}`,
+      `https://example.supabase.co/storage/v1/object/belika-media/${result.objectPath}`,
     );
     expect(archiveCall[1]?.method).toBe('POST');
     expect(new Headers(archiveCall[1]?.headers).get('x-upsert')).toBe('true');
@@ -172,7 +172,7 @@ describe('Supabase encrypted full-database backup', () => {
       if (url.endsWith('.meta.json')) {
         return new Response(null, { status: 404 });
       }
-      if (url.includes('/object/belika-private/')) {
+      if (url.includes('/object/belika-media/')) {
         return new Response(encryptedArchive, { status: 200 });
       }
       return new Response(null, { status: 404 });
@@ -282,7 +282,7 @@ describe('Supabase encrypted full-database backup', () => {
       fetchImpl: fetchMock,
     });
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      `https://example.supabase.co/storage/v1/object/belika-private/${result.objectPath}`,
+      `https://example.supabase.co/storage/v1/object/belika-media/${result.objectPath}`,
     );
 
     const networkErr = new TypeError('fetch failed') as TypeError & { cause?: unknown };
@@ -303,4 +303,3 @@ describe('Supabase encrypted full-database backup', () => {
     ).rejects.toThrow(/ENOTFOUND/);
   });
 });
-

@@ -266,6 +266,8 @@ export function registerAdminOpsRoutes(ctx: ServerRouteContext): void {
       const expoEnvExamplePath = path.resolve(rootDir, 'expo/.env.example');
       if (fs.existsSync(expoEnvExamplePath)) {
         zip.file('.env.example', fs.readFileSync(expoEnvExamplePath));
+      } else {
+        zip.file('.env.example', 'EXPO_PUBLIC_WEB_URL=\n');
       }
       const expoSrcDir = path.resolve(rootDir, 'expo/src');
       const addExpoSrcRecursive = (dir: string, relBase: string) => {

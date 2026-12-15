@@ -1,4 +1,4 @@
-﻿import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export type ParsedImage = {
   data: string;
@@ -14,8 +14,8 @@ type GeminiModelEntry = { id: string; label: string; supportsThinkingLevel?: boo
 function getGeminiVisionModels(): GeminiModelEntry[] {
   const custom = (process.env.GEMINI_MODEL || "").trim();
   const defaults: GeminiModelEntry[] = [
-    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", supportsThinkingLevel: false },
     { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", supportsThinkingLevel: true },
+    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", supportsThinkingLevel: false },
     { id: "gemini-3-flash-preview", label: "Gemini 3 Flash", supportsThinkingLevel: true },
   ];
   if (!custom) return defaults;
@@ -140,7 +140,6 @@ export const GARMENT_RESPONSE_SCHEMA = {
   properties: {
     name: { type: Type.STRING },
     nameAm: { type: Type.STRING },
-    descriptionAm: { type: Type.STRING },
     brand: { type: Type.STRING },
     department: { type: Type.STRING },
     category: { type: Type.STRING },
@@ -175,6 +174,7 @@ export const GARMENT_RESPONSE_SCHEMA = {
     },
     customizable: { type: Type.BOOLEAN },
     description: { type: Type.STRING },
+    descriptionAm: { type: Type.STRING },
     productGroups: {
       type: Type.ARRAY,
       items: {
@@ -468,7 +468,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
 
   const prompt = [
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
-    `Channel post caption: """${options.caption || '(No caption â€” analyze the garment photo directly)'}"""`,
+    `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
     'Analyze the photo only for visible garment characteristics and return suggestions, not verified facts. Never infer available sizes, stock quantity, fabric composition/material, brand, or price from an image. Extract price and sizes only when explicitly written in the caption; otherwise return empty/zero. Leave uncertain name, category, colour, fabric, and pattern empty. Ignore phone numbers, addresses, delivery text, links, hashtags, and promotional boilerplate. Set isProductPost=false for announcements/test messages with no product information.',
     "COLOR DETECTION RULE: For each photo, identify ONLY the single dominant colorway (e.g. \"White / Black\" or \"Black / Charcoal\"). NEVER split secondary accents like a white sole, laces, or logo into separate color options. Only return multiple colors when distinct colorways are actually shown across photos.",
     'Do not generate missing product facts or default values. Bilingual descriptions may describe only clearly visible features; leave them empty when uncertain.',
@@ -557,7 +557,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
 }
 
 
-export async function polishProductPhotoWithGemini(options: { image: ParsedImage; garmentHint?: string }): Promise<{ ok: true; dataUrl: string; aiSource: AiSourceMeta } | { ok: false; status: number; error: string }> {
+export async function polishProductPhotoWithGemini(options: { image: ParsedImage; garmentHint?: string }): Promise<{ ok: true; dataUrl: string; aiSource: AiSourceMeta } | { ok: false; status: number; error: string; quotaExceeded?: boolean }> {
   const keys = getGeminiKeys();
   if (keys.length === 0) return { ok: false, status: 503, error: "Gemini AI key is not configured in Settings > Secrets (GEMINI_API_KEY)." };
   const imageModels = ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"];
@@ -586,5 +586,6 @@ export async function polishProductPhotoWithGemini(options: { image: ParsedImage
     }
     if (isAuthOrKeyError(lastError)) break;
   }
-  return { ok: false, status: isAuthOrKeyError(lastError) ? 403 : 502, error: lastError instanceof Error ? lastError.message : "Studio photo polish failed." };
+  const quota = isQuotaError(lastError);
+  return { ok: false, status: quota ? 429 : (isAuthOrKeyError(lastError) ? 403 : 502), error: lastError instanceof Error ? lastError.message : "Studio photo polish failed.", ...(quota ? { quotaExceeded: true } : {}) };
 }
