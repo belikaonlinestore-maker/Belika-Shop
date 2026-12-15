@@ -1,4 +1,4 @@
-import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
+﻿import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
 import { colorSwatchHex, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
@@ -368,7 +368,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
         : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
 
     const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
-You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
+You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} â€” do not skip any photo.
 ${categoryHint}
 ${note ? `Merchant note: ${note}` : ''}
 ${singleProductMode
@@ -391,7 +391,7 @@ ${singleProductMode
 4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
 5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, one-size status, or ETB price from a photo. Leave uncertain optional fields empty so staff confirm them.
 6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (in clear professional English) AND "descriptionAm" (fluent, natural Amharic description describing the garment style, material appearance, collar/sleeves, and styling). Never leave "descriptionAm" empty.
-7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
+7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") â€” NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.`;
 
@@ -547,7 +547,7 @@ ${singleProductMode
           );
           normalizedGroups.push({
             photoIndices: [idx],
-            name: String(data.name ?? `AI draft photo ${idx + 1} — needs review`).trim(),
+            name: String(data.name ?? `AI draft photo ${idx + 1} â€” needs review`).trim(),
             nameAm: String(data.nameAm ?? '').trim(),
             brand: String(data.brand ?? '').trim(),
             department: normalizeBranchDepartment(data.department),
@@ -621,7 +621,7 @@ ${singleProductMode
     if (!polished.ok) {
       res.status(polished.status).json({
         error: polished.error,
-        ...(polished.quotaExceeded ? { quotaExceeded: true } : {}),
+        ...('quotaExceeded' in polished && 'quotaExceeded' in polished && polished.quotaExceeded ? { quotaExceeded: true } : {}),
       });
       return;
     }
@@ -724,3 +724,5 @@ ${JSON.stringify(catalog)}`;
   });
 
 }
+
+

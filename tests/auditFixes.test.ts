@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
@@ -111,7 +111,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                       {
                         text: JSON.stringify({
                           name: 'Emerald Silk Midi Dress',
-                          nameAm: 'ኤመራልድ ሐር ቀሚስ',
+                          nameAm: 'áŠ¤áˆ˜áˆ«áˆá‹µ áˆáˆ­ á‰€áˆšáˆµ',
                           brand: 'Belika Studio',
                           department: 'Women',
                           category: 'Dresses',
@@ -119,13 +119,13 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                           priceEtb: 4200,
                           sizes: 'S, M, L',
                           colors: bodyText.includes('Emerald Silk Midi')
-                            ? [{ name: 'Emerald Green', nameAm: 'አረንጓዴ', hex: '#047857' }]
-                            : [{ name: 'Burgundy', nameAm: 'ቡርጋንዲ', hex: '#800020' }],
+                            ? [{ name: 'Emerald Green', nameAm: 'áŠ áˆ¨áŠ•áŒ“á‹´', hex: '#047857' }]
+                            : [{ name: 'Burgundy', nameAm: 'á‰¡áˆ­áŒ‹áŠ•á‹²', hex: '#800020' }],
                           colorForThisPhoto: bodyText.includes('Emerald Silk Midi') ? 'Emerald Green' : 'Burgundy',
                           fabric: 'Silk blend',
                           pattern: 'Solid',
                           description: 'Flowing silk midi dress imported via Telegram.',
-                          descriptionAm: 'ለስላሳ ሐር ቀሚስ።',
+                          descriptionAm: 'áˆˆáˆµáˆ‹áˆ³ áˆáˆ­ á‰€áˆšáˆµá¢',
                         }),
                       },
                     ],
@@ -150,39 +150,39 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                       {
                         text: JSON.stringify({
                           name: 'Linen Blazer & Trousers Set',
-                          nameAm: 'ሊነን ኮት እና ሱሪ',
+                          nameAm: 'áˆŠáŠáŠ• áŠ®á‰µ áŠ¥áŠ“ áˆ±áˆª',
                           brand: '',
                           department: 'Women',
                           category: 'Outerwear',
                           subcategory: 'Blazers',
-                          colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                          colors: [{ name: 'Sand', nameAm: 'áŠ áˆ¸á‹‹áˆ›', hex: '#C2B280' }],
                           perImageColors: ['Sand'],
                           description: 'Tailored two-piece look.',
-                          descriptionAm: 'የተስተካከለ የሁለት ክፍል ልብስ።',
+                          descriptionAm: 'á‹¨á‰°áˆµá‰°áŠ«áŠ¨áˆˆ á‹¨áˆáˆˆá‰µ áŠ­ááˆ áˆá‰¥áˆµá¢',
                           productGroups: [
                             {
                               photoNumbers: [1],
                               box2d: [40, 110, 490, 890],
                               name: 'Sand Linen Blazer',
-                              nameAm: 'አሸዋማ ሊነን ኮት',
+                              nameAm: 'áŠ áˆ¸á‹‹áˆ› áˆŠáŠáŠ• áŠ®á‰µ',
                               department: 'Women',
                               category: 'Outerwear',
-                              colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                              colors: [{ name: 'Sand', nameAm: 'áŠ áˆ¸á‹‹áˆ›', hex: '#C2B280' }],
                               perImageColors: ['Sand'],
                               description: 'Relaxed single-breasted blazer.',
-                              descriptionAm: 'ለስላሳ ሊነን ኮት።',
+                              descriptionAm: 'áˆˆáˆµáˆ‹áˆ³ áˆŠáŠáŠ• áŠ®á‰µá¢',
                             },
                             {
                               photoNumbers: [1],
                               box2d: [500, 140, 960, 860],
                               name: 'Tailored Linen Trousers',
-                              nameAm: 'የሊነን ሱሪ',
+                              nameAm: 'á‹¨áˆŠáŠáŠ• áˆ±áˆª',
                               department: 'Women',
                               category: 'Bottoms',
-                              colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                              colors: [{ name: 'Sand', nameAm: 'áŠ áˆ¸á‹‹áˆ›', hex: '#C2B280' }],
                               perImageColors: ['Sand'],
                               description: 'High-waisted pleated linen trousers.',
-                              descriptionAm: 'ከፍተኛ ወገብ ያለው ሊነን ሱሪ።',
+                              descriptionAm: 'áŠ¨áá‰°áŠ› á‹ˆáŒˆá‰¥ á‹«áˆˆá‹ áˆŠáŠáŠ• áˆ±áˆªá¢',
                             },
                           ],
                         }),
@@ -208,43 +208,43 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                     {
                       text: JSON.stringify({
                         name: 'Ribbed Knit Cardigan',
-                        nameAm: 'ካርዲጋን',
+                        nameAm: 'áŠ«áˆ­á‹²áŒ‹áŠ•',
                         brand: 'Belika Essentials',
                         department: 'Women',
                         category: 'Outerwear',
                         subcategory: 'Cardigans',
-                        colors: [{ name: 'Olive', nameAm: 'ወይራ', hex: '#556B2F' }],
+                        colors: [{ name: 'Olive', nameAm: 'á‹ˆá‹­áˆ«', hex: '#556B2F' }],
                         perImageColors: ['Olive', 'Burgundy'],
                         recommendedSizes: ['S', 'M', 'L'],
                         sizeGuidance: 'Relaxed fit',
-                        sizeGuidanceAm: 'መደበኛ ልክ',
+                        sizeGuidanceAm: 'áˆ˜á‹°á‰ áŠ› áˆáŠ­',
                         fabric: 'Cotton knit',
                         pattern: 'Ribbed',
                         styleTags: ['casual', 'knitwear'],
                         customizable: false,
                         description: 'Soft ribbed knit cardigan in dual colorways.',
-                        descriptionAm: 'ለስላሳ ካርዲጋን በሁለት ቀለሞች።',
+                        descriptionAm: 'áˆˆáˆµáˆ‹áˆ³ áŠ«áˆ­á‹²áŒ‹áŠ• á‰ áˆáˆˆá‰µ á‰€áˆˆáˆžá‰½á¢',
                         suggestedPriceEtb: 9999, // Must be stripped by backend!
                         productGroups: [
                           {
                             photoNumbers: [1, 2],
                             name: 'Ribbed Knit Cardigan',
-                            nameAm: 'ካርዲጋን',
+                            nameAm: 'áŠ«áˆ­á‹²áŒ‹áŠ•',
                             brand: 'Belika Essentials',
                             department: 'Women',
                             category: 'Outerwear',
                             subcategory: 'Cardigans',
-                            colors: [{ name: 'Olive', nameAm: 'ወይራ', hex: '#556B2F' }],
+                            colors: [{ name: 'Olive', nameAm: 'á‹ˆá‹­áˆ«', hex: '#556B2F' }],
                             perImageColors: ['Olive', 'Burgundy'],
                             recommendedSizes: ['S', 'M', 'L'],
                             sizeGuidance: 'Relaxed fit',
-                            sizeGuidanceAm: 'መደበኛ ልክ',
+                            sizeGuidanceAm: 'áˆ˜á‹°á‰ áŠ› áˆáŠ­',
                             fabric: 'Cotton knit',
                             pattern: 'Ribbed',
                             styleTags: ['casual'],
                             customizable: false,
                             description: 'Soft ribbed knit cardigan in dual colorways.',
-                            descriptionAm: 'ለስላሳ ካርዲጋን በሁለት ቀለሞች።',
+                            descriptionAm: 'áˆˆáˆµáˆ‹áˆ³ áŠ«áˆ­á‹²áŒ‹áŠ• á‰ áˆáˆˆá‰µ á‰€áˆˆáˆžá‰½á¢',
                           },
                         ],
                       }),
@@ -712,7 +712,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     const aiSources = Array.isArray(healthRes.body.aiSources)
       ? (healthRes.body.aiSources as Array<{ id: string }>)
       : [];
-    expect(aiSources[0]?.id).toBe('gemini:gemini-4-hydrogen');
+    expect(aiSources[0]?.id).toBe('gemini:gemini-3.5-flash-lite');
     expect(aiSources.some((s) => s.id.includes('gemini-2.0-flash'))).toBe(false);
 
     const aiRes = await agent
@@ -726,8 +726,8 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
 
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.name).toBe('Ribbed Knit Cardigan');
-    expect(aiRes.body.descriptionAm).toBe('ለስላሳ ካርዲጋን በሁለት ቀለሞች።');
-    expect(aiRes.body.productGroups[0].descriptionAm).toBe('ለስላሳ ካርዲጋን በሁለት ቀለሞች።');
+    expect(aiRes.body.descriptionAm).toBe('áˆˆáˆµáˆ‹áˆ³ áŠ«áˆ­á‹²áŒ‹áŠ• á‰ áˆáˆˆá‰µ á‰€áˆˆáˆžá‰½á¢');
+    expect(aiRes.body.productGroups[0].descriptionAm).toBe('áˆˆáˆµáˆ‹áˆ³ áŠ«áˆ­á‹²áŒ‹áŠ• á‰ áˆáˆˆá‰µ á‰€áˆˆáˆžá‰½á¢');
     expect(aiRes.body.suggestedPriceEtb).toBeUndefined();
 
     const colorNames = (aiRes.body.colors as Array<{ name: string; hex: string }>).map((c) => c.name);
@@ -753,7 +753,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(outfitRes.body.productGroups).toHaveLength(2);
     expect(outfitRes.body.productGroups[0].box2d).toEqual([40, 110, 490, 890]);
     expect(outfitRes.body.productGroups[1].box2d).toEqual([500, 140, 960, 860]);
-    expect(outfitRes.body.productGroups[1].descriptionAm).toBe('ከፍተኛ ወገብ ያለው ሊነን ሱሪ።');
+    expect(outfitRes.body.productGroups[1].descriptionAm).toBe('áŠ¨áá‰°áŠ› á‹ˆáŒˆá‰¥ á‹«áˆˆá‹ áˆŠáŠáŠ• áˆ±áˆªá¢');
   });
 
   it('7. never falls back to a hardcoded Supabase ref and preserves existing Owner accounts during cold-start recovery', async () => {
@@ -1096,5 +1096,6 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     }
   });
 });
+
 
 

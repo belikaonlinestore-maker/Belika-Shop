@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+﻿import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export type ParsedImage = {
   data: string;
@@ -140,6 +140,7 @@ export const GARMENT_RESPONSE_SCHEMA = {
   properties: {
     name: { type: Type.STRING },
     nameAm: { type: Type.STRING },
+    descriptionAm: { type: Type.STRING },
     brand: { type: Type.STRING },
     department: { type: Type.STRING },
     category: { type: Type.STRING },
@@ -467,7 +468,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
 
   const prompt = [
     `You are cataloguing a post from the official Belika Boutique "${options.department}" Telegram upload channel.`,
-    `Channel post caption: """${options.caption || '(No caption — analyze the garment photo directly)'}"""`,
+    `Channel post caption: """${options.caption || '(No caption â€” analyze the garment photo directly)'}"""`,
     'Analyze the photo only for visible garment characteristics and return suggestions, not verified facts. Never infer available sizes, stock quantity, fabric composition/material, brand, or price from an image. Extract price and sizes only when explicitly written in the caption; otherwise return empty/zero. Leave uncertain name, category, colour, fabric, and pattern empty. Ignore phone numbers, addresses, delivery text, links, hashtags, and promotional boilerplate. Set isProductPost=false for announcements/test messages with no product information.',
     "COLOR DETECTION RULE: For each photo, identify ONLY the single dominant colorway (e.g. \"White / Black\" or \"Black / Charcoal\"). NEVER split secondary accents like a white sole, laces, or logo into separate color options. Only return multiple colors when distinct colorways are actually shown across photos.",
     'Do not generate missing product facts or default values. Bilingual descriptions may describe only clearly visible features; leave them empty when uncertain.',
