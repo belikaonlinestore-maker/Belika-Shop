@@ -1755,7 +1755,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       ),
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
-      supabaseMediaConfigured: mediaStore.isSupabaseMediaEnabled(), r2MediaConfigured: mediaStore.isSupabaseMediaEnabled(),
+      supabaseMediaConfigured: mediaStore.isSupabaseMediaEnabled(), r2MediaConfigured: false,
       ownerConfigured: db.hasActiveOwner(),
       ownerEnvBootstrapConfigured: Boolean(
         (process.env.BELIKA_OWNER_PASSWORD || '').trim().length >= 6,
