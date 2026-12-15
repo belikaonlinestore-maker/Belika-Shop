@@ -864,33 +864,24 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect(sbRestUpload?.method).toBe('POST');
     expect(sbRestUpload?.headers.authorization).toBe(`Bearer ${fakeJwt}`);
 
-    // Also verify real Cloudflare R2 TLS alert 40 surfaces a clear actionable diagnostic
+    // Verify payment receipts upload privately into belika-private (never public belika-media)
+    fetchCalls = [];
+    const receiptRes = await store.storeReceiptDataUrl(TINY_PNG_DATA_URL);
+    expect(receiptRes.ok).toBe(true);
+    if (receiptRes.ok) {
+      expect(receiptRes.storage).toBe('supabase');
+      expect(receiptRes.url).toMatch(/^\/uploads\/receipts\/[a-f0-9]{64}\.png$/);
+    }
+    expect(fetchCalls.some((c) => c.url.includes('/storage/v1/object/belika-private/receipts/'))).toBe(true);
+    expect(fetchCalls.some((c) => c.url.includes('/storage/v1/object/belika-media/receipts/'))).toBe(false);
+
+    // Verify unsupported MEDIA_STORAGE_PROVIDER=r2 cannot activate Cloudflare R2
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.R2_PUBLIC_URL;
     process.env.MEDIA_STORAGE_PROVIDER = 'r2';
     process.env.R2_ACCOUNT_ID = 'cf-bad-account';
-    process.env.R2_PUBLIC_URL = 'https://cdn.belikashop.example';
-
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (String(input).includes('r2.cloudflarestorage.com')) {
-        const tlsErr = new TypeError('fetch failed') as TypeError & { cause?: { code?: string; message?: string } };
-        tlsErr.cause = {
-          code: 'ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE',
-          message: 'SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:SSL alert number 40',
-        };
-        throw tlsErr;
-      }
-      return prevFetch(input as any, init);
-    }) as unknown as typeof globalThis.fetch;
-
-    const tlsFail = await store.storeDataUrl(TINY_PNG_DATA_URL);
-    expect(tlsFail.ok).toBe(false);
-    if (!tlsFail.ok) {
-      expect(tlsFail.remoteError).toBe(true);
-      expect(tlsFail.error).toContain('SSL alert number 40');
-      expect(tlsFail.error).toContain('R2_ACCOUNT_ID');
-    }
+    expect(store.getStorageProvider()).toBe('disk');
   });
 
   it('11. enforces Pre-Publish Completeness Gate blocking approval of products missing Price (ETB), Sizes, or Colors', async () => {
