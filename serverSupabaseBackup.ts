@@ -271,7 +271,7 @@ export async function uploadEncryptedFullDatabaseBackup(
   const env = options.env ?? process.env;
   const baseUrl = normalizeSupabaseBaseUrl(options.supabaseUrl);
   const serviceRoleKey = options.serviceRoleKey.trim();
-  const bucket = (options.bucket || 'belika-media').trim().toLowerCase();
+  const bucket = (options.bucket || 'belika-private').trim().toLowerCase();
   if (!serviceRoleKey) {
     throw new Error('Supabase serviceRoleKey is required to upload encrypted database backup.');
   }
@@ -377,7 +377,7 @@ export async function restoreLatestEncryptedDatabaseBackupFromSupabase(
   }
 
   const baseUrl = normalizeSupabaseBaseUrl(rawUrl);
-  const bucket = (options.bucket || 'belika-media').trim().toLowerCase();
+  const bucket = (options.bucket || 'belika-private').trim().toLowerCase();
   const prefix = normalizePrefix(options.prefix);
 
   const doFetch = options.fetchImpl ?? fetch;
