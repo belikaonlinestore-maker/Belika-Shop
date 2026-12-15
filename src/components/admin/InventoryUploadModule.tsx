@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -170,139 +170,10 @@ function hammingDistance(a: string, b: string): number {
   return diff;
 }
 
+import { polishProductToStudio } from '../../utils/studioImageEnhancer';
+
 async function applyLocalStudioEnhance(dataUrl: string): Promise<string> {
-  if (typeof document === 'undefined') return dataUrl;
-  const loaded = await loadCorsSafeImage(dataUrl);
-  if (!loaded) return dataUrl;
-  try {
-    const { img } = loaded;
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
-    if (!iw || !ih) return dataUrl;
-    const workW = Math.min(800, iw);
-    const workH = Math.round((ih / iw) * workW);
-    const work = document.createElement('canvas');
-    work.width = workW;
-    work.height = workH;
-    const wctx = work.getContext('2d');
-    if (!wctx) return dataUrl;
-    wctx.drawImage(img, 0, 0, workW, workH);
-    const imgData = wctx.getImageData(0, 0, workW, workH);
-    const d = imgData.data;
-    const corners = [
-      [2, 2],
-      [workW - 4, 2],
-      [2, workH - 4],
-      [workW - 4, workH - 4],
-      [Math.floor(workW / 2), 2],
-      [2, Math.floor(workH / 2)],
-      [workW - 4, Math.floor(workH / 2)],
-    ];
-    let bgR = 0;
-    let bgG = 0;
-    let bgB = 0;
-    let count = 0;
-    for (const [cx, cy] of corners) {
-      if (cx >= 0 && cy >= 0 && cx < workW && cy < workH) {
-        const idx = (cy * workW + cx) * 4;
-        bgR += d[idx];
-        bgG += d[idx + 1];
-        bgB += d[idx + 2];
-        count += 1;
-      }
-    }
-    bgR /= Math.max(1, count);
-    bgG /= Math.max(1, count);
-    bgB /= Math.max(1, count);
-    const visited = new Uint8Array(workW * workH);
-    const stack: number[] = [];
-    for (let x = 0; x < workW; x += 1) {
-      stack.push(x);
-      stack.push((workH - 1) * workW + x);
-    }
-    for (let y = 0; y < workH; y += 1) {
-      stack.push(y * workW);
-      stack.push(y * workW + (workW - 1));
-    }
-    const isBgColor = (pIdx: number) => {
-      const dr = d[pIdx] - bgR;
-      const dg = d[pIdx + 1] - bgG;
-      const db = d[pIdx + 2] - bgB;
-      return Math.sqrt(dr * dr + dg * dg + db * db) < 58;
-    };
-    let minX = workW;
-    let minY = workH;
-    let maxX = 0;
-    let maxY = 0;
-    while (stack.length > 0) {
-      const pos = stack.pop()!;
-      if (visited[pos]) continue;
-      visited[pos] = 1;
-      const pIdx = pos * 4;
-      if (!isBgColor(pIdx)) continue;
-      d[pIdx + 3] = 0;
-      const x = pos % workW;
-      const y = (pos - x) / workW;
-      if (x > 0 && !visited[pos - 1]) stack.push(pos - 1);
-      if (x + 1 < workW && !visited[pos + 1]) stack.push(pos + 1);
-      if (y > 0 && !visited[pos - workW]) stack.push(pos - workW);
-      if (y + 1 < workH && !visited[pos + workW]) stack.push(pos + workW);
-    }
-    for (let y = 1; y < workH - 1; y += 1) {
-      for (let x = 1; x < workW - 1; x += 1) {
-        const pos = y * workW + x;
-        const pIdx = pos * 4;
-        if (d[pIdx + 3] > 0) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-          const adjZero =
-            (visited[pos - 1] && d[(pos - 1) * 4 + 3] === 0) ||
-            (visited[pos + 1] && d[(pos + 1) * 4 + 3] === 0) ||
-            (visited[pos - workW] && d[(pos - workW) * 4 + 3] === 0) ||
-            (visited[pos + workW] && d[(pos + workW) * 4 + 3] === 0);
-          if (adjZero) d[pIdx + 3] = 150;
-        }
-      }
-    }
-    wctx.putImageData(imgData, 0, 0);
-    const hasSubject = maxX > minX + 20 && maxY > minY + 20;
-    const sx = hasSubject ? Math.max(0, minX - 8) : 0;
-    const sy = hasSubject ? Math.max(0, minY - 8) : 0;
-    const sw = hasSubject ? Math.min(workW - sx, maxX - minX + 16) : workW;
-    const sh = hasSubject ? Math.min(workH - sy, maxY - minY + 16) : workH;
-    const outW = 900;
-    const outH = 1125;
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return dataUrl;
-    const grad = ctx.createLinearGradient(0, 0, 0, outH);
-    grad.addColorStop(0, '#FAF9F6');
-    grad.addColorStop(1, '#F1EFEA');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, outW, outH);
-    const pad = Math.round(outW * 0.1);
-    const scale = Math.min((outW - pad * 2) / sw, (outH - pad * 2) / sh);
-    const dw = Math.round(sw * scale);
-    const dh = Math.round(sh * scale);
-    const dx = Math.round((outW - dw) / 2);
-    const dy = Math.round((outH - dh) / 2);
-    ctx.save();
-    ctx.shadowColor = 'rgba(24, 24, 27, 0.18)';
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 14;
-    ctx.filter = 'brightness(1.03) contrast(1.06) saturate(1.1)';
-    ctx.drawImage(work, sx, sy, sw, sh, dx, dy, dw, dh);
-    ctx.restore();
-    return canvas.toDataURL('image/webp', 0.9);
-  } catch {
-    return dataUrl;
-  } finally {
-    loaded.release();
-  }
+  return polishProductToStudio(dataUrl, { withPedestal: true });
 }
 
 export interface InventoryUploadModuleProps {
@@ -420,10 +291,10 @@ export function InventoryUploadModule({
       : null);
 
   const departmentLabel = (dep: Department) => {
-    if (dep === 'Women') return isEn ? 'Women' : 'ሴቶች';
-    if (dep === 'Men') return isEn ? 'Men' : 'ወንዶች';
-    if (dep === 'Kids') return isEn ? 'Kids' : 'ልጆች';
-    return isEn ? 'All' : 'ሁሉም';
+    if (dep === 'Women') return isEn ? 'Women' : 'áˆ´á‰¶á‰½';
+    if (dep === 'Men') return isEn ? 'Men' : 'á‹ˆáŠ•á‹¶á‰½';
+    if (dep === 'Kids') return isEn ? 'Kids' : 'áˆáŒ†á‰½';
+    return isEn ? 'All' : 'áˆáˆ‰áˆ';
   };
 
   // Top-level 3 Catalog sections: 1. Product Upload, 2. Stocks, 3. Walk-in POS
@@ -620,10 +491,10 @@ export function InventoryUploadModule({
           ? serverErr
           : isEn
             ? 'Could not save uploaded photos to server. Please retry.'
-            : 'ፎቶዎቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም፤ እባክዎ እንደገና ይሞክሩ።',
+            : 'áŽá‰¶á‹Žá‰¹áŠ• á‹ˆá‹° áˆ°áˆ­á‰¨áˆ­ áˆ›áˆµá‰€áˆ˜áŒ¥ áŠ áˆá‰°á‰»áˆˆáˆá¤ áŠ¥á‰£áŠ­á‹Ž áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­áˆžáŠ­áˆ©á¢',
       );
     } catch {
-      onToast('error', isEn ? 'Media upload server unreachable. Check your connection and retry.' : 'የፎቶ ሰርቨር አልተገኘም፤ ግንኙነትዎን አረጋግጠው ይሞክሩ።');
+      onToast('error', isEn ? 'Media upload server unreachable. Check your connection and retry.' : 'á‹¨áŽá‰¶ áˆ°áˆ­á‰¨áˆ­ áŠ áˆá‰°áŒˆáŠ˜áˆá¤ áŒáŠ•áŠ™áŠá‰µá‹ŽáŠ• áŠ áˆ¨áŒ‹áŒáŒ á‹ á‹­áˆžáŠ­áˆ©á¢');
     }
     return null;
   };
@@ -632,7 +503,7 @@ export function InventoryUploadModule({
     if (!files || files.length === 0) return;
     const remaining = Math.max(0, 8 - newImages.length);
     if (remaining === 0) {
-      onToast('error', isEn ? 'Maximum 8 photos per item.' : 'ቢበዛ 8 ፎቶ ብቻ ማስገባት ይቻላል።');
+      onToast('error', isEn ? 'Maximum 8 photos per item.' : 'á‰¢á‰ á‹› 8 áŽá‰¶ á‰¥á‰» áˆ›áˆµáŒˆá‰£á‰µ á‹­á‰»áˆ‹áˆá¢');
       return;
     }
     const chosen = Array.from(files).slice(0, remaining);
@@ -654,7 +525,7 @@ export function InventoryUploadModule({
     } catch (err) {
       onToast(
         'error',
-        err instanceof Error ? err.message : isEn ? 'Could not read photo.' : 'ፎቶ ማንበብ አልተቻለም።',
+        err instanceof Error ? err.message : isEn ? 'Could not read photo.' : 'áŽá‰¶ áˆ›áŠ•á‰ á‰¥ áŠ áˆá‰°á‰»áˆˆáˆá¢',
       );
     }
   };
@@ -792,7 +663,7 @@ export function InventoryUploadModule({
       department: dept,
       category: matchedCategory,
       subcategory: group.subcategory || undefined,
-      name: group.name || `AI draft ${batchSuffix + 1} — needs review`,
+      name: group.name || `AI draft ${batchSuffix + 1} â€” needs review`,
       nameAm: group.nameAm || '',
       brand: group.brand || '',
       price: Math.max(0, Math.round(Number(newPrice || 0))),
@@ -837,7 +708,7 @@ export function InventoryUploadModule({
       throw new Error(
         isEn
           ? 'Internet connection required for Gemini AI product detection.'
-          : 'ለGemini AI የምርት ትንተና የኢንተርኔት ግንኙነት ያስፈልጋል።',
+          : 'áˆˆGemini AI á‹¨áˆáˆ­á‰µ á‰µáŠ•á‰°áŠ“ á‹¨áŠ¢áŠ•á‰°áˆ­áŠ”á‰µ áŒáŠ•áŠ™áŠá‰µ á‹«áˆµáˆáˆáŒ‹áˆá¢',
       );
     }
 
@@ -880,7 +751,7 @@ export function InventoryUploadModule({
       res.errorText ||
       (isEn
         ? `Gemini AI detection failed (${res.status}).`
-        : `የGemini AI ትንተና አልተሳካም (${res.status})።`);
+        : `á‹¨Gemini AI á‰µáŠ•á‰°áŠ“ áŠ áˆá‰°áˆ³áŠ«áˆ (${res.status})á¢`);
     throw new Error(reason);
   };
 
@@ -907,8 +778,8 @@ export function InventoryUploadModule({
         onToast(
           "info",
           isEn
-            ? "Offline studio framing applied — tap again to toggle Original."
-            : "ያለ ኢንተርኔት የስቱዲዮ ማስተካከያ ተጨምሯል — ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።",
+            ? "Offline studio framing applied â€” tap again to toggle Original."
+            : "á‹«áˆˆ áŠ¢áŠ•á‰°áˆ­áŠ”á‰µ á‹¨áˆµá‰±á‹²á‹® áˆ›áˆµá‰°áŠ«áŠ¨á‹« á‰°áŒ¨áˆáˆ¯áˆ â€” á‹ˆá‹° áˆ˜áŒ€áˆ˜áˆªá‹«á‹ áˆˆáˆ˜áˆ˜áˆˆáˆµ áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­áŒ«áŠ‘á¢",
         );
         return;
       }
@@ -939,7 +810,7 @@ export function InventoryUploadModule({
           "info",
           isEn
             ? "AI Studio Polish applied! Tap again to toggle Original vs. Studio."
-            : "AI ስቱዲዮ ክሊን ተጨምሯል!",
+            : "AI áˆµá‰±á‹²á‹® áŠ­áˆŠáŠ• á‰°áŒ¨áˆáˆ¯áˆ!",
         );
         return;
       }
@@ -954,11 +825,11 @@ export function InventoryUploadModule({
         "info",
         res.status === 429 || res.data?.quotaExceeded
           ? isEn
-            ? "Studio lighting applied (Free Tier cloud limit reached — instant local studio enhancer active. Tap again to toggle Original)."
-            : "የስቱዲዮ ብርሃን ተጨምሯል (ነፃ ገደብ ስለደረሰ ሎካል ስቱዲዮ ማስተካከያ ተጠቀም)— ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።"
+            ? "Studio lighting applied (Free Tier cloud limit reached â€” instant local studio enhancer active. Tap again to toggle Original)."
+            : "á‹¨áˆµá‰±á‹²á‹® á‰¥áˆ­áˆƒáŠ• á‰°áŒ¨áˆáˆ¯áˆ (áŠáƒ áŒˆá‹°á‰¥ áˆµáˆˆá‹°áˆ¨áˆ° áˆŽáŠ«áˆ áˆµá‰±á‹²á‹® áˆ›áˆµá‰°áŠ«áŠ¨á‹« á‰°áŒ á‰€áˆ)â€” á‹ˆá‹° áˆ˜áŒ€áˆ˜áˆªá‹«á‹ áˆˆáˆ˜áˆ˜áˆˆáˆµ áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­áŒ«áŠ‘á¢"
           : isEn
-            ? "Studio lighting applied (local studio enhancer — tap again to toggle Original)."
-            : "የስቱዲዮ ብርሃን ተጨምሯል (ሎካል ስቱዲዮ ማስተካከያ)— ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።",
+            ? "Studio lighting applied (local studio enhancer â€” tap again to toggle Original)."
+            : "á‹¨áˆµá‰±á‹²á‹® á‰¥áˆ­áˆƒáŠ• á‰°áŒ¨áˆáˆ¯áˆ (áˆŽáŠ«áˆ áˆµá‰±á‹²á‹® áˆ›áˆµá‰°áŠ«áŠ¨á‹«)â€” á‹ˆá‹° áˆ˜áŒ€áˆ˜áˆªá‹«á‹ áˆˆáˆ˜áˆ˜áˆˆáˆµ áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­áŒ«áŠ‘á¢",
       );
     } catch (err) {
       onToast(
@@ -967,7 +838,7 @@ export function InventoryUploadModule({
           ? err.message
           : isEn
             ? "Studio Polish request failed."
-            : "የስቱዲዮ ክሊን ጥያቄ አልተሳካም።",
+            : "á‹¨áˆµá‰±á‹²á‹® áŠ­áˆŠáŠ• áŒ¥á‹«á‰„ áŠ áˆá‰°áˆ³áŠ«áˆá¢",
       );
     } finally {
       setPolishingPhotoIdx(null);
@@ -984,19 +855,19 @@ export function InventoryUploadModule({
     }
     const removedCount = newImages.length - keepIndices.length;
     if (removedCount === 0) {
-      onToast("info", isEn ? "No duplicate photos found." : "ተደጋጋሚ ፎቶዎች አልተገኙም።");
+      onToast("info", isEn ? "No duplicate photos found." : "á‰°á‹°áŒ‹áŒ‹áˆš áŽá‰¶á‹Žá‰½ áŠ áˆá‰°áŒˆáŠ™áˆá¢");
       return;
     }
     setNewImages(keepIndices.map((i) => newImages[i]));
     setNewThumbnails(keepIndices.map((i) => newThumbnails[i] || newImages[i]));
     setNewImageLabels(keepIndices.map((i) => newImageLabels[i] || ""));
     setActivePreviewPhotoIdx(0);
-    onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} ተደጋጋሚ ፎቶ(ዎች) ተወግደዋል።`);
+    onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} á‰°á‹°áŒ‹áŒ‹áˆš áŽá‰¶(á‹Žá‰½) á‰°á‹ˆáŒá‹°á‹‹áˆá¢`);
   };
 
   const handleAnalyzeWithAi = async (mode: 'single' | 'group' | 'outfit' = 'single') => {
     if (newImages.length === 0) {
-      onToast("error", isEn ? "Upload at least 1 product photo first." : "እባክዎ መጀመሪያ ቢያንስ 1 የምርት ፎቶ ይጫኑ።");
+      onToast("error", isEn ? "Upload at least 1 product photo first." : "áŠ¥á‰£áŠ­á‹Ž áˆ˜áŒ€áˆ˜áˆªá‹« á‰¢á‹«áŠ•áˆµ 1 á‹¨áˆáˆ­á‰µ áŽá‰¶ á‹­áŒ«áŠ‘á¢");
       return;
     }
     setAiLoading(true);
@@ -1060,7 +931,7 @@ export function InventoryUploadModule({
               throw new Error(
                 isEn
                   ? 'Could not upload split draft photos to server. Please retry.'
-                  : 'የተከፋፈሉ ረቂቅ ፎቶዎችን ወደ ሰርቨር መጫን አልተቻለም።',
+                  : 'á‹¨á‰°áŠ¨á‹áˆáˆ‰ áˆ¨á‰‚á‰… áŽá‰¶á‹Žá‰½áŠ• á‹ˆá‹° áˆ°áˆ­á‰¨áˆ­ áˆ˜áŒ«áŠ• áŠ áˆá‰°á‰»áˆˆáˆá¢',
               );
             }
             chunk.forEach((item, pos) => {
@@ -1105,7 +976,7 @@ export function InventoryUploadModule({
           "info",
           isEn
             ? `Extracted ${validGroups.length} items/colorways: "${firstGroup.name}" loaded here, and ${createdDrafts.length} saved as Drafts.`
-            : `${validGroups.length} ምርቶች ተለይተዋል: "${firstGroup.nameAm || firstGroup.name}" እዚህ ቀርቧል፤ ${createdDrafts.length} በረቂቅ ተቀምጠዋል።`,
+            : `${validGroups.length} áˆáˆ­á‰¶á‰½ á‰°áˆˆá‹­á‰°á‹‹áˆ: "${firstGroup.nameAm || firstGroup.name}" áŠ¥á‹šáˆ… á‰€áˆ­á‰§áˆá¤ ${createdDrafts.length} á‰ áˆ¨á‰‚á‰… á‰°á‰€áˆáŒ á‹‹áˆá¢`,
         );
       } else {
         applyAiAnalysisToForm(result, snapshotImages);
@@ -1113,11 +984,11 @@ export function InventoryUploadModule({
           "info",
           isEn
             ? `AI identified "${result.name}" as 1 product (${result.colors?.length || snapshotImages.length} color(s)).`
-            : `AI "${result.nameAm || result.name}" በ1 ምርት ለይቷል።`,
+            : `AI "${result.nameAm || result.name}" á‰ 1 áˆáˆ­á‰µ áˆˆá‹­á‰·áˆá¢`,
         );
       }
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : isEn ? "AI recognition failed. Fill product name & price manually." : "የAI ትንተና አልተሳካም።");
+      onToast("error", err instanceof Error ? err.message : isEn ? "AI recognition failed. Fill product name & price manually." : "á‹¨AI á‰µáŠ•á‰°áŠ“ áŠ áˆá‰°áˆ³áŠ«áˆá¢");
     } finally {
       setAiLoading(false);
     }
@@ -1197,23 +1068,23 @@ export function InventoryUploadModule({
     const cleanName = newName.trim();
     const parsedPrice = Number(newPrice);
     if (!cleanName) {
-      onToast('error', isEn ? 'Enter a product name first.' : 'እባክዎ መጀመሪያ የምርት ስም ያስገቡ።');
+      onToast('error', isEn ? 'Enter a product name first.' : 'áŠ¥á‰£áŠ­á‹Ž áˆ˜áŒ€áˆ˜áˆªá‹« á‹¨áˆáˆ­á‰µ áˆµáˆ á‹«áˆµáŒˆá‰¡á¢');
       return;
     }
     const selectedDepartment = activeScope ?? newDepartment;
     if (!selectedDepartment) {
-      onToast('error', isEn ? 'Select Men, Women, or Kids before saving.' : 'የምርት ክፍል ይምረጡ።');
+      onToast('error', isEn ? 'Select Men, Women, or Kids before saving.' : 'á‹¨áˆáˆ­á‰µ áŠ­ááˆ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
     if (!categories.some((category) => category.department === selectedDepartment && category.name === newCategory)) {
-      onToast('error', isEn ? 'Select a valid category for this department.' : 'ለዚህ ክፍል ትክክለኛ ምድብ ይምረጡ።');
+      onToast('error', isEn ? 'Select a valid category for this department.' : 'áˆˆá‹šáˆ… áŠ­ááˆ á‰µáŠ­áŠ­áˆˆáŠ› áˆá‹µá‰¥ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
 
     if (publishMode === 'published' && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
       onToast(
         'error',
-        isEn ? 'Enter a valid manual Price (ETB) before publishing.' : 'ከማተምዎ በፊት ትክክለኛ ዋጋ (ብር) ያስገቡ።',
+        isEn ? 'Enter a valid manual Price (ETB) before publishing.' : 'áŠ¨áˆ›á‰°áˆá‹Ž á‰ áŠá‰µ á‰µáŠ­áŠ­áˆˆáŠ› á‹‹áŒ‹ (á‰¥áˆ­) á‹«áˆµáŒˆá‰¡á¢',
       );
       return;
     }
@@ -1221,11 +1092,11 @@ export function InventoryUploadModule({
     const finalColors = parsedUploadColors;
     const finalSizes = effectiveUploadSizes;
     if (finalColors.length === 0) {
-      onToast('error', isEn ? 'Add and confirm at least one product colour before saving.' : 'ከማስቀመጥዎ በፊት ቢያንስ አንድ ቀለም ያረጋግጡ።');
+      onToast('error', isEn ? 'Add and confirm at least one product colour before saving.' : 'áŠ¨áˆ›áˆµá‰€áˆ˜áŒ¥á‹Ž á‰ áŠá‰µ á‰¢á‹«áŠ•áˆµ áŠ áŠ•á‹µ á‰€áˆˆáˆ á‹«áˆ¨áŒ‹áŒáŒ¡á¢');
       return;
     }
     if (finalSizes.length === 0) {
-      onToast('error', isEn ? 'Select the actual available sizes, or explicitly choose Free Size.' : 'ትክክለኛዎቹን መጠኖች ይምረጡ ወይም Free Size በግልጽ ይምረጡ።');
+      onToast('error', isEn ? 'Select the actual available sizes, or explicitly choose Free Size.' : 'á‰µáŠ­áŠ­áˆˆáŠ›á‹Žá‰¹áŠ• áˆ˜áŒ áŠ–á‰½ á‹­áˆáˆ¨áŒ¡ á‹ˆá‹­áˆ Free Size á‰ áŒáˆáŒ½ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
 
@@ -1265,7 +1136,7 @@ export function InventoryUploadModule({
         'error',
         isEn
           ? 'Enter your real Quantity (at least 1 item) before publishing.'
-          : 'ከማተምዎ በፊት ትክክለኛውን ብዛት (ቢያንስ 1) ያስገቡ።',
+          : 'áŠ¨áˆ›á‰°áˆá‹Ž á‰ áŠá‰µ á‰µáŠ­áŠ­áˆˆáŠ›á‹áŠ• á‰¥á‹›á‰µ (á‰¢á‹«áŠ•áˆµ 1) á‹«áˆµáŒˆá‰¡á¢',
       );
       return;
     }
@@ -1357,7 +1228,7 @@ export function InventoryUploadModule({
       if (onSaveProduct) {
         const saveRes = await onSaveProduct(newProduct);
         if (!saveRes.ok) {
-          onToast('error', saveRes.error || (isEn ? 'Could not save product to server.' : 'ምርቱን ወደ ሰርቨር ማስቀመጥ አልተቻለም።'));
+          onToast('error', saveRes.error || (isEn ? 'Could not save product to server.' : 'áˆáˆ­á‰±áŠ• á‹ˆá‹° áˆ°áˆ­á‰¨áˆ­ áˆ›áˆµá‰€áˆ˜áŒ¥ áŠ áˆá‰°á‰»áˆˆáˆá¢'));
           return;
         }
         if (saveRes.product?.id) savedProductId = saveRes.product.id;
@@ -1376,12 +1247,12 @@ export function InventoryUploadModule({
           });
           const tgData = (await tgRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
           if (tgRes.ok && tgData?.ok) {
-            onToast('info', isEn ? `Published "${cleanName}" to Belika Shop & Telegram!` : `"${cleanName}" ወደ መደብርና ቴሌግራም ተልኳል!`);
+            onToast('info', isEn ? `Published "${cleanName}" to Belika Shop & Telegram!` : `"${cleanName}" á‹ˆá‹° áˆ˜á‹°á‰¥áˆ­áŠ“ á‰´áˆŒáŒáˆ«áˆ á‰°áˆáŠ³áˆ!`);
           } else {
-            onToast('error', tgData?.error || (isEn ? 'Published to Shop, but Telegram post failed.' : 'ወደ መደብር ወጥቷል ግን ቴሌግራም አልተሳካም።'));
+            onToast('error', tgData?.error || (isEn ? 'Published to Shop, but Telegram post failed.' : 'á‹ˆá‹° áˆ˜á‹°á‰¥áˆ­ á‹ˆáŒ¥á‰·áˆ áŒáŠ• á‰´áˆŒáŒáˆ«áˆ áŠ áˆá‰°áˆ³áŠ«áˆá¢'));
           }
         } catch {
-          onToast('error', isEn ? 'Published to Shop, but Telegram post failed.' : 'ወደ መደብር ወጥቷል ግን ቴሌግራም አልተሳካም።');
+          onToast('error', isEn ? 'Published to Shop, but Telegram post failed.' : 'á‹ˆá‹° áˆ˜á‹°á‰¥áˆ­ á‹ˆáŒ¥á‰·áˆ áŒáŠ• á‰´áˆŒáŒáˆ«áˆ áŠ áˆá‰°áˆ³áŠ«áˆá¢');
         }
       } else {
         onToast(
@@ -1389,14 +1260,14 @@ export function InventoryUploadModule({
           publishMode === 'draft'
             ? isEn
               ? `Saved "${cleanName}" as draft.`
-              : `"${cleanName}" እንደ ረቂቅ ተቀምጧል።"`
+              : `"${cleanName}" áŠ¥áŠ•á‹° áˆ¨á‰‚á‰… á‰°á‰€áˆáŒ§áˆá¢"`
             : isOwner
               ? isEn
                 ? `Published "${cleanName}" to Belika Shop!`
-                : `"${cleanName}" ወደ መደብሩ ታትሟል!"`
+                : `"${cleanName}" á‹ˆá‹° áˆ˜á‹°á‰¥áˆ© á‰³á‰µáˆŸáˆ!"`
               : isEn
                 ? `Submitted "${cleanName}" for owner approval.`
-                : `"${cleanName}" ለባለቤት ማረጋገጫ ተልኳል።"`,
+                : `"${cleanName}" áˆˆá‰£áˆˆá‰¤á‰µ áˆ›áˆ¨áŒ‹áŒˆáŒ« á‰°áˆáŠ³áˆá¢"`,
         );
       }
     } finally {
@@ -1428,7 +1299,7 @@ export function InventoryUploadModule({
   const handleApproveAndPushProduct = async (p: Product, push: boolean): Promise<{ approved: boolean; pushed: boolean; pushError?: string }> => {
     if (p.price <= 0) {
       handleStartEditingProduct(p);
-      onToast('error', isEn ? 'Set a Price (ETB) first.' : 'መጀመሪያ ዋጋ ያስገቡ።');
+      onToast('error', isEn ? 'Set a Price (ETB) first.' : 'áˆ˜áŒ€áˆ˜áˆªá‹« á‹‹áŒ‹ á‹«áˆµáŒˆá‰¡á¢');
       return { approved: false, pushed: false };
     }
     if ((p.approvalStatus ?? 'pending_approval') !== 'approved') {
@@ -1626,7 +1497,7 @@ export function InventoryUploadModule({
     e.preventDefault();
     const clean = catName.trim();
     if (!clean) {
-      onToast('error', isEn ? 'Enter a category name.' : 'የምድብ ስም ያስገቡ።');
+      onToast('error', isEn ? 'Enter a category name.' : 'á‹¨áˆá‹µá‰¥ áˆµáˆ á‹«áˆµáŒˆá‰¡á¢');
       return;
     }
     const duplicate = categories.some(
@@ -1635,7 +1506,7 @@ export function InventoryUploadModule({
         c.name.trim().toLowerCase() === clean.toLowerCase(),
     );
     if (duplicate) {
-      onToast('error', isEn ? 'Category already exists in this department.' : 'ይህ ምድብ ቀድሞውኑ አለ።');
+      onToast('error', isEn ? 'Category already exists in this department.' : 'á‹­áˆ… áˆá‹µá‰¥ á‰€á‹µáˆžá‹áŠ‘ áŠ áˆˆá¢');
       return;
     }
     const created: StoreCategory = {
@@ -1664,7 +1535,7 @@ export function InventoryUploadModule({
       'info',
       isEn
         ? `Added "${created.name}" to ${catDepartment}.`
-        : `"${created.nameAm}" ወደ ${departmentLabel(catDepartment)} ተጨምሯል።`,
+        : `"${created.nameAm}" á‹ˆá‹° ${departmentLabel(catDepartment)} á‰°áŒ¨áˆáˆ¯áˆá¢`,
     );
   };
 
@@ -1674,7 +1545,7 @@ export function InventoryUploadModule({
     const cleanColor = input.color.trim();
     const qty = Math.max(0, Math.round(Number(input.stock) || 0));
     if (!cleanColor) {
-      onToast('error', isEn ? 'Enter a color name.' : 'የቀለም ስም ያስገቡ።');
+      onToast('error', isEn ? 'Enter a color name.' : 'á‹¨á‰€áˆˆáˆ áˆµáˆ á‹«áˆµáŒˆá‰¡á¢');
       return;
     }
     onStaffSetProducts((prev) =>
@@ -1709,7 +1580,7 @@ export function InventoryUploadModule({
       ...prev,
       [sizeKey]: { color: '', stock: '1' },
     }));
-    onToast('info', isEn ? `Added ${cleanColor} (${sizeName}).` : `${cleanColor} ተጨምሯል።`);
+    onToast('info', isEn ? `Added ${cleanColor} (${sizeName}).` : `${cleanColor} á‰°áŒ¨áˆáˆ¯áˆá¢`);
   };
 
   const handleRemoveVariant = (
@@ -1728,7 +1599,7 @@ export function InventoryUploadModule({
         };
       }),
     );
-    onToast('info', isEn ? `Removed ${color} (${size}).` : `${color} (${size}) ተወግዷል።`);
+    onToast('info', isEn ? `Removed ${color} (${size}).` : `${color} (${size}) á‰°á‹ˆáŒá‹·áˆá¢`);
   };
 
   const editQuickSizeOptions = useMemo(() => {
@@ -1740,7 +1611,7 @@ export function InventoryUploadModule({
       catLower.includes('heel') ||
       catLower.includes('flat') ||
       catLower.includes('boot') ||
-      catLower.includes('ጫማ');
+      catLower.includes('áŒ«áˆ›');
     const isKids = editingProduct.department === 'Kids';
     if (isFootwear) {
       return isKids ? [FREE_SIZE_LABEL, ...KIDS_SHOE_SIZE_CHIPS] : [FREE_SIZE_LABEL, ...SHOE_SIZE_CHIPS];
@@ -1964,7 +1835,7 @@ export function InventoryUploadModule({
       'info',
       isEn
         ? `Loaded "${product.name}" into Upload Studio.`
-        : `"${product.nameAm || product.name}" ወደ ማዘጋጃ ቅጽ ተወስዷል።`,
+        : `"${product.nameAm || product.name}" á‹ˆá‹° áˆ›á‹˜áŒ‹áŒƒ á‰…áŒ½ á‰°á‹ˆáˆµá‹·áˆá¢`,
     );
   };
 
@@ -1974,7 +1845,7 @@ export function InventoryUploadModule({
         'error',
         isEn
           ? 'Demo mock-up products cannot be deleted.'
-          : 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም።',
+          : 'á‹¨áˆ™áŠ¨áˆ« áŠ“áˆ™áŠ“ áˆáˆ­á‰¶á‰½áŠ• áˆ˜áˆ°áˆ¨á‹ áŠ á‹­á‰»áˆáˆá¢',
       );
       return;
     }
@@ -1984,7 +1855,7 @@ export function InventoryUploadModule({
       onStaffSetProducts((prev) => prev.filter((p) => p.id !== productId));
       onToast(
         'info',
-        isEn ? 'Product removed from stock.' : 'ምርቱ ከክምችት ተሰርዟል።',
+        isEn ? 'Product removed from stock.' : 'áˆáˆ­á‰± áŠ¨áŠ­áˆá‰½á‰µ á‰°áˆ°áˆ­á‹Ÿáˆá¢',
       );
     }
     setDeletingProductId(null);
@@ -2001,7 +1872,7 @@ export function InventoryUploadModule({
           'info',
           isEn
             ? 'Cleared all uploaded products. Mockups preserved.'
-            : 'የተጫኑ ምርቶች በሙሉ ተሰርዘዋል። የሙከራ ናሙናዎች ተጠብቀዋል።',
+            : 'á‹¨á‰°áŒ«áŠ‘ áˆáˆ­á‰¶á‰½ á‰ áˆ™áˆ‰ á‰°áˆ°áˆ­á‹˜á‹‹áˆá¢ á‹¨áˆ™áŠ¨áˆ« áŠ“áˆ™áŠ“á‹Žá‰½ á‰°áŒ á‰¥á‰€á‹‹áˆá¢',
         );
       }
     } finally {
@@ -2014,24 +1885,24 @@ export function InventoryUploadModule({
     e.preventDefault();
     if (!editingProduct || savingEditProduct) return;
     if (!editingProduct.name.trim()) {
-      onToast('error', isEn ? 'Product name is required.' : 'የምርት ስም ያስፈልጋል።');
+      onToast('error', isEn ? 'Product name is required.' : 'á‹¨áˆáˆ­á‰µ áˆµáˆ á‹«áˆµáˆáˆáŒ‹áˆá¢');
       return;
     }
     if (!Number.isFinite(editingProduct.price) || editingProduct.price <= 0) {
-      onToast('error', isEn ? 'Enter a valid Price (ETB).' : 'ትክክለኛ ዋጋ ያስገቡ።');
+      onToast('error', isEn ? 'Enter a valid Price (ETB).' : 'á‰µáŠ­áŠ­áˆˆáŠ› á‹‹áŒ‹ á‹«áˆµáŒˆá‰¡á¢');
       return;
     }
     if (parsedEditColors.length === 0) {
-      onToast('error', isEn ? 'Select at least one confirmed colour.' : 'ቢያንስ አንድ የተረጋገጠ ቀለም ይምረጡ።');
+      onToast('error', isEn ? 'Select at least one confirmed colour.' : 'á‰¢á‹«áŠ•áˆµ áŠ áŠ•á‹µ á‹¨á‰°áˆ¨áŒ‹áŒˆáŒ  á‰€áˆˆáˆ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
     if (editSelectedSizes.length === 0) {
-      onToast('error', isEn ? 'Select one or more sizes, or explicitly choose Free Size.' : 'መጠን ይምረጡ ወይም ነጻ መጠንን በግልጽ ይምረጡ።');
+      onToast('error', isEn ? 'Select one or more sizes, or explicitly choose Free Size.' : 'áˆ˜áŒ áŠ• á‹­áˆáˆ¨áŒ¡ á‹ˆá‹­áˆ áŠáŒ» áˆ˜áŒ áŠ•áŠ• á‰ áŒáˆáŒ½ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
 
     if (!categories.some((category) => category.department === editingProduct.department && category.name === editingProduct.category)) {
-      onToast('error', isEn ? 'Select a valid category for this department.' : 'ለዚህ ክፍል ትክክለኛ ምድብ ይምረጡ።');
+      onToast('error', isEn ? 'Select a valid category for this department.' : 'áˆˆá‹šáˆ… áŠ­ááˆ á‰µáŠ­áŠ­áˆˆáŠ› áˆá‹µá‰¥ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
 
@@ -2086,7 +1957,7 @@ export function InventoryUploadModule({
       careInstructions: rawCare || undefined,
       styleTags,
       sizeGuidance: editSizeGuidance.trim() || editingProduct.sizeGuidance || 'Standard boutique fit.',
-      sizeGuidanceAm: editSizeGuidanceAm.trim() || editingProduct.sizeGuidanceAm || 'መደበኛ የሱቁ ልክ።',
+      sizeGuidanceAm: editSizeGuidanceAm.trim() || editingProduct.sizeGuidanceAm || 'áˆ˜á‹°á‰ áŠ› á‹¨áˆ±á‰ áˆáŠ­á¢',
       customizable: editCustomizable,
       sizes: effectiveSizes.join(', '),
       colorSwatches,
@@ -2101,7 +1972,7 @@ export function InventoryUploadModule({
       if (onSaveProduct) {
         const saveRes = await onSaveProduct(updatedProduct);
         if (!saveRes.ok) {
-          onToast('error', saveRes.error || (isEn ? 'Could not save changes to server.' : 'ለውጦቹን ወደ ሰርቨር ማስቀመጥ አልተቻለም።'));
+          onToast('error', saveRes.error || (isEn ? 'Could not save changes to server.' : 'áˆˆá‹áŒ¦á‰¹áŠ• á‹ˆá‹° áˆ°áˆ­á‰¨áˆ­ áˆ›áˆµá‰€áˆ˜áŒ¥ áŠ áˆá‰°á‰»áˆˆáˆá¢'));
           return;
         }
       } else {
@@ -2114,7 +1985,7 @@ export function InventoryUploadModule({
         'info',
         isEn
           ? `Updated "${updatedProduct.name}".`
-          : `"${updatedProduct.nameAm || updatedProduct.name}" ተዘምኗል።`,
+          : `"${updatedProduct.nameAm || updatedProduct.name}" á‰°á‹˜áˆáŠ—áˆá¢`,
       );
     } finally {
       setSavingEditProduct(false);
@@ -2144,7 +2015,7 @@ export function InventoryUploadModule({
           : null,
       );
     } catch {
-      onToast('error', isEn ? 'Could not add photo.' : 'ፎቶ መጨመር አልተቻለም።');
+      onToast('error', isEn ? 'Could not add photo.' : 'áŽá‰¶ áˆ˜áŒ¨áˆ˜áˆ­ áŠ áˆá‰°á‰»áˆˆáˆá¢');
     }
   };
 
@@ -2250,7 +2121,7 @@ export function InventoryUploadModule({
   const handleRecordSaleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPosProduct || !selectedPosVariant) {
-      onToast('error', isEn ? 'Select a product and variant.' : 'ምርት ይምረጡ።');
+      onToast('error', isEn ? 'Select a product and variant.' : 'áˆáˆ­á‰µ á‹­áˆáˆ¨áŒ¡á¢');
       return;
     }
     const qty = Math.max(1, Math.round(Number(posQuantity) || 0));
@@ -2261,14 +2132,14 @@ export function InventoryUploadModule({
         'error',
         isEn
           ? `Only ${selectedPosVariant.stock} units remaining in stock.`
-          : `በክምችት ውስጥ ${selectedPosVariant.stock} ብቻ ቀርቷል።`,
+          : `á‰ áŠ­áˆá‰½á‰µ á‹áˆµáŒ¥ ${selectedPosVariant.stock} á‰¥á‰» á‰€áˆ­á‰·áˆá¢`,
       );
       return;
     }
 
     if (!onRecordShopSale) {
       onAdjustStock(selectedPosProduct.id, selectedPosVariant.id, -qty, 'sale');
-      onToast('info', isEn ? 'Walk-in sale recorded.' : 'የሱቅ ሽያጭ ተመዝግቧል።');
+      onToast('info', isEn ? 'Walk-in sale recorded.' : 'á‹¨áˆ±á‰… áˆ½á‹«áŒ­ á‰°áˆ˜á‹áŒá‰§áˆá¢');
       return;
     }
 
@@ -2289,11 +2160,11 @@ export function InventoryUploadModule({
           'info',
           res.message ||
             (isEn
-              ? `Recorded POS sale (${qty} × ${selectedPosProduct.name}).`
-              : `ሽያጭ ተመዝግቧል።`),
+              ? `Recorded POS sale (${qty} Ã— ${selectedPosProduct.name}).`
+              : `áˆ½á‹«áŒ­ á‰°áˆ˜á‹áŒá‰§áˆá¢`),
         );
       } else {
-        onToast('error', res.message || (isEn ? 'Could not record sale.' : 'ሽያጩ አልተመዘገበም።'));
+        onToast('error', res.message || (isEn ? 'Could not record sale.' : 'áˆ½á‹«áŒ© áŠ áˆá‰°áˆ˜á‹˜áŒˆá‰ áˆá¢'));
       }
     } finally {
       setPosBusy(false);
@@ -2311,9 +2182,9 @@ export function InventoryUploadModule({
       if (res.ok) {
         setVoidingSaleId(null);
         setVoidReasonInput('');
-        onToast('info', res.message || (isEn ? 'Sale voided & stock restored.' : 'ሽያጭ ተሰርዟል።'));
+        onToast('info', res.message || (isEn ? 'Sale voided & stock restored.' : 'áˆ½á‹«áŒ­ á‰°áˆ°áˆ­á‹Ÿáˆá¢'));
       } else {
-        onToast('error', res.message || (isEn ? 'Could not void sale.' : 'ሽያጩን መሰረዝ አልተቻለም።'));
+        onToast('error', res.message || (isEn ? 'Could not void sale.' : 'áˆ½á‹«áŒ©áŠ• áˆ˜áˆ°áˆ¨á‹ áŠ áˆá‰°á‰»áˆˆáˆá¢'));
       }
     } finally {
       setVoidBusy(false);
@@ -2328,7 +2199,7 @@ export function InventoryUploadModule({
       setReceiptCopied(true);
       window.setTimeout(() => setReceiptCopied(false), 1800);
     } catch {
-      onToast('error', isEn ? 'Could not copy receipt text.' : 'ደረሰኙን መቅዳት አልተቻለም።');
+      onToast('error', isEn ? 'Could not copy receipt text.' : 'á‹°áˆ¨áˆ°áŠ™áŠ• áˆ˜á‰…á‹³á‰µ áŠ áˆá‰°á‰»áˆˆáˆá¢');
     }
   };
 
@@ -2360,14 +2231,14 @@ export function InventoryUploadModule({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate font-display text-lg font-bold tracking-tight text-charcoal sm:text-xl">
-              {isEn ? 'Catalog Studio' : 'የእቃዎች መቆጣጠሪያ'}
+              {isEn ? 'Catalog Studio' : 'á‹¨áŠ¥á‰ƒá‹Žá‰½ áˆ˜á‰†áŒ£áŒ áˆªá‹«'}
             </h1>
             <p className="truncate text-[11px] text-[#71717A]">
               {activeScope
-                ? `${departmentLabel(activeScope)} · ${deptCounts.All} ${isEn ? 'items' : 'እቃዎች'}`
+                ? `${departmentLabel(activeScope)} Â· ${deptCounts.All} ${isEn ? 'items' : 'áŠ¥á‰ƒá‹Žá‰½'}`
                 : isEn
                   ? `${deptCounts.All} items across all branches`
-                  : `በሁሉም ቅርንጫፎች ${deptCounts.All} እቃዎች`}
+                  : `á‰ áˆáˆ‰áˆ á‰…áˆ­áŠ•áŒ«áŽá‰½ ${deptCounts.All} áŠ¥á‰ƒá‹Žá‰½`}
             </p>
           </div>
           {activeScope && (
@@ -2389,8 +2260,8 @@ export function InventoryUploadModule({
             }`}
           >
             <Upload className={`h-3.5 w-3.5 shrink-0 ${subTab === 'upload' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? 'Upload' : 'ጫን'}</span>
-            <span className="hidden sm:inline">{isEn ? 'Product Upload' : 'እቃ መጫን'}</span>
+            <span className="sm:hidden">{isEn ? 'Upload' : 'áŒ«áŠ•'}</span>
+            <span className="hidden sm:inline">{isEn ? 'Product Upload' : 'áŠ¥á‰ƒ áˆ˜áŒ«áŠ•'}</span>
           </button>
 
           <button
@@ -2405,7 +2276,7 @@ export function InventoryUploadModule({
                 : 'text-[#52525B] hover:bg-background hover:text-charcoal'
             }`}
           >
-            <span>{isEn ? 'Drafts' : 'ረቂቅ'}</span>
+            <span>{isEn ? 'Drafts' : 'áˆ¨á‰‚á‰…'}</span>
             <span
               className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
                 subTab === 'stocks' && approvalFilter === 'pending_approval'
@@ -2430,9 +2301,9 @@ export function InventoryUploadModule({
             }`}
           >
             <Package className={`h-3.5 w-3.5 shrink-0 ${subTab === 'stocks' ? 'text-accent' : ''}`} />
-            <span className="sm:hidden">{isEn ? 'Stocks' : 'ክምችት'}</span>
+            <span className="sm:hidden">{isEn ? 'Stocks' : 'áŠ­áˆá‰½á‰µ'}</span>
             <span className="hidden sm:inline">
-              {isEn ? `Stocks (${deptCounts.All})` : `ክምችት (${deptCounts.All})`}
+              {isEn ? `Stocks (${deptCounts.All})` : `áŠ­áˆá‰½á‰µ (${deptCounts.All})`}
             </span>
           </button>
 
@@ -2447,7 +2318,7 @@ export function InventoryUploadModule({
           >
             <Store className={`h-3.5 w-3.5 shrink-0 ${subTab === 'pos' ? 'text-accent' : ''}`} />
             <span className="sm:hidden">{isEn ? 'POS' : 'POS'}</span>
-            <span className="hidden sm:inline">{isEn ? 'Walk-In POS' : 'POS ሽያጭ'}</span>
+            <span className="hidden sm:inline">{isEn ? 'Walk-In POS' : 'POS áˆ½á‹«áŒ­'}</span>
           </button>
         </div>
       </div>
@@ -2461,16 +2332,16 @@ export function InventoryUploadModule({
           <section className="space-y-3.5 rounded-2xl border border-border bg-white p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-charcoal">
-                {isEn ? 'Step 1 · Photos & AI' : 'ደረጃ 1 · ፎቶ እና AI'}
+                {isEn ? 'Step 1 Â· Photos & AI' : 'á‹°áˆ¨áŒƒ 1 Â· áŽá‰¶ áŠ¥áŠ“ AI'}
                 {editingStudioProductId && (
                   <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-accent-strong/40 bg-accent-soft px-2.5 py-0.5 text-[10px] font-bold text-charcoal">
-                    <span>{isEn ? 'Editing Draft in Studio' : 'ረቂቅ በማረም ላይ'}</span>
+                    <span>{isEn ? 'Editing Draft in Studio' : 'áˆ¨á‰‚á‰… á‰ áˆ›áˆ¨áˆ áˆ‹á‹­'}</span>
                     <button
                       type="button"
                       onClick={() => resetUploadForm()}
                       className="text-[#DC2626] underline hover:opacity-80"
                     >
-                      {isEn ? 'Cancel' : 'ተው'}
+                      {isEn ? 'Cancel' : 'á‰°á‹'}
                     </button>
                   </span>
                 )}
@@ -2503,12 +2374,12 @@ export function InventoryUploadModule({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-charcoal">
-                    {isEn ? 'Tap to add product photos' : 'የምርት ፎቶዎችን ለመጨመር ይንኩ'}
+                    {isEn ? 'Tap to add product photos' : 'á‹¨áˆáˆ­á‰µ áŽá‰¶á‹Žá‰½áŠ• áˆˆáˆ˜áŒ¨áˆ˜áˆ­ á‹­áŠ•áŠ©'}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#71717A]">
                     {isEn
-                      ? 'Up to 8 photos · AI fills name, category & colors'
-                      : 'እስከ 8 ፎቶ · AI ስም፣ ምድብ እና ቀለም ይሞላል'}
+                      ? 'Up to 8 photos Â· AI fills name, category & colors'
+                      : 'áŠ¥áˆµáŠ¨ 8 áŽá‰¶ Â· AI áˆµáˆá£ áˆá‹µá‰¥ áŠ¥áŠ“ á‰€áˆˆáˆ á‹­áˆžáˆ‹áˆ'}
                   </p>
                 </div>
               </button>
@@ -2521,7 +2392,7 @@ export function InventoryUploadModule({
                 >
                   <Camera className="h-4 w-4 text-accent-strong" />
                   <span className="text-[11px] font-semibold">
-                    {isEn ? '+ Photo' : '+ ፎቶ'}
+                    {isEn ? '+ Photo' : '+ áŽá‰¶'}
                   </span>
                 </button>
 
@@ -2643,8 +2514,8 @@ export function InventoryUploadModule({
                 onChange={(e) => setAiNote(e.target.value)}
                 placeholder={
                   isEn
-                    ? 'Optional AI hint (e.g. Women Kemis)…'
-                    : 'የAI ፍንጭ (አማራጭ፣ ለምሳሌ ቀሚስ)…'
+                    ? 'Optional AI hint (e.g. Women Kemis)â€¦'
+                    : 'á‹¨AI ááŠ•áŒ­ (áŠ áˆ›áˆ«áŒ­á£ áˆˆáˆáˆ³áˆŒ á‰€áˆšáˆµ)â€¦'
                 }
                 className="min-h-[42px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
               />
@@ -2659,30 +2530,30 @@ export function InventoryUploadModule({
                   {aiLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-accent" />}
                   <span>
                     {aiLoading
-                      ? isEn ? "Analyzing..." : "በመተንተን ላይ..."
-                      : isEn ? "Analyze as 1 Product" : "በ1 ምርት ለይ"}
+                      ? isEn ? "Analyzing..." : "á‰ áˆ˜á‰°áŠ•á‰°áŠ• áˆ‹á‹­..."
+                      : isEn ? "Analyze as 1 Product" : "á‰ 1 áˆáˆ­á‰µ áˆˆá‹­"}
                   </span>
                 </button>
                 <button
                   type="button"
                   disabled={aiLoading || newImages.length === 0}
                   onClick={() => void handleAnalyzeWithAi('outfit')}
-                  title={isEn ? "Detect & crop individual garments (jacket, top, trousers, shoes) in full outfit photos" : "በሙሉ ልብስ ፎቶ ውስጥ ያሉትን እቃዎች በተናጠል ይለያል"}
+                  title={isEn ? "Detect & crop individual garments (jacket, top, trousers, shoes) in full outfit photos" : "á‰ áˆ™áˆ‰ áˆá‰¥áˆµ áŽá‰¶ á‹áˆµáŒ¥ á‹«áˆ‰á‰µáŠ• áŠ¥á‰ƒá‹Žá‰½ á‰ á‰°áŠ“áŒ áˆ á‹­áˆˆá‹«áˆ"}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-white px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-charcoal disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
-                  <span>{isEn ? "Split Outfit Items" : "የልብስ እቃዎችን ክፋፍል"}</span>
+                  <span>{isEn ? "Split Outfit Items" : "á‹¨áˆá‰¥áˆµ áŠ¥á‰ƒá‹Žá‰½áŠ• áŠ­á‹ááˆ"}</span>
                 </button>
                 {newImages.length >= 2 && (
                   <button
                     type="button"
                     disabled={aiLoading || newImages.length === 0}
                     onClick={() => void handleAnalyzeWithAi('group')}
-                    title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "ፎቶዎችን በምርት ቡድን ይከፋፍላል"}
+                    title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "áŽá‰¶á‹Žá‰½áŠ• á‰ áˆáˆ­á‰µ á‰¡á‹µáŠ• á‹­áŠ¨á‹ááˆ‹áˆ"}
                     className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
                   >
                     <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                    <span>{isEn ? "Split by Product Group" : "በምርት ቡድን ክፋፍል"}</span>
+                    <span>{isEn ? "Split by Product Group" : "á‰ áˆáˆ­á‰µ á‰¡á‹µáŠ• áŠ­á‹ááˆ"}</span>
                   </button>
                 )}
               </div>
@@ -2702,7 +2573,7 @@ export function InventoryUploadModule({
                       return (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-strong/30 bg-accent-soft/40 px-2.5 py-1.5">
                           <span className="font-semibold text-charcoal">
-                            {isEn ? 'Unisex item detected — show in both Women & Men?' : '\u1208\u1234\u1276\u127d\u121d \u1208\u12c8\u1295\u12f6\u127d\u121d \u12e8\u121a\u1206\u1295 — \u1260\u1201\u1208\u1271\u121d \u12ed\u1273\u12ed?'}
+                            {isEn ? 'Unisex item detected â€” show in both Women & Men?' : '\u1208\u1234\u1276\u127d\u121d \u1208\u12c8\u1295\u12f6\u127d\u121d \u12e8\u121a\u1206\u1295 â€” \u1260\u1201\u1208\u1271\u121d \u12ed\u1273\u12ed?'}
                           </span>
                           <div className="flex items-center gap-1">
                             <button
@@ -2745,8 +2616,8 @@ export function InventoryUploadModule({
                     <div className="space-y-1.5 border-t border-border pt-2">
                       <p className="font-semibold text-[#1F7A4D]">
                         {isEn
-                          ? `Split into ${autoSplitSummary.totalProducts} products (${autoSplitSummary.currentPhotoCount} photo(s) kept here · ${autoSplitSummary.drafts.length} saved to Drafts):`
-                          : `ወደ ${autoSplitSummary.totalProducts} ምርቶች ተከፋፍሏል (${autoSplitSummary.currentPhotoCount} ፎቶ እዚህ ቀርቧል · ${autoSplitSummary.drafts.length} በረቂቅ ተቀምጠዋል)፦`}
+                          ? `Split into ${autoSplitSummary.totalProducts} products (${autoSplitSummary.currentPhotoCount} photo(s) kept here Â· ${autoSplitSummary.drafts.length} saved to Drafts):`
+                          : `á‹ˆá‹° ${autoSplitSummary.totalProducts} áˆáˆ­á‰¶á‰½ á‰°áŠ¨á‹ááˆáˆ (${autoSplitSummary.currentPhotoCount} áŽá‰¶ áŠ¥á‹šáˆ… á‰€áˆ­á‰§áˆ Â· ${autoSplitSummary.drafts.length} á‰ áˆ¨á‰‚á‰… á‰°á‰€áˆáŒ á‹‹áˆ)á¦`}
                       </p>
                       <div className="space-y-1">
                         {autoSplitSummary.drafts.map((d, dIdx) => (
@@ -2768,7 +2639,7 @@ export function InventoryUploadModule({
                         onClick={() => setSubTab('stocks')}
                         className="inline-flex min-h-[34px] items-center rounded-lg border border-border bg-white px-2.5 text-[11px] font-bold text-charcoal hover:border-accent-strong"
                       >
-                        {isEn ? 'Open Drafts in Stocks' : 'ረቂቆችን በክምችት ክፈት'}
+                        {isEn ? 'Open Drafts in Stocks' : 'áˆ¨á‰‚á‰†á‰½áŠ• á‰ áŠ­áˆá‰½á‰µ áŠ­áˆá‰µ'}
                       </button>
                     </div>
                   )}
@@ -2781,12 +2652,12 @@ export function InventoryUploadModule({
           <section className="space-y-4 rounded-2xl border border-border bg-white p-4 sm:p-5">
             <div className="border-b border-border pb-2.5">
               <h2 className="text-sm font-bold text-charcoal">
-                {isEn ? 'Step 2 · Details, Price & Quantity' : 'ደረጃ 2 · ዝርዝር፣ ዋጋ እና ብዛት'}
+                {isEn ? 'Step 2 Â· Details, Price & Quantity' : 'á‹°áˆ¨áŒƒ 2 Â· á‹áˆ­á‹áˆ­á£ á‹‹áŒ‹ áŠ¥áŠ“ á‰¥á‹›á‰µ'}
               </h2>
               <p className="text-[11px] text-[#71717A]">
                 {isEn
                   ? 'Enter real ETB price & quantity. Select the actual sizes or choose Free size.'
-                  : 'ትክክለኛ ዋጋ (ብር) እና ብዛት ያስገቡ። ትክክለኛ መጠኖችን ይምረጡ ወይም Free size በግልጽ ይምረጡ።'}
+                  : 'á‰µáŠ­áŠ­áˆˆáŠ› á‹‹áŒ‹ (á‰¥áˆ­) áŠ¥áŠ“ á‰¥á‹›á‰µ á‹«áˆµáŒˆá‰¡á¢ á‰µáŠ­áŠ­áˆˆáŠ› áˆ˜áŒ áŠ–á‰½áŠ• á‹­áˆáˆ¨áŒ¡ á‹ˆá‹­áˆ Free size á‰ áŒáˆáŒ½ á‹­áˆáˆ¨áŒ¡á¢'}
               </p>
             </div>
 
@@ -2799,7 +2670,7 @@ export function InventoryUploadModule({
                   <input
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder={isEn ? 'e.g. Modern Habesha Kemis' : 'ለምሳሌ Modern Habesha Kemis'}
+                    placeholder={isEn ? 'e.g. Modern Habesha Kemis' : 'áˆˆáˆáˆ³áˆŒ Modern Habesha Kemis'}
                     className="min-h-[42px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -2811,7 +2682,7 @@ export function InventoryUploadModule({
                   <input
                     value={newNameAm}
                     onChange={(e) => setNewNameAm(e.target.value)}
-                    placeholder="ለምሳሌ ዘመናዊ ሀበሻ ቀሚስ"
+                    placeholder="áˆˆáˆáˆ³áˆŒ á‹˜áˆ˜áŠ“á‹Š áˆ€á‰ áˆ» á‰€áˆšáˆµ"
                     className="min-h-[42px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -2836,7 +2707,7 @@ export function InventoryUploadModule({
                         mode === 'Unisex'
                           ? isEn
                             ? 'Unisex'
-                            : 'ሁለቱም'
+                            : 'áˆáˆˆá‰±áˆ'
                           : mode === 'Women'
                             ? t.women
                             : mode === 'Men'
@@ -2896,7 +2767,7 @@ export function InventoryUploadModule({
                     }}
                     className="min-h-[42px] w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
-                    <option value="" disabled>{isEn ? 'Select category' : 'ምድብ ይምረጡ'}</option>
+                    <option value="" disabled>{isEn ? 'Select category' : 'áˆá‹µá‰¥ á‹­áˆáˆ¨áŒ¡'}</option>
                     {uploadDepartmentCategories.map((cat) => (
                       <option key={cat.id} value={cat.name}>
                         {isEn ? cat.name : cat.nameAm}
@@ -2908,7 +2779,7 @@ export function InventoryUploadModule({
                       <span className="font-medium text-charcoal">
                         {isEn
                           ? `AI suggested category "${aiSuggestedCategory}"`
-                          : `AI "${aiSuggestedCategory}" ምድብ ጠቁሟል`}
+                          : `AI "${aiSuggestedCategory}" áˆá‹µá‰¥ áŒ á‰áˆŸáˆ`}
                       </span>
                       <button
                         type="button"
@@ -2930,7 +2801,7 @@ export function InventoryUploadModule({
                         }}
                         className="inline-flex min-h-[28px] items-center rounded-lg bg-charcoal px-2.5 text-[11px] font-bold text-white hover:bg-accent-strong"
                       >
-                        {isEn ? '+ Add & Select' : '+ አክል እና ምረጥ'}
+                        {isEn ? '+ Add & Select' : '+ áŠ áŠ­áˆ áŠ¥áŠ“ áˆáˆ¨áŒ¥'}
                       </button>
                     </div>
                   )}
@@ -2949,7 +2820,7 @@ export function InventoryUploadModule({
                     className="min-h-[40px] w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                   >
                     <option value="">
-                      {isEn ? '— Select subcategory (optional) —' : '— ንዑስ ምድብ ይምረጡ (አማራጭ) —'}
+                      {isEn ? 'â€” Select subcategory (optional) â€”' : 'â€” áŠ•á‹‘áˆµ áˆá‹µá‰¥ á‹­áˆáˆ¨áŒ¡ (áŠ áˆ›áˆ«áŒ­) â€”'}
                     </option>
                     {activeUploadCategoryObj.subcategories.map((sub) => (
                       <option key={`upload-sub-${sub}`} value={sub}>
@@ -2986,11 +2857,11 @@ export function InventoryUploadModule({
 
                 <div>
                   <label className="mb-1 flex items-center justify-between gap-1 text-xs font-semibold text-charcoal">
-                    <span className="truncate">{isEn ? 'Quantity *' : 'ብዛት *'}</span>
+                    <span className="truncate">{isEn ? 'Quantity *' : 'á‰¥á‹›á‰µ *'}</span>
                     <span className="shrink-0 text-[10px] font-medium text-[#71717A]">
                       {selectedSizes.length === 0
                         ? FREE_SIZE_LABEL
-                        : `${selectedSizes.length} ${isEn ? 'sizes' : 'መጠን'}`}
+                        : `${selectedSizes.length} ${isEn ? 'sizes' : 'áˆ˜áŒ áŠ•'}`}
                     </span>
                   </label>
                   {usesMatrixInventory ? (
@@ -3001,7 +2872,7 @@ export function InventoryUploadModule({
                     >
                       <span>{totalUploadQuantity}</span>
                       <span className="font-sans text-[10px] font-semibold text-accent-strong">
-                        {isEn ? 'Total' : 'ድምር'}
+                        {isEn ? 'Total' : 'á‹µáˆáˆ­'}
                       </span>
                     </button>
                   ) : (
@@ -3012,7 +2883,7 @@ export function InventoryUploadModule({
                       inputMode="numeric"
                       value={newQuantity}
                       onChange={(e) => setNewQuantity(e.target.value)}
-                      placeholder={isEn ? 'Enter real qty' : 'ብዛት ያስገቡ'}
+                      placeholder={isEn ? 'Enter real qty' : 'á‰¥á‹›á‰µ á‹«áˆµáŒˆá‰¡'}
                       className="min-h-[42px] w-full rounded-xl border border-border bg-background px-3 font-mono text-sm font-bold text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                     />
                   )}
@@ -3030,7 +2901,7 @@ export function InventoryUploadModule({
                   placeholder={
                     isEn
                       ? 'AI fills colors from photo (e.g. Red, Black)'
-                      : 'AI ቀለሞችን ይሞላል (ለምሳሌ ቀይ፣ ጥቁር)'
+                      : 'AI á‰€áˆˆáˆžá‰½áŠ• á‹­áˆžáˆ‹áˆ (áˆˆáˆáˆ³áˆŒ á‰€á‹­á£ áŒ¥á‰áˆ­)'
                   }
                   className="min-h-[40px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
@@ -3042,7 +2913,7 @@ export function InventoryUploadModule({
                   <p className="text-[11px] font-semibold text-charcoal">
                     {isEn
                       ? 'Quantity by Color (Free size)'
-                      : 'ብዛት በቀለም (Free size)'}
+                      : 'á‰¥á‹›á‰µ á‰ á‰€áˆˆáˆ (Free size)'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     {parsedUploadColors.map((col) => {
@@ -3087,7 +2958,7 @@ export function InventoryUploadModule({
               <div className="space-y-2 pt-0.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-charcoal">
-                    {isEn ? 'Sizes (Quick Select)' : 'መጠኖች (ፈጣን ምርጫ)'}
+                    {isEn ? 'Sizes (Quick Select)' : 'áˆ˜áŒ áŠ–á‰½ (áˆáŒ£áŠ• áˆáˆ­áŒ«)'}
                   </span>
                   {aiSuggestedSizes.length > 0 &&
                     !(aiSuggestedSizes.length === 1 && aiSuggestedSizes[0].toLowerCase() === 'free size') && (
@@ -3102,7 +2973,7 @@ export function InventoryUploadModule({
                         }}
                         className="text-[11px] font-semibold text-accent-strong hover:underline"
                       >
-                        {isEn ? 'Use AI sizes' : 'የAI መጠኖችን ተጠቀም'}
+                        {isEn ? 'Use AI sizes' : 'á‹¨AI áˆ˜áŒ áŠ–á‰½áŠ• á‰°áŒ á‰€áˆ'}
                       </button>
                     )}
                 </div>
@@ -3143,8 +3014,8 @@ export function InventoryUploadModule({
                   <Layers className="h-3.5 w-3.5 shrink-0 text-accent-strong" />
                   <span className="truncate">
                     {isEn
-                      ? `Quantity by Size & Color (${effectiveUploadSizes.length} × ${parsedUploadColors.length})`
-                      : `ብዛት በመጠን እና በቀለም (${effectiveUploadSizes.length} × ${parsedUploadColors.length})`}
+                      ? `Quantity by Size & Color (${effectiveUploadSizes.length} Ã— ${parsedUploadColors.length})`
+                      : `á‰¥á‹›á‰µ á‰ áˆ˜áŒ áŠ• áŠ¥áŠ“ á‰ á‰€áˆˆáˆ (${effectiveUploadSizes.length} Ã— ${parsedUploadColors.length})`}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
@@ -3172,7 +3043,7 @@ export function InventoryUploadModule({
                           handleAddCustomUploadSize();
                         }
                       }}
-                      placeholder={isEn ? 'Add custom size (e.g. 40, 3XL)…' : 'ሌላ መጠን (ለምሳሌ 40)…'}
+                      placeholder={isEn ? 'Add custom size (e.g. 40, 3XL)â€¦' : 'áˆŒáˆ‹ áˆ˜áŒ áŠ• (áˆˆáˆáˆ³áˆŒ 40)â€¦'}
                       className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                     <button
@@ -3180,7 +3051,7 @@ export function InventoryUploadModule({
                       onClick={handleAddCustomUploadSize}
                       className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                     >
-                      + {isEn ? 'Size' : 'መጠን'}
+                      + {isEn ? 'Size' : 'áˆ˜áŒ áŠ•'}
                     </button>
                   </div>
 
@@ -3289,7 +3160,7 @@ export function InventoryUploadModule({
                   <span className="truncate">
                     {isEn
                       ? 'Optional Details (Compare Price, Brand, Description)'
-                      : 'ተጨማሪ ዝርዝር (የቀድሞ ዋጋ፣ ብራንድ፣ መግለጫ)'}
+                      : 'á‰°áŒ¨áˆ›áˆª á‹áˆ­á‹áˆ­ (á‹¨á‰€á‹µáˆž á‹‹áŒ‹á£ á‰¥áˆ«áŠ•á‹µá£ áˆ˜áŒáˆˆáŒ«)'}
                   </span>
                 </span>
                 {showDetailsFold ? (
@@ -3303,7 +3174,7 @@ export function InventoryUploadModule({
                 <div className="grid gap-3 border-t border-border p-3.5 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Compare Price (ETB, optional)' : 'የቀድሞ ዋጋ (ብር፣ አማራጭ)'}
+                      {isEn ? 'Compare Price (ETB, optional)' : 'á‹¨á‰€á‹µáˆž á‹‹áŒ‹ (á‰¥áˆ­á£ áŠ áˆ›áˆ«áŒ­)'}
                     </label>
                     <input
                       type="number"
@@ -3312,13 +3183,13 @@ export function InventoryUploadModule({
                       inputMode="numeric"
                       value={newCompareAtPrice}
                       onChange={(e) => setNewCompareAtPrice(e.target.value)}
-                      placeholder={isEn ? 'Original price if discounted' : 'ቅናሽ ካለው የቀድሞ ዋጋ'}
+                      placeholder={isEn ? 'Original price if discounted' : 'á‰…áŠ“áˆ½ áŠ«áˆˆá‹ á‹¨á‰€á‹µáˆž á‹‹áŒ‹'}
                       className="min-h-[40px] w-full rounded-xl border border-border bg-white px-3 font-mono text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Brand' : 'ብራንድ'}
+                      {isEn ? 'Brand' : 'á‰¥áˆ«áŠ•á‹µ'}
                     </label>
                     <input
                       value={newBrand}
@@ -3329,18 +3200,18 @@ export function InventoryUploadModule({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Custom Subcategory (override)' : 'ሌላ ንዑስ ምድብ (አማራጭ)'}
+                      {isEn ? 'Custom Subcategory (override)' : 'áˆŒáˆ‹ áŠ•á‹‘áˆµ áˆá‹µá‰¥ (áŠ áˆ›áˆ«áŒ­)'}
                     </label>
                     <input
                       value={newSubcategory}
                       onChange={(e) => setNewSubcategory(e.target.value)}
-                      placeholder={isEn ? 'e.g. Evening, Casual' : 'ለምሳሌ ዘመናዊ'}
+                      placeholder={isEn ? 'e.g. Evening, Casual' : 'áˆˆáˆáˆ³áˆŒ á‹˜áˆ˜áŠ“á‹Š'}
                       className="min-h-[40px] w-full rounded-xl border border-border bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Badge' : 'መለያ ባጅ'}
+                      {isEn ? 'Badge' : 'áˆ˜áˆˆá‹« á‰£áŒ…'}
                     </label>
                     <select
                       value={newBadge ?? 'New'}
@@ -3356,18 +3227,18 @@ export function InventoryUploadModule({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Fabric / Material' : 'የጨርቅ አይነት'}
+                      {isEn ? 'Fabric / Material' : 'á‹¨áŒ¨áˆ­á‰… áŠ á‹­áŠá‰µ'}
                     </label>
                     <input
                       value={newFabric}
                       onChange={(e) => setNewFabric(e.target.value)}
-                      placeholder={isEn ? 'e.g. 100% Cotton Linen' : 'ለምሳሌ 100% ጥጥ'}
+                      placeholder={isEn ? 'e.g. 100% Cotton Linen' : 'áˆˆáˆáˆ³áˆŒ 100% áŒ¥áŒ¥'}
                       className="min-h-[40px] w-full rounded-xl border border-border bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Pattern / Style Tags' : 'መለያ ቃላት'}
+                      {isEn ? 'Pattern / Style Tags' : 'áˆ˜áˆˆá‹« á‰ƒáˆ‹á‰µ'}
                     </label>
                     <input
                       value={newStyleTags}
@@ -3378,7 +3249,7 @@ export function InventoryUploadModule({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Product Description (English)' : 'የምርት መግለጫ (እንግሊዝኛ)'}
+                      {isEn ? 'Product Description (English)' : 'á‹¨áˆáˆ­á‰µ áˆ˜áŒáˆˆáŒ« (áŠ¥áŠ•áŒáˆŠá‹áŠ›)'}
                     </label>
                     <textarea
                       rows={2}
@@ -3386,15 +3257,15 @@ export function InventoryUploadModule({
                       onChange={(e) => setNewDescription(e.target.value)}
                       placeholder={
                         isEn
-                          ? 'AI fills description automatically; refine if needed…'
-                          : 'AI መግለጫውን በራስ-ሰር ይሞላል…'
+                          ? 'AI fills description automatically; refine if neededâ€¦'
+                          : 'AI áˆ˜áŒáˆˆáŒ«á‹áŠ• á‰ áˆ«áˆµ-áˆ°áˆ­ á‹­áˆžáˆ‹áˆâ€¦'
                       }
                       className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Amharic Description (አማርኛ መግለጫ)' : 'የአማርኛ መግለጫ'}
+                      {isEn ? 'Amharic Description (áŠ áˆ›áˆ­áŠ› áˆ˜áŒáˆˆáŒ«)' : 'á‹¨áŠ áˆ›áˆ­áŠ› áˆ˜áŒáˆˆáŒ«'}
                     </label>
                     <textarea
                       rows={2}
@@ -3402,15 +3273,15 @@ export function InventoryUploadModule({
                       onChange={(e) => setNewDescriptionAm(e.target.value)}
                       placeholder={
                         isEn
-                          ? 'AI fills Amharic description automatically; refine if needed…'
-                          : 'AI የአማርኛ መግለጫውን በራስ-ሰር ይሞላል…'
+                          ? 'AI fills Amharic description automatically; refine if neededâ€¦'
+                          : 'AI á‹¨áŠ áˆ›áˆ­áŠ› áˆ˜áŒáˆˆáŒ«á‹áŠ• á‰ áˆ«áˆµ-áˆ°áˆ­ á‹­áˆžáˆ‹áˆâ€¦'
                       }
                       className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Care Instructions' : 'የአጠባበቅ መመሪያ'}
+                      {isEn ? 'Care Instructions' : 'á‹¨áŠ áŒ á‰£á‰ á‰… áˆ˜áˆ˜áˆªá‹«'}
                     </label>
                     <textarea
                       rows={2}
@@ -3418,8 +3289,8 @@ export function InventoryUploadModule({
                       onChange={(e) => setNewCareInstructions(e.target.value)}
                       placeholder={
                         isEn
-                          ? 'Optional (e.g. Hand wash cold, iron low)…'
-                          : 'አማራጭ (ለምሳሌ፦ በቀዝቃዛ ውሃ ይጠቡ)…'
+                          ? 'Optional (e.g. Hand wash cold, iron low)â€¦'
+                          : 'áŠ áˆ›áˆ«áŒ­ (áˆˆáˆáˆ³áˆŒá¦ á‰ á‰€á‹á‰ƒá‹› á‹áˆƒ á‹­áŒ á‰¡)â€¦'
                       }
                       className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />
@@ -3432,7 +3303,7 @@ export function InventoryUploadModule({
                       className="h-4 w-4 rounded border-border accent-charcoal"
                     />
                     <span>
-                      {isEn ? 'Allow custom tailoring note' : 'ልዩ ስፌት ማስታወሻ ይፍቀዱ'}
+                      {isEn ? 'Allow custom tailoring note' : 'áˆá‹© áˆµáŒá‰µ áˆ›áˆµá‰³á‹ˆáˆ» á‹­áá‰€á‹±'}
                     </span>
                   </label>
                 </div>
@@ -3466,7 +3337,7 @@ export function InventoryUploadModule({
                   className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0088cc] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#0077b5] disabled:opacity-50 sm:col-span-1 sm:flex-1"
                 >
                   <Share2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{isEn ? 'Publish + Telegram' : 'አትም + ቴሌግራም'}</span>
+                  <span>{isEn ? 'Publish + Telegram' : 'áŠ á‰µáˆ + á‰´áˆŒáŒáˆ«áˆ'}</span>
                 </button>
               )}
             </div>
@@ -3484,12 +3355,12 @@ export function InventoryUploadModule({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-bold text-charcoal">
-                  {isEn ? 'Uploaded Stocks' : 'የተጫኑ ምርቶች'}
+                  {isEn ? 'Uploaded Stocks' : 'á‹¨á‰°áŒ«áŠ‘ áˆáˆ­á‰¶á‰½'}
                 </h2>
                 <p className="text-[11px] text-[#71717A] tabular-nums">
                   {isEn
                     ? `${filteredStockProducts.length} items shown`
-                    : `${filteredStockProducts.length} እቃዎች ታይተዋል`}
+                    : `${filteredStockProducts.length} áŠ¥á‰ƒá‹Žá‰½ á‰³á‹­á‰°á‹‹áˆ`}
                 </p>
               </div>
 
@@ -3514,14 +3385,14 @@ export function InventoryUploadModule({
                         : d.error || 'Webhook active.',
                     );
                   } catch {
-                    onToast('error', isEn ? 'Network error syncing Telegram.' : 'ከቴሌግራም ማምጣት አልተቻለም።');
+                    onToast('error', isEn ? 'Network error syncing Telegram.' : 'áŠ¨á‰´áˆŒáŒáˆ«áˆ áˆ›áˆáŒ£á‰µ áŠ áˆá‰°á‰»áˆˆáˆá¢');
                   } finally {
                     setPullingTelegram(false);
                   }
                 }}
                 className="min-h-[34px] rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50"
               >
-                {pullingTelegram ? (isEn ? 'Pulling…' : 'በማምጣት ላይ…') : isEn ? 'Pull Telegram' : 'ከቴሌግራም አምጣ'}
+                {pullingTelegram ? (isEn ? 'Pullingâ€¦' : 'á‰ áˆ›áˆáŒ£á‰µ áˆ‹á‹­â€¦') : isEn ? 'Pull Telegram' : 'áŠ¨á‰´áˆŒáŒáˆ«áˆ áŠ áˆáŒ£'}
               </button>
               {/* View Mode Switcher: Department / Category */}
               <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5">
@@ -3534,7 +3405,7 @@ export function InventoryUploadModule({
                       : 'text-[#52525B] hover:text-charcoal'
                   }`}
                 >
-                  {isEn ? 'Department' : 'በክፍል'}
+                  {isEn ? 'Department' : 'á‰ áŠ­ááˆ'}
                 </button>
                 <button
                   type="button"
@@ -3545,7 +3416,7 @@ export function InventoryUploadModule({
                       : 'text-[#52525B] hover:text-charcoal'
                   }`}
                 >
-                  {isEn ? 'Category' : 'በምድብ'}
+                  {isEn ? 'Category' : 'á‰ áˆá‹µá‰¥'}
                 </button>
               </div>
             </div>
@@ -3641,10 +3512,10 @@ export function InventoryUploadModule({
                             {showEmptyCategories
                               ? isEn
                                 ? 'Hide Empty'
-                                : 'ባዶዎችን ደብቅ'
+                                : 'á‰£á‹¶á‹Žá‰½áŠ• á‹°á‰¥á‰…'
                               : isEn
                                 ? `Show Empty (${emptyCategoriesCount})`
-                                : `ባዶዎችን አሳይ (${emptyCategoriesCount})`}
+                                : `á‰£á‹¶á‹Žá‰½áŠ• áŠ áˆ³á‹­ (${emptyCategoriesCount})`}
                           </span>
                         </button>
                       )}
@@ -3656,7 +3527,7 @@ export function InventoryUploadModule({
                           className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent-strong px-3 text-xs font-bold text-white hover:bg-charcoal"
                         >
                           <FolderPlus className="h-3.5 w-3.5" />
-                          <span>{isEn ? 'Add Category' : 'ምድብ ጨምር'}</span>
+                          <span>{isEn ? 'Add Category' : 'áˆá‹µá‰¥ áŒ¨áˆáˆ­'}</span>
                         </button>
                       )}
                     </div>
@@ -3673,25 +3544,25 @@ export function InventoryUploadModule({
                         placeholder={
                           isEn
                             ? `New category in ${catDepartment} (e.g. Evening Kemis)`
-                            : `በ${departmentLabel(catDepartment)} ውስጥ አዲስ ምድብ`
+                            : `á‰ ${departmentLabel(catDepartment)} á‹áˆµáŒ¥ áŠ á‹²áˆµ áˆá‹µá‰¥`
                         }
                         className="min-h-[38px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                       <input
                         value={catNameAm}
                         onChange={(e) => setCatNameAm(e.target.value)}
-                        placeholder={isEn ? 'Amharic name (optional)' : 'የአማርኛ ስም (አማራጭ)'}
+                        placeholder={isEn ? 'Amharic name (optional)' : 'á‹¨áŠ áˆ›áˆ­áŠ› áˆµáˆ (áŠ áˆ›áˆ«áŒ­)'}
                         className="min-h-[38px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                       <input
                         value={catSubcategories}
                         onChange={(e) => setCatSubcategories(e.target.value)}
-                        placeholder={isEn ? 'Subcategories (comma separated)' : 'ንዑስ ምድቦች (በኮማ)'}
+                        placeholder={isEn ? 'Subcategories (comma separated)' : 'áŠ•á‹‘áˆµ áˆá‹µá‰¦á‰½ (á‰ áŠ®áˆ›)'}
                         className="min-h-[38px] w-full rounded-xl border border-border bg-background px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                       />
                       <div className="flex items-center justify-between gap-2">
                         <label className="flex items-center gap-2 text-xs font-semibold text-[#52525B]">
-                          <span>{isEn ? 'Color' : 'ቀለም'}</span>
+                          <span>{isEn ? 'Color' : 'á‰€áˆˆáˆ'}</span>
                           <input
                             type="color"
                             value={catAccent}
@@ -3703,7 +3574,7 @@ export function InventoryUploadModule({
                           type="submit"
                           className="min-h-[38px] rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong"
                         >
-                          {isEn ? 'Save Category' : 'አስቀምጥ'}
+                          {isEn ? 'Save Category' : 'áŠ áˆµá‰€áˆáŒ¥'}
                         </button>
                       </div>
                     </form>
@@ -3723,7 +3594,7 @@ export function InventoryUploadModule({
                       <div className="flex items-center gap-2">
                         <FolderOpen className="h-4 w-4 shrink-0" />
                         <span className="text-xs font-bold">
-                          {isEn ? `All ${catViewDept}` : `ሁሉም ${departmentLabel(catViewDept)}`}
+                          {isEn ? `All ${catViewDept}` : `áˆáˆ‰áˆ ${departmentLabel(catViewDept)}`}
                         </span>
                       </div>
                       <span className="font-mono text-xs font-bold tabular-nums">
@@ -3756,7 +3627,7 @@ export function InventoryUploadModule({
                                 {isEn ? cat.name : cat.nameAm}
                               </p>
                               <p className="font-mono text-[10px] text-[#71717A] tabular-nums">
-                                {catCount} {isEn ? 'items' : 'እቃ'}
+                                {catCount} {isEn ? 'items' : 'áŠ¥á‰ƒ'}
                               </p>
                             </div>
                           </button>
@@ -3764,7 +3635,7 @@ export function InventoryUploadModule({
                           <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
-                              title={isEn ? `Add item to ${cat.name}` : `ወደ ${cat.nameAm} እቃ ጨምር`}
+                              title={isEn ? `Add item to ${cat.name}` : `á‹ˆá‹° ${cat.nameAm} áŠ¥á‰ƒ áŒ¨áˆáˆ­`}
                               onClick={() => {
                                 setNewDepartment(catViewDept);
                                 setNewCategory(cat.name);
@@ -3807,7 +3678,7 @@ export function InventoryUploadModule({
                       <span>
                         {isEn
                           ? `No products in ${catViewDept} categories yet.`
-                          : `በ${departmentLabel(catViewDept)} ምድቦች ውስጥ ገና ምርት የለም።`}
+                          : `á‰ ${departmentLabel(catViewDept)} áˆá‹µá‰¦á‰½ á‹áˆµáŒ¥ áŒˆáŠ“ áˆáˆ­á‰µ á‹¨áˆˆáˆá¢`}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {emptyCategoriesCount > 0 && (
@@ -3816,7 +3687,7 @@ export function InventoryUploadModule({
                             onClick={() => setShowEmptyCategories(true)}
                             className="min-h-[32px] rounded-lg border border-border px-2.5 text-[11px] font-semibold text-charcoal hover:border-charcoal"
                           >
-                            {isEn ? 'Show Empty' : 'ባዶዎችን አሳይ'}
+                            {isEn ? 'Show Empty' : 'á‰£á‹¶á‹Žá‰½áŠ• áŠ áˆ³á‹­'}
                           </button>
                         )}
                         <button
@@ -3827,7 +3698,7 @@ export function InventoryUploadModule({
                           }}
                           className="min-h-[32px] rounded-lg bg-charcoal px-2.5 text-[11px] font-semibold text-white hover:bg-accent-strong"
                         >
-                          {isEn ? '+ Upload First Item' : '+ የመጀመሪያ ምርት ጫን'}
+                          {isEn ? '+ Upload First Item' : '+ á‹¨áˆ˜áŒ€áˆ˜áˆªá‹« áˆáˆ­á‰µ áŒ«áŠ•'}
                         </button>
                       </div>
                     </div>
@@ -3845,8 +3716,8 @@ export function InventoryUploadModule({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     isEn
-                      ? 'Search products, brands, or categories…'
-                      : 'በስም፣ በብራንድ ወይም በምድብ ይፈልጉ…'
+                      ? 'Search products, brands, or categoriesâ€¦'
+                      : 'á‰ áˆµáˆá£ á‰ á‰¥áˆ«áŠ•á‹µ á‹ˆá‹­áˆ á‰ áˆá‹µá‰¥ á‹­áˆáˆáŒ‰â€¦'
                   }
                   className="min-h-[40px] w-full rounded-xl border border-border bg-background py-1.5 pr-3 pl-9 text-xs text-charcoal focus:border-accent-strong focus:bg-white focus:outline-none"
                 />
@@ -3870,7 +3741,7 @@ export function InventoryUploadModule({
                 >
                   {isEn
                     ? `Pending (${pendingApprovalProducts.length})`
-                    : `በመጠበቅ (${pendingApprovalProducts.length})`}
+                    : `á‰ áˆ˜áŒ á‰ á‰… (${pendingApprovalProducts.length})`}
                 </button>
 
                 <button
@@ -3882,7 +3753,7 @@ export function InventoryUploadModule({
                       : 'border-border bg-background text-[#52525B]'
                   }`}
                 >
-                  {isEn ? 'Low Stock ≤2' : 'ዝቅተኛ ክምችት ≤2'}
+                  {isEn ? 'Low Stock â‰¤2' : 'á‹á‰…á‰°áŠ› áŠ­áˆá‰½á‰µ â‰¤2'}
                 </button>
 
                 {onToggleHideDemoProducts && (() => {
@@ -3903,15 +3774,15 @@ export function InventoryUploadModule({
                               !hideDemoActive
                                 ? isEn
                                   ? 'Demo products hidden from storefront.'
-                                  : 'የሙከራ እቃዎች ከመደብሩ ተደብቀዋል።'
+                                  : 'á‹¨áˆ™áŠ¨áˆ« áŠ¥á‰ƒá‹Žá‰½ áŠ¨áˆ˜á‹°á‰¥áˆ© á‰°á‹°á‰¥á‰€á‹‹áˆá¢'
                                 : isEn
                                   ? 'Demo products shown on storefront again.'
-                                  : 'የሙከራ እቃዎች በመደብሩ ላይ እንደገና ይታያሉ።',
+                                  : 'á‹¨áˆ™áŠ¨áˆ« áŠ¥á‰ƒá‹Žá‰½ á‰ áˆ˜á‹°á‰¥áˆ© áˆ‹á‹­ áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­á‰³á‹«áˆ‰á¢',
                             );
                           } else {
                             onToast(
                               'error',
-                              res.error || (isEn ? 'Failed to toggle demo visibility.' : 'ማስተካከል አልተቻለም።'),
+                              res.error || (isEn ? 'Failed to toggle demo visibility.' : 'áˆ›áˆµá‰°áŠ«áŠ¨áˆ áŠ áˆá‰°á‰»áˆˆáˆá¢'),
                             );
                           }
                         } finally {
@@ -3929,10 +3800,10 @@ export function InventoryUploadModule({
                         {hideDemoActive
                           ? isEn
                             ? 'Demo Hidden'
-                            : 'ናሙና ተደብቋል'
+                            : 'áŠ“áˆ™áŠ“ á‰°á‹°á‰¥á‰‹áˆ'
                           : isEn
                             ? 'Hide Demo'
-                            : 'ናሙና ደብቅ'}
+                            : 'áŠ“áˆ™áŠ“ á‹°á‰¥á‰…'}
                       </span>
                     </button>
                   );
@@ -3946,14 +3817,14 @@ export function InventoryUploadModule({
                     title={
                       isEn
                         ? `Clear ${products.filter((p) => !isMockupProduct(p.id)).length} uploaded products. Demo mockups will be preserved.`
-                        : `የተጫኑትን ${products.filter((p) => !isMockupProduct(p.id)).length} እቃዎች አጽዳ። የሙከራ ናሙናዎች ይጠበቃሉ።`
+                        : `á‹¨á‰°áŒ«áŠ‘á‰µáŠ• ${products.filter((p) => !isMockupProduct(p.id)).length} áŠ¥á‰ƒá‹Žá‰½ áŠ áŒ½á‹³á¢ á‹¨áˆ™áŠ¨áˆ« áŠ“áˆ™áŠ“á‹Žá‰½ á‹­áŒ á‰ á‰ƒáˆ‰á¢`
                     }
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>
                       {isEn
                         ? `Clear Uploaded (${products.filter((p) => !isMockupProduct(p.id)).length})`
-                        : `የተጫኑትን አጽዳ (${products.filter((p) => !isMockupProduct(p.id)).length})`}
+                        : `á‹¨á‰°áŒ«áŠ‘á‰µáŠ• áŠ áŒ½á‹³ (${products.filter((p) => !isMockupProduct(p.id)).length})`}
                     </span>
                   </button>
                 )}
@@ -3964,14 +3835,14 @@ export function InventoryUploadModule({
           {/* Clean Product List (Streamlined 2-3 actions per card) */}
           {filteredStockProducts.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-white px-5 py-10 text-center text-xs text-[#71717A]">
-              <p>{isEn ? 'No catalog items match your active filters.' : 'በተመረጠው ማጣሪያ ምንም እቃ አልተገኘም።'}</p>
+              <p>{isEn ? 'No catalog items match your active filters.' : 'á‰ á‰°áˆ˜áˆ¨áŒ á‹ áˆ›áŒ£áˆªá‹« áˆáŠ•áˆ áŠ¥á‰ƒ áŠ áˆá‰°áŒˆáŠ˜áˆá¢'}</p>
               <button
                 type="button"
                 onClick={() => setSubTab('upload')}
                 className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-charcoal px-4 text-xs font-bold text-white hover:bg-accent-strong"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{isEn ? 'Upload New Product' : 'አዲስ እቃ ጫን'}</span>
+                <span>{isEn ? 'Upload New Product' : 'áŠ á‹²áˆµ áŠ¥á‰ƒ áŒ«áŠ•'}</span>
               </button>
             </div>
           ) : (
@@ -3980,12 +3851,12 @@ export function InventoryUploadModule({
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs">
                 <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-charcoal">
                   <input type="checkbox" checked={filteredStockProducts.every(p => selectedDraftIds.includes(p.id))} onChange={e => setSelectedDraftIds(e.target.checked ? filteredStockProducts.map(p => p.id) : [])} className="h-4 w-4 rounded border-border accent-charcoal" />
-                  <span>{isEn ? `Select All (${selectedDraftIds.length}/${filteredStockProducts.length})` : `ሁሉንም ምረጥ (${selectedDraftIds.length}/${filteredStockProducts.length})`}</span>
+                  <span>{isEn ? `Select All (${selectedDraftIds.length}/${filteredStockProducts.length})` : `áˆáˆ‰áŠ•áˆ áˆáˆ¨áŒ¥ (${selectedDraftIds.length}/${filteredStockProducts.length})`}</span>
                 </label>
                 {selectedDraftIds.length > 0 && (
                   <div className="flex items-center gap-1.5">
-                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(false)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-success px-2.5 font-semibold text-white disabled:opacity-50">{isEn ? `Approve (${selectedDraftIds.length})` : `አጽድቅ (${selectedDraftIds.length})`}</button>
-                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(true)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-sky-600 px-2.5 font-semibold text-white">{isEn ? 'Approve & Push All' : 'ሁሉንም አጽድቅና ላክ'}</button>
+                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(false)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-success px-2.5 font-semibold text-white disabled:opacity-50">{isEn ? `Approve (${selectedDraftIds.length})` : `áŠ áŒ½á‹µá‰… (${selectedDraftIds.length})`}</button>
+                    <button type="button" disabled={isBulkApproving} onClick={() => void handleBulkApproveDrafts(true)} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-sky-600 px-2.5 font-semibold text-white">{isEn ? 'Approve & Push All' : 'áˆáˆ‰áŠ•áˆ áŠ áŒ½á‹µá‰…áŠ“ áˆ‹áŠ­'}</button>
                   </div>
                 )}
               </div>
@@ -4036,11 +3907,11 @@ export function InventoryUploadModule({
                         )}
                         {isMockupProduct(product.id) ? (
                           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-charcoal/85 px-1 text-[8px] font-bold text-white whitespace-nowrap shadow-xs">
-                            {isEn ? 'Demo' : 'ናሙና'}
+                            {isEn ? 'Demo' : 'áŠ“áˆ™áŠ“'}
                           </span>
                         ) : (
                           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-[#1F7A4D]/90 px-1 text-[8px] font-bold text-white whitespace-nowrap shadow-xs">
-                            {product.status === 'draft' ? (isEn ? 'Draft' : 'ረቂቅ') : (isEn ? 'Live' : 'ቀጥታ')}
+                            {product.status === 'draft' ? (isEn ? 'Draft' : 'áˆ¨á‰‚á‰…') : (isEn ? 'Live' : 'á‰€áŒ¥á‰³')}
                           </span>
                         )}
                       </div>
@@ -4050,8 +3921,8 @@ export function InventoryUploadModule({
                           {isEn ? product.name : product.nameAm || product.name}
                         </h3>
                         <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
-                          {departmentLabel(product.department)} · {product.category}
-                          {product.status === 'draft' ? ` · ${t.draft}` : ''}
+                          {departmentLabel(product.department)} Â· {product.category}
+                          {product.status === 'draft' ? ` Â· ${t.draft}` : ''}
                         </p>
                         {approval !== 'approved' && (
                           <p
@@ -4060,10 +3931,10 @@ export function InventoryUploadModule({
                             }`}
                           >
                             {approval === 'rejected'
-                              ? product.approvalNote || (isEn ? 'Rejected' : 'ውድቅ')
+                              ? product.approvalNote || (isEn ? 'Rejected' : 'á‹á‹µá‰…')
                               : isEn
                                 ? 'Pending approval'
-                                : 'ማረጋገጫ በመጠበቅ'}
+                                : 'áˆ›áˆ¨áŒ‹áŒˆáŒ« á‰ áˆ˜áŒ á‰ á‰…'}
                           </p>
                         )}
                       </div>
@@ -4077,7 +3948,7 @@ export function InventoryUploadModule({
                             totalStock <= 2 ? 'text-[#DC2626]' : 'text-success'
                           }`}
                         >
-                          {totalStock} {isEn ? 'in stock' : 'ቀሪ'}
+                          {totalStock} {isEn ? 'in stock' : 'á‰€áˆª'}
                         </p>
                       </div>
                     </div>
@@ -4106,10 +3977,10 @@ export function InventoryUploadModule({
                             {isExpanded
                               ? isEn
                                 ? 'Done'
-                                : 'ዝጋ'
+                                : 'á‹áŒ‹'
                               : isEn
                                 ? 'Stock (+/-)'
-                                : 'ክምችት'}
+                                : 'áŠ­áˆá‰½á‰µ'}
                           </span>
                         </button>
 
@@ -4119,13 +3990,13 @@ export function InventoryUploadModule({
                           className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 text-xs font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Pencil className="h-3 w-3" />
-                          <span>{isEn ? 'Edit' : 'አርም'}</span>
+                          <span>{isEn ? 'Edit' : 'áŠ áˆ­áˆ'}</span>
                         </button>
 
                         {!isMockupProduct(product.id) && (
                           <button
                             type="button"
-                            title={isEn ? 'Delete product' : 'ምርቱን ሰርዝ'}
+                            title={isEn ? 'Delete product' : 'áˆáˆ­á‰±áŠ• áˆ°áˆ­á‹'}
                             onClick={() => setDeletingProductId(product.id)}
                             className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 text-[#DC2626] hover:bg-[#FEE2E2]"
                           >
@@ -4135,8 +4006,8 @@ export function InventoryUploadModule({
 
                         {isOwner && (approval !== 'approved' || product.status === 'draft') && (
                           <>
-                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, false); setApprovingProductId(null); if (result.approved) onToast('info', 'Approved "' + product.name + '".'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" /><span>{isEn ? 'Approve' : 'አጽድቅ'}</span></button>
-                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, true); setApprovingProductId(null); if (result.approved && result.pushed) onToast('info', 'Approved & pushed "' + product.name + '" to Telegram!'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"><span>{isEn ? 'Approve & Push' : 'አጽድቅና ላክ'}</span></button>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, false); setApprovingProductId(null); if (result.approved) onToast('info', 'Approved "' + product.name + '".'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-success px-2.5 text-xs font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" /><span>{isEn ? 'Approve' : 'áŠ áŒ½á‹µá‰…'}</span></button>
+                            <button type="button" disabled={approvingProductId === product.id} onClick={async () => { setApprovingProductId(product.id); const result = await handleApproveAndPushProduct(product, true); setApprovingProductId(null); if (result.approved && result.pushed) onToast('info', 'Approved & pushed "' + product.name + '" to Telegram!'); }} className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"><span>{isEn ? 'Approve & Push' : 'áŠ áŒ½á‹µá‰…áŠ“ áˆ‹áŠ­'}</span></button>
                           </>
                         )}
 
@@ -4151,7 +4022,7 @@ export function InventoryUploadModule({
                                   'error',
                                   isEn
                                     ? 'Set a Price (ETB) before publishing.'
-                                    : 'ከማተምዎ በፊት ዋጋ (ብር) ያስገቡ።',
+                                    : 'áŠ¨áˆ›á‰°áˆá‹Ž á‰ áŠá‰µ á‹‹áŒ‹ (á‰¥áˆ­) á‹«áˆµáŒˆá‰¡á¢',
                                 );
                                 return;
                               }
@@ -4160,7 +4031,7 @@ export function InventoryUploadModule({
                                 try {
                                   const result = await handleApproveAndPushProduct(product, false);
                                   if (result.approved) {
-                                    onToast('info', isEn ? `Published "${product.name}".` : `"${product.name}" ታትሟል።`);
+                                    onToast('info', isEn ? `Published "${product.name}".` : `"${product.name}" á‰³á‰µáˆŸáˆá¢`);
                                   }
                                 } catch (err) {
                                   onToast('error', err instanceof Error ? err.message : 'Could not approve and publish.');
@@ -4179,7 +4050,7 @@ export function InventoryUploadModule({
                             }}
                             className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg bg-charcoal px-2.5 text-xs font-semibold text-white hover:bg-accent-strong"
                           >
-                            <span>{isEn ? 'Publish' : 'አትም'}</span>
+                            <span>{isEn ? 'Publish' : 'áŠ á‰µáˆ'}</span>
                           </button>
                         )}
                       </div>
@@ -4187,7 +4058,7 @@ export function InventoryUploadModule({
                       <button
                         type="button"
                         aria-expanded={isMenuOpen}
-                        aria-label={isEn ? `More actions for ${product.name}` : 'ተጨማሪ'}
+                        aria-label={isEn ? `More actions for ${product.name}` : 'á‰°áŒ¨áˆ›áˆª'}
                         onClick={() =>
                           setExpandedCardMenuId((cur) => (cur === product.id ? null : product.id))
                         }
@@ -4205,7 +4076,7 @@ export function InventoryUploadModule({
                     {deletingProductId === product.id && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs">
                         <span className="font-semibold text-[#DC2626]">
-                          {isEn ? `Delete "${product.name}"?` : `"${product.nameAm || product.name}" ይሰረዝ?`}
+                          {isEn ? `Delete "${product.name}"?` : `"${product.nameAm || product.name}" á‹­áˆ°áˆ¨á‹?`}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -4213,14 +4084,14 @@ export function InventoryUploadModule({
                             onClick={() => void handleDeleteProductInternal(product.id)}
                             className="min-h-[32px] rounded-lg bg-[#DC2626] px-2.5 text-xs font-bold text-white hover:bg-[#B91C1C]"
                           >
-                            {isEn ? 'Yes, Delete' : 'አዎ፣ ሰርዝ'}
+                            {isEn ? 'Yes, Delete' : 'áŠ á‹Žá£ áˆ°áˆ­á‹'}
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeletingProductId(null)}
                             className="min-h-[32px] rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs font-semibold text-[#52525B]"
                           >
-                            {isEn ? 'Cancel' : 'ተው'}
+                            {isEn ? 'Cancel' : 'á‰°á‹'}
                           </button>
                         </div>
                       </div>
@@ -4238,7 +4109,7 @@ export function InventoryUploadModule({
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-white px-2.5 font-semibold text-charcoal"
                         >
                           <Eye className="h-3.5 w-3.5 text-accent-strong" />
-                          <span>{isEn ? 'Preview' : 'እይ'}</span>
+                          <span>{isEn ? 'Preview' : 'áŠ¥á‹­'}</span>
                         </button>
 
                         <button
@@ -4265,7 +4136,7 @@ export function InventoryUploadModule({
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-white px-2.5 font-semibold text-charcoal hover:border-accent-strong"
                         >
                           <Upload className="h-3.5 w-3.5 text-accent-strong" />
-                          <span>{isEn ? 'Load to Studio' : 'ወደ ማዘጋጃ ቅጽ'}</span>
+                          <span>{isEn ? 'Load to Studio' : 'á‹ˆá‹° áˆ›á‹˜áŒ‹áŒƒ á‰…áŒ½'}</span>
                         </button>
 
                         {isOwner && approval === 'pending_approval' && onApproveProduct && (
@@ -4279,7 +4150,7 @@ export function InventoryUploadModule({
                             }}
                             className="inline-flex min-h-[34px] items-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 font-semibold text-[#DC2626]"
                           >
-                            {isEn ? 'Reject' : 'ውድቅ'}
+                            {isEn ? 'Reject' : 'á‹á‹µá‰…'}
                           </button>
                         )}
                       </div>
@@ -4292,7 +4163,7 @@ export function InventoryUploadModule({
                           onChange={(e) =>
                             setRejectNotes((prev) => ({ ...prev, [product.id]: e.target.value }))
                           }
-                          placeholder={isEn ? 'Reason for rejection…' : 'ምክንያት…'}
+                          placeholder={isEn ? 'Reason for rejectionâ€¦' : 'áˆáŠ­áŠ•á‹«á‰µâ€¦'}
                           className="min-h-[38px] min-w-[180px] flex-1 rounded-xl border border-[#FECACA] bg-white px-3 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                         />
                         <button
@@ -4312,7 +4183,7 @@ export function InventoryUploadModule({
                           }}
                           className="min-h-[38px] rounded-xl bg-[#DC2626] px-3 text-xs font-semibold text-white"
                         >
-                          {isEn ? 'Confirm Reject' : 'አረጋግጥ'}
+                          {isEn ? 'Confirm Reject' : 'áŠ áˆ¨áŒ‹áŒáŒ¥'}
                         </button>
                       </div>
                     )}
@@ -4330,7 +4201,7 @@ export function InventoryUploadModule({
                       return (
                         <div className="space-y-3 border-t border-[#E5E7EB] bg-background/40 p-4">
                           <h4 className="text-xs font-bold text-charcoal">
-                            {isEn ? 'Color & Variant Stock' : 'የቀለም እና የክምችት ዝርዝር'}
+                            {isEn ? 'Color & Variant Stock' : 'á‹¨á‰€áˆˆáˆ áŠ¥áŠ“ á‹¨áŠ­áˆá‰½á‰µ á‹áˆ­á‹áˆ­'}
                           </h4>
                           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {Object.entries(variantGroups).map(([sizeName, colorVariants]) => {
@@ -4377,7 +4248,7 @@ export function InventoryUploadModule({
                                         {sizeName}
                                       </span>
                                       <span className="text-xs text-[#71717A]">
-                                        {colorVariants.length} {isEn ? 'colors' : 'ቀለም'}
+                                        {colorVariants.length} {isEn ? 'colors' : 'á‰€áˆˆáˆ'}
                                       </span>
                                     </div>
                                     <span
@@ -4446,7 +4317,7 @@ export function InventoryUploadModule({
                                                 }}
                                                 className="min-h-[30px] rounded-lg bg-[#FEF2F2] px-2.5 text-xs font-bold text-[#DC2626]"
                                               >
-                                                −1
+                                                âˆ’1
                                               </button>
                                               <button
                                                 type="button"
@@ -4471,7 +4342,7 @@ export function InventoryUploadModule({
                                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                                         <input
                                           type="text"
-                                          placeholder={isEn ? 'Add color…' : 'ቀለም ጨምር…'}
+                                          placeholder={isEn ? 'Add colorâ€¦' : 'á‰€áˆˆáˆ áŒ¨áˆáˆ­â€¦'}
                                           value={addInput.color}
                                           onChange={(e) =>
                                             setAddColorInputs((prev) => ({
@@ -4504,7 +4375,7 @@ export function InventoryUploadModule({
                                           onClick={() => handleAddColorToSize(product.id, sizeName)}
                                           className="min-h-[34px] rounded-lg bg-charcoal px-3 text-xs font-semibold text-white hover:bg-accent-strong"
                                         >
-                                          + {isEn ? 'Color' : 'ቀለም'}
+                                          + {isEn ? 'Color' : 'á‰€áˆˆáˆ'}
                                         </button>
                                       </div>
                                     </div>
