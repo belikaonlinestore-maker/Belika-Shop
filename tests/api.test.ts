@@ -1253,7 +1253,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
     expect(jsonRes.body.report?.version).toBe('v2.5.0');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-14');
+    expect(jsonRes.body.report?.auditDate).toBe('2026-12-15');
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(7);
 
@@ -3028,7 +3028,9 @@ describe('Belika Store API security, checkout, payment verification, and stock l
 
   it('validates Google Maps proxy inputs, returns 503 when unset, and enforces per-IP rate limits', async () => {
     const prevMapsKey = process.env.GOOGLE_MAPS_API_KEY;
+    const prevViteMapsKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
     delete process.env.GOOGLE_MAPS_API_KEY;
+    delete process.env.VITE_GOOGLE_MAPS_API_KEY;
     try {
       // Invalid latitude / longitude
       const badCoords = await request(ctx.app)
@@ -3082,6 +3084,147 @@ describe('Belika Store API security, checkout, payment verification, and stock l
         process.env.GOOGLE_MAPS_API_KEY = prevMapsKey;
       } else {
         delete process.env.GOOGLE_MAPS_API_KEY;
+      }
+      if (prevViteMapsKey !== undefined) {
+        process.env.VITE_GOOGLE_MAPS_API_KEY = prevViteMapsKey;
+      } else {
+        delete process.env.VITE_GOOGLE_MAPS_API_KEY;
+      }
+    }
+  });
+
+  it('uses Places API (New) with VITE_GOOGLE_MAPS_API_KEY, attribution headers, session tokens, and surfaces 429 quotaExceeded', async () => {
+    const prevMapsKey = process.env.GOOGLE_MAPS_API_KEY;
+    const prevViteMapsKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
+    const origFetch = globalThis.fetch;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    process.env.VITE_GOOGLE_MAPS_API_KEY = 'AIzaSyTestMapsKeyForUnitVerificationOnly12345';
+
+    const recordedCalls: Array<{ url: string; method?: string; headers?: Record<string, string>; body?: string }> = [];
+    let forceQuotaExceeded = false;
+
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const headersRecord: Record<string, string> = {};
+      if (init?.headers && typeof init.headers === 'object' && !Array.isArray(init.headers)) {
+        for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+          headersRecord[k.toLowerCase()] = String(v);
+        }
+      }
+      recordedCalls.push({
+        url,
+        method: init?.method,
+        headers: headersRecord,
+        body: typeof init?.body === 'string' ? init.body : undefined,
+      });
+
+      if (forceQuotaExceeded) {
+        return new Response(
+          JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url === 'https://places.googleapis.com/v1/places:autocomplete') {
+        return new Response(
+          JSON.stringify({
+            suggestions: [
+              {
+                placePrediction: {
+                  placeId: 'ChIJBoleEdnaMall123',
+                  text: { text: 'Edna Mall, Bole Medhanialem, Addis Ababa, Ethiopia' },
+                  structuredFormat: {
+                    mainText: { text: 'Edna Mall' },
+                    secondaryText: { text: 'Bole Medhanialem, Addis Ababa, Ethiopia' },
+                  },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.startsWith('https://places.googleapis.com/v1/places/ChIJBoleEdnaMall123')) {
+        return new Response(
+          JSON.stringify({
+            id: 'ChIJBoleEdnaMall123',
+            displayName: { text: 'Edna Mall' },
+            formattedAddress: 'Cameroon St, Bole Medhanialem, Addis Ababa, Ethiopia',
+            location: { latitude: 8.9974, longitude: 38.7868 },
+            addressComponents: [
+              { longText: 'Bole', shortText: 'Bole', types: ['sublocality_level_1'] },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const cfg = await request(ctx.app).get('/api/maps/config');
+      expect(cfg.status).toBe(200);
+      expect(cfg.body.apiKey).toBe('AIzaSyTestMapsKeyForUnitVerificationOnly12345');
+
+      const autoRes = await request(ctx.app)
+        .get('/api/maps/places-autocomplete')
+        .query({ input: 'Edna Mall', language: 'en', sessionToken: 'session_abc12345' });
+      expect(autoRes.status).toBe(200);
+      expect(autoRes.body.predictions).toEqual([
+        {
+          description: 'Edna Mall, Bole Medhanialem, Addis Ababa, Ethiopia',
+          place_id: 'ChIJBoleEdnaMall123',
+          structured_formatting: {
+            main_text: 'Edna Mall',
+            secondary_text: 'Bole Medhanialem, Addis Ababa, Ethiopia',
+          },
+        },
+      ]);
+
+      const detailsRes = await request(ctx.app)
+        .get('/api/maps/place-details')
+        .query({ place_id: 'ChIJBoleEdnaMall123', language: 'en', sessionToken: 'session_abc12345' });
+      expect(detailsRes.status).toBe(200);
+      expect(detailsRes.body.result).toEqual({
+        formatted_address: 'Cameroon St, Bole Medhanialem, Addis Ababa, Ethiopia',
+        geometry: { location: { lat: 8.9974, lng: 38.7868 } },
+        name: 'Edna Mall',
+        address_components: [
+          { long_name: 'Bole', short_name: 'Bole', types: ['sublocality_level_1'] },
+        ],
+      });
+
+      expect(recordedCalls[0]?.headers?.['x-goog-maps-solution-id']).toBe('gmp_mcp_codeassist_v1_aistudio');
+      expect(recordedCalls[0]?.headers?.['x-goog-fieldmask']).toContain('suggestions.placePrediction');
+      expect(recordedCalls[0]?.body).toContain('"sessionToken":"session_abc12345"');
+      expect(recordedCalls[1]?.headers?.['x-goog-maps-solution-id']).toBe('gmp_mcp_codeassist_v1_aistudio');
+      expect(recordedCalls[1]?.url).toContain('sessionToken=session_abc12345');
+
+      forceQuotaExceeded = true;
+      const autoQuota = await request(ctx.app)
+        .get('/api/maps/places-autocomplete')
+        .query({ input: 'Bole Atlas' });
+      expect(autoQuota.status).toBe(429);
+      expect(autoQuota.body.quotaExceeded).toBe(true);
+
+      const detailsQuota = await request(ctx.app)
+        .get('/api/maps/place-details')
+        .query({ place_id: 'ChIJBoleEdnaMall123' });
+      expect(detailsQuota.status).toBe(429);
+      expect(detailsQuota.body.quotaExceeded).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevMapsKey !== undefined) {
+        process.env.GOOGLE_MAPS_API_KEY = prevMapsKey;
+      } else {
+        delete process.env.GOOGLE_MAPS_API_KEY;
+      }
+      if (prevViteMapsKey !== undefined) {
+        process.env.VITE_GOOGLE_MAPS_API_KEY = prevViteMapsKey;
+      } else {
+        delete process.env.VITE_GOOGLE_MAPS_API_KEY;
       }
     }
   });

@@ -323,6 +323,7 @@ export async function fetchAiJsonWithRetry<T = Record<string, unknown>>(
   body: Record<string, unknown>,
   retries = 1,
   extraHeaders?: Record<string, string>,
+  timeoutMs = 45000,
 ): Promise<{ ok: boolean; status: number; data: T | null; errorText?: string }> {
   let lastResult: { ok: boolean; status: number; data: T | null; errorText?: string } = {
     ok: false,
@@ -334,7 +335,7 @@ export async function fetchAiJsonWithRetry<T = Record<string, unknown>>(
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 45000);
+      const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -359,13 +360,18 @@ export async function fetchAiJsonWithRetry<T = Record<string, unknown>>(
         window.clearTimeout(timeout);
       }
     } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
       lastResult = {
         ok: false,
-        status: 0,
+        status: isAbort ? 504 : 0,
         data: null,
-        errorText: err instanceof Error ? err.message : 'Network connection interrupted.',
+        errorText: isAbort
+          ? 'AI request timed out — please retry with fewer or clearer photos.'
+          : err instanceof Error
+            ? err.message
+            : 'Network connection interrupted.',
       };
-      if (attempt === retries) {
+      if (isAbort || attempt === retries) {
         return lastResult;
       }
     }

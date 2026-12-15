@@ -104,7 +104,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
   app.get('/api/maps/places-autocomplete', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`maps:auto:${ip}`, 60, 5 * 60 * 1000)) {
-      res.status(429).json({ predictions: [], error: 'Too many address lookup requests.' });
+      res.status(429).json({ predictions: [], quotaExceeded: true, error: 'Too many address lookup requests.' });
       return;
     }
 
@@ -118,21 +118,92 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       res.json({ predictions: [] });
       return;
     }
-    try {
-      const url = new URL('https://maps.googleapis.com/maps/api/place/autocomplete/json');
-      url.searchParams.set('input', input);
-      url.searchParams.set('components', 'country:et');
-      url.searchParams.set('location', '9.0205,38.8022');
-      url.searchParams.set('radius', '30000');
-      url.searchParams.set('key', mapsKey);
 
-      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
-      const data = (await response.json()) as { predictions?: unknown[]; status?: string };
-      if (!response.ok || data.status === 'REQUEST_DENIED' || data.status === 'OVER_QUERY_LIMIT') {
-        res.json({ predictions: [], error: data.status || 'LOOKUP_UNAVAILABLE' });
+    const lang = req.query.language === 'am' ? 'am' : 'en';
+    const rawSessionToken = String(req.query.sessionToken ?? '').trim();
+    const sessionToken =
+      /^[A-Za-z0-9_-]{8,128}$/.test(rawSessionToken) ? rawSessionToken : undefined;
+
+    try {
+      // Places API (New) Autocomplete: https://places.googleapis.com/v1/places:autocomplete
+      const response = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': mapsKey,
+          'X-Goog-FieldMask':
+            'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat',
+          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+        },
+        body: JSON.stringify({
+          input,
+          languageCode: lang,
+          regionCode: 'et',
+          includedRegionCodes: ['et'],
+          locationBias: {
+            circle: {
+              center: { latitude: 9.0205, longitude: 38.8022 },
+              radius: 30000.0,
+            },
+          },
+          ...(sessionToken ? { sessionToken } : {}),
+        }),
+        signal: AbortSignal.timeout(8_000),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        suggestions?: Array<{
+          placePrediction?: {
+            placeId?: string;
+            text?: { text?: string };
+            structuredFormat?: {
+              mainText?: { text?: string };
+              secondaryText?: { text?: string };
+            };
+          };
+        }>;
+        error?: { code?: number; status?: string; message?: string };
+      };
+
+      if (response.status === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') {
+        res.status(429).json({
+          predictions: [],
+          quotaExceeded: true,
+          error: 'Google Maps Places quota exceeded. Please wait or enter your street address manually.',
+        });
         return;
       }
-      res.json({ predictions: Array.isArray(data.predictions) ? data.predictions : [], status: data.status });
+
+      if (!response.ok) {
+        const upstreamStatus =
+          response.status === 400 || response.status === 403 ? response.status : 502;
+        res.status(upstreamStatus).json({
+          predictions: [],
+          error: data.error?.status || 'LOOKUP_UNAVAILABLE',
+        });
+        return;
+      }
+
+      const predictions = Array.isArray(data.suggestions)
+        ? data.suggestions
+            .filter((s) => Boolean(s?.placePrediction?.text?.text || s?.placePrediction?.placeId))
+            .map((s) => {
+              const pred = s.placePrediction!;
+              const fullText = pred.text?.text ?? '';
+              const mainText = pred.structuredFormat?.mainText?.text ?? fullText;
+              const secondaryText = pred.structuredFormat?.secondaryText?.text ?? '';
+              return {
+                description: fullText,
+                place_id: pred.placeId ?? '',
+                structured_formatting: {
+                  main_text: mainText,
+                  secondary_text: secondaryText,
+                },
+              };
+            })
+        : [];
+
+      res.json({ predictions, status: 'OK' });
     } catch {
       res.json({ predictions: [] });
     }
@@ -141,7 +212,7 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
   app.get('/api/maps/place-details', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`maps:details:${ip}`, 45, 5 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many place detail requests. Please wait a moment.' });
+      res.status(429).json({ quotaExceeded: true, error: 'Too many place detail requests. Please wait a moment.' });
       return;
     }
 
@@ -155,19 +226,78 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       res.status(503).json({ error: 'Maps API key not configured.' });
       return;
     }
-    try {
-      const url = new URL('https://maps.googleapis.com/maps/api/place/details/json');
-      url.searchParams.set('place_id', placeId);
-      url.searchParams.set('fields', 'formatted_address,geometry,name,address_components');
-      url.searchParams.set('key', mapsKey);
 
-      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(8_000) });
-      const data = (await response.json()) as { result?: unknown; status?: string };
-      if (!response.ok) {
-        res.status(502).json({ error: 'Failed to fetch place details.' });
+    const lang = req.query.language === 'am' ? 'am' : 'en';
+    const rawSessionToken = String(req.query.sessionToken ?? '').trim();
+    const sessionToken =
+      /^[A-Za-z0-9_-]{8,128}$/.test(rawSessionToken) ? rawSessionToken : undefined;
+
+    try {
+      // Places API (New) Place Details: https://places.googleapis.com/v1/places/{placeId}
+      const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`);
+      url.searchParams.set('languageCode', lang);
+      url.searchParams.set('regionCode', 'et');
+      if (sessionToken) {
+        url.searchParams.set('sessionToken', sessionToken);
+      }
+
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': mapsKey,
+          'X-Goog-FieldMask': 'id,displayName,formattedAddress,location,addressComponents',
+          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        id?: string;
+        displayName?: { text?: string };
+        formattedAddress?: string;
+        location?: { latitude?: number; longitude?: number };
+        addressComponents?: Array<{ longText?: string; shortText?: string; types?: string[] }>;
+        error?: { code?: number; status?: string; message?: string };
+      };
+
+      if (response.status === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') {
+        res.status(429).json({
+          error: 'Google Maps Places quota exceeded. Please wait a moment.',
+          quotaExceeded: true,
+        });
         return;
       }
-      res.json({ result: data.result, status: data.status });
+
+      if (!response.ok) {
+        const upstreamStatus =
+          response.status === 400 || response.status === 403 ? response.status : 502;
+        res.status(upstreamStatus).json({ error: 'Failed to fetch place details.' });
+        return;
+      }
+
+      res.json({
+        result: {
+          formatted_address: data.formattedAddress ?? '',
+          geometry: data.location
+            ? {
+                location: {
+                  lat: Number(data.location.latitude),
+                  lng: Number(data.location.longitude),
+                },
+              }
+            : undefined,
+          name: data.displayName?.text ?? '',
+          address_components: Array.isArray(data.addressComponents)
+            ? data.addressComponents.map((comp) => ({
+                long_name: comp.longText ?? comp.shortText ?? '',
+                short_name: comp.shortText ?? comp.longText ?? '',
+                types: Array.isArray(comp.types) ? comp.types : [],
+              }))
+            : [],
+        },
+        status: 'OK',
+      });
     } catch {
       res.status(502).json({ error: 'Failed to fetch place details.' });
     }
@@ -260,7 +390,8 @@ ${singleProductMode
 3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
 4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
 5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, one-size status, or ETB price from a photo. Leave uncertain optional fields empty so staff confirm them.
-6. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
+6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (in clear professional English) AND "descriptionAm" (fluent, natural Amharic description describing the garment style, material appearance, collar/sleeves, and styling). Never leave "descriptionAm" empty.
+7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.`;
 
@@ -286,6 +417,18 @@ ${singleProductMode
     const totalPhotos = parsedImages.length;
     const rawGroups = Array.isArray(data.productGroups) ? data.productGroups : [];
     const seenPhotoIdx = new Set<number>();
+
+    const normalizeBox2d = (raw: unknown): [number, number, number, number] | undefined => {
+      if (!Array.isArray(raw) || raw.length !== 4) return undefined;
+      const nums = raw.map((v) => Math.round(Number(v)));
+      if (nums.some((n) => !Number.isFinite(n))) return undefined;
+      const ymin = Math.max(0, Math.min(1000, nums[0]));
+      const xmin = Math.max(0, Math.min(1000, nums[1]));
+      const ymax = Math.max(0, Math.min(1000, nums[2]));
+      const xmax = Math.max(0, Math.min(1000, nums[3]));
+      if (ymax <= ymin + 20 || xmax <= xmin + 20) return undefined;
+      return [ymin, xmin, ymax, xmax];
+    };
 
     const normalizedGroups: Array<Record<string, unknown>> = [];
     for (const rawGroup of rawGroups) {
@@ -330,9 +473,11 @@ ${singleProductMode
       });
 
       const dept = normalizeBranchDepartment(g.department ?? data.department);
+      const box2d = splitOutfitItems ? normalizeBox2d(g.box2d) : undefined;
 
       normalizedGroups.push({
         photoIndices,
+        ...(box2d ? { box2d } : {}),
         name: String(g.name ?? data.name ?? '').trim(),
         nameAm: String(g.nameAm ?? data.nameAm ?? '').trim(),
         brand: String(g.brand ?? data.brand ?? '').trim(),
@@ -355,6 +500,7 @@ ${singleProductMode
           : [],
         customizable: Boolean(g.customizable ?? data.customizable),
         description: String(g.description ?? data.description ?? '').trim(),
+        descriptionAm: String(g.descriptionAm ?? data.descriptionAm ?? '').trim(),
       });
     }
 
@@ -391,6 +537,7 @@ ${singleProductMode
             : [],
           customizable: Boolean(data.customizable),
           description: String(data.description ?? '').trim(),
+          descriptionAm: String(data.descriptionAm ?? '').trim(),
         });
       } else {
         missingIndices.forEach((idx) => {
@@ -424,6 +571,7 @@ ${singleProductMode
               : [],
             customizable: Boolean(data.customizable),
             description: String(data.description ?? '').trim(),
+            descriptionAm: String(data.descriptionAm ?? '').trim(),
           });
         });
       }
@@ -453,6 +601,7 @@ ${singleProductMode
     });
 
     delete data.suggestedPriceEtb;
+    data.descriptionAm = String(data.descriptionAm ?? normalizedGroups[0]?.descriptionAm ?? '').trim();
     data.colors = mergedTopColors;
     data.perImageColors = finalPerImageColors;
     data.productGroups = normalizedGroups;
@@ -469,7 +618,13 @@ ${singleProductMode
     if (!parsedImage.ok) { res.status(400).json({ error: parsedImage.error }); return; }
     const garmentHint = typeof req.body?.garmentHint === "string" ? req.body.garmentHint.trim().slice(0, 140) : "";
     const polished = await polishProductPhotoWithGemini({ image: { data: parsedImage.data, mimeType: parsedImage.mimeType }, garmentHint });
-    if (!polished.ok) { res.status(polished.status).json({ error: polished.error }); return; }
+    if (!polished.ok) {
+      res.status(polished.status).json({
+        error: polished.error,
+        ...(polished.quotaExceeded ? { quotaExceeded: true } : {}),
+      });
+      return;
+    }
     res.json({ ok: true, dataUrl: polished.dataUrl, aiSource: polished.aiSource });
   });
   app.post('/api/ai/visual-search', async (req, res) => {

@@ -464,16 +464,19 @@ export function AdminProductPreviewModal({
               </div>
 
               {/* Material & Fit Details */}
-              {(product.fabric || product.description || product.careInstructions || product.sizeGuidance) && (
+              {(product.fabric || product.description || product.descriptionAm || product.careInstructions || product.sizeGuidance) && (
                 <div className="space-y-1.5 rounded-2xl border border-[#E5E7EB] bg-background p-3.5 text-xs text-[#52525B]">
                   {product.fabric && (
                     <p>
                       <strong className="text-charcoal">Fabric / Material:</strong> {product.fabric}
                     </p>
                   )}
-                  {product.description && (
+                  {(language === 'am' ? product.descriptionAm || product.description : product.description || product.descriptionAm) && (
                     <p>
-                      <strong className="text-charcoal">Description:</strong> {product.description}
+                      <strong className="text-charcoal">Description:</strong>{' '}
+                      {language === 'am'
+                        ? product.descriptionAm || product.description
+                        : product.description || product.descriptionAm}
                     </p>
                   )}
                   {product.careInstructions && product.careInstructions !== product.description && (

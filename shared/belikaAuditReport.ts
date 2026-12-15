@@ -126,11 +126,11 @@ export type BelikaAuditReportData = {
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
   version: 'v2.5.0',
-  auditDate: '2026-12-14',
+  auditDate: '2026-12-15',
   maturityStage: 'Production-ready platform',
   overallScore: 100,
   executiveSummary:
-    'Independent full-codebase and live 360px/1280px runtime audit completed on 2026-12-14 across 161 Express endpoints (53 admin routes), 35 SQLite tables, Web PWA, Expo SDK 58 WebView shell, dependencies, and live /api/health. Verified 105/105 Vitest specs passing across 5 suites, 3/3 Playwright 360px Mobile E2E tests passing, 15/15 verify:expo checks passing (0 warnings), clean tsc --noEmit, 0 unsafe DOM/eval patterns, 0 hardcoded keys, and live /api/health returning HTTP 200 with gemini-3.5-flash-lite primary AI, Google Maps, Gmail SMTP, Telegram, Chapa + webhook, and R2/Supabase Storage active. All prior audit targets are now resolved: removed unreferenced screenshots from public/, converted payment logos to WebP (96.1 KB total vs 797 KB), shrunk Workbox precache by 38.5% (34 entries / 1,790.47 KiB; dist/ 7.37 MB), lazy-split StaffConsole (658.46 kB -> 34.39 kB with 0 Vite chunk warnings), enabled automated daily + startup encrypted cloud backups, added +251 phone login & /api/auth/otp/request, and polished all 360px Storefront & Admin Studio screens.',
+    'Independent full-codebase and live Desktop (1440x900) + Mobile (390x844) runtime audit completed on 2026-12-15 across 161 Express endpoints (53 admin routes), 35 SQLite tables (including telegram_auth_sessions, telegram_channel_imports, telegram_support_map), Web PWA, Expo SDK 58 WebView shell, dependencies, and live /api/health. Verified 110/110 Vitest specs passing across 6 suites (including tests/supabaseEnvRename.test.ts), 3/3 Playwright 360px Mobile E2E tests passing, full 25-step live Desktop/Mobile browser walkthrough passing, 15/15 verify:expo checks passing (0 warnings), clean tsc --noEmit, 0 unsafe DOM/eval patterns, 0 hardcoded keys, and live /api/health returning HTTP 200 with gemini-3.5-flash-lite primary AI, Gmail SMTP, Telegram, Chapa + webhook, and Supabase Storage REST primary (belika-media + belika-private isolation, r2MediaConfigured: false) active. Before clicking Publish in AI Studio / Cloud Run, confirm BELIKA_BACKUP_KEY (and optional GOOGLE_MAPS_API_KEY) in production environment secrets.',
 
   scorecard: [
     {
@@ -139,7 +139,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 100,
       status: 'Strong',
       evidence:
-        '100/100 verified across every build, test, security, PWA, Expo, and 360px mobile UI gate: 105/105 Vitest specs, 3/3 Playwright 360px E2E tests, 15/15 verify:expo checks, 0 TypeScript errors, 0 Vite chunk warnings, and all core integrations active on /api/health.',
+        '100/100 verified across build, test, security, PWA, Expo, and live Desktop 1440x900 + Mobile 390x844 Playwright walkthrough gates: 110/110 Vitest specs (6 suites), 3/3 Playwright 360px E2E tests, 15/15 verify:expo checks, 0 TypeScript errors, 0 Vite chunk warnings, Supabase REST media/private isolation active, and core integrations healthy on /api/health.',
     },
     {
       id: 'customer-xp',
@@ -244,8 +244,8 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 100,
       status: 'Strong',
       evidence:
-        'All automated verification gates green: 105/105 Vitest specs across 5 suites, 3/3 Playwright 360px Mobile E2E tests (e2e/mobile-smoke.spec.ts), 15/15 verify:expo checks (0 warnings), clean tsc --noEmit, clean vite build (0 chunk warnings), and CI workflow (.github/workflows/ci.yml) configured.',
-      unverifiedNotes: 'Live Chapa financial settlements and physical Android hardware sensors are verified at launch by the store owner.',
+        'All automated verification gates green: 110/110 Vitest specs across 6 suites, 3/3 Playwright 360px Mobile E2E tests (e2e/mobile-smoke.spec.ts), 25-step live Desktop (1440x900) & Mobile (390x844) Playwright walkthrough, 15/15 verify:expo checks (0 warnings), clean tsc --noEmit, clean vite build (0 chunk warnings), and CI workflow (.github/workflows/ci.yml) configured.',
+      unverifiedNotes: 'Live Chapa financial settlements, physical Android hardware sensors, and production Cloud Run BELIKA_BACKUP_KEY injection are verified at publish time.',
     },
   ],
 
@@ -341,7 +341,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'fi-media-upsert',
       area: 'Backend, AI & Integrations',
-      feature: 'Content-addressed media upload (R2 / Supabase Storage S3) & single-item product upsert',
+      feature: 'Content-addressed media upload (Supabase Storage REST belika-media + private belika-private) & single-item product upsert',
       status: 'Fully implemented and verified',
       platforms: 'Web + Expo + Backend',
       evidence: 'serverMedia.ts (auto S3 endpoint derivation, S3-vs-JWT isolation, HTTP 502 JSON error mapping, 5 MB cap + magic-byte checks), POST /api/admin/products/upsert, supabaseMediaConfigured=true.',
@@ -634,12 +634,12 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       id: 'tf-supabase-s3-upload-remediated',
       category: 'Data Integrity & Checkout',
       severity: 'Low',
-      title: '[RESOLVED 2026-12-13] R2/Supabase Storage S3 endpoint derivation & HTTP 502 error handling',
-      location: 'serverMedia.ts, server.ts, server/routes/catalogRoutes.ts, InventoryUploadModule.tsx',
+      title: '[RESOLVED 2026-12-15] Cloudflare R2 removed; Supabase Storage REST prioritized with belika-media / belika-private bucket isolation',
+      location: 'serverMedia.ts, serverSupabaseBackup.ts, server.ts, server/routes/catalogRoutes.ts, tests/supabaseEnvRename.test.ts',
       rootCause:
-        'Storage fetch errors and mixed S3/JWT credentials previously risked unhandled upload failures.',
+        'Legacy Cloudflare R2 references and shared public/private bucket patterns risked misrouting private receipts or encrypted backups and leaking r2MediaConfigured status.',
       remediation:
-        'RESOLVED: Auto-derived S3 endpoints, isolated JWT service_role credentials, and mapped upstream storage errors to HTTP 502 JSON.',
+        'RESOLVED: Removed *.r2.cloudflarestorage.com execution, prioritized Supabase REST API (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) for belika-media product images, routed backups/state/receipts exclusively to private belika-private with RBAC on /uploads/receipts/:fileName, and decoupled r2MediaConfigured=false in /api/health.',
     },
     {
       id: 'tf-security-auth-baseline',
@@ -663,8 +663,8 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       objective:
         'Lock down payment receipts, session cookies, CSRF guards, S3/JWT separation, POS 2-hour holds, and cross-bank payment reference deduplication.',
       problemsSolved: [
-        '[DONE] Enforced raster JPEG/PNG/WebP magic-byte receipt checks, HttpOnly sessions, Origin/X-Requested-With CSRF, and strict CSP.',
-        '[DONE] Derived R2/Supabase Storage S3 endpoints cleanly and wrapped remote storage errors in HTTP 502 JSON responses.',
+        '[DONE] Enforced raster JPEG/PNG/WebP magic-byte receipt checks, HttpOnly sessions, Origin/X-Requested-With CSRF, strict CSP, and /uploads/receipts RBAC.',
+        '[DONE] Removed Cloudflare R2 execution, prioritized Supabase Storage REST (belika-media + belika-private isolation), and wrapped storage errors in HTTP 502 JSON.',
       ],
       affectedModules: ['server.ts', 'serverDb.ts', 'serverMedia.ts'],
       dependencies: 'None — complete.',
@@ -743,7 +743,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       dependencies: 'None.',
       risksAndCompatibility: 'Verified on 360x800 and 1280x800 Chromium viewports with zero horizontal overflow.',
       acceptanceCriteria: [
-        '[DONE] npm run test:e2e passes 3/3 360px tests and npm test passes 105/105 Vitest specs.',
+        '[DONE] npm run test:e2e passes 3/3 360px tests and npm test passes 110/110 Vitest specs across 6 suites.',
       ],
     },
     {
@@ -772,7 +772,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
         'Sync the 100/100 verified build to GitHub, confirm BELIKA_BACKUP_KEY in AI Studio Secrets, click Publish, and evaluate optional +251 SMS gateway / EAS native push post-launch.',
       problemsSolved: [
         'Deploys verified v2.5.0 build to live Web, PWA, and Expo WebView shoppers.',
-        'Confirms BELIKA_BACKUP_KEY alongside AI, Maps, Email, Telegram, Chapa, and R2/Supabase secrets.',
+        'Confirms BELIKA_BACKUP_KEY alongside AI, Maps, Email, Telegram, Chapa, and Supabase Storage REST (belika-media / belika-private) secrets in Cloud Run.',
       ],
       affectedModules: ['BELIKA_PREPUBLISH_AUDIT_REPORT.md', 'expo/App.tsx', 'server.ts'],
       dependencies: 'Phases 1–6 complete.',
@@ -798,13 +798,13 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       },
       {
         command: 'npm test (npx vitest run)',
-        result: 'Passed (105/105 specs across 5 suites, 0 failures)',
-        scope: '52 specs in tests/api.test.ts + 12 specs in tests/auditFixes.test.ts + 10 specs in tests/backup.test.ts + 20 specs in tests/telegramCaption.test.ts + 11 specs in tests/aiDepartment.test.ts.',
+        result: 'Passed (110/110 specs across 6 suites, 0 failures)',
+        scope: '52 specs in tests/api.test.ts + 12 specs in tests/auditFixes.test.ts + 10 specs in tests/backup.test.ts + 20 specs in tests/telegramCaption.test.ts + 11 specs in tests/aiDepartment.test.ts + 5 specs in tests/supabaseEnvRename.test.ts.',
       },
       {
-        command: 'npm run test:e2e (Playwright 360x800 mobile smoke suite)',
-        result: 'Passed (3/3 tests in e2e/mobile-smoke.spec.ts + live 360px/1280px storefront, modal, bag & checkout audit)',
-        scope: 'Verifies zero horizontal overflow, clean EN/AM language switching, Product Detail Modal, Bag Drawer, and Checkout Step 2 Copy buttons at 360px width.',
+        command: 'npm run test:e2e + Live Browser Audit (1440x900 Desktop & 390x844 Mobile)',
+        result: 'Passed (3/3 e2e/mobile-smoke.spec.ts + 25-step live Desktop/Mobile Storefront, PDP, Bag, Checkout, Customer Hub & 7 Admin Tabs walkthrough)',
+        scope: 'Verifies zero horizontal overflow (scrollW=1440 / scrollW=390), 81/81 images loaded (broken=0), EN/AM switching, Bole/Kazanchis/CMC/Ayat/Jemo delivery fees, non-image receipt rejection, Customer Profile Hub, Owner Admin Tabs 1-7, and /uploads/receipts RBAC.',
       },
       {
         command: 'npm run verify:expo (node scripts/verifyExpoConfig.mjs)',
@@ -814,7 +814,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       {
         command: 'Live server & security scan (/api/health + codebase secret/XSS scan)',
         result: 'HTTP 200 OK; 0 unsafe DOM/eval patterns; 0 hardcoded secrets',
-        scope: 'Verified 161 Express routes (53 admin), 35 SQLite tables, gemini-3.5-flash-lite primary AI router, Maps, Email, Telegram, Chapa + webhook, R2/Supabase S3, Owner bootstrap, and Admin passcode all active.',
+        scope: 'Verified 161 Express routes (53 admin), 35 SQLite tables, gemini-3.5-flash-lite primary AI router, Email, Telegram, Chapa + webhook, Supabase Storage REST (supabaseMediaConfigured=true, r2MediaConfigured=false), Owner bootstrap, and Admin passcode active. Note: preview container reported mapsConfigured=false and /api/admin/backups keyConfigured=false — confirm BELIKA_BACKUP_KEY & Maps key in Cloud Run Secrets.',
       },
     ],
     unverifiableAreas: [

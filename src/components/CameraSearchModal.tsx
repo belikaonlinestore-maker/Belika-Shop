@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, Sparkles, Store, Upload, X } from 'lucide-react';
 import {
   AiVisualSearchResult,
+  Department,
   getProductThumbnail,
   Language,
   Product,
@@ -40,6 +41,7 @@ export function CameraSearchModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiVisualSearchResult | null>(null);
+  const [departmentFilter, setDepartmentFilter] = useState<Department>('All');
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -91,18 +93,20 @@ export function CameraSearchModal({
     }
   };
 
-  const runVisualSearch = async (dataUrl: string) => {
+  const runVisualSearch = async (dataUrl: string, deptOverride?: Department) => {
+    const activeDepartment = deptOverride ?? departmentFilter;
     setCapturedImage(dataUrl);
     setLoading(true);
     setError(null);
     setResult(null);
 
     try {
-      const aiImage = await downscaleDataUrlForAi(dataUrl, 448, 0.68);
+      const aiImage = await downscaleDataUrlForAi(dataUrl, 640, 0.74);
       const parsed = await fetchAiJsonWithRetry<AiVisualSearchResult & { error?: string }>(
         '/api/ai/visual-search',
         {
           imageBase64: aiImage,
+          department: activeDepartment,
         },
         1,
       );
@@ -244,6 +248,44 @@ export function CameraSearchModal({
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
+          </div>
+
+          {/* Department Filter */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold text-[#52525B]">
+              {language === 'en' ? 'Department:' : 'ክፍል:'}
+            </span>
+            {(
+              [
+                { id: 'All', en: 'All', am: 'ሁሉም' },
+                { id: 'Women', en: 'Women', am: 'ሴቶች' },
+                { id: 'Men', en: 'Men', am: 'ወንዶች' },
+                { id: 'Kids', en: 'Kids', am: 'ልጆች' },
+              ] as const
+            ).map((dept) => {
+              const active = departmentFilter === dept.id;
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  disabled={loading}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setDepartmentFilter(dept.id);
+                    if (capturedImage && !loading) {
+                      void runVisualSearch(capturedImage, dept.id);
+                    }
+                  }}
+                  className={`min-h-[34px] rounded-[2px] border px-3 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    active
+                      ? 'border-charcoal bg-charcoal text-white'
+                      : 'border-[#E5E7EB] bg-white text-charcoal hover:border-charcoal'
+                  }`}
+                >
+                  {language === 'en' ? dept.en : dept.am}
+                </button>
+              );
+            })}
           </div>
 
           {cameraError && (

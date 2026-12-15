@@ -15,12 +15,11 @@ function getGeminiVisionModels(): GeminiModelEntry[] {
   const custom = (process.env.GEMINI_MODEL || "").trim();
   const defaults: GeminiModelEntry[] = [
     { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", supportsThinkingLevel: false },
-    { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite", supportsThinkingLevel: false },
+    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", supportsThinkingLevel: true },
     { id: "gemini-3-flash-preview", label: "Gemini 3 Flash", supportsThinkingLevel: true },
-    { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", supportsThinkingLevel: false },
   ];
   if (!custom) return defaults;
-  return [{ id: custom, label: custom, supportsThinkingLevel: /^gemini-3/i.test(custom) }, ...defaults.filter((m) => m.id !== custom)];
+  return [{ id: custom, label: custom, supportsThinkingLevel: /^gemini-(3|4)/i.test(custom) }, ...defaults.filter((m) => m.id !== custom)];
 }
 
 function isQuotaError(err: unknown): boolean {

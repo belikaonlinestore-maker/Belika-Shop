@@ -172,7 +172,13 @@ function AddisZoneFallback({
 }
 
 function checkQuotaInError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const errObj = typeof err === 'object' && err !== null ? (err as { status?: unknown; code?: unknown; message?: unknown }) : null;
+  const msg = [
+    err instanceof Error ? err.message : String(err ?? ''),
+    String(errObj?.status ?? ''),
+    String(errObj?.code ?? ''),
+    String(errObj?.message ?? ''),
+  ].join(' ');
   if (
     msg.includes('429') ||
     msg.includes('RESOURCE_EXHAUSTED') ||
@@ -222,6 +228,7 @@ function useAutocompleteSuggestions(
 } {
   const placesLib = useMapsLibrary('places') as unknown as PlacesLibraryLike | null;
   const sessionTokenRef = useRef<unknown>(null);
+  const lastFetchedKeyRef = useRef<string | null>(null);
   const [suggestions, setSuggestions] = useState<PlacesAutocompleteSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -229,53 +236,69 @@ function useAutocompleteSuggestions(
     if (!placesLib) return;
     const trimmed = inputString.trim();
     if (trimmed.length < 2) {
+      lastFetchedKeyRef.current = null;
       setSuggestions([]);
+      setIsLoading(false);
       return;
     }
 
+    const requestKey = `places:${trimmed.toLowerCase()}`;
+    if (lastFetchedKeyRef.current === requestKey) return;
+
     const { AutocompleteSessionToken, AutocompleteSuggestion } = placesLib;
-    if (!sessionTokenRef.current) {
-      sessionTokenRef.current = new AutocompleteSessionToken();
-    }
-
     let cancelled = false;
-    setIsLoading(true);
-
-    const request = {
-      input: trimmed,
-      includedRegionCodes: ['et'],
-      locationBias: {
-        center: BELIKA_SHOP_COORDS,
-        radius: 25000,
-      },
-      sessionToken: sessionTokenRef.current,
-    };
+    let completed = false;
 
     const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      lastFetchedKeyRef.current = requestKey;
+      if (!sessionTokenRef.current) {
+        sessionTokenRef.current = new AutocompleteSessionToken();
+      }
+      setIsLoading(true);
+
+      const request = {
+        input: trimmed,
+        includedRegionCodes: ['et'],
+        locationBias: {
+          center: BELIKA_SHOP_COORDS,
+          radius: 25000,
+        },
+        sessionToken: sessionTokenRef.current,
+      };
+
       AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
         .then((res) => {
-          if (!cancelled) {
-            setSuggestions(res.suggestions ?? []);
-          }
+          if (cancelled) return;
+          completed = true;
+          setSuggestions(res.suggestions ?? []);
         })
         .catch((err: unknown) => {
+          if (cancelled) return;
+          completed = true;
           checkQuotaInError(err);
-          if (!cancelled) setSuggestions([]);
+          setSuggestions([]);
         })
         .finally(() => {
           if (!cancelled) setIsLoading(false);
         });
-    }, 240);
+    }, 260);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (!completed && lastFetchedKeyRef.current === requestKey) {
+        lastFetchedKeyRef.current = null;
+        setIsLoading(false);
+      }
     };
   }, [placesLib, inputString]);
 
   const resetSession = useCallback(() => {
     sessionTokenRef.current = null;
+    lastFetchedKeyRef.current = null;
     setSuggestions([]);
+    setIsLoading(false);
   }, []);
 
   return { suggestions, isLoading, resetSession };
@@ -555,10 +578,13 @@ function InteractiveDeliveryMapInner({
       return;
     }
 
-    // Search via server geocoding endpoint
-    fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(searchText.trim())}`)
-      .then((res) => res.json())
-      .then((data) => {
+    // Search via server Places API (New) proxy endpoint
+    fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(searchText.trim())}&language=${language}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 429 || data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        }
         if (data?.predictions?.[0]?.description) {
           const zoneDesc = data.predictions[0].description;
           setZoneName(zoneDesc);
@@ -857,8 +883,9 @@ export function DeliveryAddressMap({
   onLocationChange,
   onActivateBranchLocation,
 }: DeliveryAddressMapProps) {
-  const [apiKey, setApiKey] = useState('');
-  const [loadingKey, setLoadingKey] = useState(true);
+  const envFallbackKey = isUsableGoogleMapsKey(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
+  const [apiKey, setApiKey] = useState(envFallbackKey);
+  const [loadingKey, setLoadingKey] = useState(!envFallbackKey);
 
   useEffect(() => {
     let active = true;

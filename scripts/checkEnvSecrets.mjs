@@ -33,7 +33,7 @@ const CHECKS = [
   { label: 'CHAPA_WEBHOOK_SECRET', keys: ['CHAPA_WEBHOOK_SECRET'] },
   { label: 'GMAIL_SMTP_USER', keys: ['GMAIL_SMTP_USER'] },
   { label: 'GMAIL_SMTP_APP_PASSWORD', keys: ['GMAIL_SMTP_APP_PASSWORD'] },
-  { label: 'GOOGLE_MAPS_API_KEY', keys: ['GOOGLE_MAPS_API_KEY'] },
+  { label: 'GOOGLE_MAPS_API_KEY / VITE_GOOGLE_MAPS_API_KEY', keys: ['GOOGLE_MAPS_API_KEY', 'VITE_GOOGLE_MAPS_API_KEY'] },
   { label: 'TELEGRAM_BOT_TOKEN', keys: ['TELEGRAM_BOT_TOKEN'] },
   { label: 'TELEGRAM_CHAT_ID', keys: ['TELEGRAM_CHAT_ID'] },
 ];

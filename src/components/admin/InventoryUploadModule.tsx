@@ -469,6 +469,7 @@ export function InventoryUploadModule({
   const [newFabric, setNewFabric] = useState('');
   const [newPattern, setNewPattern] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newDescriptionAm, setNewDescriptionAm] = useState('');
   const [newCareInstructions, setNewCareInstructions] = useState('');
   const [newStyleTags, setNewStyleTags] = useState('');
   const [newSizeGuidance, setNewSizeGuidance] = useState('');
@@ -484,7 +485,7 @@ export function InventoryUploadModule({
   const [aiLoading, setAiLoading] = useState(false);
   const [polishingPhotoIdx, setPolishingPhotoIdx] = useState<number | null>(null);
   const [originalPhotoBackups, setOriginalPhotoBackups] = useState<Record<number, string>>({});
-  const [aiBatchLoading, setAiBatchLoading] = useState(false);
+  const [aiSuggestedCategory, setAiSuggestedCategory] = useState('');
   const [savingProduct, setSavingProduct] = useState(false);
   const [savingEditProduct, setSavingEditProduct] = useState(false);
   const [pullingTelegram, setPullingTelegram] = useState(false);
@@ -703,12 +704,19 @@ export function InventoryUploadModule({
       targetDept && analysis.category?.trim()
         ? resolveCategoryForDept(targetDept, analysis.category)
         : '';
-    setNewCategory(selectedCategory || aiCategory);
+    const resolvedCategory = selectedCategory || aiCategory;
+    setNewCategory(resolvedCategory);
+    if (!resolvedCategory && analysis.category?.trim()) {
+      setAiSuggestedCategory(analysis.category.trim());
+    } else {
+      setAiSuggestedCategory('');
+    }
 
     if (analysis.subcategory) setNewSubcategory(analysis.subcategory);
     if (analysis.fabric) setNewFabric(analysis.fabric);
     if (analysis.pattern) setNewPattern(analysis.pattern);
     if (analysis.description) setNewDescription(analysis.description);
+    if (analysis.descriptionAm) setNewDescriptionAm(analysis.descriptionAm);
     if (analysis.sizeGuidance) setNewSizeGuidance(analysis.sizeGuidance);
     if (analysis.sizeGuidanceAm) setNewSizeGuidanceAm(analysis.sizeGuidanceAm);
     if (typeof analysis.customizable === 'boolean') setNewCustomizable(analysis.customizable);
@@ -795,6 +803,7 @@ export function InventoryUploadModule({
       fabric: group.fabric || undefined,
       pattern: group.pattern || undefined,
       description: group.description || undefined,
+      descriptionAm: group.descriptionAm || undefined,
       careInstructions: undefined,
       styleTags: group.styleTags || [],
       colorSwatches: swatchColors,
@@ -833,7 +842,7 @@ export function InventoryUploadModule({
     }
 
     const downscaled = await Promise.all(
-      imgsToAnalyze.slice(0, 8).map((img) => downscaleDataUrlForAi(img, 512, 0.7)),
+      imgsToAnalyze.slice(0, 8).map((img) => downscaleDataUrlForAi(img, 768, 0.76)),
     );
     const deptCategories = categories
       .filter((c) => !activeScope || c.department === activeScope)
@@ -859,6 +868,7 @@ export function InventoryUploadModule({
       },
       1,
       headers,
+      65000,
     );
 
     if (res.ok && res.data && res.data.name) {
@@ -888,37 +898,76 @@ export function InventoryUploadModule({
     }
     setPolishingPhotoIdx(photoIndex);
     try {
-      let polishedUrl = "";
-      let usedAi = false;
-      if (!isOffline) {
-        try {
-          const prepared = await downscaleDataUrlForAi(targetSrc, 1024, 0.88);
-          const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
-          if (authToken) headers.Authorization = "Bearer " + authToken;
-          const res = await fetchAiJsonWithRetry<{ ok?: boolean; dataUrl?: string; error?: string }>(
-            "/api/ai/studio-polish",
-            { imageBase64: prepared, garmentHint: newName.trim() || aiNote.trim() },
-            0,
-            headers,
-          );
-          if (res.ok && res.data?.dataUrl) {
-            polishedUrl = res.data.dataUrl;
-            usedAi = true;
-          }
-        } catch {}
+      if (isOffline) {
+        const polishedUrl = await applyLocalStudioEnhance(targetSrc);
+        const polishedThumb = await dataUrlToThumbnail(polishedUrl);
+        setOriginalPhotoBackups((prev) => ({ ...prev, [photoIndex]: targetSrc }));
+        setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? polishedUrl : img)));
+        setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? polishedThumb : th)));
+        onToast(
+          "info",
+          isEn
+            ? "Offline studio framing applied — tap again to toggle Original."
+            : "ያለ ኢንተርኔት የስቱዲዮ ማስተካከያ ተጨምሯል — ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።",
+        );
+        return;
       }
-      if (!polishedUrl) {
-        polishedUrl = await applyLocalStudioEnhance(targetSrc);
+
+      const prepared = await downscaleDataUrlForAi(targetSrc, 1024, 0.88);
+      const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+      if (authToken) headers.Authorization = "Bearer " + authToken;
+      const res = await fetchAiJsonWithRetry<{
+        ok?: boolean;
+        dataUrl?: string;
+        error?: string;
+        quotaExceeded?: boolean;
+      }>(
+        "/api/ai/studio-polish",
+        { imageBase64: prepared, garmentHint: newName.trim() || aiNote.trim() },
+        0,
+        headers,
+        50000,
+      );
+
+      if (res.ok && res.data?.dataUrl) {
+        const polishedUrl = res.data.dataUrl;
+        const polishedThumb = await dataUrlToThumbnail(polishedUrl);
+        setOriginalPhotoBackups((prev) => ({ ...prev, [photoIndex]: targetSrc }));
+        setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? polishedUrl : img)));
+        setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? polishedThumb : th)));
+        onToast(
+          "info",
+          isEn
+            ? "AI Studio Polish applied! Tap again to toggle Original vs. Studio."
+            : "AI ስቱዲዮ ክሊን ተጨምሯል!",
+        );
+        return;
       }
+
+      // If quota exceeded or cloud polish failed, gracefully fall back to local instant studio enhancement
+      const polishedUrl = await applyLocalStudioEnhance(targetSrc);
       const polishedThumb = await dataUrlToThumbnail(polishedUrl);
       setOriginalPhotoBackups((prev) => ({ ...prev, [photoIndex]: targetSrc }));
       setNewImages((prev) => prev.map((img, i) => (i === photoIndex ? polishedUrl : img)));
       setNewThumbnails((prev) => prev.map((th, i) => (i === photoIndex ? polishedThumb : th)));
       onToast(
         "info",
-        usedAi
-          ? (isEn ? "AI Studio Polish applied! Tap again to toggle Original vs. Studio." : "AI \u1235\u1271\u12f2\u12ee \u12ad\u120a\u1295 \u1270\u1328\u121d\u122f\u120d!")
-          : (isEn ? "Studio Frame & Lighting applied (local mode — enable GCP billing on GEMINI_API_KEY for cloud background removal)." : "\u12e8\u1235\u1271\u12f2\u12ee \u134d\u122c\u121d \u12a5\u1293 \u1265\u122d\u1203\u1295 \u1270\u1328\u121d\u122f\u120d!"),
+        res.status === 429 || res.data?.quotaExceeded
+          ? isEn
+            ? "Studio lighting applied (Free Tier cloud limit reached — instant local studio enhancer active. Tap again to toggle Original)."
+            : "የስቱዲዮ ብርሃን ተጨምሯል (ነፃ ገደብ ስለደረሰ ሎካል ስቱዲዮ ማስተካከያ ተጠቀም)— ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።"
+          : isEn
+            ? "Studio lighting applied (local studio enhancer — tap again to toggle Original)."
+            : "የስቱዲዮ ብርሃን ተጨምሯል (ሎካል ስቱዲዮ ማስተካከያ)— ወደ መጀመሪያው ለመመለስ እንደገና ይጫኑ።",
+      );
+    } catch (err) {
+      onToast(
+        "error",
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Studio Polish request failed."
+            : "የስቱዲዮ ክሊን ጥያቄ አልተሳካም።",
       );
     } finally {
       setPolishingPhotoIdx(null);
@@ -935,19 +984,19 @@ export function InventoryUploadModule({
     }
     const removedCount = newImages.length - keepIndices.length;
     if (removedCount === 0) {
-      onToast("info", isEn ? "No duplicate photos found." : "\u1270\u12f0\u130b\u130b\u121a \u134e\u1276\u12ce\u127d \u12a0\u120d\u1270\u1308\u1299\u121d\u1362");
+      onToast("info", isEn ? "No duplicate photos found." : "ተደጋጋሚ ፎቶዎች አልተገኙም።");
       return;
     }
     setNewImages(keepIndices.map((i) => newImages[i]));
     setNewThumbnails(keepIndices.map((i) => newThumbnails[i] || newImages[i]));
     setNewImageLabels(keepIndices.map((i) => newImageLabels[i] || ""));
     setActivePreviewPhotoIdx(0);
-    onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} \u1270\u12f0\u130b\u130b\u121a \u134e\u1276(\u12ce\u127d) \u1270\u12c8\u130d\u12f0\u12cb\u120d\u1362`);
+    onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} ተደጋጋሚ ፎቶ(ዎች) ተወግደዋል።`);
   };
 
-  const handleAnalyzeWithAi = async (splitOutfitItems = false) => {
+  const handleAnalyzeWithAi = async (mode: 'single' | 'group' | 'outfit' = 'single') => {
     if (newImages.length === 0) {
-      onToast("error", isEn ? "Upload at least 1 product photo first." : "\u12a5\u1263\u12ad\u12ce \u1218\u1300\u1218\u122a\u12eb \u1262\u12eb\u1295\u1235 1 \u12e8\u121d\u122d\u1275 \u134e\u1276 \u12ed\u132b\u1291\u1362");
+      onToast("error", isEn ? "Upload at least 1 product photo first." : "እባክዎ መጀመሪያ ቢያንስ 1 የምርት ፎቶ ይጫኑ።");
       return;
     }
     setAiLoading(true);
@@ -955,16 +1004,22 @@ export function InventoryUploadModule({
     try {
       const snapshotImages = [...newImages];
       const snapshotThumbs = [...newThumbnails];
+      const analyzeOpts =
+        mode === 'single'
+          ? { singleProductMode: true }
+          : mode === 'outfit'
+            ? { splitOutfitItems: true }
+            : {};
       const result = await analyzeSinglePhotoSet(
         snapshotImages,
         aiNote,
-        splitOutfitItems ? {} : { singleProductMode: true },
+        analyzeOpts,
       );
       const validGroups = Array.isArray(result.productGroups)
         ? result.productGroups.filter((g) => Array.isArray(g.photoIndices) && g.photoIndices.length > 0)
         : [];
 
-      if (splitOutfitItems && validGroups.length > 1) {
+      if (mode !== 'single' && validGroups.length > 1) {
         const [firstGroup, ...otherGroups] = validGroups;
         const rawFirstImgs = firstGroup.photoIndices.map((idx) => snapshotImages[idx]).filter(Boolean);
         const firstImgs = firstGroup.box2d ? await Promise.all(rawFirstImgs.map((img) => cropDataUrlByBox2d(img, firstGroup.box2d))) : rawFirstImgs;
@@ -974,6 +1029,53 @@ export function InventoryUploadModule({
         for (let gIdx = 0; gIdx < otherGroups.length; gIdx += 1) {
           const draft = await buildDraftProductFromGroup(otherGroups[gIdx], snapshotImages, snapshotThumbs, gIdx + 1);
           if ((draft.images?.length ?? 0) > 0) createdDrafts.push(draft);
+        }
+        if (createdDrafts.length > 0 && !isOffline) {
+          const pendingPairs: Array<{
+            draftIdx: number;
+            imgIdx: number;
+            full: string;
+            thumbnail: string;
+          }> = [];
+          createdDrafts.forEach((draft, draftIdx) => {
+            const imgs = draft.images || [];
+            const thumbs = draft.thumbnails || [];
+            imgs.forEach((src, imgIdx) => {
+              if (src.startsWith('data:image/')) {
+                pendingPairs.push({
+                  draftIdx,
+                  imgIdx,
+                  full: src,
+                  thumbnail: thumbs[imgIdx] || src,
+                });
+              }
+            });
+          });
+          for (let offset = 0; offset < pendingPairs.length; offset += 8) {
+            const chunk = pendingPairs.slice(offset, offset + 8);
+            const uploaded = await uploadCompressedPairsToServer(
+              chunk.map((item) => ({ full: item.full, thumbnail: item.thumbnail })),
+            );
+            if (!uploaded) {
+              throw new Error(
+                isEn
+                  ? 'Could not upload split draft photos to server. Please retry.'
+                  : 'የተከፋፈሉ ረቂቅ ፎቶዎችን ወደ ሰርቨር መጫን አልተቻለም።',
+              );
+            }
+            chunk.forEach((item, pos) => {
+              const target = createdDrafts[item.draftIdx];
+              if (!target.images) target.images = [];
+              if (!target.thumbnails) target.thumbnails = [...target.images];
+              target.images[item.imgIdx] = uploaded[pos].full;
+              target.thumbnails[item.imgIdx] = uploaded[pos].thumbnail;
+            });
+          }
+          createdDrafts.forEach((draft) => {
+            if (draft.thumbnails && draft.thumbnails.length > 0) {
+              draft.thumbnail = draft.thumbnails[0] || draft.images?.[0] || '';
+            }
+          });
         }
         if (createdDrafts.length > 0) {
           if (onSaveProductsBatch) {
@@ -1002,8 +1104,8 @@ export function InventoryUploadModule({
         onToast(
           "info",
           isEn
-            ? `Extracted ${validGroups.length} items/colorways: "${firstGroup.name}" loaded here, and ${createdDrafts.length} saved as Drafts with your price & sizes.`
-            : `${validGroups.length} \u121d\u122d\u1276\u127d \u1270\u1208\u12ed\u1270\u12cb\u120d: "${firstGroup.nameAm || firstGroup.name}" \u12a5\u12da\u1205 \u1240\u122d\u1267\u120d\u1363 ${createdDrafts.length} \u1260\u1228\u1242\u1245 \u1270\u1240\u121d\u1320\u12cb\u120d\u1362`,
+            ? `Extracted ${validGroups.length} items/colorways: "${firstGroup.name}" loaded here, and ${createdDrafts.length} saved as Drafts.`
+            : `${validGroups.length} ምርቶች ተለይተዋል: "${firstGroup.nameAm || firstGroup.name}" እዚህ ቀርቧል፤ ${createdDrafts.length} በረቂቅ ተቀምጠዋል።`,
         );
       } else {
         applyAiAnalysisToForm(result, snapshotImages);
@@ -1011,139 +1113,13 @@ export function InventoryUploadModule({
           "info",
           isEn
             ? `AI identified "${result.name}" as 1 product (${result.colors?.length || snapshotImages.length} color(s)).`
-            : `AI "${result.nameAm || result.name}" \u12601 \u121d\u122d\u1275 \u1208\u12ed\u1277\u120d\u1362`,
+            : `AI "${result.nameAm || result.name}" በ1 ምርት ለይቷል።`,
         );
       }
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : isEn ? "AI recognition failed. Fill product name & price manually." : "\u12e8AI \u1275\u1295\u1270\u1293 \u12a0\u120d\u1270\u1233\u12ab\u121d\u1362");
+      onToast("error", err instanceof Error ? err.message : isEn ? "AI recognition failed. Fill product name & price manually." : "የAI ትንተና አልተሳካም።");
     } finally {
       setAiLoading(false);
-    }
-  };
-
-  const handleBatchAiCreateDrafts = async () => {
-    if (newImages.length < 2) return;
-    setAiBatchLoading(true);
-    setAutoSplitSummary(null);
-    try {
-      const snapshotImages = [...newImages];
-      const snapshotThumbs = [...newThumbnails];
-      const res = await analyzeSinglePhotoSet(snapshotImages, aiNote);
-      const validGroups = Array.isArray(res.productGroups)
-        ? res.productGroups.filter((g) => Array.isArray(g.photoIndices) && g.photoIndices.length > 0)
-        : [];
-
-      const createdDrafts: Product[] = [];
-      if (validGroups.length > 0) {
-        for (let gIdx = 0; gIdx < validGroups.length; gIdx += 1) {
-          const draft = await buildDraftProductFromGroup(
-            validGroups[gIdx],
-            snapshotImages,
-            snapshotThumbs,
-            gIdx,
-          );
-          if ((draft.images?.length ?? 0) > 0) {
-            createdDrafts.push(draft);
-          }
-        }
-      } else {
-        for (let i = 0; i < snapshotImages.length; i += 1) {
-          const imgColor = res.perImageColors?.[i]?.trim() || '';
-          const matchedSwatch = res.colors?.find(
-            (c) => c.name.toLowerCase() === imgColor.toLowerCase(),
-          );
-          const singleGroup: AiProductGroup = {
-            photoIndices: [i],
-            name: res.name,
-            nameAm: res.nameAm,
-            brand: res.brand,
-            department: res.department,
-            category: res.category,
-            subcategory: res.subcategory,
-            colors: matchedSwatch ? [matchedSwatch] : [],
-            perImageColors: imgColor ? [imgColor] : [],
-            pattern: res.pattern,
-            fabric: res.fabric,
-            recommendedSizes: res.recommendedSizes,
-            sizeGuidance: res.sizeGuidance,
-            sizeGuidanceAm: res.sizeGuidanceAm,
-            styleTags: res.styleTags,
-            customizable: res.customizable,
-            description: res.description,
-          };
-          const draft = await buildDraftProductFromGroup(
-            singleGroup,
-            snapshotImages,
-            snapshotThumbs,
-            i,
-          );
-          createdDrafts.push(draft);
-        }
-      }
-
-      if (createdDrafts.length > 0) {
-        if (onSaveProductsBatch) {
-          const batchSaveRes = await onSaveProductsBatch(createdDrafts);
-          if (!batchSaveRes.ok) {
-            throw new Error(batchSaveRes.error || 'Could not save draft products to server.');
-          }
-        } else {
-          onStaffSetProducts((prev) => [...createdDrafts, ...prev]);
-        }
-      }
-      // AUTO_SYNC_NEW_CATEGORY_UI: keep client category & subcategory dropdowns updated immediately
-      const cleanCatName = newCategory.trim();
-      const cleanSubName = newSubcategory.trim();
-      if (cleanCatName) {
-        const existingCat = categories.find(
-          (c) =>
-            c.name.trim().toLowerCase() === cleanCatName.toLowerCase() &&
-            (c.department === ((activeScope || newDepartment || 'Women') as BranchDepartment) || c.department === 'All')
-        );
-        if (!existingCat) {
-          const newCatObj: StoreCategory = {
-            id: `cat-${Date.now()}`,
-            name: cleanCatName,
-            nameAm: cleanCatName,
-            department: ((activeScope || newDepartment || 'Women') as BranchDepartment),
-            subcategories: cleanSubName ? [cleanSubName] : [],
-            accentColor: '#0B0B0A',
-            isCustom: true,
-          };
-          if (onCreateCategory) onCreateCategory(newCatObj);
-          else onStaffSetCategories((prev) => [...prev, newCatObj]);
-        } else if (
-          cleanSubName &&
-          !(existingCat.subcategories || []).some((s) => s.trim().toLowerCase() === cleanSubName.toLowerCase())
-        ) {
-          onStaffSetCategories((prev) =>
-            prev.map((c) =>
-              c.id === existingCat.id
-                ? { ...c, subcategories: [...(c.subcategories || []), cleanSubName] }
-                : c
-            )
-          );
-        }
-      }
-      resetUploadForm();
-      setSubTab('stocks');
-      onToast(
-        'info',
-        isEn
-          ? `Created ${createdDrafts.length} grouped draft product(s) from ${snapshotImages.length} photos. Set real ETB price & stock in Stocks before publishing.`
-          : `ከ${snapshotImages.length} ፎቶዎች ${createdDrafts.length} ረቂቅ ምርት(ቶች) ተፈጥረዋል። ከማተምዎ በፊት በክምችት ውስጥ ዋጋ እና ብዛት ያስገቡ።`,
-      );
-    } catch (err) {
-      onToast(
-        'error',
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? 'Batch draft creation stopped early.'
-            : 'ባች ረቂቅ መፍጠር አልተሳካም።',
-      );
-    } finally {
-      setAiBatchLoading(false);
     }
   };
 
@@ -1168,6 +1144,7 @@ export function InventoryUploadModule({
     setNewFabric('');
     setNewPattern('');
     setNewDescription('');
+    setNewDescriptionAm('');
     setNewCareInstructions('');
     setNewStyleTags('');
     setNewSizeGuidance('');
@@ -1179,6 +1156,7 @@ export function InventoryUploadModule({
     setActivePreviewPhotoIdx(0);
     setAiNote('');
     setAiResult(null);
+    setAiSuggestedCategory('');
     setAutoSplitSummary(null);
   };
 
@@ -1333,6 +1311,7 @@ export function InventoryUploadModule({
       fabric: newFabric.trim() || undefined,
       pattern: newPattern.trim() || undefined,
       description: newDescription.trim() || undefined,
+      descriptionAm: newDescriptionAm.trim() || undefined,
       careInstructions: newCareInstructions.trim() || undefined,
       styleTags: parsedTags.length > 0 ? parsedTags : undefined,
       colorSwatches,
@@ -1907,6 +1886,8 @@ export function InventoryUploadModule({
     setNewBrand(product.brand || '');
     setNewStyleTags((product.styleTags ?? []).join(', '));
     setNewDescription(product.description || '');
+    setNewDescriptionAm(product.descriptionAm || '');
+    setAiSuggestedCategory('');
     setNewCareInstructions(
       product.careInstructions && product.careInstructions !== product.description
         ? product.careInstructions
@@ -2671,27 +2652,37 @@ export function InventoryUploadModule({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={aiLoading || aiBatchLoading || newImages.length === 0}
-                  onClick={() => void handleAnalyzeWithAi(false)}
+                  disabled={aiLoading || newImages.length === 0}
+                  onClick={() => void handleAnalyzeWithAi('single')}
                   className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50"
                 >
                   {aiLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-accent" />}
                   <span>
                     {aiLoading
-                      ? isEn ? "Analyzing..." : "\u1260\u1218\u1270\u1295\u1270\u1295 \u120b\u12ed..."
-                      : isEn ? "Analyze as 1 Product" : "\u12601 \u121d\u122d\u1275 \u1208\u12ed"}
+                      ? isEn ? "Analyzing..." : "በመተንተን ላይ..."
+                      : isEn ? "Analyze as 1 Product" : "በ1 ምርት ለይ"}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={aiLoading || newImages.length === 0}
+                  onClick={() => void handleAnalyzeWithAi('outfit')}
+                  title={isEn ? "Detect & crop individual garments (jacket, top, trousers, shoes) in full outfit photos" : "በሙሉ ልብስ ፎቶ ውስጥ ያሉትን እቃዎች በተናጠል ይለያል"}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-white px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-charcoal disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent-strong" />
+                  <span>{isEn ? "Split Outfit Items" : "የልብስ እቃዎችን ክፋፍል"}</span>
                 </button>
                 {newImages.length >= 2 && (
                   <button
                     type="button"
-                    disabled={aiLoading || aiBatchLoading || newImages.length === 0}
-                    onClick={() => void handleAnalyzeWithAi(true)}
-                    title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "\u134e\u1276\u12ce\u127d\u1295 \u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ed\u12a8\u134b\u134d\u120b\u120d"}
+                    disabled={aiLoading || newImages.length === 0}
+                    onClick={() => void handleAnalyzeWithAi('group')}
+                    title={isEn ? "Group photos by distinct product (keeps angles & colorways of each product together)" : "ፎቶዎችን በምርት ቡድን ይከፋፍላል"}
                     className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-accent-strong/40 bg-accent-soft/50 px-3.5 text-xs font-bold text-charcoal transition-colors hover:border-accent-strong hover:bg-accent-soft disabled:opacity-50"
                   >
                     <Layers className="h-3.5 w-3.5 text-accent-strong" />
-                    <span>{isEn ? "Split by Product Group" : "\u1260\u121d\u122d\u1275 \u1261\u12f5\u1295 \u12ad\u134b\u134d\u120d"}</span>
+                    <span>{isEn ? "Split by Product Group" : "በምርት ቡድን ክፋፍል"}</span>
                   </button>
                 )}
               </div>
@@ -2891,6 +2882,7 @@ export function InventoryUploadModule({
                     onChange={(e) => {
                       const nextCat = e.target.value;
                       setNewCategory(nextCat);
+                      if (nextCat) setAiSuggestedCategory('');
                       const nextObj = uploadDepartmentCategories.find((c) => c.name === nextCat);
                       if (
                         newSubcategory &&
@@ -2911,6 +2903,37 @@ export function InventoryUploadModule({
                       </option>
                     ))}
                   </select>
+                  {aiSuggestedCategory && !newCategory && (activeScope || newDepartment) && (
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-strong/30 bg-accent-soft/40 px-2.5 py-1.5 text-[11px]">
+                      <span className="font-medium text-charcoal">
+                        {isEn
+                          ? `AI suggested category "${aiSuggestedCategory}"`
+                          : `AI "${aiSuggestedCategory}" ምድብ ጠቁሟል`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetDept = (activeScope || newDepartment || 'Women') as BranchDepartment;
+                          const createdCat: StoreCategory = {
+                            id: `cat-${Date.now()}`,
+                            name: aiSuggestedCategory,
+                            nameAm: aiSuggestedCategory,
+                            department: targetDept,
+                            subcategories: newSubcategory.trim() ? [newSubcategory.trim()] : [],
+                            accentColor: '#0B0B0A',
+                            isCustom: true,
+                          };
+                          if (onCreateCategory) onCreateCategory(createdCat);
+                          else onStaffSetCategories((prev) => [...prev, createdCat]);
+                          setNewCategory(aiSuggestedCategory);
+                          setAiSuggestedCategory('');
+                        }}
+                        className="inline-flex min-h-[28px] items-center rounded-lg bg-charcoal px-2.5 text-[11px] font-bold text-white hover:bg-accent-strong"
+                      >
+                        {isEn ? '+ Add & Select' : '+ አክል እና ምረጥ'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -3355,7 +3378,7 @@ export function InventoryUploadModule({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
-                      {isEn ? 'Product Description' : 'የምርት መግለጫ'}
+                      {isEn ? 'Product Description (English)' : 'የምርት መግለጫ (እንግሊዝኛ)'}
                     </label>
                     <textarea
                       rows={2}
@@ -3365,6 +3388,22 @@ export function InventoryUploadModule({
                         isEn
                           ? 'AI fills description automatically; refine if needed…'
                           : 'AI መግለጫውን በራስ-ሰር ይሞላል…'
+                      }
+                      className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#52525B]">
+                      {isEn ? 'Amharic Description (አማርኛ መግለጫ)' : 'የአማርኛ መግለጫ'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={newDescriptionAm}
+                      onChange={(e) => setNewDescriptionAm(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'AI fills Amharic description automatically; refine if needed…'
+                          : 'AI የአማርኛ መግለጫውን በራስ-ሰር ይሞላል…'
                       }
                       className="w-full rounded-xl border border-border bg-white p-2.5 text-xs text-charcoal focus:border-accent-strong focus:outline-none"
                     />

@@ -136,6 +136,65 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
           } as unknown as Response;
         }
 
+        // Handle splitOutfitItems mode vs regular /api/ai/analyze-garment
+        if (bodyText.includes('OUTFIT ITEM SPLITTING MODE')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: async () => ({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          name: 'Linen Blazer & Trousers Set',
+                          nameAm: 'ሊነን ኮት እና ሱሪ',
+                          brand: '',
+                          department: 'Women',
+                          category: 'Outerwear',
+                          subcategory: 'Blazers',
+                          colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                          perImageColors: ['Sand'],
+                          description: 'Tailored two-piece look.',
+                          descriptionAm: 'የተስተካከለ የሁለት ክፍል ልብስ።',
+                          productGroups: [
+                            {
+                              photoNumbers: [1],
+                              box2d: [40, 110, 490, 890],
+                              name: 'Sand Linen Blazer',
+                              nameAm: 'አሸዋማ ሊነን ኮት',
+                              department: 'Women',
+                              category: 'Outerwear',
+                              colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                              perImageColors: ['Sand'],
+                              description: 'Relaxed single-breasted blazer.',
+                              descriptionAm: 'ለስላሳ ሊነን ኮት።',
+                            },
+                            {
+                              photoNumbers: [1],
+                              box2d: [500, 140, 960, 860],
+                              name: 'Tailored Linen Trousers',
+                              nameAm: 'የሊነን ሱሪ',
+                              department: 'Women',
+                              category: 'Bottoms',
+                              colors: [{ name: 'Sand', nameAm: 'አሸዋማ', hex: '#C2B280' }],
+                              perImageColors: ['Sand'],
+                              description: 'High-waisted pleated linen trousers.',
+                              descriptionAm: 'ከፍተኛ ወገብ ያለው ሊነን ሱሪ።',
+                            },
+                          ],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          } as unknown as Response;
+        }
+
         // /api/ai/analyze-garment: intentionally omit 'Burgundy' from top-level colors so backend fallback synthesizes it
         return {
           ok: true,
@@ -164,6 +223,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                         styleTags: ['casual', 'knitwear'],
                         customizable: false,
                         description: 'Soft ribbed knit cardigan in dual colorways.',
+                        descriptionAm: 'ለስላሳ ካርዲጋን በሁለት ቀለሞች።',
                         suggestedPriceEtb: 9999, // Must be stripped by backend!
                         productGroups: [
                           {
@@ -184,6 +244,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
                             styleTags: ['casual'],
                             customizable: false,
                             description: 'Soft ribbed knit cardigan in dual colorways.',
+                            descriptionAm: 'ለስላሳ ካርዲጋን በሁለት ቀለሞች።',
                           },
                         ],
                       }),
@@ -638,13 +699,22 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     expect((draft.colorSwatches ?? []).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('6. enforces clean Gemini AI garment schema (no suggestedPriceEtb) and synthesizes missing perImageColors into swatches', async () => {
+  it('6. enforces clean Gemini AI garment schema (no suggestedPriceEtb), propagates descriptionAm + box2d in outfit-split mode, and uses non-deprecated vision models', async () => {
     const schemaProps = GARMENT_RESPONSE_SCHEMA.properties as Record<string, unknown>;
     expect(schemaProps.suggestedPriceEtb).toBeUndefined();
+    expect(schemaProps.descriptionAm).toBeDefined();
     expect(GARMENT_RESPONSE_SCHEMA.required).not.toContain('suggestedPriceEtb');
     expect(GARMENT_RESPONSE_SCHEMA.required).not.toContain('description');
 
     const { agent } = await claimOwnerAgent();
+    const healthRes = await agent.get('/api/health');
+    expect(healthRes.status).toBe(200);
+    const aiSources = Array.isArray(healthRes.body.aiSources)
+      ? (healthRes.body.aiSources as Array<{ id: string }>)
+      : [];
+    expect(aiSources[0]?.id).toBe('gemini:gemini-4-hydrogen');
+    expect(aiSources.some((s) => s.id.includes('gemini-2.0-flash'))).toBe(false);
+
     const aiRes = await agent
       .post('/api/ai/analyze-garment')
       .set('X-Requested-With', 'XMLHttpRequest')
@@ -656,6 +726,8 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
 
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.name).toBe('Ribbed Knit Cardigan');
+    expect(aiRes.body.descriptionAm).toBe('ለስላሳ ካርዲጋን በሁለት ቀለሞች።');
+    expect(aiRes.body.productGroups[0].descriptionAm).toBe('ለስላሳ ካርዲጋን በሁለት ቀለሞች።');
     expect(aiRes.body.suggestedPriceEtb).toBeUndefined();
 
     const colorNames = (aiRes.body.colors as Array<{ name: string; hex: string }>).map((c) => c.name);
@@ -667,6 +739,21 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     ).map((c) => c.name);
     expect(groupColorNames).toContain('Olive');
     expect(groupColorNames).toContain('Burgundy');
+
+    const outfitRes = await agent
+      .post('/api/ai/analyze-garment')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        images: [TINY_PNG_DATA_URL],
+        splitOutfitItems: true,
+        existingCategories: ['Outerwear', 'Bottoms'],
+      });
+
+    expect(outfitRes.status).toBe(200);
+    expect(outfitRes.body.productGroups).toHaveLength(2);
+    expect(outfitRes.body.productGroups[0].box2d).toEqual([40, 110, 490, 890]);
+    expect(outfitRes.body.productGroups[1].box2d).toEqual([500, 140, 960, 860]);
+    expect(outfitRes.body.productGroups[1].descriptionAm).toBe('ከፍተኛ ወገብ ያለው ሊነን ሱሪ።');
   });
 
   it('7. never falls back to a hardcoded Supabase ref and preserves existing Owner accounts during cold-start recovery', async () => {

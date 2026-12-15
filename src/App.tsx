@@ -3512,9 +3512,12 @@ export default function App() {
           const res = await fetch(
             `/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
           );
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.formattedAddress) resolvedAddress = data.formattedAddress;
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 429 || data?.quotaExceeded) {
+            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          }
+          if (res.ok && data?.formattedAddress) {
+            resolvedAddress = data.formattedAddress;
           }
         } catch {
           // Keep coordinate fallback

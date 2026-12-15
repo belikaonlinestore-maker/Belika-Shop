@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -253,6 +253,9 @@ export function CheckoutView({
   } | null>(null);
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [isBagSummaryExpanded, setIsBagSummaryExpanded] = useState(false);
+  const placesSessionTokenRef = useRef<string>('');
+  const lastAutocompleteKeyRef = useRef<string>('');
+  const haltedAutocompleteKeyRef = useRef<string | null>(null);
 
   const discountedSubtotal = Math.max(0, cartSubtotal - promoDiscountAmount);
   const deliveryDetail = calculateDeliveryFeeDetail({
@@ -293,14 +296,45 @@ export function CheckoutView({
     const q = locationSearchInput.trim();
     if (q.length < 2) {
       setSuggestions([]);
+      placesSessionTokenRef.current = '';
+      lastAutocompleteKeyRef.current = '';
       return;
     }
+
+    const requestKey = `${language}:${q.toLowerCase()}`;
+    if (haltedAutocompleteKeyRef.current === requestKey || lastAutocompleteKeyRef.current === requestKey) {
+      return;
+    }
+
     let cancelled = false;
     const timer = setTimeout(async () => {
+      if (!placesSessionTokenRef.current) {
+        placesSessionTokenRef.current =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `belika_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+      const token = placesSessionTokenRef.current;
+      lastAutocompleteKeyRef.current = requestKey;
       setIsSearchingPlaces(true);
       try {
-        const res = await fetch(`/api/maps/places-autocomplete?input=${encodeURIComponent(q)}`);
-        const data = (await res.json().catch(() => ({}))) as { predictions?: any[] };
+        const params = new URLSearchParams({
+          input: q,
+          language,
+          sessionToken: token,
+        });
+        const res = await fetch(`/api/maps/places-autocomplete?${params.toString()}`);
+        const data = (await res.json().catch(() => ({}))) as {
+          predictions?: any[];
+          quotaExceeded?: boolean;
+          error?: string;
+        };
+        if (res.status === 429 || data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        }
+        if (res.status === 429 || res.status === 403 || res.status === 400) {
+          haltedAutocompleteKeyRef.current = requestKey;
+        }
         if (cancelled) return;
         const apiPredictions: Array<{
           description: string;
@@ -310,7 +344,7 @@ export function CheckoutView({
         }> = Array.isArray(data?.predictions)
           ? data.predictions.map((p) => ({
               description: String(p.description ?? ''),
-              placeId: typeof p.place_id === 'string' ? p.place_id : undefined,
+              placeId: typeof p.place_id === 'string' && p.place_id ? p.place_id : undefined,
               mainText: String(p.structured_formatting?.main_text ?? p.description ?? ''),
               secondaryText: String(p.structured_formatting?.secondary_text ?? ''),
             }))
@@ -329,7 +363,7 @@ export function CheckoutView({
           secondaryText: `${p.subcity}, Addis Ababa`,
         }));
 
-        const combined = [...localMatches, ...apiPredictions];
+        const combined = [...apiPredictions, ...localMatches];
         const unique = combined.filter(
           (item, idx, self) =>
             idx ===
@@ -343,13 +377,13 @@ export function CheckoutView({
       } finally {
         if (!cancelled) setIsSearchingPlaces(false);
       }
-    }, 250);
+    }, 260);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [locationSearchInput]);
+  }, [locationSearchInput, language]);
 
   const handleSelectSuggestion = async (item: {
     description: string;
@@ -359,6 +393,8 @@ export function CheckoutView({
   }) => {
     setShowSuggestions(false);
     setLocationSearchInput(item.mainText || item.description);
+    const activeToken = placesSessionTokenRef.current;
+    placesSessionTokenRef.current = '';
 
     let coords: DeliveryCoordinates | undefined;
     let formattedAddr = item.description;
@@ -366,17 +402,26 @@ export function CheckoutView({
 
     if (item.placeId) {
       try {
-        const res = await fetch(
-          `/api/maps/place-details?place_id=${encodeURIComponent(item.placeId)}`,
-        );
-        if (res.ok) {
-          const data = (await res.json().catch(() => ({}))) as {
-            result?: {
-              geometry?: { location?: { lat?: number; lng?: number } };
-              formatted_address?: string;
-              address_components?: Array<{ long_name: string; types: string[] }>;
-            };
+        const params = new URLSearchParams({
+          place_id: item.placeId,
+          language,
+        });
+        if (activeToken) {
+          params.set('sessionToken', activeToken);
+        }
+        const res = await fetch(`/api/maps/place-details?${params.toString()}`);
+        const data = (await res.json().catch(() => ({}))) as {
+          quotaExceeded?: boolean;
+          result?: {
+            geometry?: { location?: { lat?: number; lng?: number } };
+            formatted_address?: string;
+            address_components?: Array<{ long_name: string; types: string[] }>;
           };
+        };
+        if (res.status === 429 || data?.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        }
+        if (res.ok) {
           const loc = data?.result?.geometry?.location;
           if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
             coords = { lat: loc.lat, lng: loc.lng };
@@ -488,13 +533,22 @@ export function CheckoutView({
           const res = await fetch(
             `/api/maps/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}&language=${language}`,
           );
+          const data = (await res.json().catch(() => ({}))) as {
+            formattedAddress?: string;
+            address?: string;
+            subcity?: string;
+            neighborhood?: string;
+            quotaExceeded?: boolean;
+          };
+          if (res.status === 429 || data?.quotaExceeded) {
+            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          }
           if (res.ok) {
-            const data = (await res.json().catch(() => ({}))) as {
-              address?: string;
-              subcity?: string;
-            };
-            if (data?.address) resolvedAddr = data.address;
-            if (data?.subcity) subcity = data.subcity;
+            const addr = data?.formattedAddress || data?.address;
+            if (addr) resolvedAddr = addr;
+            if (data?.subcity || data?.neighborhood) {
+              subcity = data.subcity || data.neighborhood || subcity;
+            }
           }
         } catch {
           // fallback

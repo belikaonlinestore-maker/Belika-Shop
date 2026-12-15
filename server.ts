@@ -126,7 +126,9 @@ const ALLOWED_IMAGE_MIME = new Set([
 const MAX_BASE64_LENGTH = 9_500_000; // ~7MB binary image cap
 
 function getUsableMapsApiKey(): string {
-  const candidate = process.env.GOOGLE_MAPS_API_KEY?.trim();
+  const candidate =
+    process.env.GOOGLE_MAPS_API_KEY?.trim() ||
+    process.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
   if (
     candidate &&
     candidate.length >= 25 &&
@@ -1731,6 +1733,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     [
       '/api/admin/branches',
       '/api/ai/analyze-garment',
+      '/api/ai/studio-polish',
       '/api/ai/visual-search',
       '/api/orders',
       '/api/payments/manual-verify',

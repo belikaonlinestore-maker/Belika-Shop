@@ -1391,6 +1391,7 @@ export type AiProductGroup = {
   styleTags: string[];
   customizable: boolean;
   description: string;
+  descriptionAm?: string;
 };
 
 export type AiGarmentAnalysis = {
@@ -1411,6 +1412,7 @@ export type AiGarmentAnalysis = {
   styleTags: string[];
   customizable: boolean;
   description: string;
+  descriptionAm?: string;
   productGroups?: AiProductGroup[];
   aiSource?: AiSourceInfo;
   onlineMatches?: Array<{ title: string; uri: string }>;
@@ -1430,6 +1432,11 @@ export type AiVisualSearchResult = {
     reasonAm: string;
   }>;
   aiSource?: AiSourceInfo;
+  filtersApplied?: {
+    department: string;
+    maxPrice: number | null;
+    candidatesSearched: number;
+  };
 };
 
 export const FREE_DELIVERY_THRESHOLD = 5000;

@@ -1463,12 +1463,14 @@ export function ProductDetailModal({
 
                   {openAccordions.overview && (
                     <div className="space-y-2.5 pb-4 text-xs leading-relaxed text-[#52525B]">
-                      {product.description && (
+                      {(language === 'am' ? product.descriptionAm || product.description : product.description || product.descriptionAm) && (
                         <p>
                           <strong className="text-charcoal">
                             {language === 'en' ? 'Description:' : 'መግለጫ:'}
                           </strong>{' '}
-                          {product.description}
+                          {language === 'am'
+                            ? product.descriptionAm || product.description
+                            : product.description || product.descriptionAm}
                         </p>
                       )}
                       {product.careInstructions && product.careInstructions !== product.description && (
