@@ -820,7 +820,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       },
       {
         command: 'GitHub Actions push workflow for audited commit',
-        result: 'FAILED; job metadata returned runner_id 0 and an empty steps list. Root cause undetermined from available metadata.',
+        result: 'Audited source run 50514428133 is FAILED (runner_id 0, no steps; root cause undetermined); follow-up run 50515009638 is QUEUED at final validation.',
         scope: 'Workflow run 50514428133 / job 155865647561. This is not evidence of a code-level test failure, but CI is not green and must be rerun successfully.',
       },
       {
