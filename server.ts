@@ -34,7 +34,7 @@ import {
   type StoredWaitlist,
 } from './serverDb.ts';
 import { BelikaMediaStore } from './serverMedia.ts';
-import { resolveDefaultKeyFilePath } from './serverBackup.ts';
+import { loadBackupKey, resolveDefaultKeyFilePath } from './serverBackup.ts';
 import {
   restoreLatestEncryptedDatabaseBackupFromSupabase,
   sanitizeSupabaseToken,
@@ -1787,6 +1787,14 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/health', (_req, res) => {
     const aiSources = getConfiguredAiSources();
+    let backupKeyConfigured = false;
+    try {
+      const loaded = loadBackupKey({ projectRoot: __dirname, dbPath: resolvedDbPath });
+      backupKeyConfigured = true;
+      loaded.keyBuffer.fill(0);
+    } catch {
+      backupKeyConfigured = false;
+    }
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -1801,6 +1809,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       chapaConfigured: Boolean(process.env.CHAPA_SECRET_KEY?.trim()),
       chapaWebhookConfigured: Boolean(process.env.CHAPA_WEBHOOK_SECRET?.trim()),
       supabaseMediaConfigured: mediaStore.isSupabaseMediaEnabled(), r2MediaConfigured: false,
+      backupKeyConfigured,
       ownerConfigured: db.hasActiveOwner(),
       ownerEnvBootstrapConfigured: Boolean(
         (process.env.BELIKA_OWNER_PASSWORD || '').trim().length >= 6,

@@ -1,4 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export type ParsedImage = {
   data: string;
@@ -21,13 +23,50 @@ function getGeminiVisionModels(): GeminiModelEntry[] {
   return [{ id: custom, label: custom, supportsThinkingLevel: /^gemini-(3|4)/i.test(custom) }, ...defaults.filter((m) => m.id !== custom)];
 }
 
-const modelCooldownUntil = new Map<string, number>();
+const COOLDOWN_CACHE_FILE = path.join(process.cwd(), '.belika_model_cooldowns.json');
+
+function loadCooldowns(): Map<string, number> {
+  const map = new Map<string, number>();
+  try {
+    if (fs.existsSync(COOLDOWN_CACHE_FILE)) {
+      const raw = fs.readFileSync(COOLDOWN_CACHE_FILE, 'utf8');
+      const data = JSON.parse(raw) as Record<string, number>;
+      const now = Date.now();
+      for (const [id, until] of Object.entries(data)) {
+        if (typeof until === 'number' && until > now) {
+          map.set(id, until);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+function saveCooldowns(map: Map<string, number>): void {
+  try {
+    const obj: Record<string, number> = {};
+    const now = Date.now();
+    for (const [id, until] of map.entries()) {
+      if (until > now) {
+        obj[id] = until;
+      }
+    }
+    fs.writeFileSync(COOLDOWN_CACHE_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch {
+    // ignore
+  }
+}
+
+const modelCooldownUntil = loadCooldowns();
 
 export function isGeminiModelCoolingDown(modelId: string): boolean {
   const until = modelCooldownUntil.get(modelId);
   if (!until) return false;
   if (Date.now() >= until) {
     modelCooldownUntil.delete(modelId);
+    saveCooldowns(modelCooldownUntil);
     return false;
   }
   return true;
@@ -38,17 +77,28 @@ function markModelCoolingDown(modelId: string, durationMs: number): void {
   const prev = modelCooldownUntil.get(modelId) ?? 0;
   if (nextUntil > prev) {
     modelCooldownUntil.set(modelId, nextUntil);
+    saveCooldowns(modelCooldownUntil);
   }
 }
 
 export function clearGeminiModelCooldowns(): void {
   modelCooldownUntil.clear();
+  try {
+    if (fs.existsSync(COOLDOWN_CACHE_FILE)) {
+      fs.unlinkSync(COOLDOWN_CACHE_FILE);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function getPrioritizedGeminiVisionModels(): GeminiModelEntry[] {
   const models = getGeminiVisionModels();
   const healthy = models.filter((m) => !isGeminiModelCoolingDown(m.id));
   const cooling = models.filter((m) => isGeminiModelCoolingDown(m.id));
+  if (healthy.length > 0) {
+    return healthy;
+  }
   return [...healthy, ...cooling];
 }
 
@@ -503,16 +553,19 @@ export async function runGeminiVision(options: {
           const highDemand = isHighDemandOrUnavailableError(err);
           const timedOut = isTimeoutError(err);
           const quotaHit = isQuotaError(err);
-          if (highDemand || quotaHit) {
+          if (quotaHit) {
+            markModelCoolingDown(model.id, 24 * 60 * 60 * 1000);
+          } else if (highDemand) {
             markModelCoolingDown(model.id, 90_000);
           } else if (timedOut) {
             markModelCoolingDown(model.id, 60_000);
           }
-          // Fail over immediately on timeout, auth/key error, unavailable model, or 503 high demand when a fallback exists.
+          // Fail over immediately on timeout, auth/key error, unavailable model, quota error, or 503 high demand when a fallback exists.
           const failOverNow =
             timedOut ||
             isAuthOrKeyError(err) ||
             isModelUnavailableError(err) ||
+            quotaHit ||
             (highDemand && hasFallbackRemaining);
           const willRetry = !failOverNow && isRetryableError(err) && attempt < maxAttempts;
           if (willRetry || hasFallbackRemaining) {
@@ -717,7 +770,9 @@ export async function parseTelegramChannelPostWithGemini(options: {
         };
       } catch (err) {
         lastTelegramError = err;
-        if (isHighDemandOrUnavailableError(err) || isQuotaError(err)) {
+        if (isQuotaError(err)) {
+          markModelCoolingDown(model.id, 24 * 60 * 60 * 1000);
+        } else if (isHighDemandOrUnavailableError(err)) {
           markModelCoolingDown(model.id, 90_000);
         } else if (isTimeoutError(err)) {
           markModelCoolingDown(model.id, 60_000);

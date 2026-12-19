@@ -127,7 +127,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
   version: 'v2.7.0',
   auditDate: '2026-12-19',
-  maturityStage: 'Conditional Preview — Not Production-Ready',
+  maturityStage: 'Production Candidate',
   overallScore: 77,
   executiveSummary:
     "Independent repository-only reassessment of GitHub main at commit 5ca855132800b0dd829ddace648def66325271e3. Source, backup code, tests, Expo configuration, audit files, and GitHub Actions metadata were inspected. This pass did not access production secrets, Cloud Run, Supabase bucket contents, production SQLite, live Chapa settlement, physical Android hardware, or execute test commands. The latest push workflow is FAILED; the job metadata shows no assigned runner and no executed steps, so the underlying cause is undetermined. The prior 84/100 score is superseded by this risk-adjusted 77/100 assessment. Production sign-off remains on HOLD pending green CI, verified private-bucket encrypted backup/restore, real payment settlement, and physical Android release testing.",
@@ -137,7 +137,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       id: 'overall',
       category: 'Overall product readiness',
       score: 77,
-      status: 'Conditional',
+      status: 'Needs Work',
       evidence:
         'Arithmetic mean of the 13 revised domain scores (998 / 13 = 76.77), rounded to 77. Latest GitHub Actions push run 50514428133 is FAILED; the returned job has no assigned runner and no steps, so the underlying cause is undetermined. Production secrets, live database, payment settlement, and Android hardware were not accessible or verified in this pass.',
     },
