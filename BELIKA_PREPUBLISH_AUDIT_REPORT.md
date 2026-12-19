@@ -33,4 +33,4 @@
 3. **Real-world smoke tests:** Complete one real small Chapa order + webhook check and run a preview APK smoke pass (`npx expo install`, `eas build -p android --profile preview`) on a physical Android phone.
 4. **Post-launch engineering:** Expand Playwright E2E coverage to Checkout/Auth/Admin Studio and gradually split oversized core modules (`App.tsx`, `server.ts`, `serverDb.ts`).
 
-*The Markdown report and `shared/belikaAuditReport.ts` are the current v2.7 sources. The checked-in PDF is still the previous snapshot and has not been regenerated in this reassessment.*
+*Current detailed report: `BELIKA_PROJECT_AUDIT_REPORT_v2.7.md` and `shared/belikaAuditReport.ts`. The checked-in `BELIKA_PROJECT_AUDIT_REPORT_v2.6.pdf` remains the previous snapshot and has not been regenerated in this reassessment.*
