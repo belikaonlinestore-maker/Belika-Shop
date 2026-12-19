@@ -59,6 +59,7 @@ export default defineConfig(() => {
             '**/ProfileSettingsModule*.js',
             '**/ProjectAuditCenterModule*.js',
             '**/AdminProductPreviewModal*.js',
+            '**/assets/aistudio/**',
             'src/assets/**',
             '**/src/assets/**',
             '**/og-cover.jpg',

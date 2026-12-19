@@ -3,7 +3,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Count 11 /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R] >>
+<< /Type /Pages /Count 12 /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R] >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
@@ -15,616 +15,686 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
 endobj
 6 0 obj
-<< /Length 5015 >>
+<< /Length 5149 >>
 stream
 BT /F2 16.0 Tf 48 744.0 Td (BELIKA - PROJECT AUDIT & UPGRADE CENTER) Tj ET
-BT /F2 10.0 Tf 48 719.8 Td (Audit Date: 2026-12-14 | Version: v2.6.0 | Stage: Production-ready platform \(Strict Verified\) | Score: 96/100) Tj ET
+BT /F2 10.0 Tf 48 719.8 Td (Audit Date: 2026-12-19 | Version: v2.5.0 | Stage: Production Candidate | Score: 84/100) Tj ET
 BT /F2 13.0 Tf 48 689.4 Td (1. Executive Summary) Tj ET
-BT /F1 9.5 Tf 48 672.2 Td (Independent full-codebase and live 360px/1280px runtime audit completed on 2026-12-14 across) Tj ET
-BT /F1 9.5 Tf 48 658.5 Td (161 Express endpoints \(53 admin routes\), 35 SQLite tables, Web PWA, Expo SDK 58 WebView) Tj ET
-BT /F1 9.5 Tf 48 644.8 Td (shell, dependencies, and live /api/health. Verified 105/105 Vitest specs passing across 5) Tj ET
-BT /F1 9.5 Tf 48 631.1 Td (suites, 3/3 Playwright 360px Mobile E2E tests passing, 15/15 verify:expo checks passing \(0) Tj ET
-BT /F1 9.5 Tf 48 617.4 Td (warnings\), clean tsc --noEmit, 0 unsafe DOM/eval patterns, 0 hardcoded keys, and live) Tj ET
-BT /F1 9.5 Tf 48 603.7 Td (/api/health returning HTTP 200 with gemini-3.5-flash-lite primary AI, Google Maps, Gmail) Tj ET
-BT /F1 9.5 Tf 48 590.0 Td (SMTP, Telegram, Chapa + webhook, and R2/Supabase Storage active. All prior audit targets are) Tj ET
-BT /F1 9.5 Tf 48 576.3 Td (now resolved: removed unreferenced screenshots from public/, converted payment logos to WebP) Tj ET
-BT /F1 9.5 Tf 48 562.6 Td (\(96.1 KB total vs 797 KB\), shrunk Workbox precache by 38.5% \(34 entries / 1,790.47 KiB;) Tj ET
-BT /F1 9.5 Tf 48 548.9 Td (dist/ 7.37 MB\), lazy-split StaffConsole \(658.46 kB -> 34.39 kB with 0 Vite chunk warnings\),) Tj ET
-BT /F1 9.5 Tf 48 535.2 Td (enabled automated daily + startup encrypted cloud backups, added +251 phone login &) Tj ET
-BT /F1 9.5 Tf 48 521.5 Td (/api/auth/otp/request, and polished all 360px Storefront & Admin Studio screens.) Tj ET
-BT /F2 13.0 Tf 48 491.6 Td (2. Independent Category Scorecard \(0-100\)) Tj ET
-BT /F2 10.0 Tf 48 471.4 Td (Overall product readiness: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 457.2 Td (  100/100 verified across every build, test, security, PWA, Expo, and 360px mobile UI gate:) Tj ET
-BT /F1 9.5 Tf 48 443.5 Td (  105/105 Vitest specs, 3/3 Playwright 360px E2E tests, 15/15 verify:expo checks, 0) Tj ET
-BT /F1 9.5 Tf 48 429.8 Td (  TypeScript errors, 0 Vite chunk warnings, and all core integrations active on /api/health.) Tj ET
-BT /F2 10.0 Tf 48 413.1 Td (Customer experience: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 398.9 Td (  Bilingual EN/AM storefront + localized OfflineIndicator, DiscoveryRailSection,) Tj ET
-BT /F1 9.5 Tf 48 385.2 Td (  gemini-3.5-flash-lite visual camera search, PDP zoom/size guide/reviews, Addis Ababa) Tj ET
-BT /F1 9.5 Tf 48 371.5 Td (  branch delivery fees, 2-hour stock holds, cross-bank duplicate reference checks, 4-digit) Tj ET
-BT /F1 9.5 Tf 48 357.8 Td (  delivery PIN, +251/09/07 phone & username login, and verified 360px mobile touch targets) Tj ET
-BT /F1 9.5 Tf 48 344.1 Td (  with zero overflow.) Tj ET
-BT /F2 10.0 Tf 48 327.4 Td (Customer account/profile completeness: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 313.2 Td (  CustomerProfileHub.tsx \(3,794 LOC\): self-edit profile, raster avatar upload, password) Tj ET
-BT /F1 9.5 Tf 48 299.5 Td (  change, SQLite multi-address book, cross-device wishlist sync with Share Link modal) Tj ET
-BT /F1 9.5 Tf 48 285.8 Td (  \(?wishlist=token\), isolated order history with expandable OrderTimelineWidget,) Tj ET
-BT /F1 9.5 Tf 48 272.1 Td (  Return/Exchange requests, Belika Rewards tab, persisted EN/AM & alert preferences, clean) Tj ET
-BT /F1 9.5 Tf 48 258.4 Td (  single Admin Studio button when embedded, and active session revocation.) Tj ET
-BT /F2 10.0 Tf 48 241.7 Td (Storefront and shopping: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 227.5 Td (  Hero carousel with crisp 44px promo strip, full-width 360px search bar \(328px input width) Tj ET
-BT /F1 9.5 Tf 48 213.8 Td (  above Sort/Filters\), circular category strip, multi-facet filters, 2-item compare modal,) Tj ET
-BT /F1 9.5 Tf 48 200.1 Td (  CM/IN size chart, single mobile sticky Add/Buy bar on PDP, promo expiry/usage caps,) Tj ET
-BT /F1 9.5 Tf 48 186.4 Td (  lazy-loaded DiscoveryRailSection + SharedWishlistModal, and zero horizontal overflow at) Tj ET
-BT /F1 9.5 Tf 48 172.7 Td (  360px & 1280px.) Tj ET
-BT /F2 10.0 Tf 48 156.0 Td (Merchant workspace: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 141.8 Td (  Lazy-loaded Admin Studio tabs, branch RBAC scoping on categories/POs/transfers, clean) Tj ET
-BT /F1 9.5 Tf 48 128.1 Td (  unnumbered Catalog tabs with bilingual EN/AM labels, 4-button Department/Unisex grid,) Tj ET
-BT /F1 9.5 Tf 48 114.4 Td (  mobile 2-column Publish bar fitting cleanly inside 360px, separate Description & Care) Tj ET
-BT /F1 9.5 Tf 48 100.7 Td (  Instructions inputs, clear HTTP 502 photo upload diagnostics, and atomic walk-in POS soft) Tj ET
-BT /F1 9.5 Tf 48 87.0 Td (  stock holds.) Tj ET
-BT /F2 10.0 Tf 48 70.3 Td (Owner Admin completeness: 100/100 \(Strong\)) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 1 of 11) Tj ET
+BT /F1 9.5 Tf 48 672.2 Td (Independent, evidence-based codebase and live runtime audit completed on 2026-12-19 across) Tj ET
+BT /F1 9.5 Tf 48 658.5 Td (160 Express endpoints \(53 admin\), 35 SQLite tables, Vite 8 PWA, Expo SDK 58 WebView shell,) Tj ET
+BT /F1 9.5 Tf 48 644.8 Td (live Desktop \(1440x900\) & Mobile \(390x844\) storefronts, and /api/health. Cleanup of leftover) Tj ET
+BT /F1 9.5 Tf 48 631.1 Td (debug screenshots \(public/assets/aistudio/\) and the stale duplicate app/applet/ folder) Tj ET
+BT /F1 9.5 Tf 48 617.4 Td (restored npm test to 124/124 passing across 8 Vitest suites and cut Workbox PWA precache in) Tj ET
+BT /F1 9.5 Tf 48 603.7 Td (half from 3,792.86 KiB down to 34 entries / 1,825.32 KiB \(dist/ 7.47 MB, vite build 708ms\).) Tj ET
+BT /F1 9.5 Tf 48 590.0 Td (With Overall Score now at 84/100 \(Production Candidate - not yet 100/100\), four honest gaps) Tj ET
+BT /F1 9.5 Tf 48 576.3 Td (remain before full public launch: \(1\) Belika Man and Belika Kids hold 0 live non-sample) Tj ET
+BT /F1 9.5 Tf 48 562.6 Td (products \(only 3 live Women items active while 23 sample items are hidden\), \(2\)) Tj ET
+BT /F1 9.5 Tf 48 548.9 Td (BELIKA_BACKUP_KEY reports MISSING in local check:secrets, \(3\) live Chapa money settlement &) Tj ET
+BT /F1 9.5 Tf 48 535.2 Td (physical Android EAS APK device tests have not been executed, and \(4\) 0 React component unit) Tj ET
+BT /F1 9.5 Tf 48 521.5 Td (tests, shallow read-only E2E smoke tests, and monolithic files \(App.tsx 6,909 LOC, server.ts) Tj ET
+BT /F1 9.5 Tf 48 507.8 Td (6,159 LOC, serverDb.ts 5,379 LOC\) remain for post-launch hardening.) Tj ET
+BT /F2 13.0 Tf 48 477.9 Td (2. Independent Category Scorecard \(0-100\)) Tj ET
+BT /F2 10.0 Tf 48 457.7 Td (Overall product readiness: 84/100 \(Solid\)) Tj ET
+BT /F1 9.5 Tf 48 443.5 Td (  Arithmetic mean of the 13 domain dimensions \(1,097 / 13 = 84.4\). All 124/124 Vitest specs) Tj ET
+BT /F1 9.5 Tf 48 429.8 Td (  and Vite PWA precache budget \(1,825.32 KiB\) are now green, while empty live Men/Kids) Tj ET
+BT /F1 9.5 Tf 48 416.1 Td (  inventory \(0 live items\), unverified BELIKA_BACKUP_KEY / live Chapa settlement / physical) Tj ET
+BT /F1 9.5 Tf 48 402.4 Td (  Android APK tests, shallow UI E2E coverage, and large monoliths prevent a 95-100 score.) Tj ET
+BT /F2 10.0 Tf 48 385.7 Td (Customer experience: 88/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 371.5 Td (  Verified live on 1440x900 & 390x844: bilingual EN/AM storefront, single-row mobile search) Tj ET
+BT /F1 9.5 Tf 48 357.8 Td (  + Filters, adaptive hero collage, interactive ProductCard color swatches & quick-add,) Tj ET
+BT /F1 9.5 Tf 48 344.1 Td (  BagDrawer complementary cross-sell, Addis delivery fee rules, 2-hour holds, and halved PWA) Tj ET
+BT /F1 9.5 Tf 48 330.4 Td (  precache weight \(1,825.32 KiB\). Deducted points for empty Men/Kids catalogs and untested) Tj ET
+BT /F1 9.5 Tf 48 316.7 Td (  live Chapa payment settlement.) Tj ET
+BT /F2 10.0 Tf 48 300.0 Td (Customer account/profile completeness: 90/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 285.8 Td (  CustomerProfileHub.tsx \(3,796 LOC\) implements profile edit, avatar upload, password) Tj ET
+BT /F1 9.5 Tf 48 272.1 Td (  change, SQLite multi-address book, cross-device wishlist sync + share links) Tj ET
+BT /F1 9.5 Tf 48 258.4 Td (  \(?wishlist=token\), order timeline, returns/exchanges, Belika Rewards, Telegram link, and) Tj ET
+BT /F1 9.5 Tf 48 244.7 Td (  session revocation. Deducted points for 0 React/E2E test coverage on profile UI flows and) Tj ET
+BT /F1 9.5 Tf 48 231.0 Td (  lack of unauthenticated guest checkout.) Tj ET
+BT /F2 10.0 Tf 48 214.3 Td (Storefront and shopping: 84/100 \(Solid\)) Tj ET
+BT /F1 9.5 Tf 48 200.1 Td (  Live Chromium checks confirm 0 broken images, 0px horizontal overflow, auto-hidden empty) Tj ET
+BT /F1 9.5 Tf 48 186.4 Td (  Seasonal Offers pills, New Drop fallback card, hidden empty Kids category strip, PDP) Tj ET
+BT /F1 9.5 Tf 48 172.7 Td (  zoom/size guide, and complementary BagDrawer cross-sell. Deducted points because live) Tj ET
+BT /F1 9.5 Tf 48 159.0 Td (  non-sample catalog currently contains only 3 items \(Women: 3, Men: 0, Kids: 0\) with 0 live) Tj ET
+BT /F1 9.5 Tf 48 145.3 Td (  orders and no inline multi-size quick-add drawer on mobile cards.) Tj ET
+BT /F2 10.0 Tf 48 128.6 Td (Merchant workspace: 85/100 \(Solid\)) Tj ET
+BT /F1 9.5 Tf 48 114.4 Td (  Lazy-loaded StaffConsole tabs, branch RBAC scoping, AI garment scan, upload-time canvas) Tj ET
+BT /F1 9.5 Tf 48 100.7 Td (  tools \(Rotate 90 , Crop 3:4, Studio Polish verified via Chromium canvas test at 400x800 /) Tj ET
+BT /F1 9.5 Tf 48 87.0 Td (  300x400 / 900x1200 WebP\), Telegram channel album sync, and Walk-In POS soft holds.) Tj ET
+BT /F1 9.5 Tf 48 73.3 Td (  Deducted points for heavy module sizes \(StoreSettingsModule 3,244 LOC,) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 1 of 12) Tj ET
 endstream
 endobj
 7 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 5154 >>
+<< /Length 5374 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Strict Owner identity isolation, fail-closed reset-owner-admin, anti-escalation RBAC,) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (  merchant product approval gate, branch delivery/hero/bank settings, promo governance,) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (  audited delivery PIN override, AES-256-GCM Encrypted Database Backup engine \(all 35 tables) Tj ET
-BT /F1 9.5 Tf 48 702.9 Td (  + startup/daily/change-driven cloud sync\), one-time export tickets, and bilingual Audit) Tj ET
-BT /F1 9.5 Tf 48 689.2 Td (  Center v2.5.0.) Tj ET
-BT /F2 10.0 Tf 48 672.5 Td (Web implementation: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 658.3 Td (  42 WebP catalog/hero assets \(2.29 MB total\) + 6 WebP payment badges \(96.1 KB total\),) Tj ET
-BT /F1 9.5 Tf 48 644.6 Td (  lazy-loaded modals + all 8 Admin Studio tabs \(StaffConsole 34.39 kB; index-*.js 409.23 kB) Tj ET
-BT /F1 9.5 Tf 48 630.9 Td (  / 100.48 kB gz\), admin chunks excluded from shopper Workbox precache \(34 entries /) Tj ET
-BT /F1 9.5 Tf 48 617.2 Td (  1,790.47 KiB\), 0 Vite >500 KB warnings, OG card + ClothingStore JSON-LD + robots.txt +) Tj ET
-BT /F1 9.5 Tf 48 603.5 Td (  sitemap.xml.) Tj ET
-BT /F2 10.0 Tf 48 586.8 Td (Expo implementation: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 572.6 Td (  Lean Expo SDK 58 WebView shell \(expo/App.tsx: 954 LOC\) built on react-native-webview +) Tj ET
-BT /F1 9.5 Tf 48 558.9 Td (  react-native-safe-area-context; passes 15/15 npm run verify:expo checks \(0 warnings\),) Tj ET
-BT /F1 9.5 Tf 48 545.2 Td (  defaults to HTTPS production storefront, includes AsyncStorage server switcher, safe) Tj ET
-BT /F1 9.5 Tf 48 531.5 Td (  external links, camera/GPS permissions, and bilingual EN/AM offline UI.) Tj ET
-BT /F1 9.5 Tf 48 517.8 Td (  Unverified: Physical Android APK \(EAS\) and Expo Go touch/camera/GPS hardware interactions) Tj ET
-BT /F1 9.5 Tf 48 504.1 Td (  require testing on a physical phone.) Tj ET
-BT /F2 10.0 Tf 48 487.4 Td (Web/Expo feature parity: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 473.2 Td (  Unified WebView shell guarantees 1:1 visual, storefront, Rewards, Shared Wishlist,) Tj ET
-BT /F1 9.5 Tf 48 459.5 Td (  checkout, profile, and Admin Studio parity with zero UI drift across Chrome Web,) Tj ET
-BT /F1 9.5 Tf 48 445.8 Td (  installable PWA, Expo Go, and EAS Android APK.) Tj ET
-BT /F2 10.0 Tf 48 429.1 Td (UI/UX quality: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 414.9 Td (  Consistent Belika palette \(#24242C, #F5A25A, #D9741F, #FAF8F5, #ECE8E2, #1F7A4D\), Plus) Tj ET
-BT /F1 9.5 Tf 48 401.2 Td (  Jakarta Sans + Noto Sans Ethiopic typography, bilingual EN/AM across Storefront & Admin) Tj ET
-BT /F1 9.5 Tf 48 387.5 Td (  Studio, 40-44px mobile touch targets, zero duplicate buttons, and verified 360x800 &) Tj ET
-BT /F1 9.5 Tf 48 373.8 Td (  1280x800 Playwright layout.) Tj ET
-BT /F2 10.0 Tf 48 357.1 Td (Architecture and maintainability: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 342.9 Td (  Zero unreferenced components in src/components/, 10 modular Express route files in) Tj ET
-BT /F1 9.5 Tf 48 329.2 Td (  server/routes/*, lazy code-split modals and StaffConsole tabs \(0 chunks >500 KB\),) Tj ET
-BT /F1 9.5 Tf 48 315.5 Td (  WaitlistContext extracted, and lean expo/App.tsx \(954 LOC\). Optional long-term refactoring) Tj ET
-BT /F1 9.5 Tf 48 301.8 Td (  of large core modules \(src/App.tsx, server.ts, serverDb.ts\) remains clean to do) Tj ET
-BT /F1 9.5 Tf 48 288.1 Td (  post-launch.) Tj ET
-BT /F2 10.0 Tf 48 271.4 Td (Security and authentication: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 257.2 Td (  Verified across all 161 routes: 0 dangerouslySetInnerHTML/eval/new Function calls, 0) Tj ET
-BT /F1 9.5 Tf 48 243.5 Td (  hardcoded API keys/tokens, parameterized SQL across all 35 tables, branch RBAC scoping, 1) Tj ET
-BT /F1 9.5 Tf 48 229.8 Td (  MB default JSON limit, strict CSP, magic-byte raster-only receipt & upload validation,) Tj ET
-BT /F1 9.5 Tf 48 216.1 Td (  HttpOnly session isolation + Origin/X-Requested-With CSRF guard, and S3-vs-JWT secret) Tj ET
-BT /F1 9.5 Tf 48 202.4 Td (  separation.) Tj ET
-BT /F2 10.0 Tf 48 185.7 Td (Performance & Ethiopian mobile data: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 171.5 Td (  All unused public/ debug screenshots deleted, all 6 payment logos compressed to WebP \(96.1) Tj ET
-BT /F1 9.5 Tf 48 157.8 Td (  KB total vs 797 KB\), StaffConsole lazy-split \(34.39 kB shell\), Workbox shopper precache) Tj ET
-BT /F1 9.5 Tf 48 144.1 Td (  reduced 38.5% to 34 entries / 1,790.47 KiB \(dist/ 7.37 MB\), ETag/304 catalog caching, and) Tj ET
-BT /F1 9.5 Tf 48 130.4 Td (  SQL LIMIT/OFFSET pagination.) Tj ET
-BT /F2 10.0 Tf 48 113.7 Td (Testing and release readiness: 100/100 \(Strong\)) Tj ET
-BT /F1 9.5 Tf 48 99.5 Td (  All automated verification gates green: 105/105 Vitest specs across 5 suites, 3/3) Tj ET
-BT /F1 9.5 Tf 48 85.8 Td (  Playwright 360px Mobile E2E tests \(e2e/mobile-smoke.spec.ts\), 15/15 verify:expo checks \(0) Tj ET
-BT /F1 9.5 Tf 48 72.1 Td (  warnings\), clean tsc --noEmit, clean vite build \(0 chunk warnings\), and CI workflow) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 2 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (  InventoryUploadModule 2,732 LOC, OrdersInboxModule 2,312 LOC\), 0 non-owner staff accounts) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  in current DB, and 0 Admin UI E2E tests.) Tj ET
+BT /F2 10.0 Tf 48 713.6 Td (Owner Admin completeness: 90/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 699.4 Td (  Strict Owner identity isolation, fail-closed recovery, RBAC matrix, approval gates,) Tj ET
+BT /F1 9.5 Tf 48 685.7 Td (  promo/delivery/bank controls, AES-256-GCM SQLite backup engine \(10/10 backup.test.ts) Tj ET
+BT /F1 9.5 Tf 48 672.0 Td (  passing\), one-time export tickets, and synced Audit Center \(stale app/applet duplicate) Tj ET
+BT /F1 9.5 Tf 48 658.3 Td (  removed\). Deducted points because BELIKA_BACKUP_KEY reports MISSING in local check:secrets) Tj ET
+BT /F1 9.5 Tf 48 644.6 Td (  and requires runtime Cloud Run verification.) Tj ET
+BT /F2 10.0 Tf 48 627.9 Td (Web implementation: 91/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 613.7 Td (  npx tsc --noEmit passes \(0 errors\), vite build succeeds in 708ms with 0 chunks >500 KB) Tj ET
+BT /F1 9.5 Tf 48 600.0 Td (  \(index 419.11 kB / 102.99 kB gz, vendor-react 394.86 kB, lazy StaffConsole 34.39 kB\),) Tj ET
+BT /F1 9.5 Tf 48 586.3 Td (  dist/ trimmed back to 7.47 MB, and Workbox precache restored to 34 entries / 1,825.32 KiB) Tj ET
+BT /F1 9.5 Tf 48 572.6 Td (  with **/assets/aistudio/** guarded in globIgnores.) Tj ET
+BT /F2 10.0 Tf 48 555.9 Td (Expo implementation: 76/100 \(Solid\)) Tj ET
+BT /F1 9.5 Tf 48 541.7 Td (  Lean Expo SDK 58 WebView shell \(expo/App.tsx: 954 LOC\) passes 15/15 npm run verify:expo) Tj ET
+BT /F1 9.5 Tf 48 528.0 Td (  static/esbuild checks \(0 warnings\) with valid permissions, EAS profiles, allowlisted) Tj ET
+BT /F1 9.5 Tf 48 514.3 Td (  external links, and EN/AM offline UI. Deducted points because expo/node_modules is not) Tj ET
+BT /F1 9.5 Tf 48 500.6 Td (  installed locally \(6 TS2307 peer imports skipped\), no EAS APK build was executed, and no) Tj ET
+BT /F1 9.5 Tf 48 486.9 Td (  physical Android/iOS device testing has been run.) Tj ET
+BT /F1 9.5 Tf 48 473.2 Td (  Unverified: Physical Android APK \(EAS\) build and device hardware tests \(camera shutter,) Tj ET
+BT /F1 9.5 Tf 48 459.5 Td (  gallery upload, GPS permission dialog, back navigation, external intents\) have not been) Tj ET
+BT /F1 9.5 Tf 48 445.8 Td (  executed in this environment.) Tj ET
+BT /F2 10.0 Tf 48 429.1 Td (Web/Expo feature parity: 88/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 414.9 Td (  Unified WebView shell preserves 1:1 Web/PWA UI, catalog, Rewards, Shared Wishlist,) Tj ET
+BT /F1 9.5 Tf 48 401.2 Td (  Checkout, Profile, and Admin Studio screens via shared code. Native hardware bridges) Tj ET
+BT /F1 9.5 Tf 48 387.5 Td (  \(camera upload, geolocation prompt inside WebView, and intentionally omitted native push) Tj ET
+BT /F1 9.5 Tf 48 373.8 Td (  notifications\) remain unverified on physical APK builds.) Tj ET
+BT /F2 10.0 Tf 48 357.1 Td (UI/UX quality: 89/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 342.9 Td (  Consistent Belika visual system \(#24242C, #F5A25A, #FAF8F5\), Plus Jakarta Sans + Noto Sans) Tj ET
+BT /F1 9.5 Tf 48 329.2 Td (  Ethiopic typography, verified 0px overflow on 1440x900, 390x844, and 360x800, crisp mobile) Tj ET
+BT /F1 9.5 Tf 48 315.5 Td (  promo stacking, accessible swatch aria-pressed states, and clean empty-branch messaging.) Tj ET
+BT /F1 9.5 Tf 48 301.8 Td (  Minor polish remains on multi-size mobile quick-add and stocking Men/Kids tabs.) Tj ET
+BT /F2 10.0 Tf 48 285.1 Td (Architecture and maintainability: 68/100 \(Moderate\)) Tj ET
+BT /F1 9.5 Tf 48 270.9 Td (  10 Express route modules cleanly split server/routes/*, StaffConsole uses React.lazy\(\),) Tj ET
+BT /F1 9.5 Tf 48 257.2 Td (  stale app/applet duplicate directory was removed, and 0 unsafe DOM/eval patterns exist.) Tj ET
+BT /F1 9.5 Tf 48 243.5 Td (  However, core files remain monolithic-src/App.tsx \(6,909 LOC\), server.ts \(6,159 LOC\),) Tj ET
+BT /F1 9.5 Tf 48 229.8 Td (  serverDb.ts \(5,379 LOC\), CustomerProfileHub.tsx \(3,796 LOC\), StoreSettingsModule.tsx) Tj ET
+BT /F1 9.5 Tf 48 216.1 Td (  \(3,244 LOC\), InventoryUploadModule.tsx \(2,732 LOC\), OrdersInboxModule.tsx \(2,312 LOC\),) Tj ET
+BT /F1 9.5 Tf 48 202.4 Td (  ProductDetailModal.tsx \(2,290 LOC\), and CheckoutView.tsx \(2,072 LOC\).) Tj ET
+BT /F2 10.0 Tf 48 185.7 Td (Security and authentication: 90/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 171.5 Td (  0 dangerouslySetInnerHTML/eval/new Function/document.write calls across src/, server/,) Tj ET
+BT /F1 9.5 Tf 48 157.8 Td (  server*.ts, and shared/; parameterized SQL across 35 tables; 160 Express routes \(53 admin\)) Tj ET
+BT /F1 9.5 Tf 48 144.1 Td (  with HttpOnly sessions, Origin/X-Requested-With CSRF checks, scrypt password hashes,) Tj ET
+BT /F1 9.5 Tf 48 130.4 Td (  lockouts, RBAC, magic-byte receipt checks, /uploads/receipts RBAC, and HMAC Chapa) Tj ET
+BT /F1 9.5 Tf 48 116.7 Td (  verification. Deducted points for unverified BELIKA_BACKUP_KEY in local check:secrets and) Tj ET
+BT /F1 9.5 Tf 48 103.0 Td (  no npm audit registry scan.) Tj ET
+BT /F2 10.0 Tf 48 86.3 Td (Performance & Ethiopian mobile data: 88/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 72.1 Td (  Removed leftover public/assets/aistudio/ screenshots, shrinking dist/ from 9.39 MB to 7.47) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 2 of 12) Tj ET
 endstream
 endobj
 9 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
 endobj
 10 0 obj
-<< /Length 5195 >>
+<< /Length 5250 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  \(.github/workflows/ci.yml\) configured.) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (  Unverified: Live Chapa financial settlements and physical Android hardware sensors are) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (  verified at launch by the store owner.) Tj ET
-BT /F2 13.0 Tf 48 686.7 Td (3. Existing Feature Inventory) Tj ET
-BT /F1 9.5 Tf 48 669.5 Td (* [Fully implemented and verified] \(Expo Mobile App | Expo + Backend\) - Clean Expo SDK 58) Tj ET
-BT /F1 9.5 Tf 48 655.8 Td (* WebView Shell \(1:1 Web parity, HTTPS default, server switcher, external links, camera/GPS,) Tj ET
-BT /F1 9.5 Tf 48 642.1 Td (* EN/AM offline screen\)) Tj ET
-BT /F1 9.5 Tf 48 628.4 Td (  Evidence: expo/App.tsx \(954 LOC\), expo/package.json \(react-native-webview +) Tj ET
-BT /F1 9.5 Tf 48 614.7 Td (  react-native-safe-area-context\), expo/app.json \(CAMERA, READ_MEDIA_IMAGES,) Tj ET
-BT /F1 9.5 Tf 48 601.0 Td (  READ_EXTERNAL_STORAGE, FINE/COARSE LOCATION\), /api/export-expo.zip, npm run verify:expo) Tj ET
-BT /F1 9.5 Tf 48 587.3 Td (  \(15/15 pass, 0 warnings\).) Tj ET
-BT /F1 9.5 Tf 48 573.6 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - Bilingual) Tj ET
-BT /F1 9.5 Tf 48 559.9 Td (* EN/AM multi-branch catalog \(All, Women, Men, Kids + Unisex visibility\), hero slider,) Tj ET
-BT /F1 9.5 Tf 48 546.2 Td (* filters & 2-item compare) Tj ET
-BT /F1 9.5 Tf 48 532.5 Td (  Evidence: src/App.tsx \(6,677 LOC\), FilterDrawer.tsx, CompareModal.tsx,) Tj ET
-BT /F1 9.5 Tf 48 518.8 Td (  shared/belikaDomain.ts, 42 WebP assets \(2.29 MB\), zero overflow on 360px & 1280px) Tj ET
-BT /F1 9.5 Tf 48 505.1 Td (  Playwright checks.) Tj ET
-BT /F1 9.5 Tf 48 491.4 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - Product) Tj ET
-BT /F1 9.5 Tf 48 477.7 Td (* Detail Modal \(variants, zoom, CM/IN size chart, fit-tagged verified reviews, waitlist,) Tj ET
-BT /F1 9.5 Tf 48 464.0 Td (* Related Products, 44px mobile bar\)) Tj ET
-BT /F1 9.5 Tf 48 450.3 Td (  Evidence: ProductDetailModal.tsx \(76.26 kB lazy chunk\), WaitlistManager.tsx,) Tj ET
-BT /F1 9.5 Tf 48 436.6 Td (  /api/products/:id/reviews; single mobile sticky bottom Add/Buy bar verified at 360px.) Tj ET
-BT /F1 9.5 Tf 48 422.9 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - v2.5.0) Tj ET
-BT /F1 9.5 Tf 48 409.2 Td (* Commerce Features \(Discovery Rail, Recommendations, Loyalty & Rewards, Order Timeline,) Tj ET
-BT /F1 9.5 Tf 48 395.5 Td (* Shared Wishlist\)) Tj ET
-BT /F1 9.5 Tf 48 381.8 Td (  Evidence: server/routes/v25CommerceRoutes.ts wired end-to-end: DiscoveryRailSection.tsx,) Tj ET
-BT /F1 9.5 Tf 48 368.1 Td (  SharedWishlistModal.tsx \(?wishlist=token\), CustomerLoyaltyPanel.tsx, and) Tj ET
-BT /F1 9.5 Tf 48 354.4 Td (  OrderTimelineWidget.) Tj ET
-BT /F1 9.5 Tf 48 340.7 Td (* [Fully implemented and verified] \(Backend, AI & Integrations | Web + Expo + Backend\) - AI) Tj ET
-BT /F1 9.5 Tf 48 327.0 Td (* Visual Camera Search, Garment Recognition & Studio Polish \(gemini-3.5-flash-lite primary) Tj ET
-BT /F1 9.5 Tf 48 313.3 Td (* chain\)) Tj ET
-BT /F1 9.5 Tf 48 299.6 Td (  Evidence: serverAiRouter.ts \(gemini-3.5-flash-lite primary -> fallback chain\), POST) Tj ET
-BT /F1 9.5 Tf 48 285.9 Td (  /api/ai/visual-search, POST /api/ai/analyze-garment, POST /api/ai/studio-polish,) Tj ET
-BT /F1 9.5 Tf 48 272.2 Td (  CameraSearchModal.tsx \(14.20 kB lazy chunk\), aiConfigured=true on /api/health.) Tj ET
-BT /F1 9.5 Tf 48 258.5 Td (* [Fully implemented and verified] \(Customer Account & Profile | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 244.8 Td (* Customer registration \(Email / Account OTP\), +251/09/07 Ethiopian phone & username login,) Tj ET
-BT /F1 9.5 Tf 48 231.1 Td (* password recovery, guest tracking & sessions) Tj ET
-BT /F1 9.5 Tf 48 217.4 Td (  Evidence: server.ts \(/api/auth/send-otp, /api/auth/otp/request, /register, /login,) Tj ET
-BT /F1 9.5 Tf 48 203.7 Td (  /forgot-password, /sessions, /api/orders/track\); async scrypt hashes, 5-failure lockout,) Tj ET
-BT /F1 9.5 Tf 48 190.0 Td (  SQLite-backed rate limits, CSRF guard.) Tj ET
-BT /F1 9.5 Tf 48 176.3 Td (* [Fully implemented and verified] \(Customer Account & Profile | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 162.6 Td (* Customer Profile Hub \(self-edit, avatar upload, password, addresses, wishlist sync &) Tj ET
-BT /F1 9.5 Tf 48 148.9 Td (* share, rewards, timeline, returns\)) Tj ET
-BT /F1 9.5 Tf 48 135.2 Td (  Evidence: CustomerProfileHub.tsx \(148.58 kB lazy chunk\), customer_addresses &) Tj ET
-BT /F1 9.5 Tf 48 121.5 Td (  customer_wishlist tables, /api/customer/loyalty, /api/customer/wishlist/share, GET/POST) Tj ET
-BT /F1 9.5 Tf 48 107.8 Td (  /api/returns, clean single Admin Studio navigation.) Tj ET
-BT /F1 9.5 Tf 48 94.1 Td (* [Fully implemented and verified] \(Checkout & Payments | Web + Expo + Backend\) - 2-step) Tj ET
-BT /F1 9.5 Tf 48 80.4 Td (* Checkout with Ethiopian payment rails \(Telebirr, CBE, Chapa, Awash, BoA, Dashen, COD\),) Tj ET
-BT /F1 9.5 Tf 48 66.7 Td (* branch delivery fees, 2-hour holds & PIN) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 3 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (  MB and Workbox precache from 3,792.86 KiB down to 34 entries / 1,825.32 KiB, alongside) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  WebP seed/payment assets, ETag/304 caching, and SQL pagination. Minor deduction for ~223) Tj ET
+BT /F1 9.5 Tf 48 716.6 Td (  kB gzipped initial JS \(index + vendor-react\) and no throttled 3G Lighthouse trace.) Tj ET
+BT /F2 10.0 Tf 48 699.9 Td (Testing and release readiness: 80/100 \(Strong\)) Tj ET
+BT /F1 9.5 Tf 48 685.7 Td (  All core automated checks now pass: 124/124 Vitest specs across 8 suites, tsc --noEmit \(0) Tj ET
+BT /F1 9.5 Tf 48 672.0 Td (  errors\), vite build \(708ms, 0 chunk warnings\), verify:expo \(15/15\), and 3/3 Playwright) Tj ET
+BT /F1 9.5 Tf 48 658.3 Td (  360px smoke checks \(with PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH\). Deducted points for 0 React) Tj ET
+BT /F1 9.5 Tf 48 644.6 Td (  component unit tests, shallow read-only E2E coverage \(no Checkout/Auth/Admin specs\), and) Tj ET
+BT /F1 9.5 Tf 48 630.9 Td (  unverified live Chapa & physical Android APK.) Tj ET
+BT /F1 9.5 Tf 48 617.2 Td (  Unverified: Live Chapa financial settlements, physical Android EAS APK device tests, npm) Tj ET
+BT /F1 9.5 Tf 48 603.5 Td (  audit against public advisory DB, and production Cloud Run BELIKA_BACKUP_KEY activation) Tj ET
+BT /F1 9.5 Tf 48 589.8 Td (  remain unverified.) Tj ET
+BT /F2 13.0 Tf 48 559.9 Td (3. Existing Feature Inventory) Tj ET
+BT /F1 9.5 Tf 48 542.7 Td (* [Partially implemented] \(Expo Mobile App | Expo + Backend\) - Expo SDK 58 WebView Shell) Tj ET
+BT /F1 9.5 Tf 48 529.0 Td (* \(1:1 Web parity, HTTPS default, server switcher, allowlisted external links, camera/GPS) Tj ET
+BT /F1 9.5 Tf 48 515.3 Td (* permissions, EN/AM offline UI\)) Tj ET
+BT /F1 9.5 Tf 48 501.6 Td (  Evidence: expo/App.tsx \(954 LOC\), expo/app.json, expo/eas.json, /api/export-expo.zip, npm) Tj ET
+BT /F1 9.5 Tf 48 487.9 Td (  run verify:expo \(15/15 pass, 0 warnings\).) Tj ET
+BT /F1 9.5 Tf 48 474.2 Td (  Gap: expo/node_modules not installed \(6 TS2307 peer imports skipped\); no EAS Android APK) Tj ET
+BT /F1 9.5 Tf 48 460.5 Td (  build or physical device verification run yet.) Tj ET
+BT /F1 9.5 Tf 48 446.8 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - Bilingual) Tj ET
+BT /F1 9.5 Tf 48 433.1 Td (* EN/AM multi-branch catalog, adaptive hero collage, interactive ProductCard) Tj ET
+BT /F1 9.5 Tf 48 419.4 Td (* swatches/quick-add, auto-hidden empty filters & 2-item compare) Tj ET
+BT /F1 9.5 Tf 48 405.7 Td (  Evidence: src/App.tsx \(6,909 LOC\), ProductCard.tsx, FilterDrawer.tsx, CompareModal.tsx,) Tj ET
+BT /F1 9.5 Tf 48 392.0 Td (  shared/belikaDomain.ts; verified at 1440x900, 390x844, and 360x800 with 0 broken images &) Tj ET
+BT /F1 9.5 Tf 48 378.3 Td (  0px overflow.) Tj ET
+BT /F1 9.5 Tf 48 364.6 Td (  Gap: Live DB currently has 3 non-sample Women items and 0 Men/Kids items \(23 built-in) Tj ET
+BT /F1 9.5 Tf 48 350.9 Td (  items marked isSample=true and hidden\).) Tj ET
+BT /F1 9.5 Tf 48 337.2 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - Product) Tj ET
+BT /F1 9.5 Tf 48 323.5 Td (* Detail Modal \(variants, zoom, CM/IN size chart, fit-tagged verified reviews, waitlist,) Tj ET
+BT /F1 9.5 Tf 48 309.8 Td (* Related Products, 44px mobile bar\)) Tj ET
+BT /F1 9.5 Tf 48 296.1 Td (  Evidence: ProductDetailModal.tsx \(2,290 LOC; 76.38 kB lazy chunk\), WaitlistManager.tsx,) Tj ET
+BT /F1 9.5 Tf 48 282.4 Td (  /api/products/:id/reviews; verified in 360px Playwright smoke suite.) Tj ET
+BT /F1 9.5 Tf 48 268.7 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Expo + Backend\) - Commerce) Tj ET
+BT /F1 9.5 Tf 48 255.0 Td (* Engagement Features \(Discovery Rail, BagDrawer Cross-Sell, Loyalty & Rewards, Order) Tj ET
+BT /F1 9.5 Tf 48 241.3 Td (* Timeline, Shared Wishlist\)) Tj ET
+BT /F1 9.5 Tf 48 227.6 Td (  Evidence: server/routes/v25CommerceRoutes.ts, DiscoveryRailSection.tsx, BagDrawer.tsx) Tj ET
+BT /F1 9.5 Tf 48 213.9 Td (  complementary cross-sell verified live, SharedWishlistModal.tsx, CustomerLoyaltyPanel.tsx,) Tj ET
+BT /F1 9.5 Tf 48 200.2 Td (  OrderTimelineWidget.) Tj ET
+BT /F1 9.5 Tf 48 186.5 Td (* [Fully implemented and verified] \(Backend, AI & Integrations | Web + Expo + Backend\) - AI) Tj ET
+BT /F1 9.5 Tf 48 172.8 Td (* Visual Camera Search, Garment Recognition & Studio Polish + Client-Side Canvas Upload) Tj ET
+BT /F1 9.5 Tf 48 159.1 Td (* Photo Tools \(Rotate 90 , Crop 3:4, Studio Polish\)) Tj ET
+BT /F1 9.5 Tf 48 145.4 Td (  Evidence: serverAiRouter.ts \(gemini-4-hydrogen -> gemini-3.5-flash-lite active on) Tj ET
+BT /F1 9.5 Tf 48 131.7 Td (  /api/health\), inventoryImageUtils.ts transformUploadedPhoto verified via Chromium canvas) Tj ET
+BT /F1 9.5 Tf 48 118.0 Td (  test \(400x800, 300x400, 900x1200 WebP\).) Tj ET
+BT /F1 9.5 Tf 48 104.3 Td (* [Fully implemented and verified] \(Customer Account & Profile | Web + Expo + Backend\) -) Tj ET
+BT /F1 9.5 Tf 48 90.6 Td (* Customer registration \(Email / Telegram OTP\), +251/09/07 Ethiopian phone & username login,) Tj ET
+BT /F1 9.5 Tf 48 76.9 Td (* password recovery, guest tracking & sessions) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 3 of 12) Tj ET
 endstream
 endobj
 11 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>
 endobj
 12 0 obj
-<< /Length 5294 >>
+<< /Length 5457 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Evidence: CheckoutView.tsx \(59.63 kB lazy chunk\): raster JPEG/PNG/WebP magic-byte receipt) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (  checks, 96.1 KB WebP payment badges, 360px Copy/Copy ETB layout, cross-bank reference) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (  deduplication, and HMAC-SHA256 Chapa webhook.) Tj ET
-BT /F1 9.5 Tf 48 702.9 Td (* [Fully implemented and verified] \(Customer Account & Profile | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 689.2 Td (* Post-delivery Returns, Size Exchanges & Refund Requests with atomic variant restock) Tj ET
-BT /F1 9.5 Tf 48 675.5 Td (  Evidence: server/routes/returnsRoutes.ts, return_requests table, CustomerProfileHub.tsx) Tj ET
-BT /F1 9.5 Tf 48 661.8 Td (  submission form, and OrdersInboxModule.tsx review queue with StockMovement logging.) Tj ET
-BT /F1 9.5 Tf 48 648.1 Td (* [Fully implemented and verified] \(Merchant & Staff Workspace | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 634.4 Td (* Orders & Receipt Review, Walk-In POS + Offline Queue, Void Sale, Stock Ledger, Transfers,) Tj ET
-BT /F1 9.5 Tf 48 620.7 Td (* Suppliers, POs & Marketing) Tj ET
-BT /F1 9.5 Tf 48 607.0 Td (  Evidence: Lazy-split StaffConsole.tsx \(34.39 kB shell + 8 async tab chunks\),) Tj ET
-BT /F1 9.5 Tf 48 593.3 Td (  OrdersInboxModule.tsx, InventoryUploadModule.tsx, EditProductModal.tsx,) Tj ET
-BT /F1 9.5 Tf 48 579.6 Td (  posAndCatalogExtrasRoutes.ts, v25AdminIntelligenceRoutes.ts.) Tj ET
-BT /F1 9.5 Tf 48 565.9 Td (* [Fully implemented and verified] \(Merchant & Staff Workspace | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 552.2 Td (* Server-enforced Granular Permission Matrix \(StaffPermissionMatrix\) & mandatory first-login) Tj ET
-BT /F1 9.5 Tf 48 538.5 Td (* temp PIN rotation) Tj ET
-BT /F1 9.5 Tf 48 524.8 Td (  Evidence: requireStaffPermission / requireAnyStaffPermission enforced across catalog, POS,) Tj ET
-BT /F1 9.5 Tf 48 511.1 Td (  orders, returns, and v25AdminIntelligenceRoutes; mustChangePin 403 guard active.) Tj ET
-BT /F1 9.5 Tf 48 497.4 Td (* [Fully implemented and verified] \(Backend, AI & Integrations | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 483.7 Td (* Content-addressed media upload \(R2 / Supabase Storage S3\) & single-item product upsert) Tj ET
-BT /F1 9.5 Tf 48 470.0 Td (  Evidence: serverMedia.ts \(auto S3 endpoint derivation, S3-vs-JWT isolation, HTTP 502 JSON) Tj ET
-BT /F1 9.5 Tf 48 456.3 Td (  error mapping, 5 MB cap + magic-byte checks\), POST /api/admin/products/upsert,) Tj ET
-BT /F1 9.5 Tf 48 442.6 Td (  r2MediaConfigured=true.) Tj ET
-BT /F1 9.5 Tf 48 428.9 Td (* [Fully implemented and verified] \(Security, Testing & DevOps | Web + Expo + Backend\) -) Tj ET
-BT /F1 9.5 Tf 48 415.2 Td (* AES-256-GCM Encrypted SQLite Backup & Restore Engine \(all 35 tables\) +) Tj ET
-BT /F1 9.5 Tf 48 401.5 Td (* Startup/Daily/Change Cloud Sync) Tj ET
-BT /F1 9.5 Tf 48 387.8 Td (  Evidence: serverBackup.ts + serverSupabaseBackup.ts + server.ts \(server-startup,) Tj ET
-BT /F1 9.5 Tf 48 374.1 Td (  scheduled-daily-backup, and debounced data-change encrypted snapshots\), 10/10 specs) Tj ET
-BT /F1 9.5 Tf 48 360.4 Td (  passing in tests/backup.test.ts.) Tj ET
-BT /F1 9.5 Tf 48 346.7 Td (* [Fully implemented and verified] \(Owner Admin Control | Web + Expo + Backend\) - Owner-only) Tj ET
-BT /F1 9.5 Tf 48 333.0 Td (* Project Audit & Upgrade Center with bilingual EN/AM UI and Markdown / PDF v2.5.0 exports) Tj ET
-BT /F1 9.5 Tf 48 319.3 Td (  Evidence: shared/belikaAuditReport.ts, /api/admin/audit-report*,) Tj ET
-BT /F1 9.5 Tf 48 305.6 Td (  ProjectAuditCenterModule.tsx \(39.09 kB lazy chunk\), one-time export tickets.) Tj ET
-BT /F1 9.5 Tf 48 291.9 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Backend\) - Installable PWA) Tj ET
-BT /F1 9.5 Tf 48 278.2 Td (* \(Workbox + Manifest\) & SEO / Social Sharing Cards) Tj ET
-BT /F1 9.5 Tf 48 264.5 Td (  Evidence: vite.config.ts configures manifest.webmanifest + ultra-lean Workbox caching \(34) Tj ET
-BT /F1 9.5 Tf 48 250.8 Td (  entries / 1,790.47 KiB; admin chunks excluded\), canonical URL, 1200x630 og:image, JSON-LD,) Tj ET
-BT /F1 9.5 Tf 48 237.1 Td (  robots.txt & sitemap.xml.) Tj ET
-BT /F2 13.0 Tf 48 207.2 Td (4. Missing Features & Gap Analysis) Tj ET
-BT /F2 10.0 Tf 48 187.0 Td ([Low] [RESOLVED 2026-12-14] Unreferenced screenshots deleted, payment logos) Tj ET
-BT /F2 10.0 Tf 48 169.8 Td (converted to WebP, and StaffConsole lazy-split \(0 chunk warnings\) \(Performance &) Tj ET
-BT /F2 10.0 Tf 48 152.6 Td (Ethiopian Mobile Data\)) Tj ET
-BT /F1 9.5 Tf 48 138.4 Td (  State: Verified via vite build \(872ms\): public/ debug screenshots removed, all 6 payment) Tj ET
-BT /F1 9.5 Tf 48 124.7 Td (  logos converted to WebP \(96.1 KB total\), StaffConsole split into 34.39 kB shell + 8 lazy) Tj ET
-BT /F1 9.5 Tf 48 111.0 Td (  admin chunks excluded from Workbox precache \(34 entries / 1,790.47 KiB; dist/ 7.37 MB\),) Tj ET
-BT /F1 9.5 Tf 48 97.3 Td (  with 0 chunks >500 KB.) Tj ET
-BT /F1 9.5 Tf 48 83.6 Td (  Impact: First-visit PWA precache weight dropped 38.5% compared to the 2026-12-13 baseline.) Tj ET
-BT /F1 9.5 Tf 48 69.9 Td (  Fix: No action needed - verified green in npm run build and npm test.) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 4 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (  Evidence: server.ts auth routes; async scrypt hashes, 5-failure lockout, SQLite-backed) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  rate limits, CSRF guard covered in tests/api.test.ts.) Tj ET
+BT /F1 9.5 Tf 48 716.6 Td (* [Partially implemented] \(Customer Account & Profile | Web + Expo + Backend\) - Customer) Tj ET
+BT /F1 9.5 Tf 48 702.9 Td (* Profile Hub \(self-edit, avatar upload, password, addresses, wishlist sync & share,) Tj ET
+BT /F1 9.5 Tf 48 689.2 Td (* rewards, timeline, returns\)) Tj ET
+BT /F1 9.5 Tf 48 675.5 Td (  Evidence: CustomerProfileHub.tsx \(3,796 LOC; 148.67 kB lazy chunk\), backend endpoints) Tj ET
+BT /F1 9.5 Tf 48 661.8 Td (  passing in tests/api.test.ts.) Tj ET
+BT /F1 9.5 Tf 48 648.1 Td (  Gap: Backend routes are tested, but frontend React component lacks automated unit or E2E) Tj ET
+BT /F1 9.5 Tf 48 634.4 Td (  UI verification.) Tj ET
+BT /F1 9.5 Tf 48 620.7 Td (* [Partially implemented] \(Checkout & Payments | Web + Expo + Backend\) - 2-step Checkout) Tj ET
+BT /F1 9.5 Tf 48 607.0 Td (* with Ethiopian payment rails \(Telebirr, CBE, Chapa, Awash, BoA, Dashen, COD\), branch) Tj ET
+BT /F1 9.5 Tf 48 593.3 Td (* delivery fees, 2-hour holds & PIN) Tj ET
+BT /F1 9.5 Tf 48 579.6 Td (  Evidence: CheckoutView.tsx \(2,072 LOC; 66.26 kB lazy chunk\), magic-byte receipt checks,) Tj ET
+BT /F1 9.5 Tf 48 565.9 Td (  cross-bank reference deduplication, and HMAC-SHA256 Chapa webhook tests passing.) Tj ET
+BT /F1 9.5 Tf 48 552.2 Td (  Gap: Live Chapa real-money checkout settlement and Checkout UI Playwright E2E flow remain) Tj ET
+BT /F1 9.5 Tf 48 538.5 Td (  unverified.) Tj ET
+BT /F1 9.5 Tf 48 524.8 Td (* [Fully implemented and verified] \(Customer Account & Profile | Web + Expo + Backend\) -) Tj ET
+BT /F1 9.5 Tf 48 511.1 Td (* Post-delivery Returns, Size Exchanges & Refund Requests with atomic variant restock) Tj ET
+BT /F1 9.5 Tf 48 497.4 Td (  Evidence: server/routes/returnsRoutes.ts, return_requests table, CustomerProfileHub.tsx,) Tj ET
+BT /F1 9.5 Tf 48 483.7 Td (  OrdersInboxModule.tsx; tested end-to-end in tests/api.test.ts.) Tj ET
+BT /F1 9.5 Tf 48 470.0 Td (* [Partially implemented] \(Merchant & Staff Workspace | Web + Expo + Backend\) - Orders &) Tj ET
+BT /F1 9.5 Tf 48 456.3 Td (* Receipt Review, Walk-In POS + Offline Queue, Void Sale, Stock Ledger, Transfers,) Tj ET
+BT /F1 9.5 Tf 48 442.6 Td (* Suppliers, POs & Marketing) Tj ET
+BT /F1 9.5 Tf 48 428.9 Td (  Evidence: Lazy-split StaffConsole.tsx \(34.39 kB shell + 8 async tab chunks\),) Tj ET
+BT /F1 9.5 Tf 48 415.2 Td (  InventoryUploadModule.tsx \(2,732 LOC\), OrdersInboxModule.tsx \(2,312 LOC\),) Tj ET
+BT /F1 9.5 Tf 48 401.5 Td (  posAndCatalogExtrasRoutes.ts.) Tj ET
+BT /F1 9.5 Tf 48 387.8 Td (  Gap: API routes pass Vitest specs, but interactive Admin Studio UI screens lack automated) Tj ET
+BT /F1 9.5 Tf 48 374.1 Td (  Playwright tests and active live DB has 0 staff accounts / 0 shop sales.) Tj ET
+BT /F1 9.5 Tf 48 360.4 Td (* [Fully implemented and verified] \(Merchant & Staff Workspace | Web + Expo + Backend\) -) Tj ET
+BT /F1 9.5 Tf 48 346.7 Td (* Server-enforced Granular Permission Matrix \(StaffPermissionMatrix\) & mandatory first-login) Tj ET
+BT /F1 9.5 Tf 48 333.0 Td (* temp PIN rotation) Tj ET
+BT /F1 9.5 Tf 48 319.3 Td (  Evidence: requireStaffPermission / requireAnyStaffPermission enforced across catalog, POS,) Tj ET
+BT /F1 9.5 Tf 48 305.6 Td (  orders, returns, and v25AdminIntelligenceRoutes; mustChangePin guard tested.) Tj ET
+BT /F1 9.5 Tf 48 291.9 Td (* [Fully implemented and verified] \(Backend, AI & Integrations | Web + Expo + Backend\) -) Tj ET
+BT /F1 9.5 Tf 48 278.2 Td (* Content-addressed media upload \(Supabase Storage REST belika-media + private) Tj ET
+BT /F1 9.5 Tf 48 264.5 Td (* belika-private\) & single-item product upsert) Tj ET
+BT /F1 9.5 Tf 48 250.8 Td (  Evidence: serverMedia.ts \(691 LOC\), POST /api/admin/products/upsert,) Tj ET
+BT /F1 9.5 Tf 48 237.1 Td (  supabaseMediaConfigured=true on /api/health, r2MediaConfigured=false.) Tj ET
+BT /F1 9.5 Tf 48 223.4 Td (* [Partially implemented] \(Security, Testing & DevOps | Web + Expo + Backend\) - AES-256-GCM) Tj ET
+BT /F1 9.5 Tf 48 209.7 Td (* Encrypted SQLite Backup & Restore Engine \(all 35 tables\) + Startup/Daily/Change Cloud Sync) Tj ET
+BT /F1 9.5 Tf 48 196.0 Td (  Evidence: serverBackup.ts \(1,940 LOC\) + serverSupabaseBackup.ts + 10/10 specs in) Tj ET
+BT /F1 9.5 Tf 48 182.3 Td (  tests/backup.test.ts + 8/8 in tests/supabaseBackup.test.ts.) Tj ET
+BT /F1 9.5 Tf 48 168.6 Td (  Gap: npm run check:secrets reports BELIKA_BACKUP_KEY MISSING locally; runtime cloud) Tj ET
+BT /F1 9.5 Tf 48 154.9 Td (  restore skips encryption backup until BELIKA_BACKUP_KEY is configured in production) Tj ET
+BT /F1 9.5 Tf 48 141.2 Td (  secrets.) Tj ET
+BT /F1 9.5 Tf 48 127.5 Td (* [Fully implemented and verified] \(Owner Admin Control | Web + Expo + Backend\) - Owner-only) Tj ET
+BT /F1 9.5 Tf 48 113.8 Td (* Project Audit & Upgrade Center with bilingual EN/AM UI and Markdown / PDF exports) Tj ET
+BT /F1 9.5 Tf 48 100.1 Td (  Evidence: shared/belikaAuditReport.ts, /api/admin/audit-report*,) Tj ET
+BT /F1 9.5 Tf 48 86.4 Td (  ProjectAuditCenterModule.tsx \(39.13 kB lazy chunk\), verified in tests/api.test.ts.) Tj ET
+BT /F1 9.5 Tf 48 72.7 Td (* [Fully implemented and verified] \(Customer Storefront | Web + Backend\) - Installable PWA) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 4 of 12) Tj ET
 endstream
 endobj
 13 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>
 endobj
 14 0 obj
-<< /Length 4697 >>
+<< /Length 5242 >>
 stream
-BT /F2 10.0 Tf 48 741.0 Td ([Low] [RESOLVED 2026-12-14] 360px Mobile Storefront & Admin Studio polish +) Tj ET
-BT /F2 10.0 Tf 48 723.8 Td (Playwright E2E suite verified \(UI/UX & Automated Browser Verification\)) Tj ET
-BT /F1 9.5 Tf 48 709.6 Td (  State: Updated 14 frontend modules for 360px fit, 40-44px mobile touch targets, clean tab) Tj ET
-BT /F1 9.5 Tf 48 695.9 Td (  naming, zero button duplication, and non-clipping payment Copy buttons. All 3/3 Playwright) Tj ET
-BT /F1 9.5 Tf 48 682.2 Td (  tests in e2e/mobile-smoke.spec.ts and full 360x800/1280x800 checks pass with zero) Tj ET
-BT /F1 9.5 Tf 48 668.5 Td (  overflow.) Tj ET
-BT /F1 9.5 Tf 48 654.8 Td (  Impact: Eliminates horizontal scrolling, squeezed inputs, and clipped buttons on compact) Tj ET
-BT /F1 9.5 Tf 48 641.1 Td (  Android viewports.) Tj ET
-BT /F1 9.5 Tf 48 627.4 Td (  Fix: Keep npm run test:e2e green inside .github/workflows/ci.yml on every commit.) Tj ET
-BT /F2 10.0 Tf 48 610.7 Td ([Low] [OPTIONAL POST-LAUNCH] Unauthenticated Guest Checkout, external +251 SMS) Tj ET
-BT /F2 10.0 Tf 48 593.5 Td (gateway, and native APNs/FCM push \(Optional Post-Launch Growth Roadmap\)) Tj ET
-BT /F1 9.5 Tf 48 579.3 Td (  State: Launch-ready sign-in supports Email OTP, Telegram OTP \(@Belikastore_bot\),) Tj ET
-BT /F1 9.5 Tf 48 565.6 Td (  +251/09/07 Ethiopian phone login, and high-entropy guest order tracking. Optional) Tj ET
-BT /F1 9.5 Tf 48 551.9 Td (  unauthenticated guest order creation and native APNs/FCM push \(dropped intentionally from) Tj ET
-BT /F1 9.5 Tf 48 538.2 Td (  Expo Go SDK 58 shell for stability\) remain future post-launch enhancements.) Tj ET
-BT /F1 9.5 Tf 48 524.5 Td (  Impact: Zero impact on public launch readiness; all core checkout, tracking, and mobile) Tj ET
-BT /F1 9.5 Tf 48 510.8 Td (  notification flows work today.) Tj ET
-BT /F1 9.5 Tf 48 497.1 Td (  Fix: Add external Ethiopian SMS provider or EAS dev-build native push only if post-launch) Tj ET
-BT /F1 9.5 Tf 48 483.4 Td (  metrics warrant them.) Tj ET
-BT /F2 13.0 Tf 48 453.5 Td (5. Customer Profile Specification) Tj ET
-BT /F1 9.5 Tf 48 436.3 Td (All Release 1 and Release 2 customer account capabilities are shipped, wired, and verified) Tj ET
-BT /F1 9.5 Tf 48 422.6 Td (across Web and Expo WebView: self-edit profile, raster avatar upload, password change,) Tj ET
-BT /F1 9.5 Tf 48 408.9 Td (SQLite multi-address book, isolated order history with visual OrderTimelineWidget,) Tj ET
-BT /F1 9.5 Tf 48 395.2 Td (cross-device wishlist sync + tokenized Share Link modal \(?wishlist=token\), Belika Rewards) Tj ET
-BT /F1 9.5 Tf 48 381.5 Td (points & referral tab, persisted EN/AM & alert preferences, active session revocation, and) Tj ET
-BT /F1 9.5 Tf 48 367.8 Td (post-delivery returns/exchanges with photo proof.) Tj ET
-BT /F2 10.0 Tf 48 351.1 Td (Self-service profile edit \(name, username, phone, email, raster avatar\) & password) Tj ET
-BT /F2 10.0 Tf 48 333.9 Td (update [Release 1 \(Immediate\)]) Tj ET
-BT /F1 9.5 Tf 48 319.7 Td (  Status: Fully implemented and verified | Value: High | Cost: Low) Tj ET
-BT /F1 9.5 Tf 48 306.0 Td (  Live on Web and Expo WebView inside CustomerProfileHub.tsx and ProfileSettingsModule.tsx.) Tj ET
-BT /F2 10.0 Tf 48 289.3 Td (Saved Multi-Address Book \(Home/Office, sub-city, landmark, GPS lat/lng\) [Release 1) Tj ET
-BT /F2 10.0 Tf 48 272.1 Td (\(Immediate\)]) Tj ET
-BT /F1 9.5 Tf 48 257.9 Td (  Status: Fully implemented and verified | Value: High | Cost: Medium) Tj ET
-BT /F1 9.5 Tf 48 244.2 Td (  Synced in SQLite with default address selection pre-filling Checkout.) Tj ET
-BT /F2 10.0 Tf 48 227.5 Td (Strict Order History Isolation + Visual Timeline + 4-Digit Delivery PIN [Release 1) Tj ET
-BT /F2 10.0 Tf 48 210.3 Td (\(Immediate\)]) Tj ET
-BT /F1 9.5 Tf 48 196.1 Td (  Status: Fully implemented and verified | Value: High | Cost: Low) Tj ET
-BT /F1 9.5 Tf 48 182.4 Td (  Shows only the signed-in shopper's orders with expandable OrderTimelineWidget,) Tj ET
-BT /F1 9.5 Tf 48 168.7 Td (  pre-dispatch cancel, and delivery confirmation PIN.) Tj ET
-BT /F2 10.0 Tf 48 152.0 Td (Wishlist Cross-Device Sync & Persisted Language/Alert Preferences [Release 1) Tj ET
-BT /F2 10.0 Tf 48 134.8 Td (\(Immediate\)]) Tj ET
-BT /F1 9.5 Tf 48 120.6 Td (  Status: Fully implemented and verified | Value: Medium | Cost: Low) Tj ET
-BT /F1 9.5 Tf 48 106.9 Td (  Merges wishlists and persists EN/AM language & notification opt-ins across browser and) Tj ET
-BT /F1 9.5 Tf 48 93.2 Td (  Expo WebView sessions.) Tj ET
-BT /F2 10.0 Tf 48 76.5 Td (Post-Delivery Returns, Size Exchange & Refund Request Flow [Release 2 \(Next\)]) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 5 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (* \(Workbox + Manifest\) & SEO / Social Sharing Cards) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  Evidence: vite.config.ts manifest.webmanifest + Workbox precache restored to 34 entries /) Tj ET
+BT /F1 9.5 Tf 48 716.6 Td (  1,825.32 KiB \(dist/ 7.47 MB; **/assets/aistudio/** excluded\), canonical URL, og:image,) Tj ET
+BT /F1 9.5 Tf 48 702.9 Td (  JSON-LD, robots.txt & sitemap.xml.) Tj ET
+BT /F2 13.0 Tf 48 673.0 Td (4. Missing Features & Gap Analysis) Tj ET
+BT /F2 10.0 Tf 48 652.8 Td ([Low] [RESOLVED 2026-12-19] Debug screenshots removed; Vitest back at 124/124 and) Tj ET
+BT /F2 10.0 Tf 48 635.6 Td (Workbox precache halved to 1,825.32 KiB \(CI / Testing & Ethiopian Mobile Data\)) Tj ET
+BT /F1 9.5 Tf 48 621.4 Td (  State: Deleted the 8 PNG files \(~1.97 MB\) in public/assets/aistudio/ and added) Tj ET
+BT /F1 9.5 Tf 48 607.7 Td (  **/assets/aistudio/** to vite.config.ts globIgnores. npm test now passes 124/124 across) Tj ET
+BT /F1 9.5 Tf 48 594.0 Td (  all 8 suites and npm run build outputs Workbox precache 34 entries / 1,825.32 KiB \(dist/) Tj ET
+BT /F1 9.5 Tf 48 580.3 Td (  7.47 MB\).) Tj ET
+BT /F1 9.5 Tf 48 566.6 Td (  Impact: Restored green CI tests and cut first-visit Ethiopian 3G/4G PWA precache weight by) Tj ET
+BT /F1 9.5 Tf 48 552.9 Td (  ~52%.) Tj ET
+BT /F1 9.5 Tf 48 539.2 Td (  Fix: No action needed - verified green after cleanup.) Tj ET
+BT /F2 10.0 Tf 48 522.5 Td ([High] Belika Man and Belika Kids departments have 0 live non-sample products) Tj ET
+BT /F2 10.0 Tf 48 505.3 Td (\(Storefront & Merchandising Readiness\)) Tj ET
+BT /F1 9.5 Tf 48 491.1 Td (  State: In .belika_store.sqlite, 23 of 26 seeded/existing items are marked isSample: true) Tj ET
+BT /F1 9.5 Tf 48 477.4 Td (  and hidden by hideDemoProducts: true, leaving only 3 live products-all in Belika Women) Tj ET
+BT /F1 9.5 Tf 48 463.7 Td (  \(Men: 0 live, Kids: 0 live, 0 active discounts, 0 recorded orders, 0 staff accounts\).) Tj ET
+BT /F1 9.5 Tf 48 450.0 Td (  Impact: Shoppers tapping Belika Man or Belika Kids see an empty "Dropping Soon" screen,) Tj ET
+BT /F1 9.5 Tf 48 436.3 Td (  and seasonal offer sections remain hidden across the store.) Tj ET
+BT /F1 9.5 Tf 48 422.6 Td (  Fix: Upload and approve real photography and stock matrices for Belika Man and Belika Kids) Tj ET
+BT /F1 9.5 Tf 48 408.9 Td (  items \(plus at least 1-2 promotional items if Seasonal Offers should appear\) before public) Tj ET
+BT /F1 9.5 Tf 48 395.2 Td (  marketing launch.) Tj ET
+BT /F2 10.0 Tf 48 378.5 Td ([High] BELIKA_BACKUP_KEY missing in local secret check; live Chapa & physical) Tj ET
+BT /F2 10.0 Tf 48 361.3 Td (Android APK unverified \(Security & Production Operations\)) Tj ET
+BT /F1 9.5 Tf 48 347.1 Td (  State: npm run check:secrets shows BELIKA_BACKUP_KEY MISSING \(14/16 secrets absent from) Tj ET
+BT /F1 9.5 Tf 48 333.4 Td (  local CLI shell / .env, though /api/health reports container-injected AI, Maps, Email,) Tj ET
+BT /F1 9.5 Tf 48 319.7 Td (  Telegram, Chapa, and Supabase media active\). Physical Android EAS APK compilation and real) Tj ET
+BT /F1 9.5 Tf 48 306.0 Td (  ETB Chapa settlement have not been executed here.) Tj ET
+BT /F1 9.5 Tf 48 292.3 Td (  Impact: Cold-start encrypted SQLite restore and automated AES-256-GCM database backups) Tj ET
+BT /F1 9.5 Tf 48 278.6 Td (  skip if BELIKA_BACKUP_KEY is omitted in Cloud Run production secrets.) Tj ET
+BT /F1 9.5 Tf 48 264.9 Td (  Fix: Set BELIKA_BACKUP_KEY \(64-char hex\) and verify /api/admin/backups returns) Tj ET
+BT /F1 9.5 Tf 48 251.2 Td (  keyConfigured: true on production Cloud Run, test one real small Chapa payment + webhook) Tj ET
+BT /F1 9.5 Tf 48 237.5 Td (  callback, and smoke-test the preview APK on an Android phone.) Tj ET
+BT /F2 10.0 Tf 48 220.8 Td ([Medium] Large monolithic source files, 0 React component unit tests, and Playwright) Tj ET
+BT /F2 10.0 Tf 48 203.6 Td (Chromium path brittleness \(Architecture & Automated QA\)) Tj ET
+BT /F1 9.5 Tf 48 189.4 Td (  State: Core modules exceed maintainable bounds: src/App.tsx \(6,909 LOC\), server.ts \(6,159) Tj ET
+BT /F1 9.5 Tf 48 175.7 Td (  LOC\), serverDb.ts \(5,379 LOC\), CustomerProfileHub.tsx \(3,796 LOC\), StoreSettingsModule.tsx) Tj ET
+BT /F1 9.5 Tf 48 162.0 Td (  \(3,244 LOC\), InventoryUploadModule.tsx \(2,732 LOC\), OrdersInboxModule.tsx \(2,312 LOC\),) Tj ET
+BT /F1 9.5 Tf 48 148.3 Td (  ProductDetailModal.tsx \(2,290 LOC\), and CheckoutView.tsx \(2,072 LOC\). All 8 Vitest files) Tj ET
+BT /F1 9.5 Tf 48 134.6 Td (  cover backend/domain logic with 0 React component unit tests, and Playwright E2E covers) Tj ET
+BT /F1 9.5 Tf 48 120.9 Td (  only 3 read-only storefront smoke checks \(requiring PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) Tj ET
+BT /F1 9.5 Tf 48 107.2 Td (  locally\). Nested stale app/applet/ duplicate folder has been removed.) Tj ET
+BT /F1 9.5 Tf 48 93.5 Td (  Impact: Higher regression risk during future UI or server edits; checkout, returns, and) Tj ET
+BT /F1 9.5 Tf 48 79.8 Td (  Admin Studio regressions are not caught automatically before merge.) Tj ET
+BT /F1 9.5 Tf 48 66.1 Td (  Fix: Post-launch: gradually extract catalog/bag/checkout hooks from App.tsx, split) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 5 of 12) Tj ET
 endstream
 endobj
 15 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 16 0 R >>
 endobj
 16 0 obj
-<< /Length 4652 >>
+<< /Length 4568 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Status: Fully implemented and verified | Value: High | Cost: Medium) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (  Live: customers submit return/exchange requests with photo proof on delivered orders;) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (  staff approve/restock atomically.) Tj ET
-BT /F2 10.0 Tf 48 699.9 Td (Active Sessions Viewer & "Sign Out Other Devices" [Release 2 \(Next\)]) Tj ET
-BT /F1 9.5 Tf 48 685.7 Td (  Status: Fully implemented and verified | Value: Medium | Cost: Low) Tj ET
-BT /F1 9.5 Tf 48 672.0 Td (  Live with opaque session IDs \(no leaked token hashes\) and remote sign-out.) Tj ET
-BT /F2 10.0 Tf 48 655.3 Td (Loyalty Points & Shareable Wishlist Links [Release 2 \(Next\)]) Tj ET
-BT /F1 9.5 Tf 48 641.1 Td (  Status: Fully implemented and verified | Value: Medium | Cost: Low) Tj ET
-BT /F1 9.5 Tf 48 627.4 Td (  Live inside CustomerProfileHub Rewards tab, Wishlist Share Link action, and) Tj ET
-BT /F1 9.5 Tf 48 613.7 Td (  ?wishlist=<token> modal.) Tj ET
-BT /F2 13.0 Tf 48 583.8 Td (6. Independently Discovered Additional Features) Tj ET
-BT /F2 10.0 Tf 48 563.6 Td ([DONE] Payment WebP Optimization, Screenshot Cleanup & Workbox Precache Trim) Tj ET
-BT /F2 10.0 Tf 48 546.4 Td (\(-38.5%\) [Essential | Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 532.2 Td (  Problem: Deleted unused screenshots in public/ and compressed all 6 payment logos to WebP) Tj ET
-BT /F1 9.5 Tf 48 518.5 Td (  \(96.1 KB total vs 797 KB\), cutting Workbox precache from 2,911 KiB \(43 entries\) to) Tj ET
-BT /F1 9.5 Tf 48 504.8 Td (  1,790.47 KiB \(34 entries\).) Tj ET
-BT /F1 9.5 Tf 48 491.1 Td (  Why Needed: Faster first-load PWA installation and minimal mobile data usage across) Tj ET
-BT /F1 9.5 Tf 48 477.4 Td (  Ethiopian 3G/4G networks.) Tj ET
-BT /F1 9.5 Tf 48 463.7 Td (  Dependencies: vite.config.ts + src/assets/payments/*.webp \(Verified complete\).) Tj ET
-BT /F2 10.0 Tf 48 447.0 Td ([DONE] Automated Startup, Daily & Change-Driven Encrypted SQLite Cloud Backups) Tj ET
-BT /F2 10.0 Tf 48 429.8 Td ([Essential | Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 415.6 Td (  Problem: server.ts triggers AES-256-GCM snapshots on startup, on a daily timer) Tj ET
-BT /F1 9.5 Tf 48 401.9 Td (  \(scheduled-daily-backup\), and after catalog/store state mutations while keeping) Tj ET
-BT /F1 9.5 Tf 48 388.2 Td (  BELIKA_BACKUP_KEY off-cloud.) Tj ET
-BT /F1 9.5 Tf 48 374.5 Td (  Why Needed: Protects orders, customer addresses, and financial ledgers automatically) Tj ET
-BT /F1 9.5 Tf 48 360.8 Td (  across container restarts.) Tj ET
-BT /F1 9.5 Tf 48 347.1 Td (  Dependencies: serverBackup.ts + serverSupabaseBackup.ts + BELIKA_BACKUP_KEY secret.) Tj ET
-BT /F2 10.0 Tf 48 330.4 Td ([DONE] Lazy Sub-Tab Splitting for StaffConsole \(658 kB -> 34.39 kB; 0 Vite Warnings\)) Tj ET
-BT /F2 10.0 Tf 48 313.2 Td ([Recommended | Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 299.0 Td (  Problem: Converted all 8 Admin Studio modules in StaffConsole.tsx to React.lazy\(\) +) Tj ET
-BT /F1 9.5 Tf 48 285.3 Td (  Suspense and excluded admin chunks from shopper Workbox precache.) Tj ET
-BT /F1 9.5 Tf 48 271.6 Td (  Why Needed: Shoppers never download admin bundles, and staff download only the active) Tj ET
-BT /F1 9.5 Tf 48 257.9 Td (  Admin Studio tab.) Tj ET
-BT /F1 9.5 Tf 48 244.2 Td (  Dependencies: src/components/StaffConsole.tsx + vite.config.ts \(Verified complete\).) Tj ET
-BT /F2 10.0 Tf 48 227.5 Td ([DONE] Automated 360px Mobile Browser E2E Suite \(Playwright + CI\) [Recommended |) Tj ET
-BT /F2 10.0 Tf 48 210.3 Td (Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 196.1 Td (  Problem: e2e/mobile-smoke.spec.ts + playwright.config.ts verify Storefront, PDP, and) Tj ET
-BT /F1 9.5 Tf 48 182.4 Td (  Amharic layout wrapping at 360x800 in .github/workflows/ci.yml.) Tj ET
-BT /F1 9.5 Tf 48 168.7 Td (  Why Needed: Prevents mobile overflow regressions before every merge and deploy.) Tj ET
-BT /F1 9.5 Tf 48 155.0 Td (  Dependencies: e2e/mobile-smoke.spec.ts + playwright.config.ts \(3/3 passing\).) Tj ET
-BT /F2 10.0 Tf 48 138.3 Td ([OPTIONAL] External +251 SMS Gateway & Unauthenticated Guest Order Creation) Tj ET
-BT /F2 10.0 Tf 48 121.1 Td ([Optional | Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 106.9 Td (  Problem: Complements existing +251/09/07 phone login, Email/Telegram OTP, and guest order) Tj ET
-BT /F1 9.5 Tf 48 93.2 Td (  tracking with external SMS OTP delivery.) Tj ET
-BT /F1 9.5 Tf 48 79.5 Td (  Why Needed: Optional post-launch conversion boost once a paid local SMS aggregator \(e.g.) Tj ET
-BT /F1 9.5 Tf 48 65.8 Td (  AfroMessage / GeeZ SMS\) is provisioned.) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 6 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (  serverDb.ts repositories, and add Playwright E2E specs for cart/checkout/auth/Admin) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  upload.) Tj ET
+BT /F2 10.0 Tf 48 713.6 Td ([Low] [OPTIONAL POST-LAUNCH] Unauthenticated Guest Checkout, external +251 SMS) Tj ET
+BT /F2 10.0 Tf 48 696.4 Td (gateway, and native APNs/FCM push \(Optional Post-Launch Growth Roadmap\)) Tj ET
+BT /F1 9.5 Tf 48 682.2 Td (  State: Sign-in supports Email/Telegram OTP and +251/09/07 phone login, plus guest order) Tj ET
+BT /F1 9.5 Tf 48 668.5 Td (  tracking via high-entropy tokens. Unauthenticated guest order creation, external SMS OTP) Tj ET
+BT /F1 9.5 Tf 48 654.8 Td (  \(AfroMessage/GeeZ SMS\), and native EAS push notifications remain post-launch enhancements.) Tj ET
+BT /F1 9.5 Tf 48 641.1 Td (  Impact: Low impact on soft launch, though guest checkout friction may reduce first-time) Tj ET
+BT /F1 9.5 Tf 48 627.4 Td (  mobile conversion once traffic scales.) Tj ET
+BT /F1 9.5 Tf 48 613.7 Td (  Fix: Evaluate guest checkout and paid SMS OTP post-launch based on funnel drop-off) Tj ET
+BT /F1 9.5 Tf 48 600.0 Td (  analytics.) Tj ET
+BT /F2 13.0 Tf 48 570.1 Td (5. Customer Profile Specification) Tj ET
+BT /F1 9.5 Tf 48 552.9 Td (Release 1 & Release 2 customer account features are implemented across) Tj ET
+BT /F1 9.5 Tf 48 539.2 Td (CustomerProfileHub.tsx \(3,796 LOC\) and backend routes \(self-edit profile, raster avatar) Tj ET
+BT /F1 9.5 Tf 48 525.5 Td (upload, password change, SQLite multi-address book, OrderTimelineWidget, returns/exchanges,) Tj ET
+BT /F1 9.5 Tf 48 511.8 Td (wishlist cross-device sync + share link, Rewards, and active session revocation\). Backend) Tj ET
+BT /F1 9.5 Tf 48 498.1 Td (API contracts are covered by Vitest, while interactive React profile UI flows remain) Tj ET
+BT /F1 9.5 Tf 48 484.4 Td (unverified by automated DOM/E2E tests.) Tj ET
+BT /F2 10.0 Tf 48 467.7 Td (Self-service profile edit \(name, username, phone, email, raster avatar\) & password) Tj ET
+BT /F2 10.0 Tf 48 450.5 Td (update [Release 1 \(Immediate\)]) Tj ET
+BT /F1 9.5 Tf 48 436.3 Td (  Status: Partially implemented | Value: High | Cost: Low) Tj ET
+BT /F1 9.5 Tf 48 422.6 Td (  Implemented inside CustomerProfileHub.tsx and ProfileSettingsModule.tsx with server) Tj ET
+BT /F1 9.5 Tf 48 408.9 Td (  validation.) Tj ET
+BT /F2 10.0 Tf 48 392.2 Td (Saved Multi-Address Book \(Home/Office, sub-city, landmark, GPS lat/lng\) [Release 1) Tj ET
+BT /F2 10.0 Tf 48 375.0 Td (\(Immediate\)]) Tj ET
+BT /F1 9.5 Tf 48 360.8 Td (  Status: Fully implemented and verified | Value: High | Cost: Medium) Tj ET
+BT /F1 9.5 Tf 48 347.1 Td (  Synced in SQLite with default address selection pre-filling Checkout; backend ownership) Tj ET
+BT /F1 9.5 Tf 48 333.4 Td (  isolation verified in tests/api.test.ts.) Tj ET
+BT /F2 10.0 Tf 48 316.7 Td (Strict Order History Isolation + Visual Timeline + 4-Digit Delivery PIN [Release 1) Tj ET
+BT /F2 10.0 Tf 48 299.5 Td (\(Immediate\)]) Tj ET
+BT /F1 9.5 Tf 48 285.3 Td (  Status: Fully implemented and verified | Value: High | Cost: Low) Tj ET
+BT /F1 9.5 Tf 48 271.6 Td (  Shows only the signed-in shopper's orders with expandable OrderTimelineWidget,) Tj ET
+BT /F1 9.5 Tf 48 257.9 Td (  pre-dispatch cancel, and delivery confirmation PIN.) Tj ET
+BT /F2 10.0 Tf 48 241.2 Td (Wishlist Cross-Device Sync & Persisted Language/Alert Preferences [Release 1) Tj ET
+BT /F2 10.0 Tf 48 224.0 Td (\(Immediate\)]) Tj ET
+BT /F1 9.5 Tf 48 209.8 Td (  Status: Fully implemented and verified | Value: Medium | Cost: Low) Tj ET
+BT /F1 9.5 Tf 48 196.1 Td (  Merges wishlists and persists EN/AM language & preferences across sessions; verified by) Tj ET
+BT /F1 9.5 Tf 48 182.4 Td (  Vitest API tests.) Tj ET
+BT /F2 10.0 Tf 48 165.7 Td (Post-Delivery Returns, Size Exchange & Refund Request Flow [Release 2 \(Next\)]) Tj ET
+BT /F1 9.5 Tf 48 151.5 Td (  Status: Fully implemented and verified | Value: High | Cost: Medium) Tj ET
+BT /F1 9.5 Tf 48 137.8 Td (  Customers submit return/exchange requests with photo proof on delivered orders; staff) Tj ET
+BT /F1 9.5 Tf 48 124.1 Td (  approve/restock atomically \(tested in tests/api.test.ts\).) Tj ET
+BT /F2 10.0 Tf 48 107.4 Td (Active Sessions Viewer & "Sign Out Other Devices" [Release 2 \(Next\)]) Tj ET
+BT /F1 9.5 Tf 48 93.2 Td (  Status: Fully implemented and verified | Value: Medium | Cost: Low) Tj ET
+BT /F1 9.5 Tf 48 79.5 Td (  Opaque session listing and remote session revocation verified in tests/api.test.ts.) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 6 of 12) Tj ET
 endstream
 endobj
 17 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 18 0 R >>
 endobj
 18 0 obj
-<< /Length 4665 >>
+<< /Length 4740 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Dependencies: SMS gateway API credentials.) Tj ET
-BT /F2 13.0 Tf 48 714.1 Td (7. Web vs Expo Comparison & Architecture) Tj ET
-BT /F1 9.5 Tf 48 696.9 Td (Unified WebView architecture verified at 100/100 parity: Web \(React 19 + Vite 8 PWA\) and) Tj ET
-BT /F1 9.5 Tf 48 683.2 Td (Expo SDK 58 \(expo/App.tsx: 954 LOC WebView shell\) share 100% of storefront UI, Rewards,) Tj ET
-BT /F1 9.5 Tf 48 669.5 Td (Shared Wishlist, Checkout, Profile, and Admin Studio screens automatically with zero UI) Tj ET
-BT /F1 9.5 Tf 48 655.8 Td (drift.) Tj ET
-BT /F1 9.5 Tf 48 642.1 Td (Shared Logic: Single UI + domain codebase \(src/ + shared/belikaDomain.ts + server/\) serves) Tj ET
-BT /F1 9.5 Tf 48 628.4 Td (Chrome Web, installable PWA, Expo Go, and EAS Android APK builds simultaneously.) Tj ET
-BT /F1 9.5 Tf 48 614.7 Td (Recommendation: Maintain the unified WebView shell permanently with EXPO_PUBLIC_WEB_URL) Tj ET
-BT /F1 9.5 Tf 48 601.0 Td (pointing to the live HTTPS domain and run npm run verify:expo before each EAS Android build.) Tj ET
-BT /F2 10.0 Tf 48 584.3 Td (Code Structure & Bundle Footprint \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 570.1 Td (  Web: React 19 + Vite 8 + Tailwind v4 SPA/PWA \(dist/ 7.37 MB; Workbox 34 entries / 1,790.47) Tj ET
-BT /F1 9.5 Tf 48 556.4 Td (  KiB; 0 chunk warnings\).) Tj ET
-BT /F1 9.5 Tf 48 542.7 Td (  Expo: Lean 954 LOC WebView shell \(expo/App.tsx\) + 4 Belika logo assets; 15/15 verify:expo) Tj ET
-BT /F1 9.5 Tf 48 529.0 Td (  checks passing \(0 warnings\).) Tj ET
-BT /F1 9.5 Tf 48 515.3 Td (  Action: Keep UI updates in src/ so Web, PWA, and Expo stay synchronized automatically.) Tj ET
-BT /F2 10.0 Tf 48 498.6 Td (Storefront, Rewards, Shared Wishlist & Checkout \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 484.4 Td (  Web: Full responsive 360px/desktop boutique layout, DiscoveryRailSection,) Tj ET
-BT /F1 9.5 Tf 48 470.7 Td (  CustomerLoyaltyPanel, SharedWishlistModal, and 96.1 KB WebP payment badges.) Tj ET
-BT /F1 9.5 Tf 48 457.0 Td (  Expo: Identical pixel-for-pixel rendering inside react-native-webview.) Tj ET
-BT /F1 9.5 Tf 48 443.3 Td (  Action: Verified zero overflow at 360x800.) Tj ET
-BT /F2 10.0 Tf 48 426.6 Td (Expo Go Stability \(Android SDK 58\) \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 412.4 Td (  Web: N/A \(Chrome / Safari / PWA\).) Tj ET
-BT /F1 9.5 Tf 48 398.7 Td (  Expo: Dropped expo-notifications and unused native modules - ExpoTopicSubscriptionModule) Tj ET
-BT /F1 9.5 Tf 48 385.0 Td (  crash permanently eliminated.) Tj ET
-BT /F1 9.5 Tf 48 371.3 Td (  Action: Verified via npm run verify:expo \(0 warnings\).) Tj ET
-BT /F2 10.0 Tf 48 354.6 Td (Live URL & Error Recovery \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 340.4 Td (  Web: Direct HTTPS origin + bilingual EN/AM OfflineIndicator.) Tj ET
-BT /F1 9.5 Tf 48 326.7 Td (  Expo: HTTPS production default + AsyncStorage server switcher on bilingual EN/AM error) Tj ET
-BT /F1 9.5 Tf 48 313.0 Td (  screen + Android BackHandler.) Tj ET
-BT /F1 9.5 Tf 48 299.3 Td (  Action: Use HTTPS for release APKs; LAN http:// URLs for local Expo Go testing only.) Tj ET
-BT /F2 10.0 Tf 48 282.6 Td (External Links \(Telegram, TikTok, WhatsApp, Maps, Phone\) \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 268.4 Td (  Web: Standard browser anchor navigation.) Tj ET
-BT /F1 9.5 Tf 48 254.7 Td (  Expo: Allowlisted Linking.openURL interception in onShouldStartLoadWithRequest \(blocks) Tj ET
-BT /F1 9.5 Tf 48 241.0 Td (  javascript:/vbscript:/file:\).) Tj ET
-BT /F1 9.5 Tf 48 227.3 Td (  Action: Keep embedded map iframes guarded via isTopFrame !== false.) Tj ET
-BT /F2 10.0 Tf 48 210.6 Td (Camera Search, Receipt Upload & GPS Pin-Drop \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 196.4 Td (  Web: Embedded Google Maps pin-drop + file/camera input + gemini-3.5-flash-lite visual) Tj ET
-BT /F1 9.5 Tf 48 182.7 Td (  search.) Tj ET
-BT /F1 9.5 Tf 48 169.0 Td (  Expo: Same interactive map & camera flows via allowFileAccess, geolocationEnabled, and) Tj ET
-BT /F1 9.5 Tf 48 155.3 Td (  Android/iOS permissions.) Tj ET
-BT /F1 9.5 Tf 48 141.6 Td (  Action: Verify device camera/GPS permissions on physical Android test build.) Tj ET
-BT /F2 10.0 Tf 48 124.9 Td (Customer Profile, Returns & Admin Studio \(Matched\)) Tj ET
-BT /F1 9.5 Tf 48 110.7 Td (  Web: Full CustomerProfileHub, Returns queue, Walk-In POS + offline queue, lazy-split Admin) Tj ET
-BT /F1 9.5 Tf 48 97.0 Td (  Studio tabs, Encrypted Backups & Audit Center.) Tj ET
-BT /F1 9.5 Tf 48 83.3 Td (  Expo: 100% identical access inside WebView including offline POS queue and 360px) Tj ET
-BT /F1 9.5 Tf 48 69.6 Td (  responsive controls.) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 7 of 11) Tj ET
+BT /F2 10.0 Tf 48 741.0 Td (Loyalty Points & Shareable Wishlist Links [Release 2 \(Next\)]) Tj ET
+BT /F1 9.5 Tf 48 726.8 Td (  Status: Partially implemented | Value: Medium | Cost: Low) Tj ET
+BT /F1 9.5 Tf 48 713.1 Td (  Routes and UI wired; end-to-end point redemption across completed live orders awaits) Tj ET
+BT /F1 9.5 Tf 48 699.4 Td (  production order volume and UI E2E coverage.) Tj ET
+BT /F2 13.0 Tf 48 669.5 Td (6. Independently Discovered Additional Features) Tj ET
+BT /F2 10.0 Tf 48 649.3 Td ([DONE 2026-12-19] Debug PNG Cleanup & Workbox Precache Trim \(-52% to 1,825.32 KiB\)) Tj ET
+BT /F2 10.0 Tf 48 632.1 Td ([Essential | Priority: Low]) Tj ET
+BT /F1 9.5 Tf 48 617.9 Td (  Problem: Deleted 8 leftover debug PNGs \(~1.97 MB\) in public/assets/aistudio/, restored) Tj ET
+BT /F1 9.5 Tf 48 604.2 Td (  tests/api.test.ts Item #1 \(124/124 green\), added **/assets/aistudio/** to vite.config.ts) Tj ET
+BT /F1 9.5 Tf 48 590.5 Td (  globIgnores, and cut Workbox precache from 3,792.86 KiB \(42 entries\) down to 1,825.32 KiB) Tj ET
+BT /F1 9.5 Tf 48 576.8 Td (  \(34 entries; dist/ 7.47 MB\).) Tj ET
+BT /F1 9.5 Tf 48 563.1 Td (  Why Needed: Keeps CI green and halves first-visit PWA download size across Ethiopian 3G/4G) Tj ET
+BT /F1 9.5 Tf 48 549.4 Td (  networks.) Tj ET
+BT /F1 9.5 Tf 48 535.7 Td (  Dependencies: vite.config.ts + tests/api.test.ts \(Verified complete\).) Tj ET
+BT /F2 10.0 Tf 48 519.0 Td ([DONE] Zero-Dependency Client Upload Photo Tools \(Rotate 90 , Crop 3:4, Studio) Tj ET
+BT /F2 10.0 Tf 48 501.8 Td (Polish\) & Cross-Sell [Essential | Priority: Low]) Tj ET
+BT /F1 9.5 Tf 48 487.6 Td (  Problem: Added zero-cost HTML5 Canvas photo editing in ProductUploadStudio \(Rotate 90 ,) Tj ET
+BT /F1 9.5 Tf 48 473.9 Td (  Crop 3:4, Studio Polish\) plus complementary BagDrawer cross-sell, interactive ProductCard) Tj ET
+BT /F1 9.5 Tf 48 460.2 Td (  swatches, and auto-hidden empty promo/offer UI.) Tj ET
+BT /F1 9.5 Tf 48 446.5 Td (  Why Needed: Staff prepare 3:4 catalog photos directly at upload time without paid API) Tj ET
+BT /F1 9.5 Tf 48 432.8 Td (  dependencies, and shoppers never tap empty Sale/Seasonal Offer dead ends.) Tj ET
+BT /F1 9.5 Tf 48 419.1 Td (  Dependencies: inventoryImageUtils.ts, ProductUploadStudio.tsx, ProductCard.tsx,) Tj ET
+BT /F1 9.5 Tf 48 405.4 Td (  BagDrawer.tsx.) Tj ET
+BT /F2 10.0 Tf 48 388.7 Td ([NEEDS SECRET] Automated Startup, Daily & Change-Driven Encrypted SQLite Cloud) Tj ET
+BT /F2 10.0 Tf 48 371.5 Td (Backups [Essential | Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 357.3 Td (  Problem: server.ts triggers AES-256-GCM snapshots on startup, daily, and after) Tj ET
+BT /F1 9.5 Tf 48 343.6 Td (  catalog/store state mutations while keeping BELIKA_BACKUP_KEY off-cloud.) Tj ET
+BT /F1 9.5 Tf 48 329.9 Td (  Why Needed: Protects orders, customer addresses, and ledgers across container restarts-but) Tj ET
+BT /F1 9.5 Tf 48 316.2 Td (  requires BELIKA_BACKUP_KEY in runtime secrets \(currently MISSING in check:secrets\).) Tj ET
+BT /F1 9.5 Tf 48 302.5 Td (  Dependencies: serverBackup.ts + serverSupabaseBackup.ts + BELIKA_BACKUP_KEY secret.) Tj ET
+BT /F2 10.0 Tf 48 285.8 Td ([PARTIAL] Automated 360px Mobile Browser Smoke Suite & Checkout/Admin E2E Expansion) Tj ET
+BT /F2 10.0 Tf 48 268.6 Td ([Recommended | Priority: Medium]) Tj ET
+BT /F1 9.5 Tf 48 254.4 Td (  Problem: e2e/mobile-smoke.spec.ts verifies Storefront, PDP modal, and Amharic overflow at) Tj ET
+BT /F1 9.5 Tf 48 240.7 Td (  360x800, but lacks interactive Cart/Checkout/Auth/Admin specs and requires) Tj ET
+BT /F1 9.5 Tf 48 227.0 Td (  PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH locally.) Tj ET
+BT /F1 9.5 Tf 48 213.3 Td (  Why Needed: Prevents regressions in revenue-critical checkout and inventory publishing) Tj ET
+BT /F1 9.5 Tf 48 199.6 Td (  flows across 6,900+ LOC frontend modules.) Tj ET
+BT /F1 9.5 Tf 48 185.9 Td (  Dependencies: e2e/mobile-smoke.spec.ts + playwright.config.ts + tests/ \(React Testing) Tj ET
+BT /F1 9.5 Tf 48 172.2 Td (  Library / Playwright\).) Tj ET
+BT /F2 10.0 Tf 48 155.5 Td ([OPTIONAL] External +251 SMS Gateway & Unauthenticated Guest Order Creation) Tj ET
+BT /F2 10.0 Tf 48 138.3 Td ([Optional | Priority: Low]) Tj ET
+BT /F1 9.5 Tf 48 124.1 Td (  Problem: Complements existing +251/09/07 phone login, Email/Telegram OTP, and guest order) Tj ET
+BT /F1 9.5 Tf 48 110.4 Td (  tracking with external SMS OTP delivery.) Tj ET
+BT /F1 9.5 Tf 48 96.7 Td (  Why Needed: Optional post-launch conversion boost once a paid local SMS aggregator \(e.g.) Tj ET
+BT /F1 9.5 Tf 48 83.0 Td (  AfroMessage / GeeZ SMS\) is provisioned.) Tj ET
+BT /F1 9.5 Tf 48 69.3 Td (  Dependencies: SMS gateway API credentials.) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 7 of 12) Tj ET
 endstream
 endobj
 19 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 20 0 R >>
 endobj
 20 0 obj
-<< /Length 4672 >>
+<< /Length 4669 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Action: Lazy Admin tabs keep mobile staff data usage light.) Tj ET
-BT /F2 13.0 Tf 48 714.1 Td (8. Technical, Security & Performance Findings) Tj ET
-BT /F2 10.0 Tf 48 693.9 Td ([Low] [RESOLVED 2026-12-14] Precache bloat & oversized payment PNGs eliminated) Tj ET
-BT /F2 10.0 Tf 48 676.7 Td (\(Workbox down 38.5% to 1,790.47 KiB\) \(Performance & Offline\)) Tj ET
-BT /F1 9.5 Tf 48 662.5 Td (  Location: public/, src/assets/payments/*.webp, vite.config.ts) Tj ET
-BT /F1 9.5 Tf 48 648.8 Td (  Root Cause: Unreferenced screenshots and uncompressed payment PNGs previously bloated) Tj ET
-BT /F1 9.5 Tf 48 635.1 Td (  dist/ to 9.1 MB and Workbox precache to 2,911.02 KiB \(43 entries\).) Tj ET
-BT /F1 9.5 Tf 48 621.4 Td (  Remediation: RESOLVED: Removed unused public/ screenshots, converted all 6 payment badges) Tj ET
-BT /F1 9.5 Tf 48 607.7 Td (  to WebP \(96.1 KB total\), and excluded lazy Admin Studio chunks from shopper precache \(34) Tj ET
-BT /F1 9.5 Tf 48 594.0 Td (  entries / 1,790.47 KiB; dist/ 7.37 MB\).) Tj ET
-BT /F2 10.0 Tf 48 577.3 Td ([Low] [RESOLVED 2026-12-14] StaffConsole lazy-split eliminates Vite >500 KB chunk) Tj ET
-BT /F2 10.0 Tf 48 560.1 Td (warning \(658.46 kB -> 34.39 kB\) \(Architecture & Maintainability\)) Tj ET
-BT /F1 9.5 Tf 48 545.9 Td (  Location: src/components/StaffConsole.tsx, src/components/admin/*) Tj ET
-BT /F1 9.5 Tf 48 532.2 Td (  Root Cause: StaffConsole previously imported all 8 admin modules statically into one) Tj ET
-BT /F1 9.5 Tf 48 518.5 Td (  658.46 kB bundle.) Tj ET
-BT /F1 9.5 Tf 48 504.8 Td (  Remediation: RESOLVED: Converted all 8 admin tab modules in StaffConsole.tsx to) Tj ET
-BT /F1 9.5 Tf 48 491.1 Td (  React.lazy\(\) + Suspense; largest chunk in vite build is now 409.23 kB \(0 warnings\).) Tj ET
-BT /F2 10.0 Tf 48 474.4 Td ([Low] [RESOLVED 2026-12-14] 360px Mobile Storefront & Admin Studio alignment,) Tj ET
-BT /F2 10.0 Tf 48 457.2 Td (touch-target & E2E verification \(Performance & Offline\)) Tj ET
-BT /F1 9.5 Tf 48 443.0 Td (  Location: src/App.tsx, CheckoutView.tsx, ProductDetailModal.tsx, BagDrawer.tsx,) Tj ET
-BT /F1 9.5 Tf 48 429.3 Td (  CustomerProfileHub.tsx, InventoryUploadModule.tsx, e2e/mobile-smoke.spec.ts) Tj ET
-BT /F1 9.5 Tf 48 415.6 Td (  Root Cause: Compact 360px screens previously squeezed the toolbar search input, showed) Tj ET
-BT /F1 9.5 Tf 48 401.9 Td (  duplicate mobile buttons, and clipped the Admin Upload Publish bar.) Tj ET
-BT /F1 9.5 Tf 48 388.2 Td (  Remediation: RESOLVED: Applied full 360px layout polish across 14 components \(40-44px) Tj ET
-BT /F1 9.5 Tf 48 374.5 Td (  targets, stacked payment Copy row, clean Catalog tabs, segmented Department grid, 2-col) Tj ET
-BT /F1 9.5 Tf 48 360.8 Td (  Publish bar\) verified by 3/3 Playwright 360px E2E tests.) Tj ET
-BT /F2 10.0 Tf 48 344.1 Td ([Low] [RESOLVED 2026-12-13] R2/Supabase Storage S3 endpoint derivation & HTTP 502) Tj ET
-BT /F2 10.0 Tf 48 326.9 Td (error handling \(Data Integrity & Checkout\)) Tj ET
-BT /F1 9.5 Tf 48 312.7 Td (  Location: serverMedia.ts, server.ts, server/routes/catalogRoutes.ts,) Tj ET
-BT /F1 9.5 Tf 48 299.0 Td (  InventoryUploadModule.tsx) Tj ET
-BT /F1 9.5 Tf 48 285.3 Td (  Root Cause: Storage fetch errors and mixed S3/JWT credentials previously risked unhandled) Tj ET
-BT /F1 9.5 Tf 48 271.6 Td (  upload failures.) Tj ET
-BT /F1 9.5 Tf 48 257.9 Td (  Remediation: RESOLVED: Auto-derived S3 endpoints, isolated JWT service_role credentials,) Tj ET
-BT /F1 9.5 Tf 48 244.2 Td (  and mapped upstream storage errors to HTTP 502 JSON.) Tj ET
-BT /F2 10.0 Tf 48 227.5 Td ([Low] [VERIFIED 2026-12-14] Clean security scan across 161 endpoints, 35 SQLite) Tj ET
-BT /F2 10.0 Tf 48 210.3 Td (tables, CSP & secrets \(Security & Auth\)) Tj ET
-BT /F1 9.5 Tf 48 196.1 Td (  Location: server.ts, serverDb.ts, serverMedia.ts, server/routes/*, shared/) Tj ET
-BT /F1 9.5 Tf 48 182.4 Td (  Root Cause: Full scan verified 0 dangerouslySetInnerHTML/eval/new Function calls, 0) Tj ET
-BT /F1 9.5 Tf 48 168.7 Td (  hardcoded API keys/tokens, parameterized SQL across all 35 tables, 1 MB default JSON) Tj ET
-BT /F1 9.5 Tf 48 155.0 Td (  limit, raster-only receipts, strict Origin/X-Requested-With CSRF guard, and branch RBAC.) Tj ET
-BT /F1 9.5 Tf 48 141.3 Td (  Remediation: Maintain regression coverage in tests/api.test.ts and) Tj ET
-BT /F1 9.5 Tf 48 127.6 Td (  tests/auditFixes.test.ts on every release.) Tj ET
-BT /F2 13.0 Tf 48 97.7 Td (9. Master Prioritized Upgrade Roadmap) Tj ET
-BT /F2 10.0 Tf 48 77.5 Td (Phase 1: [DONE] Security, Auth Isolation, Receipts & Cloud Storage Hardening) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 8 of 11) Tj ET
+BT /F2 13.0 Tf 48 727.8 Td (7. Web vs Expo Comparison & Architecture) Tj ET
+BT /F1 9.5 Tf 48 710.6 Td (Unified WebView architecture delivers high UI consistency \(88/100 parity\): Web \(React 19 +) Tj ET
+BT /F1 9.5 Tf 48 696.9 Td (Vite 8 PWA\) and Expo SDK 58 \(expo/App.tsx: 954 LOC WebView shell\) share storefront, Rewards,) Tj ET
+BT /F1 9.5 Tf 48 683.2 Td (Wishlist, Checkout, Profile, and Admin Studio code, though Expo native APK hardware) Tj ET
+BT /F1 9.5 Tf 48 669.5 Td (verification remains pending.) Tj ET
+BT /F1 9.5 Tf 48 655.8 Td (Shared Logic: Single UI + domain codebase \(src/ + shared/belikaDomain.ts + server/\) serves) Tj ET
+BT /F1 9.5 Tf 48 642.1 Td (Chrome Web, PWA, and Expo WebView simultaneously.) Tj ET
+BT /F1 9.5 Tf 48 628.4 Td (Recommendation: Maintain the unified WebView shell, install expo/node_modules before EAS) Tj ET
+BT /F1 9.5 Tf 48 614.7 Td (preview builds, and complete one physical Android APK smoke pass before public Play Store /) Tj ET
+BT /F1 9.5 Tf 48 601.0 Td (APK distribution.) Tj ET
+BT /F2 10.0 Tf 48 584.3 Td (Code Structure & Bundle Footprint \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 570.1 Td (  Web: React 19 + Vite 8 + Tailwind v4 SPA/PWA \(dist/ 7.47 MB; Workbox 34 entries / 1,825.32) Tj ET
+BT /F1 9.5 Tf 48 556.4 Td (  KiB; 0 chunk warnings\).) Tj ET
+BT /F1 9.5 Tf 48 542.7 Td (  Expo: Lean 954 LOC WebView shell \(expo/App.tsx\) + logo assets; 15/15 verify:expo static) Tj ET
+BT /F1 9.5 Tf 48 529.0 Td (  checks passing \(6 peer imports skipped without expo/node_modules\).) Tj ET
+BT /F1 9.5 Tf 48 515.3 Td (  Action: Keep PWA precache lean and run full expo typecheck once expo/node_modules is) Tj ET
+BT /F1 9.5 Tf 48 501.6 Td (  installed for APK builds.) Tj ET
+BT /F2 10.0 Tf 48 484.9 Td (Storefront, Rewards, Shared Wishlist & Checkout \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 470.7 Td (  Web: Full responsive 360px/390px/1440px boutique layout, adaptive hero, swatches,) Tj ET
+BT /F1 9.5 Tf 48 457.0 Td (  BagDrawer cross-sell, and 96.1 KB WebP payment badges.) Tj ET
+BT /F1 9.5 Tf 48 443.3 Td (  Expo: Identical UI rendering expected inside react-native-webview.) Tj ET
+BT /F1 9.5 Tf 48 429.6 Td (  Action: Populate Men & Kids catalogs and add E2E tests for checkout submission.) Tj ET
+BT /F2 10.0 Tf 48 412.9 Td (Expo Go Stability \(Android SDK 58\) \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 398.7 Td (  Web: N/A \(Chrome / Safari / PWA\).) Tj ET
+BT /F1 9.5 Tf 48 385.0 Td (  Expo: Dropped expo-notifications and unused native modules; static verification passes) Tj ET
+BT /F1 9.5 Tf 48 371.3 Td (  15/15.) Tj ET
+BT /F1 9.5 Tf 48 357.6 Td (  Action: Verify cold boot and WebView navigation on a physical Android device.) Tj ET
+BT /F2 10.0 Tf 48 340.9 Td (Live URL & Error Recovery \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 326.7 Td (  Web: Direct HTTPS origin + bilingual EN/AM OfflineIndicator.) Tj ET
+BT /F1 9.5 Tf 48 313.0 Td (  Expo: HTTPS production default + AsyncStorage server switcher + Android BackHandler.) Tj ET
+BT /F1 9.5 Tf 48 299.3 Td (  Action: Use HTTPS for release APKs; test offline/online transition on Android.) Tj ET
+BT /F2 10.0 Tf 48 282.6 Td (External Links \(Telegram, TikTok, WhatsApp, Maps, Phone\) \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 268.4 Td (  Web: Standard browser anchor navigation.) Tj ET
+BT /F1 9.5 Tf 48 254.7 Td (  Expo: Allowlisted Linking.openURL interception in onShouldStartLoadWithRequest \(blocks) Tj ET
+BT /F1 9.5 Tf 48 241.0 Td (  javascript:/vbscript:/file:\).) Tj ET
+BT /F1 9.5 Tf 48 227.3 Td (  Action: Confirm Telegram and Maps deep-link intents open native Android apps on device.) Tj ET
+BT /F2 10.0 Tf 48 210.6 Td (Camera Search, Receipt Upload & GPS Pin-Drop \(Web Ahead\)) Tj ET
+BT /F1 9.5 Tf 48 196.4 Td (  Web: Embedded Google Maps pin-drop + file/camera input + AI visual search.) Tj ET
+BT /F1 9.5 Tf 48 182.7 Td (  Expo: Configured via allowFileAccess, geolocationEnabled, and Android/iOS permissions.) Tj ET
+BT /F1 9.5 Tf 48 169.0 Td (  Action: Physical device test required for Android camera picker & geolocation dialog) Tj ET
+BT /F1 9.5 Tf 48 155.3 Td (  inside WebView.) Tj ET
+BT /F2 10.0 Tf 48 138.6 Td (Customer Profile, Returns & Admin Studio \(Matched\)) Tj ET
+BT /F1 9.5 Tf 48 124.4 Td (  Web: Full CustomerProfileHub, Returns queue, Walk-In POS, lazy-split Admin Studio tabs,) Tj ET
+BT /F1 9.5 Tf 48 110.7 Td (  Encrypted Backups & Audit Center.) Tj ET
+BT /F1 9.5 Tf 48 97.0 Td (  Expo: Shared WebView access including responsive 360px Admin upload studio.) Tj ET
+BT /F1 9.5 Tf 48 83.3 Td (  Action: Keep lazy Admin chunks excluded from shopper Workbox precache.) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 8 of 12) Tj ET
 endstream
 endobj
 21 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 22 0 R >>
 endobj
 22 0 obj
-<< /Length 4727 >>
+<< /Length 4763 >>
 stream
-BT /F2 10.0 Tf 48 741.0 Td ([Priority: High]) Tj ET
-BT /F1 9.5 Tf 48 726.8 Td (  Layers: Backend, Database | Dependencies: None - complete.) Tj ET
-BT /F1 9.5 Tf 48 713.1 Td (  Objective: Lock down payment receipts, session cookies, CSRF guards, S3/JWT separation,) Tj ET
-BT /F1 9.5 Tf 48 699.4 Td (  POS 2-hour holds, and cross-bank payment reference deduplication.) Tj ET
-BT /F1 9.5 Tf 48 685.7 Td (  - [DONE] Enforced raster JPEG/PNG/WebP magic-byte receipt checks, HttpOnly sessions,) Tj ET
-BT /F1 9.5 Tf 48 672.0 Td (  Origin/X-Requested-With CSRF, and strict CSP.) Tj ET
-BT /F1 9.5 Tf 48 658.3 Td (  - [DONE] Derived R2/Supabase Storage S3 endpoints cleanly and wrapped remote storage) Tj ET
-BT /F1 9.5 Tf 48 644.6 Td (  errors in HTTP 502 JSON responses.) Tj ET
-BT /F1 9.5 Tf 48 630.9 Td (  Modules: server.ts, serverDb.ts, serverMedia.ts) Tj ET
-BT /F1 9.5 Tf 48 617.2 Td (  Risks: Verified across 52 tests/api.test.ts specs and 12 tests/auditFixes.test.ts specs.) Tj ET
-BT /F1 9.5 Tf 48 603.5 Td (  [ ] [DONE] 0 dangerouslySetInnerHTML/eval/new Function calls across src/ and server/.) Tj ET
-BT /F1 9.5 Tf 48 589.8 Td (  [ ] [DONE] 0 hardcoded secrets or keys anywhere in the codebase.) Tj ET
-BT /F2 10.0 Tf 48 573.1 Td (Phase 2: [DONE] Asset WebP Compression & Workbox Precache Trim \(-38.5%\) [Priority:) Tj ET
-BT /F2 10.0 Tf 48 555.9 Td (High]) Tj ET
-BT /F1 9.5 Tf 48 541.7 Td (  Layers: Web, Shared | Dependencies: Phase 1.) Tj ET
-BT /F1 9.5 Tf 48 528.0 Td (  Objective: Delete unreferenced screenshots from public/ and convert oversized bank PNGs to) Tj ET
-BT /F1 9.5 Tf 48 514.3 Td (  WebP so Ethiopian 3G/4G PWA installs stay fast.) Tj ET
-BT /F1 9.5 Tf 48 500.6 Td (  - [DONE] Removed unused public/ screenshots.) Tj ET
-BT /F1 9.5 Tf 48 486.9 Td (  - [DONE] Converted all 6 payment badges to compact WebP \(96.1 KB total vs 797 KB\) and) Tj ET
-BT /F1 9.5 Tf 48 473.2 Td (  shrunk Workbox precache to 34 entries / 1,790.47 KiB \(dist/ 7.37 MB\).) Tj ET
-BT /F1 9.5 Tf 48 459.5 Td (  Modules: public/, src/assets/payments/, vite.config.ts) Tj ET
-BT /F1 9.5 Tf 48 445.8 Td (  Risks: Verified crisp rendering across CheckoutView and StorefrontFooter.) Tj ET
-BT /F1 9.5 Tf 48 432.1 Td (  [ ] [DONE] public/assets/aistudio removed and Workbox precache under 1,800 KiB.) Tj ET
-BT /F2 10.0 Tf 48 415.4 Td (Phase 3: [DONE] StaffConsole Lazy Tab Splitting \(0 Vite Chunk Warnings\) [Priority:) Tj ET
-BT /F2 10.0 Tf 48 398.2 Td (High]) Tj ET
-BT /F1 9.5 Tf 48 384.0 Td (  Layers: Web | Dependencies: Phase 2.) Tj ET
-BT /F1 9.5 Tf 48 370.3 Td (  Objective: Split the 658.46 kB StaffConsole bundle into lightweight lazy-loaded tab chunks) Tj ET
-BT /F1 9.5 Tf 48 356.6 Td (  excluded from shopper PWA precache.) Tj ET
-BT /F1 9.5 Tf 48 342.9 Td (  - [DONE] Converted all 8 Admin Studio tab modules in StaffConsole.tsx to React.lazy\(\) +) Tj ET
-BT /F1 9.5 Tf 48 329.2 Td (  Suspense \(shell 34.39 kB\).) Tj ET
-BT /F1 9.5 Tf 48 315.5 Td (  - [DONE] Excluded admin module chunks from shopper Workbox precache in vite.config.ts.) Tj ET
-BT /F1 9.5 Tf 48 301.8 Td (  Modules: src/components/StaffConsole.tsx, vite.config.ts) Tj ET
-BT /F1 9.5 Tf 48 288.1 Td (  Risks: Zero change to Admin navigation, tabs, or RBAC behavior.) Tj ET
-BT /F1 9.5 Tf 48 274.4 Td (  [ ] [DONE] vite build completes in ~872ms with 0 chunks >500 KB.) Tj ET
-BT /F2 10.0 Tf 48 257.7 Td (Phase 4: [DONE] Automated Startup, Daily & Change-Driven AES-256-GCM Backups) Tj ET
-BT /F2 10.0 Tf 48 240.5 Td ([Priority: Medium]) Tj ET
-BT /F1 9.5 Tf 48 226.3 Td (  Layers: Database, Backend | Dependencies: BELIKA_BACKUP_KEY secret.) Tj ET
-BT /F1 9.5 Tf 48 212.6 Td (  Objective: Ensure encrypted SQLite backups across all 35 tables run automatically on) Tj ET
-BT /F1 9.5 Tf 48 198.9 Td (  startup, daily, and after store changes.) Tj ET
-BT /F1 9.5 Tf 48 185.2 Td (  - [DONE] Wired queueEncryptedFullDatabaseBackup on server-startup, scheduled-daily-backup,) Tj ET
-BT /F1 9.5 Tf 48 171.5 Td (  and debounced catalog/store mutations.) Tj ET
-BT /F1 9.5 Tf 48 157.8 Td (  - [DONE] Kept BELIKA_BACKUP_KEY strictly off-cloud and verified WAL-safe backup/restore.) Tj ET
-BT /F1 9.5 Tf 48 144.1 Td (  Modules: server.ts, serverBackup.ts, serverSupabaseBackup.ts) Tj ET
-BT /F1 9.5 Tf 48 130.4 Td (  Risks: Verified by 10/10 specs in tests/backup.test.ts.) Tj ET
-BT /F1 9.5 Tf 48 116.7 Td (  [ ] [DONE] Encrypted backup/restore passes dry-run, concurrency, and cold-start conflict) Tj ET
-BT /F1 9.5 Tf 48 103.0 Td (  tests.) Tj ET
-BT /F2 10.0 Tf 48 86.3 Td (Phase 5: [DONE] 360px Mobile UI Polish & Playwright E2E CI Verification [Priority:) Tj ET
-BT /F2 10.0 Tf 48 69.1 Td (High]) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 9 of 11) Tj ET
+BT /F2 13.0 Tf 48 744.0 Td (8. Technical, Security & Performance Findings) Tj ET
+BT /F2 10.0 Tf 48 723.8 Td ([Low] [RESOLVED 2026-12-19] Debug screenshots removed; 124/124 Vitest passes &) Tj ET
+BT /F2 10.0 Tf 48 706.6 Td (Workbox precache halved to 1,825.32 KiB \(Testing & Release\)) Tj ET
+BT /F1 9.5 Tf 48 692.4 Td (  Location: vite.config.ts, tests/api.test.ts:3297) Tj ET
+BT /F1 9.5 Tf 48 678.7 Td (  Root Cause: 8 leftover PNG screenshots \(~1.97 MB\) previously existed in) Tj ET
+BT /F1 9.5 Tf 48 665.0 Td (  public/assets/aistudio/, failing Item #1 of tests/api.test.ts and bloating Workbox) Tj ET
+BT /F1 9.5 Tf 48 651.3 Td (  precache to 3,792.86 KiB.) Tj ET
+BT /F1 9.5 Tf 48 637.6 Td (  Remediation: RESOLVED: Removed public/assets/aistudio/ screenshots + stale app/applet/) Tj ET
+BT /F1 9.5 Tf 48 623.9 Td (  duplicate folder, added **/assets/aistudio/** to vite.config.ts globIgnores, and verified) Tj ET
+BT /F1 9.5 Tf 48 610.2 Td (  124/124 Vitest specs pass.) Tj ET
+BT /F2 10.0 Tf 48 593.5 Td ([Medium] [OPEN] Core frontend & backend modules exceed 3,000-6,900 LOC with 0 React) Tj ET
+BT /F2 10.0 Tf 48 576.3 Td (unit tests \(Architecture & Maintainability\)) Tj ET
+BT /F1 9.5 Tf 48 562.1 Td (  Location: src/App.tsx \(6,909 LOC\), server.ts \(6,159 LOC\), serverDb.ts \(5,379 LOC\),) Tj ET
+BT /F1 9.5 Tf 48 548.4 Td (  CustomerProfileHub.tsx \(3,796 LOC\), StoreSettingsModule.tsx \(3,244 LOC\)) Tj ET
+BT /F1 9.5 Tf 48 534.7 Td (  Root Cause: Rapid feature additions accumulated inside central orchestration files without) Tj ET
+BT /F1 9.5 Tf 48 521.0 Td (  decomposing domain hooks/repositories or adding component-level Vitest specs.) Tj ET
+BT /F1 9.5 Tf 48 507.3 Td (  Remediation: Schedule post-launch modularization \(extract App catalog/cart hooks and split) Tj ET
+BT /F1 9.5 Tf 48 493.6 Td (  serverDb table repositories\) and add Playwright/Vitest UI coverage for checkout and Admin) Tj ET
+BT /F1 9.5 Tf 48 479.9 Td (  upload.) Tj ET
+BT /F2 10.0 Tf 48 463.2 Td ([High] [OPEN] BELIKA_BACKUP_KEY missing in local secret audit; external) Tj ET
+BT /F2 10.0 Tf 48 446.0 Td (payment/hardware unverified end-to-end \(Security & Auth\)) Tj ET
+BT /F1 9.5 Tf 48 431.8 Td (  Location: scripts/checkEnvSecrets.mjs, server.ts:315, serverBackup.ts) Tj ET
+BT /F1 9.5 Tf 48 418.1 Td (  Root Cause: Local secret check shows BELIKA_BACKUP_KEY MISSING \(14/16 secrets unset) Tj ET
+BT /F1 9.5 Tf 48 404.4 Td (  outside sandbox runtime injection\), and real-money Chapa settlements + physical Android) Tj ET
+BT /F1 9.5 Tf 48 390.7 Td (  APK builds cannot run in headless CI.) Tj ET
+BT /F1 9.5 Tf 48 377.0 Td (  Remediation: Verify BELIKA_BACKUP_KEY in Cloud Run / AI Studio Secrets before publishing) Tj ET
+BT /F1 9.5 Tf 48 363.3 Td (  so /api/admin/backups reports keyConfigured: true, then complete 1 live Chapa order +) Tj ET
+BT /F1 9.5 Tf 48 349.6 Td (  Android preview APK check.) Tj ET
+BT /F2 10.0 Tf 48 332.9 Td ([Medium] [OPEN] Men & Kids departments hold 0 live non-sample products in) Tj ET
+BT /F2 10.0 Tf 48 315.7 Td (.belika_store.sqlite \(Data Integrity & Checkout\)) Tj ET
+BT /F1 9.5 Tf 48 301.5 Td (  Location: .belika_store.sqlite \(products table\), serverCatalogSeed.ts) Tj ET
+BT /F1 9.5 Tf 48 287.8 Td (  Root Cause: Marking all 23 demo items isSample=true with hideDemoProducts=true left only 3) Tj ET
+BT /F1 9.5 Tf 48 274.1 Td (  real uploaded Women products and 0 Men/Kids items.) Tj ET
+BT /F1 9.5 Tf 48 260.4 Td (  Remediation: Upload real products for Belika Man and Belika Kids before marketing those) Tj ET
+BT /F1 9.5 Tf 48 246.7 Td (  tabs publicly; empty-state fallback UI is active in the meantime.) Tj ET
+BT /F2 10.0 Tf 48 230.0 Td ([Low] [VERIFIED 2026-12-19] Clean static XSS/eval/SQL scan across 160 routes & 35) Tj ET
+BT /F2 10.0 Tf 48 212.8 Td (SQLite tables \(Security & Auth\)) Tj ET
+BT /F1 9.5 Tf 48 198.6 Td (  Location: server.ts, serverDb.ts, serverMedia.ts, server/routes/*, shared/) Tj ET
+BT /F1 9.5 Tf 48 184.9 Td (  Root Cause: Verified 0 dangerouslySetInnerHTML/eval/new Function/document.write calls) Tj ET
+BT /F1 9.5 Tf 48 171.2 Td (  across src/, server/, server*.ts, and shared/, parameterized SQLite queries,) Tj ET
+BT /F1 9.5 Tf 48 157.5 Td (  Origin/X-Requested-With CSRF checks, HttpOnly cookies, and RBAC.) Tj ET
+BT /F1 9.5 Tf 48 143.8 Td (  Remediation: Maintain regression tests in tests/api.test.ts and tests/auditFixes.test.ts) Tj ET
+BT /F1 9.5 Tf 48 130.1 Td (  and run npm audit in a connected environment.) Tj ET
+BT /F2 13.0 Tf 48 100.2 Td (9. Master Prioritized Upgrade Roadmap) Tj ET
+BT /F2 10.0 Tf 48 80.0 Td (Phase 1: [DONE 2026-12-19] Remove Debug Assets & Restore CI/Workbox Budget \(124/124) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 9 of 12) Tj ET
 endstream
 endobj
 23 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 24 0 R >>
 endobj
 24 0 obj
-<< /Length 4881 >>
+<< /Length 4679 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (  Layers: Web, QA/DevOps | Dependencies: None.) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (  Objective: Polish every Storefront, Modal, Checkout, Profile, and Admin Studio screen for) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (  360px mobile usability and add Playwright E2E smoke tests.) Tj ET
-BT /F1 9.5 Tf 48 702.9 Td (  - [DONE] Fixed 360px search bar width, stacked Checkout Copy buttons, Admin Catalog) Tj ET
-BT /F1 9.5 Tf 48 689.2 Td (  tabs/Department grid/Publish bar, and 40-44px touch targets across 14 components.) Tj ET
-BT /F1 9.5 Tf 48 675.5 Td (  - [DONE] Added e2e/mobile-smoke.spec.ts + playwright.config.ts + GitHub Actions CI) Tj ET
-BT /F1 9.5 Tf 48 661.8 Td (  workflow.) Tj ET
-BT /F1 9.5 Tf 48 648.1 Td (  Modules: src/App.tsx, CheckoutView.tsx, InventoryUploadModule.tsx,) Tj ET
-BT /F1 9.5 Tf 48 634.4 Td (  e2e/mobile-smoke.spec.ts, playwright.config.ts) Tj ET
-BT /F1 9.5 Tf 48 620.7 Td (  Risks: Verified on 360x800 and 1280x800 Chromium viewports with zero horizontal overflow.) Tj ET
-BT /F1 9.5 Tf 48 607.0 Td (  [ ] [DONE] npm run test:e2e passes 3/3 360px tests and npm test passes 105/105 Vitest) Tj ET
-BT /F1 9.5 Tf 48 593.3 Td (  specs.) Tj ET
-BT /F2 10.0 Tf 48 576.6 Td (Phase 6: [DONE] Expo SDK 58 WebView Shell Parity & Config Validation [Priority:) Tj ET
-BT /F2 10.0 Tf 48 559.4 Td (High]) Tj ET
-BT /F1 9.5 Tf 48 545.2 Td (  Layers: Expo, Shared | Dependencies: None.) Tj ET
-BT /F1 9.5 Tf 48 531.5 Td (  Objective: Deliver 1:1 Web, PWA, and Android APK feature parity with clean permissions and) Tj ET
-BT /F1 9.5 Tf 48 517.8 Td (  zero Expo Go native module crashes.) Tj ET
-BT /F1 9.5 Tf 48 504.1 Td (  - [DONE] Validated expo/app.json, eas.json, assets, WebView permissions, and bilingual) Tj ET
-BT /F1 9.5 Tf 48 490.4 Td (  offline recovery screen.) Tj ET
-BT /F1 9.5 Tf 48 476.7 Td (  Modules: expo/App.tsx, expo/app.json, expo/eas.json, scripts/verifyExpoConfig.mjs) Tj ET
-BT /F1 9.5 Tf 48 463.0 Td (  Risks: Verified via npm run verify:expo \(15/15 pass, 0 warnings\).) Tj ET
-BT /F1 9.5 Tf 48 449.3 Td (  [ ] [DONE] esbuild bundles expo/App.tsx cleanly with 0 TypeScript errors.) Tj ET
-BT /F2 10.0 Tf 48 432.6 Td (Phase 7: Production Publish, Secrets Verification & Optional Post-Launch) Tj ET
-BT /F2 10.0 Tf 48 415.4 Td (Enhancements [Priority: Low]) Tj ET
-BT /F1 9.5 Tf 48 401.2 Td (  Layers: Web, Backend, Expo, QA/DevOps | Dependencies: Phases 1-6 complete.) Tj ET
-BT /F1 9.5 Tf 48 387.5 Td (  Objective: Sync the 100/100 verified build to GitHub, confirm BELIKA_BACKUP_KEY in AI) Tj ET
-BT /F1 9.5 Tf 48 373.8 Td (  Studio Secrets, click Publish, and evaluate optional +251 SMS gateway / EAS native push) Tj ET
-BT /F1 9.5 Tf 48 360.1 Td (  post-launch.) Tj ET
-BT /F1 9.5 Tf 48 346.4 Td (  - Deploys verified v2.5.0 build to live Web, PWA, and Expo WebView shoppers.) Tj ET
-BT /F1 9.5 Tf 48 332.7 Td (  - Confirms BELIKA_BACKUP_KEY alongside AI, Maps, Email, Telegram, Chapa, and R2/Supabase) Tj ET
-BT /F1 9.5 Tf 48 319.0 Td (  secrets.) Tj ET
-BT /F1 9.5 Tf 48 305.3 Td (  Modules: BELIKA_PREPUBLISH_AUDIT_REPORT.md, expo/App.tsx, server.ts) Tj ET
-BT /F1 9.5 Tf 48 291.6 Td (  Risks: Zero breaking UI or API changes.) Tj ET
-BT /F1 9.5 Tf 48 277.9 Td (  [ ] Live /api/health returns ok=true with all integrations active.) Tj ET
-BT /F1 9.5 Tf 48 264.2 Td (  [ ] Chrome Add to Home Screen \(PWA\) and EAS Android APK pass physical-device smoke tests.) Tj ET
-BT /F2 13.0 Tf 48 234.3 Td (10. Verification & Inspection Limitations) Tj ET
-BT /F1 9.5 Tf 48 217.1 Td (* npx tsc --noEmit \(TypeScript static typecheck\) -> Passed \(0 errors\) \(Full client, server,) Tj ET
-BT /F1 9.5 Tf 48 203.4 Td (* route, script, and shared domain TypeScript graph.\)) Tj ET
-BT /F1 9.5 Tf 48 189.7 Td (* npm run build \(Vite 8.4.0 + VitePWA production bundle\) -> Passed in 872ms - 0 chunk size) Tj ET
-BT /F1 9.5 Tf 48 176.0 Td (* warnings \(dist/ 7.37 MB; Workbox 34 entries / 1,790.47 KiB\) \(index-*.js 409.23 kB \(100.48) Tj ET
-BT /F1 9.5 Tf 48 162.3 Td (* kB gz\), vendor-react 394.88 kB, lazy StaffConsole shell 34.39 kB + 8 lazy admin chunks) Tj ET
-BT /F1 9.5 Tf 48 148.6 Td (* excluded from shopper precache, 42 WebP assets = 2.29 MB, 6 WebP payment badges = 96.1) Tj ET
-BT /F1 9.5 Tf 48 134.9 Td (* KB.\)) Tj ET
-BT /F1 9.5 Tf 48 121.2 Td (* npm test \(npx vitest run\) -> Passed \(105/105 specs across 5 suites, 0 failures\) \(52 specs) Tj ET
-BT /F1 9.5 Tf 48 107.5 Td (* in tests/api.test.ts + 12 specs in tests/auditFixes.test.ts + 10 specs in) Tj ET
-BT /F1 9.5 Tf 48 93.8 Td (* tests/backup.test.ts + 20 specs in tests/telegramCaption.test.ts + 11 specs in) Tj ET
-BT /F1 9.5 Tf 48 80.1 Td (* tests/aiDepartment.test.ts.\)) Tj ET
-BT /F1 9.5 Tf 48 66.4 Td (* npm run test:e2e \(Playwright 360x800 mobile smoke suite\) -> Passed \(3/3 tests in) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 10 of 11) Tj ET
+BT /F2 10.0 Tf 48 741.0 Td (Tests Green\) [Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 726.8 Td (  Layers: Web, QA/DevOps | Dependencies: None - complete.) Tj ET
+BT /F1 9.5 Tf 48 713.1 Td (  Objective: Eliminated the 8 PNG files in public/assets/aistudio/ and stale nested) Tj ET
+BT /F1 9.5 Tf 48 699.4 Td (  app/applet/ folder, restoring npm test to 124/124 passing and halving Workbox precache) Tj ET
+BT /F1 9.5 Tf 48 685.7 Td (  from 3,792.86 KiB down to 1,825.32 KiB.) Tj ET
+BT /F1 9.5 Tf 48 672.0 Td (  - [DONE] Fixed tests/api.test.ts Item #1 \(124/124 passing across all 8 Vitest suites\).) Tj ET
+BT /F1 9.5 Tf 48 658.3 Td (  - [DONE] Reduced dist/ from 9.39 MB to 7.47 MB and excluded **/assets/aistudio/** in) Tj ET
+BT /F1 9.5 Tf 48 644.6 Td (  vite.config.ts.) Tj ET
+BT /F1 9.5 Tf 48 630.9 Td (  Modules: vite.config.ts, tests/api.test.ts) Tj ET
+BT /F1 9.5 Tf 48 617.2 Td (  Risks: Verified green via npm test && npm run build.) Tj ET
+BT /F1 9.5 Tf 48 603.5 Td (  [ ] [DONE] npm test passes 124/124 specs across all 8 Vitest suites \(0 failures\).) Tj ET
+BT /F1 9.5 Tf 48 589.8 Td (  [ ] [DONE] npm run build outputs Workbox precache 34 entries / 1,825.32 KiB in 708ms with) Tj ET
+BT /F1 9.5 Tf 48 576.1 Td (  0 chunks >500 KB.) Tj ET
+BT /F2 10.0 Tf 48 559.4 Td (Phase 2: [OPEN - LAUNCH BLOCKER] Stock Real Men & Kids Products + Confirm Production) Tj ET
+BT /F2 10.0 Tf 48 542.2 Td (Secrets [Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 528.0 Td (  Layers: Backend, Database, Web | Dependencies: Merchant product photography & production) Tj ET
+BT /F1 9.5 Tf 48 514.3 Td (  Cloud Run env vars.) Tj ET
+BT /F1 9.5 Tf 48 500.6 Td (  Objective: Populate real inventory in Belika Man and Belika Kids branches and ensure) Tj ET
+BT /F1 9.5 Tf 48 486.9 Td (  BELIKA_BACKUP_KEY is configured in production secrets.) Tj ET
+BT /F1 9.5 Tf 48 473.2 Td (  - Replaces empty Men/Kids "Dropping Soon" screens with live shoppable items.) Tj ET
+BT /F1 9.5 Tf 48 459.5 Td (  - Activates encrypted AES-256-GCM cloud backups on Cloud Run startup and mutations.) Tj ET
+BT /F1 9.5 Tf 48 445.8 Td (  Modules: .belika_store.sqlite, scripts/checkEnvSecrets.mjs) Tj ET
+BT /F1 9.5 Tf 48 432.1 Td (  Risks: Zero breaking code changes.) Tj ET
+BT /F1 9.5 Tf 48 418.4 Td (  [ ] Women, Men, and Kids each display >= 3 live non-sample approved products.) Tj ET
+BT /F1 9.5 Tf 48 404.7 Td (  [ ] /api/admin/backups returns keyConfigured: true on production host and /api/health) Tj ET
+BT /F1 9.5 Tf 48 391.0 Td (  returns ok: true.) Tj ET
+BT /F2 10.0 Tf 48 374.3 Td (Phase 3: [OPEN] Expand Automated E2E Coverage \(Checkout, Auth, Returns & Admin) Tj ET
+BT /F2 10.0 Tf 48 357.1 Td (Studio\) [Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 342.9 Td (  Layers: Web, QA/DevOps | Dependencies: Phase 1.) Tj ET
+BT /F1 9.5 Tf 48 329.2 Td (  Objective: Grow Playwright coverage beyond the 3 shallow smoke checks to test full Bag ->) Tj ET
+BT /F1 9.5 Tf 48 315.5 Td (  Checkout -> Receipt upload, Sign In / Profile, and Admin Product Upload flows, and add) Tj ET
+BT /F1 9.5 Tf 48 301.8 Td (  React component tests.) Tj ET
+BT /F1 9.5 Tf 48 288.1 Td (  - Covers currently untested 6,909 LOC App.tsx, 2,072 LOC CheckoutView, and 2,732 LOC) Tj ET
+BT /F1 9.5 Tf 48 274.4 Td (  InventoryUploadModule workflows.) Tj ET
+BT /F1 9.5 Tf 48 260.7 Td (  - Fixes local Playwright binary auto-detection in playwright.config.ts.) Tj ET
+BT /F1 9.5 Tf 48 247.0 Td (  Modules: e2e/mobile-smoke.spec.ts, playwright.config.ts, tests/) Tj ET
+BT /F1 9.5 Tf 48 233.3 Td (  Risks: Tests run against isolated temp SQLite instances.) Tj ET
+BT /F1 9.5 Tf 48 219.6 Td (  [ ] npm run test:e2e passes >= 6 end-to-end user & merchant journeys on 360px and 1440px) Tj ET
+BT /F1 9.5 Tf 48 205.9 Td (  viewports.) Tj ET
+BT /F2 10.0 Tf 48 189.2 Td (Phase 4: [OPEN] Physical Android APK Build & Live Chapa Payment Smoke Verification) Tj ET
+BT /F2 10.0 Tf 48 172.0 Td ([Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 157.8 Td (  Layers: Expo, Backend, QA/DevOps | Dependencies: Phases 1-2 and physical Android test) Tj ET
+BT /F1 9.5 Tf 48 144.1 Td (  phone.) Tj ET
+BT /F1 9.5 Tf 48 130.4 Td (  Objective: Install expo/node_modules, build the EAS preview Android APK, test) Tj ET
+BT /F1 9.5 Tf 48 116.7 Td (  camera/gallery/GPS/BackHandler/Telegram intents on a physical phone, and verify one real) Tj ET
+BT /F1 9.5 Tf 48 103.0 Td (  small Chapa settlement.) Tj ET
+BT /F1 9.5 Tf 48 89.3 Td (  - Closes the physical hardware and live financial settlement verification gap.) Tj ET
+BT /F1 9.5 Tf 48 75.6 Td (  Modules: expo/App.tsx, expo/package.json, expo/eas.json, server.ts) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 10 of 12) Tj ET
 endstream
 endobj
 25 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 26 0 R >>
 endobj
 26 0 obj
-<< /Length 1939 >>
+<< /Length 4805 >>
 stream
-BT /F1 9.5 Tf 48 744.0 Td (* e2e/mobile-smoke.spec.ts + live 360px/1280px storefront, modal, bag & checkout audit\)) Tj ET
-BT /F1 9.5 Tf 48 730.3 Td (* \(Verifies zero horizontal overflow, clean EN/AM language switching, Product Detail Modal,) Tj ET
-BT /F1 9.5 Tf 48 716.6 Td (* Bag Drawer, and Checkout Step 2 Copy buttons at 360px width.\)) Tj ET
-BT /F1 9.5 Tf 48 702.9 Td (* npm run verify:expo \(node scripts/verifyExpoConfig.mjs\) -> Passed \(15/15 checks, 0) Tj ET
-BT /F1 9.5 Tf 48 689.2 Td (* warnings\) \(Validates expo/app.json Android/iOS IDs & camera/media/location permissions,) Tj ET
-BT /F1 9.5 Tf 48 675.5 Td (* expo/eas.json, logo assets, version 2.5.0 consistency, react-native-webview &) Tj ET
-BT /F1 9.5 Tf 48 661.8 Td (* safe-area-context, esbuild bundling, and Expo TypeScript check.\)) Tj ET
-BT /F1 9.5 Tf 48 648.1 Td (* Live server & security scan \(/api/health + codebase secret/XSS scan\) -> HTTP 200 OK; 0) Tj ET
-BT /F1 9.5 Tf 48 634.4 Td (* unsafe DOM/eval patterns; 0 hardcoded secrets \(Verified 161 Express routes \(53 admin\), 35) Tj ET
-BT /F1 9.5 Tf 48 620.7 Td (* SQLite tables, gemini-3.5-flash-lite primary AI router, Maps, Email, Telegram, Chapa +) Tj ET
-BT /F1 9.5 Tf 48 607.0 Td (* webhook, R2/Supabase S3, Owner bootstrap, and Admin passcode all active.\)) Tj ET
-BT /F1 9.5 Tf 48 593.3 Td (* Unverified: Physical Android APK \(EAS\) and Expo Go device hardware tests \(camera shutter,) Tj ET
-BT /F1 9.5 Tf 48 579.6 Td (* gallery picker, GPS dialog, hardware back button, external app intents\) require) Tj ET
-BT /F1 9.5 Tf 48 565.9 Td (* verification on a physical Android phone.) Tj ET
-BT /F1 9.5 Tf 48 552.2 Td (* Unverified: Real-device Ethio Telecom / Safaricom 3G & 4G latency and live Chapa money) Tj ET
-BT /F1 9.5 Tf 48 538.5 Td (* settlements cannot be charged inside automated test suites.) Tj ET
-BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.6.0 | 2026-12-14 | Page 11 of 11) Tj ET
+BT /F1 9.5 Tf 48 744.0 Td (  Risks: Read-only hardware & payment webhook confirmation.) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (  [ ] Expo TypeScript passes with 0 skipped peer imports after npm install in expo/.) Tj ET
+BT /F1 9.5 Tf 48 716.6 Td (  [ ] Android preview APK completes photo upload, GPS pin-drop, and Chapa webhook order) Tj ET
+BT /F1 9.5 Tf 48 702.9 Td (  state transition.) Tj ET
+BT /F2 10.0 Tf 48 686.2 Td (Phase 5: [DONE] Security Hardening, Lazy Admin Splitting & Zero-Cost Studio/Card UX) Tj ET
+BT /F2 10.0 Tf 48 669.0 Td (Upgrades [Priority: High]) Tj ET
+BT /F1 9.5 Tf 48 654.8 Td (  Layers: Web, Backend, Database | Dependencies: None - complete.) Tj ET
+BT /F1 9.5 Tf 48 641.1 Td (  Objective: Delivered core security defenses, lazy StaffConsole splitting, interactive) Tj ET
+BT /F1 9.5 Tf 48 627.4 Td (  ProductCard swatches, BagDrawer cross-sell, adaptive hero collage, auto-hidden empty offer) Tj ET
+BT /F1 9.5 Tf 48 613.7 Td (  controls, and client canvas upload photo tools.) Tj ET
+BT /F1 9.5 Tf 48 600.0 Td (  - [DONE] Enforced raster magic-byte receipt checks, HttpOnly CSRF, /uploads/receipts RBAC,) Tj ET
+BT /F1 9.5 Tf 48 586.3 Td (  and SQLite 2-hour stock holds.) Tj ET
+BT /F1 9.5 Tf 48 572.6 Td (  - [DONE] Split StaffConsole into 34.39 kB shell + 8 async chunks and verified) Tj ET
+BT /F1 9.5 Tf 48 558.9 Td (  390px/360px/1440px storefront UX live.) Tj ET
+BT /F1 9.5 Tf 48 545.2 Td (  Modules: src/App.tsx, src/components/ProductCard.tsx, src/components/BagDrawer.tsx,) Tj ET
+BT /F1 9.5 Tf 48 531.5 Td (  src/components/admin/inventory/ProductUploadStudio.tsx, server.ts) Tj ET
+BT /F1 9.5 Tf 48 517.8 Td (  Risks: Verified on Chromium desktop & mobile viewports.) Tj ET
+BT /F1 9.5 Tf 48 504.1 Td (  [ ] [DONE] 0 unsafe DOM/eval patterns and 0 TypeScript/Vite build warnings.) Tj ET
+BT /F2 10.0 Tf 48 487.4 Td (Phase 6: [PLANNED] Monolith Decomposition \(App.tsx, server.ts, serverDb.ts\)) Tj ET
+BT /F2 10.0 Tf 48 470.2 Td ([Priority: Medium]) Tj ET
+BT /F1 9.5 Tf 48 456.0 Td (  Layers: Web, Backend, Database | Dependencies: Phase 3 E2E safety net.) Tj ET
+BT /F1 9.5 Tf 48 442.3 Td (  Objective: Refactor oversized modules \(App.tsx 6,909 LOC, server.ts 6,159 LOC, serverDb.ts) Tj ET
+BT /F1 9.5 Tf 48 428.6 Td (  5,379 LOC, CustomerProfileHub.tsx 3,796 LOC\) into focused domain hooks and table) Tj ET
+BT /F1 9.5 Tf 48 414.9 Td (  repositories.) Tj ET
+BT /F1 9.5 Tf 48 401.2 Td (  - Lowers onboarding friction, merge conflicts, and regression surface area.) Tj ET
+BT /F1 9.5 Tf 48 387.5 Td (  Modules: src/App.tsx, server.ts, serverDb.ts, src/components/CustomerProfileHub.tsx) Tj ET
+BT /F1 9.5 Tf 48 373.8 Td (  Risks: Pure internal refactoring with zero API contract breaks.) Tj ET
+BT /F1 9.5 Tf 48 360.1 Td (  [ ] No single React or server module exceeds ~1,500 LOC while keeping 100% E2E & Vitest) Tj ET
+BT /F1 9.5 Tf 48 346.4 Td (  parity.) Tj ET
+BT /F2 10.0 Tf 48 329.7 Td (Phase 7: [OPTIONAL POST-LAUNCH] Guest Checkout, Local +251 SMS OTP & Native Push) Tj ET
+BT /F2 10.0 Tf 48 312.5 Td (Notifications [Priority: Low]) Tj ET
+BT /F1 9.5 Tf 48 298.3 Td (  Layers: Web, Backend, Expo | Dependencies: Paid SMS gateway contract and EAS native push) Tj ET
+BT /F1 9.5 Tf 48 284.6 Td (  provisioning.) Tj ET
+BT /F1 9.5 Tf 48 270.9 Td (  Objective: Evaluate frictionless guest order placement, AfroMessage/GeeZ SMS OTP delivery,) Tj ET
+BT /F1 9.5 Tf 48 257.2 Td (  and EAS dev-build push alerts once live storefront traffic validates ROI.) Tj ET
+BT /F1 9.5 Tf 48 243.5 Td (  - Reduces account-creation drop-off on first purchase and adds SMS fallback where) Tj ET
+BT /F1 9.5 Tf 48 229.8 Td (  Email/Telegram OTP is skipped.) Tj ET
+BT /F1 9.5 Tf 48 216.1 Td (  Modules: server.ts, src/components/CheckoutView.tsx, expo/App.tsx) Tj ET
+BT /F1 9.5 Tf 48 202.4 Td (  Risks: Additive opt-in enhancements post-launch.) Tj ET
+BT /F1 9.5 Tf 48 188.7 Td (  [ ] Guest checkout & SMS OTP verified without weakening order-tracking token privacy.) Tj ET
+BT /F2 13.0 Tf 48 158.8 Td (10. Verification & Inspection Limitations) Tj ET
+BT /F1 9.5 Tf 48 141.6 Td (* npx tsc --noEmit \(TypeScript static typecheck\) -> Passed \(0 errors\) \(Full client, server,) Tj ET
+BT /F1 9.5 Tf 48 127.9 Td (* route, script, and shared domain TypeScript graph.\)) Tj ET
+BT /F1 9.5 Tf 48 114.2 Td (* npm test \(npx vitest run\) -> Passed \(124/124 specs across 8 suites, 0 failures\) \(All 8) Tj ET
+BT /F1 9.5 Tf 48 100.5 Td (* backend/domain suites \(api, auditFixes, backup, telegramCaption, aiDepartment,) Tj ET
+BT /F1 9.5 Tf 48 86.8 Td (* supabaseEnvRename, supabaseBackup, catalogCsv\) pass after removing) Tj ET
+BT /F1 9.5 Tf 48 73.1 Td (* public/assets/aistudio/; 0 React component unit tests exist.\)) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 11 of 12) Tj ET
+endstream
+endobj
+27 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 28 0 R >>
+endobj
+28 0 obj
+<< /Length 3207 >>
+stream
+BT /F1 9.5 Tf 48 744.0 Td (* npm run build \(Vite 8.3.0 + VitePWA\) -> Passed in 708ms - 0 chunk size warnings \(dist/) Tj ET
+BT /F1 9.5 Tf 48 730.3 Td (* 7.47 MB; Workbox 34 entries / 1,825.32 KiB\) \(index 419.11 kB \(102.99 kB gz\), vendor-react) Tj ET
+BT /F1 9.5 Tf 48 716.6 Td (* 394.86 kB, StaffConsole 34.39 kB, InventoryUploadModule 257.76 kB. Workbox precache halved) Tj ET
+BT /F1 9.5 Tf 48 702.9 Td (* by removing debug screenshots.\)) Tj ET
+BT /F1 9.5 Tf 48 689.2 Td (* npm run test:e2e + Live Browser Walkthrough \(1440x900, 390x844, 360x800\) -> 3/3 Playwright) Tj ET
+BT /F1 9.5 Tf 48 675.5 Td (* smoke tests pass ONLY when PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH is set; out-of-the-box npm) Tj ET
+BT /F1 9.5 Tf 48 661.8 Td (* run test:e2e fails locally \(Covers read-only home overflow, PDP open, EN/AM toggle,) Tj ET
+BT /F1 9.5 Tf 48 648.1 Td (* swatches, quick-add, BagDrawer cross-sell, and canvas photo transforms. Checkout,) Tj ET
+BT /F1 9.5 Tf 48 634.4 Td (* Auth/OTP, Profile, and Admin Studio E2E flows are NOT covered.\)) Tj ET
+BT /F1 9.5 Tf 48 620.7 Td (* npm run verify:expo \(node scripts/verifyExpoConfig.mjs\) -> Passed \(15/15 static/esbuild) Tj ET
+BT /F1 9.5 Tf 48 607.0 Td (* checks, 0 warnings\) \(Validates expo/app.json, eas.json, logo assets, version 2.5.0) Tj ET
+BT /F1 9.5 Tf 48 593.3 Td (* consistency, and esbuild bundle; 6 TS2307 peer imports skipped because expo/node_modules) Tj ET
+BT /F1 9.5 Tf 48 579.6 Td (* is absent.\)) Tj ET
+BT /F1 9.5 Tf 48 565.9 Td (* npm run check:secrets + /api/health + Security & SQLite DB Inspection -> /api/health HTTP) Tj ET
+BT /F1 9.5 Tf 48 552.2 Td (* 200 OK \(v2.5.0\); 0 XSS/eval/new Function patterns; check:secrets shows BELIKA_BACKUP_KEY) Tj ET
+BT /F1 9.5 Tf 48 538.5 Td (* MISSING locally \(Live server reports AI, Maps, Email, Telegram, Chapa + webhook, Supabase) Tj ET
+BT /F1 9.5 Tf 48 524.8 Td (* media, and Owner/Admin active; SQLite holds 35 tables, 26 products \(3 live Women, 23) Tj ET
+BT /F1 9.5 Tf 48 511.1 Td (* hidden sample, 0 Men, 0 Kids\), 0 orders, 15 accounts.\)) Tj ET
+BT /F1 9.5 Tf 48 497.4 Td (* Unverified: Physical Android APK \(EAS\) build and device hardware tests \(camera shutter,) Tj ET
+BT /F1 9.5 Tf 48 483.7 Td (* gallery upload, GPS permission dialog, back navigation, external intents\) -) Tj ET
+BT /F1 9.5 Tf 48 470.0 Td (* expo/node_modules not installed and no device build executed.) Tj ET
+BT /F1 9.5 Tf 48 456.3 Td (* Unverified: Real-money Chapa checkout payments and live webhook settlement callbacks.) Tj ET
+BT /F1 9.5 Tf 48 442.6 Td (* Unverified: Production Cloud Run container secret activation for BELIKA_BACKUP_KEY) Tj ET
+BT /F1 9.5 Tf 48 428.9 Td (* \(confirmed MISSING in local check:secrets\) and Ethio Telecom 3G/4G real-network Lighthouse) Tj ET
+BT /F1 9.5 Tf 48 415.2 Td (* performance.) Tj ET
+BT /F1 9.5 Tf 48 401.5 Td (* Unverified: npm audit vulnerability scan against external npm registry advisories and) Tj ET
+BT /F1 9.5 Tf 48 387.8 Td (* automated E2E coverage of authenticated Admin Studio, Customer Profile, and Checkout) Tj ET
+BT /F1 9.5 Tf 48 374.1 Td (* submission.) Tj ET
+BT /F1 8 Tf 48 28 Td (BELIKA Owner-Only Audit Report v2.5.0 | 2026-12-19 | Page 12 of 12) Tj ET
 endstream
 endobj
 xref
-0 27
+0 29
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000184 00000 n 
-0000000281 00000 n 
-0000000383 00000 n 
-0000000519 00000 n 
-0000005586 00000 n 
-0000005722 00000 n 
-0000010928 00000 n 
-0000011065 00000 n 
-0000016313 00000 n 
-0000016451 00000 n 
-0000021798 00000 n 
-0000021936 00000 n 
-0000026686 00000 n 
-0000026824 00000 n 
-0000031529 00000 n 
-0000031667 00000 n 
-0000036385 00000 n 
-0000036523 00000 n 
-0000041248 00000 n 
-0000041386 00000 n 
-0000046166 00000 n 
-0000046304 00000 n 
-0000051238 00000 n 
-0000051376 00000 n 
+0000000191 00000 n 
+0000000288 00000 n 
+0000000390 00000 n 
+0000000526 00000 n 
+0000005727 00000 n 
+0000005863 00000 n 
+0000011289 00000 n 
+0000011426 00000 n 
+0000016729 00000 n 
+0000016867 00000 n 
+0000022377 00000 n 
+0000022515 00000 n 
+0000027810 00000 n 
+0000027948 00000 n 
+0000032569 00000 n 
+0000032707 00000 n 
+0000037500 00000 n 
+0000037638 00000 n 
+0000042360 00000 n 
+0000042498 00000 n 
+0000047314 00000 n 
+0000047452 00000 n 
+0000052184 00000 n 
+0000052322 00000 n 
+0000057180 00000 n 
+0000057318 00000 n 
 trailer
-<< /Size 27 /Root 1 0 R >>
+<< /Size 29 /Root 1 0 R >>
 startxref
-53368
+60578
 %%EOF

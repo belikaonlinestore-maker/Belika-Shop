@@ -14,6 +14,7 @@ import {
   sanitizeRealBranchField,
 } from '../shared/belikaDomain.ts';
 import { getTelegramWebhookSecret } from '../serverTelegram.ts';
+import { BELIKA_AUDIT_REPORT } from '../shared/belikaAuditReport.ts';
 
 type AppContext = Awaited<ReturnType<typeof createApp>>;
 
@@ -1253,7 +1254,8 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.body.report?.reportTitle).toBe('PROJECT AUDIT & UPGRADE CENTER');
     expect(jsonRes.body.report?.version).toBe('v2.5.0');
-    expect(jsonRes.body.report?.auditDate).toBe('2026-12-15');
+    expect(jsonRes.body.report?.auditDate).toBe(BELIKA_AUDIT_REPORT.auditDate);
+    expect(jsonRes.body.report?.overallScore).toBe(BELIKA_AUDIT_REPORT.overallScore);
     expect(jsonRes.body.report?.scorecard?.length).toBeGreaterThanOrEqual(14);
     expect(jsonRes.body.report?.upgradeRoadmap?.length).toBeGreaterThanOrEqual(7);
 
