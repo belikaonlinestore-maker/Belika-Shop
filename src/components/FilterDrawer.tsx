@@ -190,7 +190,7 @@ export function FilterDrawer({
                     : 'border-border bg-[#FFFFFF] text-charcoal hover:border-accent-strong'
                 }`}
               >
-                {t.all}
+                {language === 'en' ? 'All Colors' : 'ሁሉም ቀለሞች'}
               </button>
               {availableColors.slice(0, 14).map((sw) => (
                 <button
@@ -230,7 +230,7 @@ export function FilterDrawer({
                     : 'border-border bg-[#FFFFFF] text-charcoal hover:border-accent-strong'
                 }`}
               >
-                {t.all}
+                {language === 'en' ? 'All Sizes' : 'ሁሉም መጠኖች'}
               </button>
               {availableSizes.map((sz) => (
                 <button
@@ -258,7 +258,7 @@ export function FilterDrawer({
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'all', label: t.all },
+                  { id: 'all', label: language === 'en' ? 'Any Price' : 'ማንኛውም ዋጋ' },
                   { id: 'under-2500', label: '< ETB 2,500' },
                   { id: 'under-5000', label: language === 'en' ? '< ETB 5,000' : '< 5,000 ብር' },
                   { id: '2500-5000', label: 'ETB 2.5k – 5k' },

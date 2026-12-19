@@ -109,6 +109,8 @@ export function CameraSearchModal({
           department: activeDepartment,
         },
         1,
+        undefined,
+        70000,
       );
       if (parsed.ok && parsed.data) {
         setResult(parsed.data);

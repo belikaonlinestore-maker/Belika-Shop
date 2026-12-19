@@ -42,7 +42,10 @@ interface DeliveryAddressMapProps {
   language: Language;
   address: string;
   focusCoords?: DeliveryCoordinates | null;
+  branchCoords?: DeliveryCoordinates | null;
+  branchLabel?: string;
   mode?: 'delivery' | 'branch';
+  hideSearchControls?: boolean;
   onLocationChange: (loc: SelectedDeliveryLocation) => void;
   onActivateBranchLocation?: (loc: {
     address: string;
@@ -755,10 +758,17 @@ function InteractiveDeliveryMapInner({
   language,
   address,
   focusCoords,
+  branchCoords,
+  branchLabel,
   mode = 'delivery',
+  hideSearchControls = false,
   onLocationChange,
   onActivateBranchLocation,
 }: DeliveryAddressMapProps) {
+  const originCoords = branchCoords ?? BELIKA_SHOP_COORDS;
+  const shopDisplayLabel =
+    (branchLabel || '').trim() ||
+    (language === 'en' ? 'Megenagna shop' : 'መገናኛ ሱቅ');
   const loadingStatus = useApiLoadingStatus();
   const map = useMap();
   const placesLib = useMapsLibrary('places');
@@ -766,9 +776,11 @@ function InteractiveDeliveryMapInner({
   const [searchText, setSearchText] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [pinCoords, setPinCoords] = useState<DeliveryCoordinates>(
-    focusCoords ?? BELIKA_SHOP_COORDS,
+    focusCoords ?? originCoords,
   );
-  const [zoneName, setZoneName] = useState('Megenagna');
+  const [zoneName, setZoneName] = useState(
+    (branchLabel || '').trim() || 'Megenagna',
+  );
   const [stagedAddress, setStagedAddress] = useState(address);
   const [branchActivated, setBranchActivated] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
@@ -825,7 +837,7 @@ function InteractiveDeliveryMapInner({
     (nextAddress: string, coords: DeliveryCoordinates, zone: string) => {
       setStagedAddress(nextAddress);
       setBranchActivated(false);
-      const distanceKm = computeDistanceKm(BELIKA_SHOP_COORDS, coords);
+      const distanceKm = computeDistanceKm(originCoords, coords);
       const estimatedFeeEtb = estimateAddisDeliveryFee(distanceKm);
       onLocationChange({
         address: nextAddress,
@@ -835,7 +847,7 @@ function InteractiveDeliveryMapInner({
         estimatedFeeEtb,
       });
     },
-    [onLocationChange],
+    [onLocationChange, originCoords],
   );
 
   const reverseGeocodeCoords = useCallback(
@@ -1060,7 +1072,7 @@ function InteractiveDeliveryMapInner({
     );
   };
 
-  const distanceKm = computeDistanceKm(BELIKA_SHOP_COORDS, pinCoords);
+  const distanceKm = computeDistanceKm(originCoords, pinCoords);
   const feeEtb = estimateAddisDeliveryFee(distanceKm);
 
   const buildGoogleMapsUrl = (coords: DeliveryCoordinates) =>
@@ -1222,8 +1234,10 @@ function InteractiveDeliveryMapInner({
 
   return (
     <div className="space-y-2.5">
-      {/* Search Box */}
-      <div className="relative" ref={searchContainerRef}>
+      {!hideSearchControls && (
+        <>
+          {/* Search Box */}
+          <div className="relative" ref={searchContainerRef}>
         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
         <input
           type="text"
@@ -1431,45 +1445,49 @@ function InteractiveDeliveryMapInner({
         ))}
       </div>
 
-      {/* Map Expand / Collapse Toggle (Open by default) */}
-      <button
-        type="button"
-        onClick={() => setIsMapExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-charcoal transition-colors hover:border-accent-strong"
-      >
-        <span className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-accent-strong" />
-          <span>
-            {isMapExpanded
-              ? language === 'en'
-                ? 'Interactive Map (Tap map or drag pin to fine-tune)'
-                : 'ካርታ (ቦታውን ለማስተካከል ካርታውን ይንኩ ወይም ፒኑን ይጎትቱ)'
-              : language === 'en'
-                ? 'Show Interactive Map & Satellite View'
-                : 'ካርታ እና ሳተላይት አሳይ'}
+      {/* Map Expand / Collapse Toggle (hidden when already controlled by Checkout) */}
+      {!hideSearchControls && (
+        <button
+          type="button"
+          onClick={() => setIsMapExpanded((prev) => !prev)}
+          className="flex w-full items-center justify-between rounded-[2px] border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-charcoal transition-colors hover:border-accent-strong"
+        >
+          <span className="flex min-w-0 items-center gap-2 text-left">
+            <MapPin className="h-4 w-4 shrink-0 text-accent-strong" />
+            <span className="truncate">
+              {isMapExpanded
+                ? language === 'en'
+                  ? 'Interactive Map (Tap map or drag pin to fine-tune)'
+                  : 'ካርታ (ቦታውን ለማስተካከል ካርታውን ይንኩ ወይም ፒኑን ይጎትቱ)'
+                : language === 'en'
+                  ? 'Show Interactive Map & Satellite View'
+                  : 'ካርታ እና ሳተላይት አሳይ'}
+            </span>
           </span>
-        </span>
-        <span className="flex items-center gap-1 text-[11px] font-semibold text-accent-strong">
-          {isMapExpanded ? (
-            <>
-              <span>{language === 'en' ? 'Hide Map' : 'ካርታ ደብቅ'}</span>
-              <ChevronUp className="h-4 w-4" />
-            </>
-          ) : (
-            <>
-              <span>{language === 'en' ? 'Show Map' : 'ካርታ አሳይ'}</span>
-              <ChevronDown className="h-4 w-4" />
-            </>
-          )}
-        </span>
-      </button>
+          <span className="ml-2 flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-accent-strong">
+            {isMapExpanded ? (
+              <>
+                <span>{language === 'en' ? 'Hide Map' : 'ካርታ ደብቅ'}</span>
+                <ChevronUp className="h-4 w-4" />
+              </>
+            ) : (
+              <>
+                <span>{language === 'en' ? 'Show Map' : 'ካርታ አሳይ'}</span>
+                <ChevronDown className="h-4 w-4" />
+              </>
+            )}
+          </span>
+        </button>
+      )}
+        </>
+      )}
 
       {/* Interactive Map (Open by default) */}
-      {isMapExpanded && (
+      {(hideSearchControls || isMapExpanded) && (
         <div className="relative h-[260px] w-full overflow-hidden rounded-[2px] border border-[#E5E7EB]">
           <GoogleMap
             mapId="DEMO_MAP_ID"
-            defaultCenter={focusCoords ?? BELIKA_SHOP_COORDS}
+            defaultCenter={focusCoords ?? originCoords}
             defaultZoom={mode === 'branch' ? 15 : 13}
             gestureHandling="greedy"
             disableDefaultUI={false}
@@ -1479,7 +1497,7 @@ function InteractiveDeliveryMapInner({
           >
             {/* Belika Boutique Marker */}
             <AdvancedMarker
-              position={BELIKA_SHOP_COORDS}
+              position={originCoords}
               title="Belika Boutique (Megenagna · Genet Center)"
             >
               <Pin background="#24242C" borderColor="#FFFFFF" glyphColor="#F5A25A" />
@@ -1565,12 +1583,18 @@ function InteractiveDeliveryMapInner({
               <Navigation className="h-3.5 w-3.5 text-accent-strong" />
               <span>
                 {zoneName} · <strong className="text-charcoal tabular-nums">{distanceKm} km</strong>{' '}
-                {language === 'en' ? 'from Megenagna shop' : 'ከመገናኛ ሱቅ'}
+                {language === 'en' ? `from ${shopDisplayLabel}` : `ከ${shopDisplayLabel}`}
               </span>
             </div>
-            <span className="font-bold text-charcoal tabular-nums">
-              {language === 'en' ? `Est. courier: ETB ${feeEtb}` : `የማድረሻ ግምት፡ ${feeEtb} ብር`}
-            </span>
+            {hideSearchControls ? (
+              <span className="font-medium text-[#52525B]">
+                {language === 'en' ? 'Tap map or drag pin' : 'ካርታውን ይንኩ ወይም ፒኑን ይጎትቱ'}
+              </span>
+            ) : (
+              <span className="font-bold text-charcoal tabular-nums">
+                {language === 'en' ? `Est. courier: ETB ${feeEtb}` : `የማድረሻ ግምት፡ ${feeEtb} ብር`}
+              </span>
+            )}
           </div>
           {address && (
             <p className="text-[11px] text-[#52525B]">
@@ -1587,7 +1611,10 @@ export function DeliveryAddressMap({
   language,
   address,
   focusCoords,
+  branchCoords,
+  branchLabel,
   mode = 'delivery',
+  hideSearchControls = false,
   onLocationChange,
   onActivateBranchLocation,
 }: DeliveryAddressMapProps) {
@@ -1645,7 +1672,10 @@ export function DeliveryAddressMap({
         language={language}
         address={address}
         focusCoords={focusCoords}
+        branchCoords={branchCoords}
+        branchLabel={branchLabel}
         mode={mode}
+        hideSearchControls={hideSearchControls}
         onLocationChange={onLocationChange}
         onActivateBranchLocation={onActivateBranchLocation}
       />

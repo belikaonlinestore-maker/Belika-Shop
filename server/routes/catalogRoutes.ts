@@ -933,7 +933,8 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         res.status(502).json({ error: result.error || 'Failed to publish to Telegram channel.' });
         return;
       }
-      const stampedCatalog = fullCatalog.map((p) => String(p.id) === productId ? { ...p, telegramPublishedAt: new Date().toISOString() } : p);
+      const publishedAt = new Date().toISOString();
+      const stampedCatalog = fullCatalog.map((p) => String(p.id) === productId ? { ...p, telegramPublishedAt: publishedAt } : p);
       db.saveProducts(stampedCatalog);
       res.json({
         ok: true,
@@ -941,6 +942,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         channelId: result.channelId,
         messageId: result.messageId,
         department: dept,
+        telegramPublishedAt: publishedAt,
       });
     } catch (err) {
       next(err);

@@ -254,7 +254,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensKemisImg, kemisTerracottaImg],
     imageLabels: ['Ivory Cream', 'Terracotta'],
     imageLabelsAm: ['ነጭ ክሬም', 'ሸክላ ቀይ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T08:00:00Z',
   },
   {
@@ -289,7 +289,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensJumpsuitImg, womensJumpsuitIvoryImg],
     imageLabels: ['Terracotta', 'Ivory Cream'],
     imageLabelsAm: ['ሸክላ ቀይ', 'ነጭ ክሬም'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T10:00:00Z',
   },
   {
@@ -324,7 +324,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensFlatsImg, womensFlatsBlackImg],
     imageLabels: ['Tan', 'Black'],
     imageLabelsAm: ['ቡናማ', 'ጥቁር'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-22T12:00:00Z',
   },
   {
@@ -360,7 +360,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [poloTrioImg],
     imageLabels: ['Tan', 'White', 'Pale grey'],
     imageLabelsAm: ['ቡናማ', 'ነጭ', 'ፈዛዛ ግራጫ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-23T10:00:00Z',
   },
   {
@@ -395,7 +395,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensSuitImg, mensSuitNavyImg],
     imageLabels: ['Charcoal', 'Navy'],
     imageLabelsAm: ['ከሰል ግራጫ', 'ጥቁር ሰማያዊ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T15:00:00Z',
   },
   {
@@ -430,7 +430,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensJacketImg, mensJacketNavyImg],
     imageLabels: ['Charcoal', 'Navy'],
     imageLabelsAm: ['ከሰል ግራጫ', 'ጥቁር ሰማያዊ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-20T09:00:00Z',
   },
   {
@@ -466,7 +466,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [cottonTeeImg, cottonTeeBlackImg],
     imageLabels: ['Ivory', 'Black', 'Forest Green'],
     imageLabelsAm: ['ነጭ', 'ጥቁር', 'አረንጓዴ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-15T10:00:00Z',
   },
   {
@@ -502,7 +502,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [cargoTrousersImg, cargoTrousersKhakiImg],
     imageLabels: ['Olive Green', 'Sand Khaki', 'Black'],
     imageLabelsAm: ['ወይራ አረንጓዴ', 'ካኪ', 'ጥቁር'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-19T14:00:00Z',
   },
   {
@@ -536,7 +536,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensDenimJacketImg, mensDenimJacketSlateImg],
     imageLabels: ['Indigo Denim', 'Slate Grey'],
     imageLabelsAm: ['ሰማያዊ ጂንስ', 'ግራጫ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-21T11:00:00Z',
   },
   {
@@ -571,7 +571,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [kidsSneakersImg, kidsSneakersNavyImg],
     imageLabels: ['White', 'Navy'],
     imageLabelsAm: ['ነጭ', 'ሰማያዊ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T09:00:00Z',
   },
   {
@@ -606,7 +606,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensCoordImg, womensCoordTerracottaImg],
     imageLabels: ['Cream', 'Terracotta'],
     imageLabelsAm: ['ክሬም', 'ሸክላ ቀይ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T16:00:00Z',
   },
   {
@@ -641,7 +641,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensMidiSkirtImg, womensMidiSkirtIvoryImg],
     imageLabels: ['Olive Charcoal', 'Ivory Cream'],
     imageLabelsAm: ['ወይራ ጥቁር', 'ነጭ ክሬም'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T11:30:00Z',
   },
   {
@@ -676,7 +676,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [kidsCoordSetImg, kidsCoordSetWhiteImg],
     imageLabels: ['Sand & Forest', 'White'],
     imageLabelsAm: ['ካኪ እና አረንጓዴ', 'ነጭ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T13:00:00Z',
   },
   {
@@ -707,7 +707,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensSatinBlouseImg],
     imageLabels: ['Ivory Cream'],
     imageLabelsAm: ['ነጭ ክሬም'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T09:00:00Z',
   },
   {
@@ -738,7 +738,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensTailoredTrousersImg],
     imageLabels: ['Camel Taupe'],
     imageLabelsAm: ['ካኪ ቡናማ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T10:00:00Z',
   },
   {
@@ -769,7 +769,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensActiveSetImg],
     imageLabels: ['Sage Forest'],
     imageLabelsAm: ['ፈዛዛ አረንጓዴ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T11:00:00Z',
   },
   {
@@ -800,7 +800,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [womensBagImg],
     imageLabels: ['Cognac Tan'],
     imageLabelsAm: ['ቡናማ ቆዳ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T12:00:00Z',
   },
   {
@@ -831,7 +831,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensFleeceHoodieImg],
     imageLabels: ['Slate Charcoal'],
     imageLabelsAm: ['ጥቁር ግራጫ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T13:00:00Z',
   },
   {
@@ -862,7 +862,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensShoesImg],
     imageLabels: ['Espresso Black'],
     imageLabelsAm: ['ጥቁር ቡናማ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T14:00:00Z',
   },
   {
@@ -893,7 +893,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [mensBagImg],
     imageLabels: ['Charcoal & Espresso'],
     imageLabelsAm: ['ግራጫ እና ቡናማ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T15:00:00Z',
   },
   {
@@ -924,7 +924,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [kidsBabyRomperImg],
     imageLabels: ['Oatmeal Cream'],
     imageLabelsAm: ['ነጭ ክሬም'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T16:00:00Z',
   },
   {
@@ -955,7 +955,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [kidsGirlsDressImg],
     imageLabels: ['Dusty Rose'],
     imageLabelsAm: ['ፈዛዛ ሮዝ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T17:00:00Z',
   },
   {
@@ -987,7 +987,7 @@ const RAW_PRODUCTS: Omit<Product, 'variants' | 'status'>[] = [
     images: [kidsBagImg],
     imageLabels: ['Sand & Forest'],
     imageLabelsAm: ['ካኪ እና አረንጓዴ'],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T18:00:00Z',
   },
 ];

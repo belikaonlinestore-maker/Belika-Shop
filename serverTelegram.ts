@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 import type { BelikaStoreDatabase, StoredSupport } from './serverDb.ts';
 import type { BelikaMediaStore } from './serverMedia.ts';
 import {
@@ -107,6 +108,35 @@ export function escapeTgHtml(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function isWebpBuffer(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
+}
+
+async function normalizeImageForTelegram(
+  buffer: Buffer,
+  mimeType: string,
+): Promise<{ buffer: Buffer; mimeType: string; ext: string }> {
+  const lower = String(mimeType || '').toLowerCase();
+  const webp = lower.includes('webp') || isWebpBuffer(buffer);
+  if (webp) {
+    try {
+      const jpeg = await sharp(buffer).rotate().jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+      return { buffer: jpeg, mimeType: 'image/jpeg', ext: 'jpg' };
+    } catch (err) {
+      console.warn('[telegram:media] WebP-to-JPEG conversion failed:', err instanceof Error ? err.message : String(err));
+      return { buffer, mimeType: 'image/webp', ext: 'webp' };
+    }
+  }
+  if (lower.includes('png')) {
+    return { buffer, mimeType: 'image/png', ext: 'png' };
+  }
+  return { buffer, mimeType: 'image/jpeg', ext: 'jpg' };
 }
 
 export async function telegramApiCall<T = unknown>(
@@ -265,101 +295,187 @@ async function withMediaGroupLock<T>(key: string, task: () => Promise<T>): Promi
   }
 }
 
-async function handleIncomingChannelPost(
-  post: TelegramMessage,
+async function createStoredThumbnail(
+  buffer: Buffer,
+  mediaStore: BelikaMediaStore,
+): Promise<string | undefined> {
+  try {
+    const thumbBuf = await sharp(buffer)
+      .rotate()
+      .resize({ width: 380, withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer();
+    const saved = await mediaStore.storeImageBuffer(thumbBuf, 'products');
+    if (saved.ok) return saved.url;
+  } catch (err) {
+    console.warn('[telegram:media] Thumbnail generation skipped:', err instanceof Error ? err.message : String(err));
+  }
+  return undefined;
+}
+
+async function loadExistingAlbumPhotoForAi(
+  url: string,
+  mediaStore: BelikaMediaStore,
+): Promise<ParsedImage | null> {
+  if (!url) return null;
+  if (url.startsWith('/uploads/')) {
+    const rel = url.replace(/^\/uploads\//, '');
+    const fullPath = path.resolve(mediaStore.uploadsDir, rel);
+    if (fullPath.startsWith(mediaStore.uploadsDir + path.sep) && fs.existsSync(fullPath)) {
+      try {
+        const buf = await fs.promises.readFile(fullPath);
+        if (buf.length > 4 * 1024 * 1024) return null;
+        const ext = path.extname(fullPath).toLowerCase();
+        const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        return { data: buf.toString('base64'), mimeType };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+  if (/^https:\/\//i.test(url)) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6_000) });
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      if (arr.byteLength === 0 || arr.byteLength > 4 * 1024 * 1024) return null;
+      const ct = String(res.headers.get('content-type') || '').toLowerCase();
+      const mimeType = ct.includes('png') ? 'image/png' : ct.includes('webp') ? 'image/webp' : 'image/jpeg';
+      return { data: Buffer.from(arr).toString('base64'), mimeType };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function handleIncomingChannelPostBatch(
+  posts: TelegramMessage[],
   deps: TelegramRuntimeDeps,
-): Promise<{ handled: boolean; action?: string; productId?: string }> {
-  const channelId = String(post.chat.id);
+): Promise<{ handled: boolean; action?: string; productId?: string; draftsCreated?: number; photosImported?: number }> {
+  if (!posts.length) return { handled: false, action: 'empty_batch' };
+  const sorted = [...posts].sort((a, b) => a.message_id - b.message_id);
+  const firstPost = sorted[0];
+  const channelId = String(firstPost.chat.id);
+  const mediaGroupId = firstPost.media_group_id;
   const channelMap = buildBranchChannelMap(deps.db);
   const department = channelMap.get(channelId);
   if (!department) {
     return { handled: false, action: 'ignored_unregistered_channel' };
   }
 
-  if (deps.db.hasTelegramChannelImport(channelId, post.message_id)) {
-    return { handled: true, action: 'duplicate_skipped' };
+  const pendingPosts = sorted.filter((p) => !deps.db.hasTelegramChannelImport(channelId, p.message_id));
+  if (pendingPosts.length === 0) {
+    return { handled: true, action: 'duplicate_skipped', draftsCreated: 0, photosImported: 0 };
   }
 
-  const caption = String(post.caption ?? post.text ?? '').trim();
-  const photos = Array.isArray(post.photo) ? post.photo : [];
-  const bestPhoto = photos.length > 0 ? photos[photos.length - 1] : undefined;
+  type DownloadedPost = {
+    post: TelegramMessage;
+    caption: string;
+    hasPhoto: boolean;
+    storedImageUrl?: string;
+    storedThumbUrl?: string;
+    aiImage?: ParsedImage;
+  };
 
-  let storedImageUrl: string | undefined;
-  let aiImage: ParsedImage | undefined;
-
-  if (bestPhoto?.file_id) {
-    const dl = await downloadTelegramFileBuffer(bestPhoto.file_id);
-    if (dl.ok) {
-      const saved = await deps.mediaStore.storeImageBuffer(dl.buffer, 'products');
-      if (saved.ok) {
-        storedImageUrl = saved.url;
+  // Download & persist all photos in parallel (single batch round-trip instead of sequential per-photo waits)
+  const downloaded: DownloadedPost[] = await Promise.all(
+    pendingPosts.map(async (post): Promise<DownloadedPost> => {
+      const caption = String(post.caption ?? post.text ?? '').trim();
+      const photos = Array.isArray(post.photo) ? post.photo : [];
+      const bestPhoto = photos.length > 0 ? photos[photos.length - 1] : undefined;
+      if (!bestPhoto?.file_id) {
+        return { post, caption, hasPhoto: false };
       }
-      if (dl.buffer.length <= 4 * 1024 * 1024) {
-        aiImage = {
-          data: dl.buffer.toString('base64'),
-          mimeType: dl.mimeType,
-        };
+      const dl = await downloadTelegramFileBuffer(bestPhoto.file_id);
+      if (!dl.ok) {
+        throw new Error(`Telegram product photo could not be downloaded: ${dl.error}`);
       }
+      const [savedFull, storedThumbUrl] = await Promise.all([
+        deps.mediaStore.storeImageBuffer(dl.buffer, 'products'),
+        createStoredThumbnail(dl.buffer, deps.mediaStore),
+      ]);
+      if (!savedFull.ok) {
+        throw new Error('Telegram product photo could not be stored; retrying update.');
+      }
+      const aiImage =
+        dl.buffer.length <= 4 * 1024 * 1024
+          ? { data: dl.buffer.toString('base64'), mimeType: dl.mimeType }
+          : undefined;
+      return {
+        post,
+        caption,
+        hasPhoto: true,
+        storedImageUrl: savedFull.url,
+        storedThumbUrl: storedThumbUrl || savedFull.url,
+        aiImage,
+      };
+    }),
+  );
+
+  const combinedCaption =
+    downloaded.map((d) => d.caption).find((c) => c.length > 0) || '';
+
+  const persistChannelBatch = async (): Promise<{ handled: boolean; action?: string; productId?: string; draftsCreated?: number; photosImported?: number }> => {
+    const freshPending = downloaded.filter(
+      (d) => !deps.db.hasTelegramChannelImport(channelId, d.post.message_id),
+    );
+    if (freshPending.length === 0) {
+      return { handled: true, action: 'duplicate_skipped', draftsCreated: 0, photosImported: 0 };
     }
-  }
 
-  // Do not create a text-only draft for a post that contains a photo but whose
-  // image could not be downloaded or persisted. Throwing keeps the update retryable.
-  if (bestPhoto?.file_id && !storedImageUrl) {
-    throw new Error('Telegram product photo could not be stored; retrying update.');
-  }
+    const newImageEntries = freshPending.filter((d) => Boolean(d.storedImageUrl));
 
-  const persistChannelPost = async (): Promise<{ handled: boolean; action?: string; productId?: string }> => {
-    if (deps.db.hasTelegramChannelImport(channelId, post.message_id)) {
-      return { handled: true, action: 'duplicate_skipped' };
-    }
-
-    // If this photo is part of a Telegram carousel/album, append it to the existing draft product
-    if (post.media_group_id) {
-      const existingPid = deps.db.findProductIdByTelegramMediaGroup(
-        channelId,
-        post.media_group_id,
-      );
+    // If this album already has a draft product (split across poll ticks), merge all new photos in 1 single AI call
+    if (mediaGroupId) {
+      const existingPid = deps.db.findProductIdByTelegramMediaGroup(channelId, mediaGroupId);
       if (existingPid) {
-        // A failed album photo must remain retryable; never create a second draft
-        // for the same media group or silently mark an incomplete album as imported.
-        if (!storedImageUrl) {
-          throw new Error('Telegram album photo could not be stored; retrying update.');
-        }
         const catalogForAlbum = deps.getCatalog();
-        const existingItem = catalogForAlbum.find((p) => String(p.id) === existingPid);
-        const existingAlbumImgs = Array.isArray(existingItem?.images) ? (existingItem.images as string[]).filter(Boolean) : [];
-        const collectedParsedImages: ParsedImage[] = [];
-        for (const prevUrl of existingAlbumImgs.slice(0, 5)) {
-          if (prevUrl.startsWith("/uploads/")) {
-            const rel = prevUrl.replace(/^\/uploads\//, "");
-            const fullPath = path.resolve(deps.mediaStore.uploadsDir, rel);
-            if (fullPath.startsWith(deps.mediaStore.uploadsDir + path.sep) && fs.existsSync(fullPath)) {
-              try {
-                const buf = await fs.promises.readFile(fullPath);
-                const ext = path.extname(fullPath).toLowerCase();
-                const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
-                collectedParsedImages.push({ data: buf.toString("base64"), mimeType });
-              } catch {}
-            }
-          }
-        }
-        if (aiImage) collectedParsedImages.push(aiImage);
-        const effectiveAlbumCaption = caption || String(existingItem?.description ?? "").trim();
-        const fallback = parseCaptionFallback(effectiveAlbumCaption);
-        const aiParsed = collectedParsedImages.length > 0 || effectiveAlbumCaption
-          ? await parseTelegramChannelPostWithGemini({ caption: effectiveAlbumCaption, department, images: collectedParsedImages, image: aiImage })
-          : null;
-
-        const catalog = deps.getCatalog();
-        const idx = catalog.findIndex((p) => String(p.id) === existingPid);
-        if (idx >= 0) {
-          const target = catalog[idx];
+        const existingIdx = catalogForAlbum.findIndex((p) => String(p.id) === existingPid);
+        if (existingIdx >= 0) {
+          const target = catalogForAlbum[existingIdx];
           const prevImgs = Array.isArray(target.images)
             ? (target.images as string[]).filter(Boolean)
             : [];
-          const isNewImage = !prevImgs.includes(storedImageUrl) && prevImgs.length < 8;
-          const nextImgs = isNewImage ? [...prevImgs, storedImageUrl] : prevImgs;
+          const prevThumbs = Array.isArray(target.thumbnails)
+            ? (target.thumbnails as string[]).filter(Boolean)
+            : prevImgs.map((u, i) => (i === 0 ? String(target.thumbnail || u) : u));
+
+          const prevLoaded = await Promise.all(
+            prevImgs.slice(0, 6).map((prevUrl) => loadExistingAlbumPhotoForAi(prevUrl, deps.mediaStore)),
+          );
+          const collectedParsedImages: ParsedImage[] = prevLoaded.filter(
+            (img): img is ParsedImage => Boolean(img),
+          );
+          for (const item of newImageEntries) {
+            if (item.aiImage && collectedParsedImages.length < 8) {
+              collectedParsedImages.push(item.aiImage);
+            }
+          }
+
+          const effectiveAlbumCaption = combinedCaption || String(target.description ?? '').trim();
+          const fallback = parseCaptionFallback(effectiveAlbumCaption);
+          const aiParsed =
+            collectedParsedImages.length > 0 || effectiveAlbumCaption
+              ? await parseTelegramChannelPostWithGemini({
+                  caption: effectiveAlbumCaption,
+                  department,
+                  images: collectedParsedImages,
+                })
+              : null;
+
+          const nextImgs = [...prevImgs];
+          const nextThumbs = [...prevThumbs];
+          let addedCount = 0;
+          for (const item of newImageEntries) {
+            if (!item.storedImageUrl) continue;
+            if (!nextImgs.includes(item.storedImageUrl) && nextImgs.length < 8) {
+              nextImgs.push(item.storedImageUrl);
+              nextThumbs.push(item.storedThumbUrl || item.storedImageUrl);
+              addedCount += 1;
+            }
+          }
 
           const prevSwatches = Array.isArray(target.colorSwatches)
             ? (target.colorSwatches as Array<{ name: string; nameAm: string; hex: string }>)
@@ -375,9 +491,11 @@ async function handleIncomingChannelPost(
           const prevLabels = Array.isArray(target.imageLabels)
             ? (target.imageLabels as unknown[]).map((l) => String(l ?? ''))
             : [];
-          const paddedLabels = prevImgs.map((_, i) => prevLabels[i] || (i === 0 ? prevSwatches[0]?.name || '' : ''));
-          const newPhotoColor = parsedColors[0]?.name || '';
-          const nextLabels = isNewImage ? [...paddedLabels, newPhotoColor] : paddedLabels;
+          const nextLabels = nextImgs.map((_, i) => {
+            if (prevLabels[i]) return prevLabels[i];
+            if (mergedSwatches[i]?.name) return mergedSwatches[i].name;
+            return '';
+          });
 
           const effectiveSizesStr = fallback.sizes || String(target.sizes ?? '').trim();
           const parsedSizes = effectiveSizesStr
@@ -417,12 +535,11 @@ async function handleIncomingChannelPost(
           const currentDesc = String(target.description || '').trim();
           const candidateDesc = aiParsed?.description || fallback.description || '';
 
-          // Telegram may attach the album caption to any photo, not necessarily
-          // the first one. Apply explicit seller-provided fields and AI colorway enrichment.
           const updated: Record<string, unknown> = {
             ...target,
             images: nextImgs,
-            thumbnail: target.thumbnail || nextImgs[0],
+            thumbnails: nextThumbs,
+            thumbnail: target.thumbnail || nextThumbs[0] || nextImgs[0],
             ...(nextLabels.some(Boolean) ? { imageLabels: nextLabels } : {}),
             ...(mergedSwatches.length > 0 ? { colorSwatches: mergedSwatches } : {}),
             ...(mergedVariants.length > 0 ? { variants: mergedVariants } : {}),
@@ -442,55 +559,74 @@ async function handleIncomingChannelPost(
                 : {}),
             ...(!target.descriptionAm && aiParsed?.descriptionAm ? { descriptionAm: aiParsed.descriptionAm } : {}),
           };
-          deps.saveCatalog(catalog.map((p, i) => (i === idx ? updated : p)));
-          deps.db.recordTelegramChannelImport({
-            channelId,
-            messageId: post.message_id,
-            mediaGroupId: post.media_group_id,
+          deps.saveCatalog(catalogForAlbum.map((p, i) => (i === existingIdx ? updated : p)));
+          for (const item of freshPending) {
+            deps.db.recordTelegramChannelImport({
+              channelId,
+              messageId: item.post.message_id,
+              mediaGroupId,
+              productId: existingPid,
+              status: 'appended_album_photo',
+            });
+          }
+          return {
+            handled: true,
+            action: 'appended_album_photo',
             productId: existingPid,
-            status: 'appended_album_photo',
-          });
-          return { handled: true, action: 'appended_album_photo', productId: existingPid };
+            draftsCreated: 0,
+            photosImported: addedCount,
+          };
         }
       }
     }
 
     // Skip pure text announcements / test messages that have no photo and look non-product
-    if (!storedImageUrl && (!caption || /^\/?belika-(women|men|kids)-test/i.test(caption))) {
-      deps.db.recordTelegramChannelImport({
-        channelId,
-        messageId: post.message_id,
-        mediaGroupId: post.media_group_id,
-        productId: `ignored-${post.message_id}`,
-        status: 'skipped_non_product',
-      });
-      return { handled: true, action: 'skipped_non_product' };
+    if (
+      newImageEntries.length === 0 &&
+      (!combinedCaption || /^\/?belika-(women|men|kids)-test/i.test(combinedCaption))
+    ) {
+      for (const item of freshPending) {
+        deps.db.recordTelegramChannelImport({
+          channelId,
+          messageId: item.post.message_id,
+          mediaGroupId,
+          productId: `ignored-${item.post.message_id}`,
+          status: 'skipped_non_product',
+        });
+      }
+      return { handled: true, action: 'skipped_non_product', draftsCreated: 0, photosImported: 0 };
     }
 
+    // Brand-new product or full album: ONE single Gemini vision call with ALL photos together!
+    const batchAiImages = newImageEntries
+      .map((item) => item.aiImage)
+      .filter((img): img is ParsedImage => Boolean(img))
+      .slice(0, 8);
     const aiParsed = await parseTelegramChannelPostWithGemini({
-      caption,
+      caption: combinedCaption,
       department,
-      image: aiImage,
+      images: batchAiImages,
+      image: batchAiImages[0],
     });
 
-    if (aiParsed && !aiParsed.isProductPost && !storedImageUrl) {
-      deps.db.recordTelegramChannelImport({
-        channelId,
-        messageId: post.message_id,
-        mediaGroupId: post.media_group_id,
-        productId: `ignored-${post.message_id}`,
-        status: 'skipped_announcement',
-      });
-      return { handled: true, action: 'skipped_announcement' };
+    if (aiParsed && !aiParsed.isProductPost && newImageEntries.length === 0) {
+      for (const item of freshPending) {
+        deps.db.recordTelegramChannelImport({
+          channelId,
+          messageId: item.post.message_id,
+          mediaGroupId,
+          productId: `ignored-${item.post.message_id}`,
+          status: 'skipped_announcement',
+        });
+      }
+      return { handled: true, action: 'skipped_announcement', draftsCreated: 0, photosImported: 0 };
     }
 
-    const fallback = parseCaptionFallback(caption);
-    const name = aiParsed?.name || fallback.name || `Telegram import ${post.message_id} — needs review`;
+    const fallback = parseCaptionFallback(combinedCaption);
+    const name = aiParsed?.name || fallback.name || `Telegram import ${firstPost.message_id} — needs review`;
     const nameAm = aiParsed?.nameAm || '';
-    // Price is accepted only from an explicit caption amount, never from visual AI.
     const price = fallback.price;
     const priceRequired = price <= 0;
-    // Size availability is a seller-supplied fact, not something AI can infer from a photo.
     const sizesStr = fallback.sizes;
     const sizeList = sizesStr
       .split(/[,/]+/)
@@ -499,15 +635,28 @@ async function handleIncomingChannelPost(
       .slice(0, 8);
     const colors = aiParsed?.colors?.filter((color) => color.name.trim().length > 0) || [];
 
-    const productId = `tg-${department.toLowerCase()}-${post.message_id}-${crypto.randomBytes(2).toString('hex')}`;
-    const firstColor = colors[0]?.name;
-    const variants = sizeList.map((size, idx) => ({
-      id: `${productId}-v${idx}`,
-      size,
-      ...(firstColor ? { color: firstColor } : {}),
-      // Telegram posts do not establish on-hand inventory. Start at zero until counted.
-      stock: 0,
-    }));
+    const uniqueImgs = Array.from(
+      new Set(newImageEntries.map((d) => d.storedImageUrl).filter((u): u is string => Boolean(u))),
+    ).slice(0, 8);
+    const uniqueThumbs = uniqueImgs.map((u) => {
+      const match = newImageEntries.find((d) => d.storedImageUrl === u);
+      return match?.storedThumbUrl || u;
+    });
+
+    const imageLabels = uniqueImgs.map((_, i) => colors[i]?.name || '');
+    const productId = `tg-${department.toLowerCase()}-${firstPost.message_id}-${crypto.randomBytes(2).toString('hex')}`;
+    const targetColorNames = colors.length > 0 ? colors.map((c) => c.name) : [''];
+    const variants: Array<Record<string, unknown>> = [];
+    for (const size of sizeList) {
+      for (const colName of targetColorNames) {
+        variants.push({
+          id: `${productId}-v${variants.length}`,
+          size,
+          ...(colName ? { color: colName } : {}),
+          stock: 0,
+        });
+      }
+    }
 
     const newProduct: Record<string, unknown> = {
       id: productId,
@@ -524,9 +673,9 @@ async function handleIncomingChannelPost(
       ...(aiParsed?.pattern ? { pattern: aiParsed.pattern } : {}),
       description: aiParsed?.description || fallback.description,
       descriptionAm: aiParsed?.descriptionAm || '',
-      images: storedImageUrl ? [storedImageUrl] : [],
-      ...(storedImageUrl ? { thumbnail: storedImageUrl } : {}),
-      ...(storedImageUrl && firstColor ? { imageLabels: [firstColor] } : {}),
+      images: uniqueImgs,
+      ...(uniqueThumbs.length > 0 ? { thumbnails: uniqueThumbs, thumbnail: uniqueThumbs[0] } : {}),
+      ...(imageLabels.some(Boolean) ? { imageLabels } : {}),
       ...(colors.length > 0 ? { colorSwatches: colors } : {}),
       status: 'draft',
       approvalStatus: 'pending_approval',
@@ -535,7 +684,7 @@ async function handleIncomingChannelPost(
       sourceDepartment: department,
       classificationStatus: 'needs_review',
       telegramSourceChannelId: channelId,
-      telegramSourceMessageId: post.message_id,
+      telegramSourceMessageId: firstPost.message_id,
       rating: 0,
       reviewCount: 0,
       soldCount: 0,
@@ -545,21 +694,23 @@ async function handleIncomingChannelPost(
     const catalog = deps.getCatalog();
     deps.saveCatalog([newProduct, ...catalog]);
 
-    deps.db.recordTelegramChannelImport({
-      channelId,
-      messageId: post.message_id,
-      mediaGroupId: post.media_group_id,
-      productId,
-      status: 'created_draft',
+    freshPending.forEach((item, idx) => {
+      deps.db.recordTelegramChannelImport({
+        channelId,
+        messageId: item.post.message_id,
+        mediaGroupId,
+        productId,
+        status: idx === 0 ? 'created_draft' : 'appended_album_photo',
+      });
     });
 
     deps.db.createNotification({
       title: `Telegram Import Ready: ${name}`,
       titleAm: `ከቴሌግራም የገባ ምርት፦ ${nameAm}`,
       body: priceRequired
-        ? `New ${department} item imported from Telegram channel (price required). Set ETB price, review & approve to publish live.`
-        : `New ${department} item imported from Telegram channel (ETB ${price.toLocaleString('en-US')}). Review & approve to publish live.`,
-      bodyAm: `ከ${department} ቴሌግራም ቻናል አዲስ ምርት (ETB ${price.toLocaleString('en-US')}) ገብቷል። በቀጥታ እንዲታይ ያጽድቁት።`,
+        ? `New ${department} item imported from Telegram (${uniqueImgs.length} photo(s), price required). Review & approve to publish live.`
+        : `New ${department} item imported from Telegram (${uniqueImgs.length} photo(s), ETB ${price.toLocaleString('en-US')}). Review & approve to publish live.`,
+      bodyAm: `ከ${department} ቴሌግራም ቻናል አዲስ ምርት (${uniqueImgs.length} ፎቶ፣ ETB ${price.toLocaleString('en-US')}) ገብቷል። በቀጥታ እንዲታይ ያጽድቁት።`,
       kind: 'approval',
       productId,
       department: department as Department,
@@ -567,7 +718,7 @@ async function handleIncomingChannelPost(
       actionType: 'approval',
       itemSummary: {
         productName: name,
-        thumbnail: storedImageUrl,
+        thumbnail: uniqueThumbs[0] || uniqueImgs[0],
         price,
       },
     });
@@ -576,20 +727,36 @@ async function handleIncomingChannelPost(
       heading: `📥 Channel Sync Draft (${department})`,
       lines: [
         `Item: ${name}`,
+        `Photos: ${uniqueImgs.length}`,
         `Price: ETB ${price.toLocaleString('en-US')}`,
-        `Sizes: ${sizesStr}`,
+        ...(sizesStr ? [`Sizes: ${sizesStr}`] : []),
         `Status: Pending Review in Belika Admin`,
       ],
     });
 
-    return { handled: true, action: 'created_draft', productId };
+    return {
+      handled: true,
+      action: 'created_draft',
+      productId,
+      draftsCreated: 1,
+      photosImported: uniqueImgs.length,
+    };
   };
 
-  if (post.media_group_id) {
-    return withMediaGroupLock(`${channelId}:${post.media_group_id}`, persistChannelPost);
+  if (mediaGroupId) {
+    return withMediaGroupLock(`${channelId}:${mediaGroupId}`, persistChannelBatch);
   }
-  return persistChannelPost();
+  return persistChannelBatch();
 }
+
+async function handleIncomingChannelPost(
+  post: TelegramMessage,
+  deps: TelegramRuntimeDeps,
+): Promise<{ handled: boolean; action?: string; productId?: string }> {
+  return handleIncomingChannelPostBatch([post], deps);
+}
+
+// Preserve old marker removed safely
 
 async function handlePrivateBotMessage(
   msg: TelegramMessage,
@@ -966,6 +1133,19 @@ export async function publishProductToTelegramChannel(params: {
   const desc = String(params.product.description ?? '').trim().slice(0, 260);
   const pid = String(params.product.id ?? '').trim();
 
+  const colorsRaw = Array.isArray(params.product.colorSwatches)
+    ? (params.product.colorSwatches as Array<{ name?: string }>)
+        .map((c) => String(c?.name ?? '').trim())
+        .filter(Boolean)
+    : [];
+  const variantColors = Array.isArray(params.product.variants)
+    ? (params.product.variants as Array<{ color?: string }>)
+        .map((v) => String(v?.color ?? '').trim())
+        .filter(Boolean)
+    : [];
+  const colorsList = Array.from(new Set([...colorsRaw, ...variantColors])).slice(0, 8);
+  const colorsLine = colorsList.length > 0 ? `🎨 Colors: ${escapeTgHtml(colorsList.join(' · '))}` : '';
+
   const priceLine =
     compareAt > price
       ? `💰 <b>ETB ${price.toLocaleString('en-US')}</b> <s>ETB ${compareAt.toLocaleString('en-US')}</s>`
@@ -977,13 +1157,15 @@ export async function publishProductToTelegramChannel(params: {
     ``,
     priceLine,
     ...(sizes ? [`📏 Sizes: ${escapeTgHtml(sizes)}`] : []),
+    ...(colorsLine ? [colorsLine] : []),
     `🏷️ ${escapeTgHtml(brand)} · ${escapeTgHtml(dept)}`,
     ...(desc ? [``, escapeTgHtml(desc)] : []),
     ``,
     `🛍️ Order via Belika Store or message @${BELIKA_TELEGRAM_BOT_USERNAME}`,
   ].join('\n');
 
-  const origin = String(params.publicOrigin ?? '').trim().replace(/\/+$/, '');
+  const rawOrigin = String(params.publicOrigin ?? '').trim().replace(/\/+$/, '');
+  const origin = /^https:\/\/ais-dev-/i.test(rawOrigin) ? '' : rawOrigin;
   const replyMarkup =
     origin.startsWith('https://') && pid
       ? {
@@ -1001,9 +1183,27 @@ export async function publishProductToTelegramChannel(params: {
     ? params.product.images.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
     : [];
   const thumbFallback = typeof params.product.thumbnail === 'string' ? params.product.thumbnail.trim() : '';
+  // Do NOT append a separate resized thumbnail URL when full product photos exist (avoids duplicate photo in Telegram album).
+  const baseCandidates = rawImages.length > 0 ? rawImages : thumbFallback ? [thumbFallback] : [];
   const candidateImages = Array.from(
-    new Set([...rawImages, ...(thumbFallback ? [thumbFallback] : [])].map((v) => v.trim()).filter(Boolean)),
-  ).slice(0, 8);
+    new Set(baseCandidates.map((v) => v.trim()).filter(Boolean)),
+  ).slice(0, 10);
+
+  const albumCaption =
+    origin.startsWith('https://') && pid
+      ? [
+          `<b>✨ ${escapeTgHtml(name)}</b>`,
+          ...(nameAm && nameAm !== name ? [`<i>${escapeTgHtml(nameAm)}</i>`] : []),
+          ``,
+          priceLine,
+          ...(sizes ? [`📏 Sizes: ${escapeTgHtml(sizes)}`] : []),
+          ...(colorsLine ? [colorsLine] : []),
+          `🏷️ ${escapeTgHtml(brand)} · ${escapeTgHtml(dept)}`,
+          ...(desc ? [``, escapeTgHtml(desc)] : []),
+          ``,
+          `🛍️ <a href="${escapeTgHtml(`${origin}/?product=${encodeURIComponent(pid)}`)}">Order on Belika Store</a> · @${BELIKA_TELEGRAM_BOT_USERNAME}`,
+        ].join('\n')
+      : caption;
 
   const usableImages: Array<{ kind: "https"; url: string } | { kind: "upload"; fullPath: string } | { kind: "data"; buffer: Buffer; mimeType: string; ext: string }> = [];
   for (const img of candidateImages) {
@@ -1023,48 +1223,70 @@ export async function publishProductToTelegramChannel(params: {
     }
   }
 
+  const isWebpUrl = (url: string) => /\.webp(\?|$)/i.test(url);
+
   if (usableImages.length >= 2) {
-    if (usableImages.every((item) => item.kind === "https")) {
-      const media = usableImages.map((item, idx) => ({ type: "photo", media: item.url, ...(idx === 0 ? { caption: caption.slice(0, 1024), parse_mode: "HTML" } : {}) }));
+    if (usableImages.every((item) => item.kind === "https" && !isWebpUrl(item.url))) {
+      const media = usableImages.map((item, idx) => ({
+        type: "photo",
+        media: item.kind === "https" ? item.url : "",
+        ...(idx === 0 ? { caption: albumCaption.slice(0, 1024), parse_mode: "HTML" } : {}),
+      }));
       const mgRes = await telegramApiCall<Array<{ message_id?: number }>>("sendMediaGroup", { chat_id: targetChatId, media });
       if (mgRes.ok && Array.isArray(mgRes.result) && mgRes.result.length > 0) {
         return { ok: true, channelId: targetChatId, messageId: mgRes.result[0]?.message_id };
       }
+      console.warn("[telegram:publish] Direct URL sendMediaGroup failed, retrying via multipart upload:", mgRes.description || "unknown error");
     }
     try {
       const form = new FormData();
       form.append("chat_id", targetChatId);
       const mediaDescriptors: Array<Record<string, string>> = [];
+      let attachedCount = 0;
       for (let i = 0; i < usableImages.length; i += 1) {
         const item = usableImages[i];
-        const desc: Record<string, string> = { type: "photo", media: "" };
-        if (i === 0) { desc.caption = caption.slice(0, 1024); desc.parse_mode = "HTML"; }
-        const attachKey = "photo" + i;
+        let rawBuf: Buffer;
+        let rawMime = "image/jpeg";
         if (item.kind === "https") {
           const fetched = await fetch(item.url, { signal: AbortSignal.timeout(12_000) });
-          if (!fetched.ok) throw new Error("Failed to fetch remote photo " + i);
-          const arrBuf = await fetched.arrayBuffer();
-          const cType = fetched.headers.get("content-type") || "image/jpeg";
-          form.append(attachKey, new Blob([arrBuf], { type: cType }), attachKey + ".jpg");
-          desc.media = "attach://" + attachKey;
+          if (!fetched.ok) {
+            console.warn("[telegram:publish] Failed to fetch remote photo", i, fetched.status);
+            continue;
+          }
+          rawBuf = Buffer.from(await fetched.arrayBuffer());
+          rawMime = fetched.headers.get("content-type") || (isWebpUrl(item.url) ? "image/webp" : "image/jpeg");
         } else if (item.kind === "data") {
-          form.append(attachKey, new Blob([new Uint8Array(item.buffer)], { type: item.mimeType }), attachKey + "." + item.ext);
-          desc.media = "attach://" + attachKey;
+          rawBuf = item.buffer;
+          rawMime = item.mimeType;
         } else {
-          const bytes = await fs.promises.readFile(item.fullPath);
+          rawBuf = await fs.promises.readFile(item.fullPath);
           const ext = path.extname(item.fullPath).toLowerCase();
-          const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
-          form.append(attachKey, new Blob([bytes], { type: mime }), path.basename(item.fullPath));
-          desc.media = "attach://" + attachKey;
+          rawMime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+        }
+        const normalized = await normalizeImageForTelegram(rawBuf, rawMime);
+        const attachKey = "photo" + attachedCount;
+        form.append(
+          attachKey,
+          new Blob([new Uint8Array(normalized.buffer)], { type: normalized.mimeType }),
+          `${attachKey}.${normalized.ext}`,
+        );
+        const desc: Record<string, string> = { type: "photo", media: "attach://" + attachKey };
+        if (attachedCount === 0) {
+          desc.caption = albumCaption.slice(0, 1024);
+          desc.parse_mode = "HTML";
         }
         mediaDescriptors.push(desc);
+        attachedCount += 1;
       }
-      form.append("media", JSON.stringify(mediaDescriptors));
-      const tgApiBase = ["https://api.telegram", ".org/bot"].join("");
-      const res = await fetch(tgApiBase + encodeURIComponent(botToken) + "/sendMediaGroup", { method: "POST", signal: AbortSignal.timeout(25_000), body: form });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: Array<{ message_id?: number }> } | null;
-      if (res.ok && data?.ok && Array.isArray(data.result) && data.result.length > 0) {
-        return { ok: true, channelId: targetChatId, messageId: data.result[0]?.message_id };
+      if (mediaDescriptors.length >= 2) {
+        form.append("media", JSON.stringify(mediaDescriptors));
+        const tgApiBase = ["https://api.telegram", ".org/bot"].join("");
+        const res = await fetch(tgApiBase + encodeURIComponent(botToken) + "/sendMediaGroup", { method: "POST", signal: AbortSignal.timeout(25_000), body: form });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string; result?: Array<{ message_id?: number }> } | null;
+        if (res.ok && data?.ok && Array.isArray(data.result) && data.result.length > 0) {
+          return { ok: true, channelId: targetChatId, messageId: data.result[0]?.message_id };
+        }
+        console.warn("[telegram:publish] Multipart sendMediaGroup rejected by Telegram:", data?.description || `HTTP ${res.status}`);
       }
     } catch (err) {
       console.warn("[telegram:publish] Multi-photo sendMediaGroup upload failed, falling back:", err instanceof Error ? err.message : String(err));
@@ -1073,7 +1295,7 @@ export async function publishProductToTelegramChannel(params: {
 
   const primaryPhoto = usableImages[0];
   if (primaryPhoto) {
-    if (primaryPhoto.kind === 'https') {
+    if (primaryPhoto.kind === 'https' && !isWebpUrl(primaryPhoto.url)) {
       const photoRes = await telegramApiCall<{ message_id?: number }>('sendPhoto', {
         chat_id: targetChatId,
         photo: primaryPhoto.url,
@@ -1088,55 +1310,46 @@ export async function publishProductToTelegramChannel(params: {
           messageId: photoRes.result?.message_id,
         };
       }
-    } else if (primaryPhoto.kind === 'data') {
+    } else {
       try {
+        let rawBuf: Buffer;
+        let rawMime = 'image/jpeg';
+        if (primaryPhoto.kind === 'https') {
+          const fetched = await fetch(primaryPhoto.url, { signal: AbortSignal.timeout(12_000) });
+          if (!fetched.ok) throw new Error(`Failed to fetch photo (${fetched.status})`);
+          rawBuf = Buffer.from(await fetched.arrayBuffer());
+          rawMime = fetched.headers.get('content-type') || 'image/webp';
+        } else if (primaryPhoto.kind === 'data') {
+          rawBuf = primaryPhoto.buffer;
+          rawMime = primaryPhoto.mimeType;
+        } else {
+          rawBuf = await fs.promises.readFile(primaryPhoto.fullPath);
+          const ext = path.extname(primaryPhoto.fullPath).toLowerCase();
+          rawMime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        }
+        const normalized = await normalizeImageForTelegram(rawBuf, rawMime);
         const form = new FormData();
         form.append('chat_id', targetChatId);
         form.append('caption', caption.slice(0, 1024));
         form.append('parse_mode', 'HTML');
         form.append('reply_markup', JSON.stringify(replyMarkup));
-        form.append('photo', new Blob([new Uint8Array(primaryPhoto.buffer)], { type: primaryPhoto.mimeType }), 'photo.' + primaryPhoto.ext);
+        form.append(
+          'photo',
+          new Blob([new Uint8Array(normalized.buffer)], { type: normalized.mimeType }),
+          `photo.${normalized.ext}`,
+        );
         const tgApiBase = ['https://api.telegram', '.org/bot'].join('');
         const res = await fetch(
           `${tgApiBase}${encodeURIComponent(botToken)}/sendPhoto`,
           { method: 'POST', signal: AbortSignal.timeout(15_000), body: form },
         );
-        const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: { message_id?: number } } | null;
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string; result?: { message_id?: number } } | null;
         if (res.ok && data?.ok) {
           return { ok: true, channelId: targetChatId, messageId: data.result?.message_id };
         }
-      } catch {}
-    } else {
-      try {
-        const bytes = await fs.promises.readFile(primaryPhoto.fullPath);
-        const form = new FormData();
-        form.append('chat_id', targetChatId);
-        form.append('caption', caption.slice(0, 1024));
-        form.append('parse_mode', 'HTML');
-        form.append('reply_markup', JSON.stringify(replyMarkup));
-        const ext = path.extname(primaryPhoto.fullPath).toLowerCase();
-        const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-        form.append('photo', new Blob([bytes], { type: mime }), path.basename(primaryPhoto.fullPath));
-        const res = await fetch(
-          `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendPhoto`,
-          {
-            method: 'POST',
-            signal: AbortSignal.timeout(15_000),
-            body: form,
-          },
-        );
-        const data = (await res.json().catch(() => null)) as
-          | { ok?: boolean; result?: { message_id?: number } }
-          | null;
-        if (res.ok && data?.ok) {
-          return {
-            ok: true,
-            channelId: targetChatId,
-            messageId: data.result?.message_id,
-          };
-        }
+        console.warn('[telegram:publish] sendPhoto upload rejected:', data?.description || `HTTP ${res.status}`);
       } catch (err) {
-        console.warn('[telegram:publish] Local sendPhoto upload failed, falling back to text:', err instanceof Error ? err.message : String(err));
+        console.warn('[telegram:publish] Local/normalized sendPhoto upload failed, falling back to text:', err instanceof Error ? err.message : String(err));
       }
     }
   }
@@ -1162,15 +1375,21 @@ export async function publishProductToTelegramChannel(params: {
   };
 }
 
-export async function pollTelegramUpdatesOnce(
-  deps: TelegramRuntimeDeps,
-  longPollSeconds = 0,
-): Promise<{
+export type PollTelegramResult = {
   ok: boolean;
   processed: number;
+  draftsCreated?: number;
+  photosImported?: number;
   conflict?: boolean;
   error?: string;
-}> {
+};
+
+let activePollPromise: Promise<PollTelegramResult> | null = null;
+
+async function runPollTelegramUpdatesOnce(
+  deps: TelegramRuntimeDeps,
+  longPollSeconds = 0,
+): Promise<PollTelegramResult> {
   if (!isTelegramBotConfigured()) {
     return { ok: false, processed: 0, error: 'TELEGRAM_BOT_TOKEN not configured' };
   }
@@ -1179,7 +1398,7 @@ export async function pollTelegramUpdatesOnce(
     'getUpdates',
     {
       offset,
-      limit: 25,
+      limit: 50,
       timeout: longPollSeconds,
       allowed_updates: ['message', 'channel_post'],
     },
@@ -1193,22 +1412,109 @@ export async function pollTelegramUpdatesOnce(
   }
 
   const updates = Array.isArray(res.result) ? res.result : [];
+  if (updates.length === 0) {
+    return { ok: true, processed: 0, draftsCreated: 0, photosImported: 0 };
+  }
+
+  // Group channel_post updates sharing the same (chat.id, media_group_id) into a single album batch!
+  type WorkItem =
+    | { kind: 'album'; key: string; updates: TelegramUpdate[]; posts: TelegramMessage[] }
+    | { kind: 'single'; update: TelegramUpdate };
+  const workItems: WorkItem[] = [];
+  const albumMap = new Map<string, { kind: 'album'; key: string; updates: TelegramUpdate[]; posts: TelegramMessage[] }>();
+
+  for (const upd of updates) {
+    const post = upd.channel_post;
+    if (post && String(post.chat?.type) === 'channel' && post.media_group_id) {
+      const key = `${post.chat.id}:${post.media_group_id}`;
+      let entry = albumMap.get(key);
+      if (!entry) {
+        entry = { kind: 'album', key, updates: [], posts: [] };
+        albumMap.set(key, entry);
+        workItems.push(entry);
+      }
+      entry.updates.push(upd);
+      entry.posts.push(post);
+    } else {
+      workItems.push({ kind: 'single', update: upd });
+    }
+  }
+
   let maxUpdateId = offset - 1;
   let processed = 0;
-  for (const upd of updates) {
+  let draftsCreated = 0;
+  let photosImported = 0;
+
+  for (const item of workItems) {
     try {
-      await processTelegramUpdate(upd, deps);
-      processed += 1;
-      if (typeof upd.update_id === 'number' && upd.update_id > maxUpdateId) maxUpdateId = upd.update_id;
+      if (item.kind === 'album') {
+        const outcome = await handleIncomingChannelPostBatch(item.posts, deps);
+        processed += item.updates.length;
+        draftsCreated += outcome.draftsCreated ?? 0;
+        photosImported += outcome.photosImported ?? 0;
+        for (const u of item.updates) {
+          if (typeof u.update_id === 'number' && u.update_id > maxUpdateId) maxUpdateId = u.update_id;
+        }
+      } else {
+        const post = item.update.channel_post;
+        if (post && String(post.chat?.type) === 'channel') {
+          const outcome = await handleIncomingChannelPostBatch([post], deps);
+          draftsCreated += outcome.draftsCreated ?? 0;
+          photosImported += outcome.photosImported ?? 0;
+        } else {
+          await processTelegramUpdate(item.update, deps);
+        }
+        processed += 1;
+        if (typeof item.update.update_id === 'number' && item.update.update_id > maxUpdateId) {
+          maxUpdateId = item.update.update_id;
+        }
+      }
     } catch (err) {
       console.warn('Telegram update processing error:', err);
       break;
     }
   }
+
   if (maxUpdateId >= offset) {
     deps.db.setTelegramUpdateOffset(maxUpdateId + 1);
   }
-  return { ok: true, processed };
+  return { ok: true, processed, draftsCreated, photosImported };
+}
+
+export async function pollTelegramUpdatesOnce(
+  deps: TelegramRuntimeDeps,
+  longPollSeconds = 0,
+): Promise<PollTelegramResult> {
+  // Serialize background polling and manual "Pull Telegram" requests so albums never race.
+  if (activePollPromise) {
+    const prev = await activePollPromise.catch(() => null);
+    if (longPollSeconds > 0 && prev) {
+      return prev;
+    }
+    const followUp = runPollTelegramUpdatesOnce(deps, 0);
+    activePollPromise = followUp;
+    try {
+      const res = await followUp;
+      if (prev?.ok && res.ok) {
+        return {
+          ok: true,
+          processed: prev.processed + res.processed,
+          draftsCreated: (prev.draftsCreated ?? 0) + (res.draftsCreated ?? 0),
+          photosImported: (prev.photosImported ?? 0) + (res.photosImported ?? 0),
+        };
+      }
+      return res;
+    } finally {
+      if (activePollPromise === followUp) activePollPromise = null;
+    }
+  }
+  const run = runPollTelegramUpdatesOnce(deps, longPollSeconds);
+  activePollPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (activePollPromise === run) activePollPromise = null;
+  }
 }
 
 export function startTelegramPollingLoop(deps: TelegramRuntimeDeps): () => void {

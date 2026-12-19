@@ -15,6 +15,7 @@ import {
   DEFAULT_BRANCHES,
   branchServesDepartment,
   formatFooterBranchLines,
+  isGooglePlusCodeAddress,
   isPaymentMethodActive,
   resolveFooterStoreBranches,
   sanitizeRealBranchField,
@@ -221,8 +222,14 @@ export function StorefrontFooter({
                 : branchInfo.addressAm || branchInfo.address,
             );
             const rawBranchMaps = sanitizeRealBranchField(branchInfo.mapsUrl);
+            const rawLandmark = sanitizeRealBranchField(
+              language === 'en'
+                ? branchInfo.landmark
+                : branchInfo.landmarkAm || branchInfo.landmark,
+            );
+            const cleanRawAddress = isGooglePlusCodeAddress(rawAddress) ? '' : rawAddress;
             const isCustomDeptAddress =
-              Boolean(rawAddress) &&
+              Boolean(cleanRawAddress) &&
               (branchInfo.address || '').trim() !== DEFAULT_BRANCHES[dep].address.trim();
 
             const hasAdminLocations = rawStoreLocs !== null && rawStoreLocs.length > 0;
@@ -238,16 +245,16 @@ export function StorefrontFooter({
             let candidateMaps = '';
 
             if (exactDeptLoc) {
-              addressLine = locParts.join(' · ') || rawAddress;
+              addressLine = locParts.join(' · ') || cleanRawAddress || rawLandmark;
               candidateMaps = formatted?.mapsUrl || '';
             } else if (isCustomDeptAddress) {
-              addressLine = rawAddress;
+              addressLine = cleanRawAddress;
               candidateMaps = rawBranchMaps || formatted?.mapsUrl || '';
             } else if (matchedLoc) {
-              addressLine = locParts.join(' · ') || rawAddress;
+              addressLine = locParts.join(' · ') || cleanRawAddress || rawLandmark;
               candidateMaps = formatted?.mapsUrl || '';
             } else if (!hasAdminLocations) {
-              addressLine = rawAddress;
+              addressLine = cleanRawAddress || rawLandmark;
               candidateMaps = rawBranchMaps;
             }
 

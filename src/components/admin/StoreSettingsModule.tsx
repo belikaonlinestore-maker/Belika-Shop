@@ -119,6 +119,8 @@ type TelegramOpsStatus = {
   webhookActive: boolean;
   webhookUrl?: string;
   pendingUpdates: number;
+  lastErrorMessage?: string;
+  lastErrorDate?: string;
   channels?: Record<string, { url: string; channelId: string; supportUrl: string }>;
 };
 
@@ -2205,8 +2207,18 @@ export function StoreSettingsModule({
                     <span className="font-semibold text-charcoal">
                       {tgOps?.webhookActive ? 'Webhook (Live push)' : 'Long-Polling (Active in dev)'}
                     </span>
+                    {(tgOps?.pendingUpdates ?? 0) > 0 && (
+                      <span className="mt-0.5 block text-[10px] font-semibold text-[#B45309]">
+                        {tgOps?.pendingUpdates} pending update(s)
+                      </span>
+                    )}
                   </div>
                 </div>
+                {tgOps?.lastErrorMessage && (
+                  <p className="mt-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] font-medium text-[#991B1B]">
+                    Webhook error: {tgOps.lastErrorMessage} — switch to Polling in dev preview to receive posts immediately.
+                  </p>
+                )}
               </div>
             )}
           </section>

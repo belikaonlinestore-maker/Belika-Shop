@@ -68,22 +68,58 @@ export function AdminProductPreviewModal({
   const [busyDecision, setBusyDecision] = useState<'approved' | 'rejected' | null>(null);
   const [confirmDeleteProduct, setConfirmDeleteProduct] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState(false);
+  const [localTgPublishedAt, setLocalTgPublishedAt] = useState<string | null>(null);
 
   const variants = product?.variants ?? [];
   const totalStock = useMemo(
     () => variants.reduce((sum, v) => sum + v.stock, 0),
     [variants],
   );
-  const uniqueSizes = useMemo(
-    () => [...new Set(variants.map((v) => v.size))],
-    [variants],
-  );
-  const uniqueColors = useMemo(
-    () => [...new Set(variants.map((v) => v.color))],
-    [variants],
-  );
+  const uniqueSizes = useMemo(() => {
+    const fromVariants = variants.map((v) => v.size.trim()).filter(Boolean);
+    if (fromVariants.length > 0) return [...new Set(fromVariants)];
+    const fromField = String(product?.sizes ?? '')
+      .split(/[,/]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return [...new Set(fromField)];
+  }, [variants, product?.sizes]);
+  const uniqueColors = useMemo(() => {
+    const fromVariants = variants.map((v) => v.color.trim()).filter(Boolean);
+    const fromSwatches = (product?.colorSwatches ?? [])
+      .map((c) => c.name.trim())
+      .filter(Boolean);
+    const fromLabels = (product?.imageLabels ?? [])
+      .map((l) => String(l ?? '').trim())
+      .filter(Boolean);
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const c of [...fromVariants, ...fromSwatches, ...fromLabels]) {
+      const key = c.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(c);
+      }
+    }
+    return merged;
+  }, [variants, product?.colorSwatches, product?.imageLabels]);
+
+  const swatchHexByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const sw of product?.colorSwatches ?? []) {
+      const name = String(sw?.name ?? '').trim().toLowerCase();
+      const hex = String(sw?.hex ?? '').trim();
+      if (name && /^#[0-9a-fA-F]{3,8}$/.test(hex)) {
+        map.set(name, hex);
+      }
+    }
+    return map;
+  }, [product?.colorSwatches]);
 
   if (!product) return null;
+
+  const resolveColorHex = (colorName: string) =>
+    swatchHexByName.get(colorName.trim().toLowerCase()) || colorSwatchHex(colorName);
 
   const images = product.images ?? [];
   const safeImgIdx = selectedImageIdx < images.length ? selectedImageIdx : 0;
@@ -131,6 +167,10 @@ export function AdminProductPreviewModal({
     }
   };
 
+  const tgPublishedAt = localTgPublishedAt || product.telegramPublishedAt || '';
+  const isReadyForTelegram =
+    product.status === 'published' && approval === 'approved' && product.price > 0;
+
   const handlePublishToTelegram = async () => {
     setPublishingTg(true);
     try {
@@ -145,13 +185,20 @@ export function AdminProductPreviewModal({
         method: 'POST',
         credentials: 'include',
         headers,
+        body: JSON.stringify(tgPublishedAt ? { forceRepost: true } : {}),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; channel?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        channel?: string;
+        telegramPublishedAt?: string;
+      };
       if (res.ok && data.ok) {
+        if (data.telegramPublishedAt) setLocalTgPublishedAt(data.telegramPublishedAt);
         onToast?.(
           'info',
           data.channel
-            ? `Posted to ${data.channel}! Channel broadcast live.`
+            ? `${tgPublishedAt ? 'Reposted' : 'Posted'} to ${data.channel}!`
             : 'Published to Telegram department channel successfully!',
         );
       } else {
@@ -275,22 +322,29 @@ export function AdminProductPreviewModal({
               </div>
 
               {images.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <div className="flex flex-wrap gap-2 pb-1">
                   {images.map((src, idx) => (
                     <button
                       key={`prev-thumb-${idx}`}
                       type="button"
                       onClick={() => setSelectedImageIdx(idx)}
-                      className={`h-14 w-12 shrink-0 overflow-hidden rounded-xl border transition-all ${
+                      className={`h-14 w-12 shrink-0 overflow-hidden rounded-xl border bg-[#F4F4F5] transition-all ${
                         safeImgIdx === idx
                           ? 'border-accent-strong ring-2 ring-accent-strong/30'
-                          : 'border-[#E5E7EB] opacity-75 hover:opacity-100'
+                          : 'border-[#E5E7EB] opacity-80 hover:opacity-100'
                       }`}
                     >
                       <img
                         src={src}
                         alt={`Thumbnail ${idx + 1}`}
+                        loading="eager"
                         referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (img.dataset.retried) return;
+                          img.dataset.retried = '1';
+                          img.src = images[idx] || src;
+                        }}
                         className="h-full w-full object-cover"
                       />
                     </button>
@@ -357,7 +411,7 @@ export function AdminProductPreviewModal({
                       <span className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 font-semibold">
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/20"
-                          style={{ backgroundColor: colorSwatchHex(focusVariant.color) }}
+                          style={{ backgroundColor: resolveColorHex(focusVariant.color) }}
                         />
                         <span>{focusVariant.color}</span>
                       </span>
@@ -415,7 +469,7 @@ export function AdminProductPreviewModal({
                       >
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/20"
-                          style={{ backgroundColor: colorSwatchHex(color) }}
+                          style={{ backgroundColor: resolveColorHex(color) }}
                         />
                         <span>{color}</span>
                       </span>
@@ -437,18 +491,20 @@ export function AdminProductPreviewModal({
                             isHighlighted ? 'bg-accent-soft font-semibold' : 'bg-white'
                           }`}
                         >
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
                             <span
                               className="h-3 w-3 shrink-0 rounded-full border border-black/20"
-                              style={{ backgroundColor: colorSwatchHex(v.color) }}
+                              style={{ backgroundColor: resolveColorHex(v.color) }}
                             />
-                            <span className="font-semibold text-charcoal">
+                            <span className="truncate font-semibold text-charcoal">
                               Size {v.size} · {v.color}
                             </span>
-                            <span className="font-mono text-[10px] text-[#71717A]">{v.id}</span>
+                            <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10px] text-[#71717A] sm:inline">
+                              {v.id}
+                            </span>
                           </div>
                           <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                               v.stock <= 2
                                 ? 'bg-[#FEF2F2] text-[#DC2626]'
                                 : 'bg-[#DCFCE7] text-success'
@@ -543,18 +599,24 @@ export function AdminProductPreviewModal({
             </>
           )}
 
-          {(isOwner || approval === 'approved') && (
+          {isReadyForTelegram && (
             <button
               type="button"
               disabled={publishingTg}
               onClick={() => void handlePublishToTelegram()}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#0088cc] bg-[#F0F9FF] px-3.5 text-xs font-bold text-[#0369A1] hover:bg-[#E0F2FE] disabled:opacity-50"
+              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-bold disabled:opacity-50 ${
+                tgPublishedAt
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  : 'border-[#0088cc] bg-[#F0F9FF] text-[#0369A1] hover:bg-[#E0F2FE]'
+              }`}
             >
-              <TelegramIcon className="h-3.5 w-3.5 text-[#0088cc]" />
+              <TelegramIcon className={`h-3.5 w-3.5 ${tgPublishedAt ? 'text-emerald-700' : 'text-[#0088cc]'}`} />
               <span>
                 {publishingTg
                   ? (language === 'en' ? 'Posting…' : 'እየላከ ነው…')
-                  : (language === 'en' ? 'Post to Telegram' : 'በቴሌግራም አጋራ')}
+                  : tgPublishedAt
+                    ? (language === 'en' ? 'Repost ✓' : 'እንደገና ላክ ✓')
+                    : (language === 'en' ? 'Post to Telegram' : 'በቴሌግራም አጋራ')}
               </span>
             </button>
           )}

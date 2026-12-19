@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Heart, Scale, Store } from 'lucide-react';
+import { Bell, Heart, Plus, Scale, Store } from 'lucide-react';
 import { colorSwatchHex, getProductThumbnail, Language, Product } from '../data/belikaCatalog';
 
 interface ProductCardProps {
@@ -10,6 +10,7 @@ interface ProductCardProps {
   onOpenDetails: (product: Product, initialColor?: string, initialSize?: string) => void;
   onToggleFavorite: (productId: string) => void;
   onToggleCompare?: (productId: string) => void;
+  onQuickAdd?: (product: Product, size: string, color: string) => void;
 }
 
 export function ProductCard({
@@ -20,10 +21,12 @@ export function ProductCard({
   onOpenDetails,
   onToggleFavorite,
   onToggleCompare,
+  onQuickAdd,
 }: ProductCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [altImgFailed, setAltImgFailed] = useState(false);
   const [heartPop, setHeartPop] = useState(false);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const prevSavedRef = useRef(isSaved);
 
   useEffect(() => {
@@ -38,9 +41,17 @@ export function ProductCard({
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
       : null;
 
-  const primarySrc = !imgFailed ? getProductThumbnail(product, 0) : undefined;
+  const selectedColorImageIdx = useMemo(() => {
+    if (!selectedColor || !product.imageLabels || product.imageLabels.length === 0) return 0;
+    const matchIdx = product.imageLabels.findIndex(
+      (lbl) => lbl.trim().toLowerCase() === selectedColor.trim().toLowerCase(),
+    );
+    return matchIdx >= 0 ? matchIdx : 0;
+  }, [selectedColor, product.imageLabels]);
+
+  const primarySrc = !imgFailed ? getProductThumbnail(product, selectedColorImageIdx) : undefined;
   const altSrc =
-    !imgFailed && !altImgFailed && (product.images?.length ?? 0) > 1
+    !imgFailed && !altImgFailed && !selectedColor && (product.images?.length ?? 0) > 1
       ? getProductThumbnail(product, 1)
       : undefined;
 
@@ -77,24 +88,45 @@ export function ProductCard({
       .size;
   }, [product.colorSwatches, product.variants]);
 
-  // Distinct in-stock sizes for subtle desktop quick-select hover bar
+  // Distinct in-stock sizes for quick-select hover bar
   const availableSizes = useMemo(() => {
     const map = new Map<string, { size: string; inStock: boolean; firstColor?: string }>();
     for (const v of product.variants ?? []) {
+      const matchesSelected =
+        !selectedColor || v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase();
       const existing = map.get(v.size);
       if (!existing) {
         map.set(v.size, {
           size: v.size,
-          inStock: v.stock > 0,
+          inStock: v.stock > 0 && (matchesSelected || !selectedColor),
           firstColor: v.stock > 0 ? v.color : undefined,
         });
-      } else if (!existing.inStock && v.stock > 0) {
-        existing.inStock = true;
-        existing.firstColor = v.color;
+      } else {
+        if (matchesSelected && v.stock > 0) {
+          existing.inStock = true;
+          existing.firstColor = v.color;
+        } else if (!existing.inStock && v.stock > 0 && !selectedColor) {
+          existing.inStock = true;
+          existing.firstColor = v.color;
+        }
       }
     }
     return Array.from(map.values()).slice(0, 5);
-  }, [product.variants]);
+  }, [product.variants, selectedColor]);
+
+  const inStockVariants = useMemo(
+    () => (product.variants ?? []).filter((v) => v.stock > 0),
+    [product.variants],
+  );
+  const singleQuickVariant = useMemo(() => {
+    if (selectedColor) {
+      const forColor = inStockVariants.filter(
+        (v) => v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase(),
+      );
+      return forColor.length === 1 ? forColor[0] : null;
+    }
+    return inStockVariants.length === 1 ? inStockVariants[0] : null;
+  }, [inStockVariants, selectedColor]);
 
   const singleBadgeLabel =
     totalStock <= 0
@@ -103,19 +135,23 @@ export function ProductCard({
         : 'አልቋል'
       : discountPct
         ? `−${discountPct}%`
-        : product.badge || null;
+        : totalStock > 0 && totalStock <= 3
+          ? language === 'en'
+            ? `Only ${totalStock} left`
+            : `${totalStock} ብቻ ቀረ`
+          : product.badge || null;
 
   const singleBadgeClass =
     totalStock <= 0
       ? 'bg-charcoal/90 text-white'
       : discountPct
         ? 'bg-accent-strong text-white tabular-nums'
-        : 'bg-paper/92 text-charcoal border border-border';
+        : totalStock > 0 && totalStock <= 3
+          ? 'bg-[#FFFBEB]/95 text-[#92400E] border border-[#F59E0B]/40 tabular-nums'
+          : 'bg-paper/92 text-charcoal border border-border';
 
   const displayName = language === 'en' ? product.name : product.nameAm;
-  const kickerText = product.brand
-    ? product.brand
-    : product.category;
+  const kickerText = product.brand ? product.brand : product.category;
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-[0_12px_28px_-14px_rgba(36,36,44,0.18)]">
@@ -123,7 +159,7 @@ export function ProductCard({
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle select-none">
         <button
           type="button"
-          onClick={() => onOpenDetails(product)}
+          onClick={() => onOpenDetails(product, selectedColor ?? undefined)}
           className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-strong"
         >
           {primarySrc ? (
@@ -176,7 +212,7 @@ export function ProductCard({
           </div>
         )}
 
-        {/* Top-Right Wishlist & Discreet Compare Controls (Android-friendly tap targets) */}
+        {/* Top-Right Wishlist & Discreet Compare Controls */}
         <div className="absolute top-2 right-2 z-10 flex flex-col gap-1.5">
           <button
             type="button"
@@ -218,11 +254,17 @@ export function ProductCard({
           )}
         </div>
 
-        {/* Desktop Quick-Size Hover Bar (Zero clutter on mobile) */}
+        {/* Desktop Quick-Add Size Hover Bar */}
         {totalStock > 0 && availableSizes.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden translate-y-2 bg-gradient-to-t from-charcoal/75 via-charcoal/45 to-transparent px-2.5 pt-6 pb-2.5 opacity-0 transition-[transform,opacity] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden translate-y-2 bg-gradient-to-t from-charcoal/80 via-charcoal/50 to-transparent px-2.5 pt-6 pb-2.5 opacity-0 transition-[transform,opacity] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 lg:block">
             <p className="mb-1.5 text-center text-[9.5px] font-semibold tracking-[0.12em] text-white/90 uppercase">
-              {language === 'en' ? 'Quick Select Size' : 'መጠን ይምረጡ'}
+              {onQuickAdd
+                ? language === 'en'
+                  ? 'Quick Add Size'
+                  : 'ፈጣን መጨመሪያ'
+                : language === 'en'
+                  ? 'Quick Select Size'
+                  : 'መጠን ይምረጡ'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-1">
               {availableSizes.map((entry) => (
@@ -232,7 +274,12 @@ export function ProductCard({
                   disabled={!entry.inStock}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onOpenDetails(product, entry.firstColor, entry.size);
+                    const chosenColor = selectedColor || entry.firstColor;
+                    if (onQuickAdd && chosenColor) {
+                      onQuickAdd(product, entry.size, chosenColor);
+                    } else {
+                      onOpenDetails(product, chosenColor, entry.size);
+                    }
                   }}
                   className={`min-w-[28px] rounded-[2px] px-1.5 py-1 text-[10px] font-semibold leading-none transition-colors ${
                     entry.inStock
@@ -265,7 +312,7 @@ export function ProductCard({
           {/* Product Title */}
           <button
             type="button"
-            onClick={() => onOpenDetails(product)}
+            onClick={() => onOpenDetails(product, selectedColor ?? undefined)}
             className="mt-1 block w-full text-left focus-visible:outline-2 focus-visible:outline-accent-strong"
           >
             <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] leading-[1.3] font-medium text-charcoal transition-colors group-hover:text-accent-strong sm:text-[14px]">
@@ -275,7 +322,7 @@ export function ProductCard({
         </div>
 
         <div className="mt-2.5 space-y-2">
-          {/* Price Baseline + Genuine Color Swatch Dots */}
+          {/* Price Baseline + Interactive Color Swatch Dots */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span
@@ -297,15 +344,32 @@ export function ProductCard({
                 className="flex shrink-0 items-center gap-1"
                 aria-label={`${totalSwatchCount} colors available`}
               >
-                {swatches.map((sw) => (
-                  <span
-                    key={`${product.id}-sw-${sw.name}`}
-                    title={sw.name}
-                    aria-hidden="true"
-                    className="pointer-events-none block h-3 w-3 rounded-full border border-charcoal/20"
-                    style={{ backgroundColor: sw.hex }}
-                  />
-                ))}
+                {swatches.map((sw) => {
+                  const isActiveSw =
+                    selectedColor?.trim().toLowerCase() === sw.name.trim().toLowerCase();
+                  return (
+                    <button
+                      key={`${product.id}-sw-${sw.name}`}
+                      type="button"
+                      title={sw.name}
+                      aria-label={`Select color ${sw.name}`}
+                      aria-pressed={isActiveSw}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setImgFailed(false);
+                        setSelectedColor((cur) =>
+                          cur?.trim().toLowerCase() === sw.name.trim().toLowerCase() ? null : sw.name,
+                        );
+                      }}
+                      className={`block h-3.5 w-3.5 rounded-full border transition-transform hover:scale-110 ${
+                        isActiveSw
+                          ? 'scale-110 border-charcoal ring-1 ring-charcoal ring-offset-1'
+                          : 'border-charcoal/25'
+                      }`}
+                      style={{ backgroundColor: sw.hex }}
+                    />
+                  );
+                })}
                 {totalSwatchCount > swatches.length && (
                   <span className="text-[10px] font-medium text-[#71717A] tabular-nums">
                     +{totalSwatchCount - swatches.length}
@@ -315,15 +379,38 @@ export function ProductCard({
             )}
           </div>
 
-          {/* Out-of-stock Notify Action */}
-          {totalStock <= 0 && (
+          {/* Quick Add / Notify Action */}
+          {totalStock <= 0 ? (
             <button
               type="button"
               onClick={() => onOpenDetails(product)}
-              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[2px] border border-charcoal bg-paper px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:bg-charcoal hover:text-white active:scale-[0.99] sm:h-9"
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[2px] border border-charcoal bg-paper px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:bg-charcoal hover:text-white active:scale-[0.99] sm:h-9"
             >
               <Bell className="h-3 w-3 shrink-0" />
               <span>{language === 'en' ? 'Notify When Back' : 'ሲመጣ አሳውቁኝ'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (onQuickAdd && singleQuickVariant) {
+                  onQuickAdd(product, singleQuickVariant.size, singleQuickVariant.color);
+                } else {
+                  onOpenDetails(product, selectedColor ?? undefined);
+                }
+              }}
+              className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-[2px] border border-border bg-background px-2.5 text-[11px] font-semibold text-charcoal whitespace-nowrap transition-colors hover:border-charcoal hover:bg-charcoal hover:text-white active:scale-[0.99] sm:h-8.5"
+            >
+              <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+              <span>
+                {singleQuickVariant
+                  ? language === 'en'
+                    ? 'Add to Bag'
+                    : 'ወደ ቦርሳ ጨምር'
+                  : language === 'en'
+                    ? 'Quick Shop'
+                    : 'መጠን ይምረጡ'}
+              </span>
             </button>
           )}
         </div>

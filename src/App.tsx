@@ -985,20 +985,38 @@ export default function App() {
     const findForDept = (dept: 'Women' | 'Men' | 'Kids') => {
       const configuredId = branches[dept]?.heroFeaturedProductId?.trim();
       if (configuredId) {
-        const configured = withPhotos.find((p) => p.department === dept && p.id === configuredId);
+        const configured = withPhotos.find(
+          (p) =>
+            p.id === configuredId &&
+            (p.department === dept || Boolean(p.targetDepartments?.includes(dept))),
+        );
         if (configured) {
           pickedIds.add(configured.id);
           return configured;
         }
       }
-      const uploaded = withPhotos.find(
+      const primaryUploaded = withPhotos.find(
         (p) => p.department === dept && p.isSample !== true && !pickedIds.has(p.id),
       );
-      if (uploaded) {
-        pickedIds.add(uploaded.id);
-        return uploaded;
+      if (primaryUploaded) {
+        pickedIds.add(primaryUploaded.id);
+        return primaryUploaded;
       }
-      const fallbackDept = withPhotos.find((p) => p.department === dept && !pickedIds.has(p.id));
+      const targetedUploaded = withPhotos.find(
+        (p) =>
+          Boolean(p.targetDepartments?.includes(dept)) &&
+          p.isSample !== true &&
+          !pickedIds.has(p.id),
+      );
+      if (targetedUploaded) {
+        pickedIds.add(targetedUploaded.id);
+        return targetedUploaded;
+      }
+      const fallbackDept = withPhotos.find(
+        (p) =>
+          (p.department === dept || Boolean(p.targetDepartments?.includes(dept))) &&
+          !pickedIds.has(p.id),
+      );
       if (fallbackDept) {
         pickedIds.add(fallbackDept.id);
         return fallbackDept;
@@ -1009,15 +1027,17 @@ export default function App() {
     const womenItem = findForDept('Women');
     const menItem = findForDept('Men');
     const kidsItem = findForDept('Kids');
-    const dealOrNewestItem =
+    const nextRealCandidate = () =>
       withPhotos.find(
         (p) =>
           !pickedIds.has(p.id) &&
           ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
       ) ||
       withPhotos.find((p) => !pickedIds.has(p.id)) ||
-      womenItem ||
       null;
+
+    const dealOrNewestItem = nextRealCandidate() || womenItem || menItem || kidsItem || null;
+    if (dealOrNewestItem) pickedIds.add(dealOrNewestItem.id);
 
     const buildSlide = (
       defaultSlide: HeroPromoSlide,
@@ -1031,29 +1051,49 @@ export default function App() {
           ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
           : null;
 
+      const effectiveDept =
+        product.department === 'Women' || product.department === 'Men' || product.department === 'Kids'
+          ? product.department
+          : 'Women';
       const deptLabelEn =
-        product.department === 'Women' ? 'WOMEN' : product.department === 'Men' ? 'MEN' : 'KIDS';
+        effectiveDept === 'Women' ? 'WOMEN' : effectiveDept === 'Men' ? 'MEN' : 'KIDS';
       const deptLabelAm =
-        product.department === 'Women'
-          ? 'ሴቶች'
-          : product.department === 'Men'
-            ? 'ወንዶች'
-            : 'ልጆች';
+        effectiveDept === 'Women' ? 'ሴቶች' : effectiveDept === 'Men' ? 'ወንዶች' : 'ልጆች';
 
       return {
         ...defaultSlide,
         id: `${defaultSlide.id}-${product.id}`,
-        department: product.department,
-        badgeEn: `BELIKA ${deptLabelEn} · NEW EDIT`,
-        badgeAm: `ቤሊካ ${deptLabelAm} · አዲስ`,
+        department: defaultSlide.department,
+        badgeEn: `BELIKA ${
+          defaultSlide.department === 'Women'
+            ? 'WOMEN'
+            : defaultSlide.department === 'Men'
+              ? 'MEN'
+              : defaultSlide.department === 'Kids'
+                ? 'KIDS'
+                : deptLabelEn
+        } · NEW EDIT`,
+        badgeAm: `ቤሊካ ${
+          defaultSlide.department === 'Women'
+            ? 'ሴቶች'
+            : defaultSlide.department === 'Men'
+              ? 'ወንዶች'
+              : defaultSlide.department === 'Kids'
+                ? 'ልጆች'
+                : deptLabelAm
+        } · አዲስ`,
         titleEn: product.name,
         titleAm: product.nameAm || product.name,
         subtitleEn: discountPct
-          ? `ETB ${product.price.toLocaleString()} · Save ${discountPct}% · Code BELIKA10`
-          : `ETB ${product.price.toLocaleString()} · Free Addis delivery 5,000+`,
+          ? `ETB ${product.price.toLocaleString()} · Save ${discountPct}% · ${product.category}`
+          : `ETB ${product.price.toLocaleString()} · ${product.fabric || product.category}${
+              product.colorSwatches && product.colorSwatches.length > 1
+                ? ` · ${product.colorSwatches.length} colors`
+                : ''
+            }`,
         subtitleAm: discountPct
-          ? `ETB ${product.price.toLocaleString()} · ${discountPct}% ቅናሽ · ኮድ BELIKA10`
-          : `ETB ${product.price.toLocaleString()} · ከ5,000 ብር በላይ ነጻ ማድረስ`,
+          ? `ETB ${product.price.toLocaleString()} · ${discountPct}% ቅናሽ · ${product.category}`
+          : `ETB ${product.price.toLocaleString()} · ${product.category}`,
         ctaEn: 'Shop Look',
         ctaAm: 'አሁን ይግዙ',
         image: product.images[0],
@@ -1062,12 +1102,30 @@ export default function App() {
       };
     };
 
-    return [
-      buildSlide(HERO_PROMO_SLIDES[0], womenItem),
-      buildSlide(HERO_PROMO_SLIDES[1], menItem),
-      buildSlide(HERO_PROMO_SLIDES[2], kidsItem),
-      buildSlide(HERO_PROMO_SLIDES[3], dealOrNewestItem),
+    if (withPhotos.length === 0) {
+      return HERO_PROMO_SLIDES;
+    }
+
+    const baseSlots: Array<{ template: HeroPromoSlide; item: Product | null }> = [
+      { template: HERO_PROMO_SLIDES[0], item: womenItem },
+      { template: HERO_PROMO_SLIDES[1], item: menItem },
+      { template: HERO_PROMO_SLIDES[2], item: kidsItem },
+      { template: HERO_PROMO_SLIDES[3], item: dealOrNewestItem },
     ];
+
+    const populatedSlides = baseSlots
+      .map(({ template, item }) => {
+        if (item) return buildSlide(template, item);
+        const fallbackReal = nextRealCandidate();
+        if (fallbackReal) {
+          pickedIds.add(fallbackReal.id);
+          return buildSlide(template, fallbackReal);
+        }
+        return null;
+      })
+      .filter((s): s is HeroPromoSlide => Boolean(s));
+
+    return populatedSlides.length > 0 ? populatedSlides : HERO_PROMO_SLIDES;
   }, [publishedProducts, branches]);
 
   useEffect(() => {
@@ -1349,16 +1407,74 @@ export default function App() {
   const currentHeroSlide =
     department === 'All'
       ? dynamicHeroSlides[activeHeroIdx % dynamicHeroSlides.length]
-      : dynamicHeroSlides.find((s) => s.department === department) ?? dynamicHeroSlides[0];
+      : dynamicHeroSlides.find(
+          (s) =>
+            s.department === department ||
+            s.featuredProduct?.department === department ||
+            Boolean(s.featuredProduct?.targetDepartments?.includes(department)),
+        ) ?? dynamicHeroSlides[0];
+
+  const hasDealsAnywhere = useMemo(
+    () =>
+      publishedProducts.some(
+        (p) => (Boolean(p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
+      ),
+    [publishedProducts],
+  );
+
+  const hasActiveDealsInDept = useMemo(
+    () =>
+      publishedProducts.some(
+        (p) =>
+          (Boolean(p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop') &&
+          (department === 'All' ||
+            p.department === department ||
+            Boolean(p.targetDepartments?.includes(department))),
+      ),
+    [publishedProducts, department],
+  );
+
+  const heroCollageItems = useMemo(() => {
+    const featured = currentHeroSlide?.featuredProduct;
+    const pool = publishedProducts.filter(
+      (p) =>
+        p.id !== featured?.id &&
+        (currentHeroSlide?.department === 'All' ||
+          p.department === currentHeroSlide?.department ||
+          Boolean(p.targetDepartments?.includes(currentHeroSlide?.department || 'All'))),
+    );
+    const chosen: Product[] = featured ? [featured] : [];
+    const seenCategories = new Set<string>(featured?.category ? [featured.category] : []);
+    for (const p of pool) {
+      if (chosen.length >= 3) break;
+      if (p.category && !seenCategories.has(p.category)) {
+        seenCategories.add(p.category);
+        chosen.push(p);
+      }
+    }
+    for (const p of pool) {
+      if (chosen.length >= 3) break;
+      if (!chosen.some((c) => c.id === p.id)) {
+        chosen.push(p);
+      }
+    }
+    return chosen.slice(0, 3);
+  }, [currentHeroSlide, publishedProducts]);
 
   const { newArrivalShelfItems, flashDealsShelfItems, shelfSpotlightIds } = useMemo(() => {
     const heroId = currentHeroSlide?.featuredProduct?.id;
+    const collageSet = new Set(heroCollageItems.map((p) => p.id));
     const deptPool = publishedProducts.filter(
       (p) => department === 'All' || p.department === department || Boolean(p.targetDepartments?.includes(department)),
     );
 
     const newestPool = [...deptPool]
       .sort((a, b) => {
+        if (deptPool.length > 3) {
+          const aInCollage = collageSet.has(a.id) ? 1 : 0;
+          const bInCollage = collageSet.has(b.id) ? 1 : 0;
+          if (aInCollage !== bInCollage) return aInCollage - bInCollage;
+        }
         const aNew = a.badge === 'New' ? 1 : 0;
         const bNew = b.badge === 'New' ? 1 : 0;
         const dateCmp = (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
@@ -3899,17 +4015,27 @@ export default function App() {
     );
     if (candidates.length === 0) return null;
 
+    const isSporty = /activewear|lounge|sport|gym|yoga|tracksuit|hoodie|jogger|sneaker|canvas|retro|tee|denim|cargo/.test(text);
+    const isDressy = !isSporty && /kemis|gown|dress|satin|pleated|blazer|suit|heel|kitten|sandal|loafer/.test(text);
+
     const scored = candidates.map((cand) => {
       const cText = `${cand.name} ${cand.category} ${cand.subcategory ?? ''}`.toLowerCase();
       let score = 10;
       if (isBottoms && /top|tee|shirt|crop|blouse|jacket|outerwear|hoodie|shoe|sneaker/.test(cText)) {
         score += 60;
-      } else if (isDressOrSet && /shoe|flat|heel|sandal|jacket|outerwear|cardigan|blazer/.test(cText)) {
+      } else if (isDressOrSet && /shoe|flat|heel|sandal|jacket|outerwear|cardigan|blazer|sneaker/.test(cText)) {
         score += 60;
-      } else if (isTop && /pant|trouser|jean|skirt|shoe|jacket|outerwear/.test(cText)) {
+      } else if (isTop && /pant|trouser|jean|skirt|shoe|jacket|outerwear|sneaker/.test(cText)) {
         score += 60;
       } else if (isShoes && /set|dress|trouser|pant|top|jacket/.test(cText)) {
         score += 50;
+      }
+      if (isSporty) {
+        if (/sneaker|canvas|retro|trainer|hoodie|jacket|overshirt|tee|backpack/.test(cText)) score += 40;
+        if (/heel|kitten|stiletto|pump|gown|kemis|satin|blazer|suit/.test(cText)) score -= 50;
+      } else if (isDressy) {
+        if (/heel|sandal|loafer|flat|satchel|bag|blouse|blazer|trouser|skirt/.test(cText)) score += 40;
+        if (/activewear|tracksuit|gym|yoga|jogger|hoodie/.test(cText)) score -= 40;
       }
       if (/kemis|traditional/.test(text) && /kemis|traditional/.test(cText)) score += 15;
       return { cand, score };
@@ -4281,8 +4407,8 @@ export default function App() {
       {(view === 'shop' || view === 'wishlist') && (
         <main className="mx-auto max-w-[1440px] px-4 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-6 lg:px-8">
           {/* Discovery Search, Filter Toolbar & Quick-Filter Pill Strip */}
-          <section className="mb-4 sm:mb-5">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:gap-3">
+          <section className="mb-3 sm:mb-5">
+            <div className="flex items-center gap-2 sm:flex-row lg:gap-3">
               {/* Search Bar with Instant Suggestions */}
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
@@ -4423,7 +4549,7 @@ export default function App() {
               </div>
 
               {/* Action Controls Cluster */}
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+              <div className="flex shrink-0 items-center gap-2">
                 <label className="sr-only" htmlFor="belika-toolbar-sort">
                   {t.sortBy}
                 </label>
@@ -4435,7 +4561,7 @@ export default function App() {
                     setSortBy(e.target.value as SortOption);
                   }}
                   aria-label={t.sortBy}
-                  className="h-11 w-full rounded-[3px] border border-border bg-white px-2.5 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none sm:w-auto sm:max-w-[180px] sm:shrink-0 sm:px-3"
+                  className="hidden h-11 w-auto max-w-[180px] shrink-0 rounded-[3px] border border-border bg-white px-3 text-xs font-semibold text-charcoal transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none sm:block"
                 >
                   <option value="featured">{language === "en" ? "Sort: Featured" : "\u12e8\u1270\u1218\u1228\u1321"}</option>
                   <option value="newest">{language === "en" ? "Newest Drops" : "\u12a0\u12f2\u1235 \u12e8\u1308\u1261"}</option>
@@ -4448,7 +4574,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowFilters(true)}
-                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-[3px] border border-border bg-white px-3.5 text-xs font-semibold text-charcoal whitespace-nowrap transition-colors hover:border-accent-strong sm:w-auto sm:shrink-0 sm:px-4"
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[3px] border border-border bg-white px-3 text-xs font-semibold text-charcoal whitespace-nowrap transition-colors hover:border-accent-strong sm:px-4"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-accent-strong" />
                   <span>{t.filters}</span>
@@ -4462,7 +4588,7 @@ export default function App() {
             </div>
 
             {/* Clean Single-Line Interactive Filter Bar */}
-            <div className="-mx-4 mt-2.5 flex items-center gap-2 overflow-x-auto px-4 py-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:px-0">
+            <div className="-mx-4 mt-2 flex items-center gap-2 overflow-x-auto px-4 py-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:mt-2.5 sm:px-0">
               {(() => {
                 const isNewArrivalsTab = sortBy === 'newest';
                 const isTrendingTab = trendingOnly;
@@ -4497,17 +4623,21 @@ export default function App() {
                       setTrendingOnly((prev) => !prev);
                     },
                   },
-                  {
-                    id: 'deals',
-                    label: language === 'en' ? 'Seasonal Offers' : 'ቅናሾች',
-                    icon: Percent,
-                    active: isOffersTab,
-                    accent: 'orange',
-                    onClick: () => {
-                      setView('shop');
-                      setDealsOnly((prev) => !prev);
-                    },
-                  },
+                  ...(hasActiveDealsInDept || dealsOnly
+                    ? [
+                        {
+                          id: 'deals',
+                          label: language === 'en' ? 'Seasonal Offers' : 'ቅናሾች',
+                          icon: Percent,
+                          active: isOffersTab,
+                          accent: 'orange' as const,
+                          onClick: () => {
+                            setView('shop');
+                            setDealsOnly((prev) => !prev);
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     id: 'under5k',
                     label: language === 'en' ? 'Under ETB 5,000' : 'ከ5,000 ብር በታች',
@@ -4738,7 +4868,12 @@ export default function App() {
             colorFilter === 'All' &&
             sizeFilter === 'All' &&
             priceBand === 'all' &&
-            !inStockOnly && (
+            !inStockOnly &&
+            (department === 'All' ||
+              publishedProducts.some(
+                (p) => p.department === department || Boolean(p.targetDepartments?.includes(department)),
+              ) ||
+              !hideDemoProducts) && (
               <section
                 className="mb-7 sm:mb-10"
                 onMouseEnter={() => setHeroPaused(true)}
@@ -4816,7 +4951,7 @@ export default function App() {
                     )}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/95 via-charcoal/58 to-charcoal/15"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/95 via-charcoal/72 to-charcoal/20"
                     />
                   </div>
 
@@ -4883,7 +5018,7 @@ export default function App() {
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-2.5 line-clamp-2 font-display text-[2.25rem] leading-[1.06] font-semibold tracking-tight text-charcoal lg:text-[2.35rem] xl:text-[2.75rem]">
+                      <h1 className="mt-2.5 line-clamp-3 font-display text-[1.95rem] leading-[1.1] font-semibold tracking-tight text-charcoal lg:text-[2.05rem] xl:text-[2.35rem]">
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -5010,43 +5145,47 @@ export default function App() {
                         />
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="hidden h-full w-full grid-cols-3 gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4"
+                          className={`hidden h-full w-full gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4 ${
+                            heroCollageItems.length <= 1
+                              ? 'grid-cols-1'
+                              : heroCollageItems.length === 2
+                                ? 'grid-cols-2'
+                                : 'grid-cols-3'
+                          }`}
                         >
-                          {[
-                            currentHeroSlide.featuredProduct,
-                            ...publishedProducts
-                              .filter(
-                                (p) =>
-                                  p.id !== currentHeroSlide.featuredProduct?.id &&
-                                  (currentHeroSlide.department === 'All' ||
-                                    p.department === currentHeroSlide.department),
-                              )
-                              .slice(0, 2),
-                          ]
-                            .filter(Boolean)
-                            .slice(0, 3)
-                            .map((it, i) => (
-                              <button
-                                key={'hc-' + it!.id + '-' + i}
-                                type="button"
-                                onClick={() => openProductDetails(it!)}
-                                className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"
-                              >
-                                <img
-                                  src={getProductThumbnail(it!, 0)}
-                                  alt={it!.name}
-                                  className="h-full w-full object-cover object-top transition-transform duration-500 group-hover/c:scale-105"
-                                />
-                                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5">
-                                  <p className="truncate text-[11px] font-medium text-white/90">
-                                    {language === 'en' ? it!.name : it!.nameAm}
-                                  </p>
-                                  <span className="mt-1 inline-block rounded-[2px] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
-                                    ETB {it!.price.toLocaleString('en-US')}
-                                  </span>
-                                </div>
-                              </button>
-                            ))}
+                          {heroCollageItems.map((it, i) => (
+                            <button
+                              key={'hc-' + it.id + '-' + i}
+                              type="button"
+                              onClick={() => openProductDetails(it)}
+                              className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"
+                            >
+                              <img
+                                src={getProductThumbnail(it, 0)}
+                                alt={it.name}
+                                loading="eager"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const fallback = it.images?.[0];
+                                  if (fallback && e.currentTarget.src !== fallback) {
+                                    e.currentTarget.src = fallback;
+                                  }
+                                }}
+                                className={`h-full w-full object-cover transition-transform duration-500 group-hover/c:scale-105 ${
+                                  heroCollageItems.length === 1 ? 'object-center' : 'object-top'
+                                }`}
+                              />
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5">
+                                <p className="truncate text-[11px] font-medium text-white/90">
+                                  {language === 'en' ? it.name : it.nameAm}
+                                </p>
+                                <span className="mt-1 inline-block rounded-[2px] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
+                                  ETB {it.price.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                            </button>
+                          ))}
                         </div>
                         <div
                           aria-hidden="true"
@@ -5078,12 +5217,39 @@ export default function App() {
                   return (
                     <div
                       aria-label={language === 'en' ? 'Store promotions' : 'የመደብር ቅናሾች'}
-                      className={`-mx-4 mt-2.5 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5 scroll-smooth scrollbar-none sm:mx-0 sm:mt-3 sm:grid ${smColsClass} sm:gap-3 sm:overflow-visible sm:scroll-px-0 sm:px-0 sm:pb-0`}
+                      className={`mt-2.5 grid grid-cols-2 gap-2 sm:mt-3 ${smColsClass} sm:gap-3`}
                     >
                       {visibleEditable.map((card) => {
                         const title = language === 'en' ? card.titleEn : card.titleAm;
                         const subtitle = language === 'en' ? card.subtitleEn : card.subtitleAm;
                         if (card.id === 'sale') {
+                          if (!hasDealsAnywhere) {
+                            return (
+                              <button
+                                key="promo-card-new-drop"
+                                type="button"
+                                onClick={() => {
+                                  setView('shop');
+                                  setSortBy('newest');
+                                  scrollToCatalog();
+                                }}
+                                className="flex min-h-[46px] w-full flex-col justify-center gap-0.5 rounded-[3px] bg-accent px-3 py-1.5 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:px-3.5 sm:py-2"
+                              >
+                                <span className="flex shrink-0 items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                                  <Sparkles
+                                    className="h-3.5 w-3.5 shrink-0 text-charcoal"
+                                    strokeWidth={2.2}
+                                  />
+                                  <span className="truncate">
+                                    {language === 'en' ? 'New Drop' : 'አዲስ ገቢ'}
+                                  </span>
+                                </span>
+                                <span className="line-clamp-1 text-[10.5px] leading-tight font-medium text-charcoal/80">
+                                  {language === 'en' ? 'Just landed' : 'አዲስ የገቡ'}
+                                </span>
+                              </button>
+                            );
+                          }
                           return (
                             <button
                               key="promo-card-sale"
@@ -5093,9 +5259,9 @@ export default function App() {
                                 setDealsOnly(true);
                                 scrollToCatalog();
                               }}
-                              className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] bg-accent px-3.5 py-2 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:h-12 sm:w-auto"
+                              className="flex min-h-[46px] w-full flex-col justify-center gap-0.5 rounded-[3px] bg-accent px-3 py-1.5 text-left text-charcoal transition-opacity hover:opacity-95 active:scale-[0.98] sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:px-3.5 sm:py-2"
                             >
-                              <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                              <span className="flex shrink-0 items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Percent
                                   className="h-3.5 w-3.5 shrink-0 text-charcoal"
                                   strokeWidth={2.2}
@@ -5118,9 +5284,9 @@ export default function App() {
                                   `${title} — ${subtitle}`,
                                 )
                               }
-                              className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] border border-border bg-white px-3.5 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:w-auto"
+                              className="flex min-h-[46px] w-full flex-col justify-center gap-0.5 rounded-[3px] border border-border bg-white px-3 py-1.5 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:px-3.5 sm:py-2"
                             >
-                              <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                              <span className="flex shrink-0 items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                                 <Truck
                                   className="h-3.5 w-3.5 shrink-0 text-accent-strong"
                                   strokeWidth={2}
@@ -5145,9 +5311,9 @@ export default function App() {
                               handleApplyPromoCode(codeToApply);
                               setShowBagDrawer(true);
                             }}
-                            className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] bg-charcoal px-3.5 py-2 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:h-12 sm:w-auto"
+                            className="flex min-h-[46px] w-full flex-col justify-center gap-0.5 rounded-[3px] bg-charcoal px-3 py-1.5 text-left text-white transition-colors hover:bg-charcoal-soft active:scale-[0.98] sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:px-3.5 sm:py-2"
                           >
-                            <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-white">
+                            <span className="flex shrink-0 items-center gap-1.5 text-xs leading-tight font-bold text-white">
                               <Tag className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
                               <span className="truncate tracking-wide">{title}</span>
                             </span>
@@ -5168,9 +5334,9 @@ export default function App() {
                               : 'በቴሌብር፣ በባንክ ወይም እቃው ሲደርስ በጥሬ ገንዘብ ይክፈሉ።',
                           )
                         }
-                        className="inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-[3px] border border-border bg-white px-3.5 py-2 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:w-auto"
+                        className="flex min-h-[46px] w-full flex-col justify-center gap-0.5 rounded-[3px] border border-border bg-white px-3 py-1.5 text-left text-charcoal transition-colors hover:bg-surface-subtle active:scale-[0.98] sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:px-3.5 sm:py-2"
                       >
-                        <span className="flex items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
+                        <span className="flex shrink-0 items-center gap-1.5 text-xs leading-tight font-bold text-charcoal">
                           <ShieldCheck
                             className="h-3.5 w-3.5 shrink-0 text-accent-strong"
                             strokeWidth={2}
@@ -5183,8 +5349,6 @@ export default function App() {
                           {language === 'en' ? 'Pay your way' : 'በቀላሉ ይክፈሉ'}
                         </span>
                       </button>
-
-                      <span className="w-1.5 shrink-0 sm:hidden" aria-hidden="true" />
                     </div>
                   );
                 })()}
@@ -5490,7 +5654,7 @@ export default function App() {
             )}
 
           {/* Visual Category Story Strip */}
-          {view === 'shop' && (
+          {view === 'shop' && visibleCategories.length > 0 && (
             <section className="mb-6">
               <div className="mb-2.5 flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-charcoal">
@@ -5725,22 +5889,83 @@ export default function App() {
               ))}
             </div>
           ) : results.length === 0 ? (
-            <div className="border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-16 text-center">
-              <Store className="mx-auto h-10 w-10 text-accent-strong" />
-              <p className="mx-auto mt-3 max-w-md text-sm text-[#52525B]">
-                {view === 'wishlist' ? t.wishlistEmpty : t.empty}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  resetAllFilters();
-                  setView('shop');
-                }}
-                className="mt-5 min-h-[42px] bg-charcoal px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-accent-strong"
-              >
-                {t.clearFilters}
-              </button>
-            </div>
+            view === 'shop' &&
+            department !== 'All' &&
+            !query.trim() &&
+            selectedCategory === 'All' &&
+            !dealsOnly &&
+            !trendingOnly &&
+            colorFilter === 'All' &&
+            sizeFilter === 'All' &&
+            priceBand === 'all' &&
+            !inStockOnly ? (
+              <div className="rounded-[4px] border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-14 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-[11px] font-semibold tracking-[0.14em] text-accent-strong uppercase">
+                  {language === 'en'
+                    ? `BELIKA ${department.toUpperCase()} COLLECTION`
+                    : `ቤሊካ ${department === 'Women' ? 'ሴቶች' : department === 'Men' ? 'ወንዶች' : 'ልጆች'}`}
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-semibold text-charcoal">
+                  {language === 'en'
+                    ? department === 'Kids'
+                      ? 'Belika Kids is Dropping Soon'
+                      : department === 'Men'
+                        ? 'Belika Man New Edit Coming Soon'
+                        : 'Belika Women New Edit Coming Soon'
+                    : department === 'Kids'
+                      ? 'የቤሊካ ልጆች ስብስብ በቅርቡ ይደርሳል'
+                      : 'አዲስ ምርቶች በቅርቡ ይለቀቃሉ'}
+                </h3>
+                <p className="mx-auto mt-2 max-w-md text-sm text-[#52525B]">
+                  {language === 'en'
+                    ? 'Fresh pieces for this branch are being curated. Explore live arrivals now or message us on Telegram for special requests.'
+                    : 'ለዚህ ክፍል አዳዲስ ምርቶች እየተዘጋጁ ነው። አሁን ያሉትን ይመልከቱ ወይም በቴሌግራም ይጠይቁን።'}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAllFilters();
+                      setView('shop');
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] bg-charcoal px-5 py-2.5 text-xs font-semibold tracking-wider text-white uppercase transition-colors hover:bg-accent-strong"
+                  >
+                    <span>{language === 'en' ? 'Browse Live Collection' : 'ያሉትን ምርቶች ይዩ'}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                  {branches[department]?.telegramChannel && (
+                    <a
+                      href={branches[department]?.telegramChannel}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-border bg-white px-5 py-2.5 text-xs font-semibold tracking-wider text-charcoal uppercase transition-colors hover:border-charcoal hover:bg-surface-subtle"
+                    >
+                      <span>{language === 'en' ? 'Ask on Telegram' : 'በቴሌግራም ይጠይቁ'}</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="border border-[#E5E7EB] bg-[#FFFFFF] px-6 py-16 text-center">
+                <Store className="mx-auto h-10 w-10 text-accent-strong" />
+                <p className="mx-auto mt-3 max-w-md text-sm text-[#52525B]">
+                  {view === 'wishlist' ? t.wishlistEmpty : t.empty}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetAllFilters();
+                    setView('shop');
+                  }}
+                  className="mt-5 min-h-[42px] bg-charcoal px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-accent-strong"
+                >
+                  {t.clearFilters}
+                </button>
+              </div>
+            )
           ) : (
             <div
               className={`grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-3 lg:gap-6 ${
@@ -5757,6 +5982,9 @@ export default function App() {
                   onOpenDetails={openProductDetails}
                   onToggleFavorite={toggleFavorite}
                   onToggleCompare={toggleCompare}
+                  onQuickAdd={(prod, size, color) => {
+                    addToCart(prod, size, color, 1);
+                  }}
                 />
               ))}
 
@@ -6186,6 +6414,7 @@ export default function App() {
         language={language}
         cartItems={validCartItems}
         products={products}
+        recommendedProducts={publishedProducts}
         promos={promos}
         promoInput={promoInput}
         activePromo={activePromo}
@@ -6662,12 +6891,12 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Toast Feedback - Clean top-floating pill that never covers bottom bag summary or checkout button */}
+      {/* Toast Feedback - Bottom-floating pill that never covers header navigation or logo */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-18 md:top-20 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-charcoal/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
+          className="pointer-events-none fixed bottom-20 md:bottom-6 left-1/2 z-[70] -translate-x-1/2 flex max-w-[90vw] items-center gap-2 rounded-full border border-white/15 bg-charcoal/95 px-5 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md transition-all duration-200"
         >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
           <span className="truncate">{toast}</span>

@@ -969,7 +969,22 @@ export async function createApp(options: CreateAppOptions = {}) {
         if (sr.ok) {
           const st = await sr.json();
           if (hasNoLocalOrders && st?.branches && typeof st.branches === 'object') {
-            origSaveBranches(st.branches);
+            const restoredBranches = st.branches as Record<string, Record<string, unknown>>;
+            const cleanBranches: Record<string, Record<string, unknown>> = {};
+            for (const [deptKey, branchVal] of Object.entries(restoredBranches)) {
+              const b = { ...(branchVal || {}) };
+              if (typeof b.heroFeaturedProductId === 'string' && isMockupProduct(b.heroFeaturedProductId)) {
+                b.heroFeaturedProductId = '';
+              }
+              if (Array.isArray(b.heroTrendingIds)) {
+                b.heroTrendingIds = b.heroTrendingIds.filter((id) => !isMockupProduct(String(id ?? '')));
+              }
+              if (Array.isArray(b.heroPairingIds)) {
+                b.heroPairingIds = b.heroPairingIds.filter((id) => !isMockupProduct(String(id ?? '')));
+              }
+              cleanBranches[deptKey] = b;
+            }
+            origSaveBranches(cleanBranches);
           }
           if (Array.isArray(st?.accounts) && origUpsertAccount) {
             let restoredAccounts = 0;
@@ -1134,11 +1149,12 @@ export async function createApp(options: CreateAppOptions = {}) {
       const hasLegacyReview = existingReviews.some((r) =>
         LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? '')),
       );
+      const isSeedDemo = Boolean(seedMatch) || isMockupProduct(pid);
       const isLegacyDemoRow =
         Boolean(seedMatch) &&
         (LEGACY_DEMO_TITLES.has(String(prod.name ?? '')) ||
-          prod.isSample === true ||
-          hasLegacyReview);
+          hasLegacyReview ||
+          (isSeedDemo && prod.isSample !== true));
       let baseProd: Record<string, unknown>;
       if (isLegacyDemoRow && seedMatch) {
         didMigrateLegacyRows = true;
@@ -1154,7 +1170,7 @@ export async function createApp(options: CreateAppOptions = {}) {
           ...(typeof prod.createdAt === 'string' ? { createdAt: prod.createdAt } : {}),
           variants: preservedVariants,
           reviews: existingReviews.filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? ''))),
-          isSample: false,
+          isSample: true,
         };
       } else {
         baseProd = seedMatch ? { ...seedMatch, ...prod } : { ...prod };
@@ -1164,9 +1180,9 @@ export async function createApp(options: CreateAppOptions = {}) {
             (r) => !LEGACY_DEMO_REVIEW_IDS.has(String(r?.id ?? '')),
           );
         }
-        if (baseProd.isSample === true) {
+        if (isSeedDemo && baseProd.isSample !== true) {
           didMigrateLegacyRows = true;
-          baseProd.isSample = false;
+          baseProd.isSample = true;
         }
       }
       if (
@@ -1760,7 +1776,6 @@ export async function createApp(options: CreateAppOptions = {}) {
     [
       '/api/admin/branches',
       '/api/ai/analyze-garment',
-      '/api/ai/studio-polish',
       '/api/ai/visual-search',
       '/api/orders',
       '/api/payments/manual-verify',
@@ -3620,12 +3635,22 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     const botConfigured = isTelegramBotConfigured();
     const staffChatId = getTelegramStaffChatId();
-    let webhookInfo: { url?: string; pending_update_count?: number } | undefined;
+    let webhookInfo: {
+      url?: string;
+      pending_update_count?: number;
+      last_error_message?: string;
+      last_error_date?: number;
+    } | undefined;
     let botInfo: { username?: string; first_name?: string } | undefined;
     if (botConfigured && req.query.live === '1') {
       const [meRes, whRes] = await Promise.all([
         telegramApiCall<{ username?: string; first_name?: string }>('getMe'),
-        telegramApiCall<{ url?: string; pending_update_count?: number }>('getWebhookInfo'),
+        telegramApiCall<{
+          url?: string;
+          pending_update_count?: number;
+          last_error_message?: string;
+          last_error_date?: number;
+        }>('getWebhookInfo'),
       ]);
       if (meRes.ok) botInfo = meRes.result;
       if (whRes.ok) webhookInfo = whRes.result;
@@ -3641,6 +3666,10 @@ export async function createApp(options: CreateAppOptions = {}) {
       webhookActive: Boolean(webhookInfo?.url),
       webhookUrl: webhookInfo?.url || '',
       pendingUpdates: webhookInfo?.pending_update_count ?? 0,
+      lastErrorMessage: webhookInfo?.last_error_message || '',
+      lastErrorDate: webhookInfo?.last_error_date
+        ? new Date(webhookInfo.last_error_date * 1000).toISOString()
+        : '',
       channels: {
         Women: {
           url: String(branches.Women?.telegramChannel || ''),
@@ -3705,7 +3734,12 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
       return;
     }
-    res.json({ ok: true, processed: result.processed });
+    res.json({
+      ok: true,
+      processed: result.processed,
+      draftsCreated: result.draftsCreated ?? 0,
+      photosImported: result.photosImported ?? 0,
+    });
   });
 
   app.post('/api/admin/telegram/setup-webhook', async (req, res) => {
@@ -3735,6 +3769,13 @@ export async function createApp(options: CreateAppOptions = {}) {
     const webhookUrl = sanitizeHttpUrl(req.body?.webhookUrl, defaultUrl);
     if (!webhookUrl.startsWith('https://')) {
       res.status(400).json({ error: 'An HTTPS webhook URL is required for Telegram webhooks.' });
+      return;
+    }
+    if (/^https:\/\/ais-dev-/i.test(webhookUrl)) {
+      res.status(400).json({
+        error:
+          'Private dev preview URLs (ais-dev-*) require sign-in and return 302 to Telegram. Keep Polling mode in preview, or register your published public URL.',
+      });
       return;
     }
     const setRes = await telegramApiCall('setWebhook', {

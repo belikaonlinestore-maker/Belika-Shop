@@ -27,6 +27,7 @@ interface BagDrawerProps {
   language: Language;
   cartItems: CartItem[];
   products: Product[];
+  recommendedProducts?: Product[];
   promos: PromoCode[];
   promoInput: string;
   activePromo: PromoCode | null;
@@ -53,6 +54,7 @@ export function BagDrawer({
   language,
   cartItems,
   products,
+  recommendedProducts,
   promos,
   promoInput,
   activePromo,
@@ -88,8 +90,26 @@ export function BagDrawer({
 
   const t = COPY[language];
   const inBagProductIds = new Set(cartItems.map((c) => c.productId));
-  const recommendations = products
-    .filter((p) => p.status !== 'draft' && !inBagProductIds.has(p.id))
+  const inBagCategories = new Set(
+    cartItems
+      .map((c) => products.find((p) => p.id === c.productId)?.category || '')
+      .filter(Boolean),
+  );
+  const recommendations = (recommendedProducts ?? products)
+    .filter(
+      (p) =>
+        p.status !== 'draft' &&
+        !inBagProductIds.has(p.id) &&
+        (p.variants ?? []).some((v) => v.stock > 0),
+    )
+    .sort((a, b) => {
+      const aOtherCat = inBagCategories.size > 0 && !inBagCategories.has(a.category) ? 1 : 0;
+      const bOtherCat = inBagCategories.size > 0 && !inBagCategories.has(b.category) ? 1 : 0;
+      if (aOtherCat !== bOtherCat) return bOtherCat - aOtherCat;
+      const aNew = a.createdAt || '';
+      const bNew = b.createdAt || '';
+      return bNew.localeCompare(aNew);
+    })
     .slice(0, cartItems.length === 0 ? 4 : 3);
 
   const finalTotal = Math.max(0, cartSubtotal - promoDiscountAmount);

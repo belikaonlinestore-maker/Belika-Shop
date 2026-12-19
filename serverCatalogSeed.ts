@@ -85,7 +85,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F2EBE5',
     images: [IMG.kemis, IMG.kemisTerracotta],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T08:00:00Z',
   },
   {
@@ -119,7 +119,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EFE3D8',
     images: [IMG.jumpsuit, IMG.jumpsuitIvory],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T10:00:00Z',
   },
   {
@@ -153,7 +153,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EFE6DE',
     images: [IMG.flats, IMG.flatsBlack],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-22T12:00:00Z',
   },
   {
@@ -188,7 +188,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EFEAE1',
     images: [IMG.polo],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-23T10:00:00Z',
   },
   {
@@ -222,7 +222,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E5E7E6',
     images: [IMG.suit, IMG.suitNavy],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T15:00:00Z',
   },
   {
@@ -256,7 +256,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E7E4DD',
     images: [IMG.jacket, IMG.jacketNavy],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-20T09:00:00Z',
   },
   {
@@ -291,7 +291,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#ECE7DF',
     images: [IMG.tee, IMG.teeBlack],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-15T10:00:00Z',
   },
   {
@@ -326,7 +326,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E5E7DF',
     images: [IMG.cargo, IMG.cargoKhaki],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-19T14:00:00Z',
   },
   {
@@ -359,7 +359,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E6E9EB',
     images: [IMG.denimJacket, IMG.denimJacketSlate],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-21T11:00:00Z',
   },
   {
@@ -393,7 +393,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E6EEEA',
     images: [IMG.kidsSneakers, IMG.kidsSneakersNavy],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-24T09:00:00Z',
   },
   {
@@ -427,7 +427,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F4F1EA',
     images: [IMG.womensCoord, IMG.womensCoordTerracotta],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T16:00:00Z',
   },
   {
@@ -461,7 +461,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EAEAE6',
     images: [IMG.womensSkirt, IMG.womensSkirtIvory],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T11:30:00Z',
   },
   {
@@ -495,7 +495,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F0ECE4',
     images: [IMG.kidsSet, IMG.kidsSetWhite],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-25T13:00:00Z',
   },
   {
@@ -526,7 +526,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F4EFE8',
     images: [IMG.womensBlouse],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T09:00:00Z',
   },
   {
@@ -557,7 +557,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EFE6DC',
     images: [IMG.womensTrousers],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T10:00:00Z',
   },
   {
@@ -588,7 +588,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E7ECE8',
     images: [IMG.womensActiveSet],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T11:00:00Z',
   },
   {
@@ -619,7 +619,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F0E6DC',
     images: [IMG.womensBag],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T12:00:00Z',
   },
   {
@@ -650,7 +650,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E6E7E8',
     images: [IMG.mensHoodie],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T13:00:00Z',
   },
   {
@@ -681,7 +681,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E8E6E3',
     images: [IMG.mensShoes],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T14:00:00Z',
   },
   {
@@ -712,7 +712,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#E7E4DF',
     images: [IMG.mensBag],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T15:00:00Z',
   },
   {
@@ -743,7 +743,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F4F1EA',
     images: [IMG.kidsBabyRomper],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T16:00:00Z',
   },
   {
@@ -774,7 +774,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#F3EAE6',
     images: [IMG.kidsGirlsDress],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T17:00:00Z',
   },
   {
@@ -805,7 +805,7 @@ const SEED_SPECS: SeedSpec[] = [
     reviews: [],
     tint: '#EFEBE2',
     images: [IMG.kidsBag],
-    isSample: false,
+    isSample: true,
     createdAt: '2026-11-26T18:00:00Z',
   },
 ];

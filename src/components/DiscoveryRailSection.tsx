@@ -75,14 +75,24 @@ export function DiscoveryRailSection({
     };
   }, [department, authToken, recentKey]);
 
+  const visibleIds = new Set(products.map((p) => p.id));
+  const visibleTrending = trending.filter((c) => visibleIds.has(c.id));
+  const visibleRecommended = recommended.filter((c) => visibleIds.has(c.id));
+  const visibleBestSellers = bestSellers.filter((c) => visibleIds.has(c.id));
+
   const items =
     activeMode === 'trending'
-      ? trending
+      ? visibleTrending
       : activeMode === 'recommended'
-        ? recommended
-        : bestSellers;
+        ? visibleRecommended
+        : visibleBestSellers;
 
-  if (!loading && trending.length === 0 && recommended.length === 0 && bestSellers.length === 0) {
+  if (
+    !loading &&
+    visibleTrending.length === 0 &&
+    visibleRecommended.length === 0 &&
+    visibleBestSellers.length === 0
+  ) {
     return null;
   }
 

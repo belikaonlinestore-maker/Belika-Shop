@@ -608,11 +608,22 @@ export function branchServesDepartment(
   return loc.departments.includes(department);
 }
 
+const GOOGLE_PLUS_CODE_PREFIX_RE =
+  /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}(?:[\s,]|$)/i;
+
+export function isGooglePlusCodeAddress(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return GOOGLE_PLUS_CODE_PREFIX_RE.test(trimmed);
+}
+
 export function formatFooterBranchLines(loc: StoreBranchLocation, language: Language) {
   const nameEn = sanitizeRealBranchField(loc.name);
   const nameAm = sanitizeRealBranchField(loc.nameAm);
   const branchName = language === 'am' ? nameAm || nameEn : nameEn;
-  const buildingLine = sanitizeRealBranchField(loc.buildingFloor);
+  const rawBuilding = sanitizeRealBranchField(loc.buildingFloor);
+  const buildingLine = isGooglePlusCodeAddress(rawBuilding) ? '' : rawBuilding;
   const shopLabel = formatShopNumberLabel(loc.shopNumber);
   const cityArea = sanitizeRealBranchField(loc.cityArea);
   const secondaryLine = [shopLabel, cityArea].filter(Boolean).join(' · ');
@@ -1165,7 +1176,31 @@ export function isProductPubliclyApproved(
   return product.status !== 'draft' && (product.approvalStatus ?? 'approved') === 'approved';
 }
 
-export const SEED_PRODUCT_IDS: ReadonlySet<string> = new Set();
+export const SEED_PRODUCT_IDS: ReadonlySet<string> = new Set([
+  'kemis',
+  'womens-linen-jumpsuit',
+  'comfort-flats',
+  'polo',
+  'mens-tailored-suit',
+  'diplomat-jacket',
+  'cotton-tee',
+  'cargo',
+  'jeans-shirt',
+  'kids-sneakers-sample',
+  'womens-ribbed-coord',
+  'womens-pleated-skirt',
+  'kids-tracksuit-set',
+  'womens-satin-blouse',
+  'womens-tailored-trousers',
+  'womens-active-lounge-set',
+  'womens-structured-satchel',
+  'mens-fleece-hoodie',
+  'mens-leather-court-sneakers',
+  'mens-canvas-weekender',
+  'kids-baby-waffle-romper',
+  'kids-girls-tiered-dress',
+  'kids-school-backpack',
+]);
 
 export function isMockupProduct(productOrId: { id?: string; isSample?: boolean } | string | null | undefined): boolean {
   if (!productOrId) return false;
@@ -1463,7 +1498,7 @@ export function computeDistanceKm(c1: DeliveryCoordinates, c2: DeliveryCoordinat
 }
 
 export function estimateAddisDeliveryFee(distanceKm: number): number {
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return DEFAULT_ADDIS_DELIVERY_FEE;
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return DEFAULT_ADDIS_DELIVERY_FEE;
   if (distanceKm <= 3) return 140;
   if (distanceKm <= 7) return 180;
   if (distanceKm <= 12) return 220;
@@ -1677,9 +1712,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
-    heroFeaturedProductId: 'kemis',
-    heroTrendingIds: ['womens-ribbed-coord', 'womens-pleated-skirt', 'womens-linen-jumpsuit'],
-    heroPairingIds: ['comfort-flats', 'womens-pleated-skirt', 'womens-ribbed-coord'],
+    heroFeaturedProductId: '',
+    heroTrendingIds: [],
+    heroPairingIds: [],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
     deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },
@@ -1704,9 +1739,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
-    heroFeaturedProductId: 'mens-tailored-suit',
-    heroTrendingIds: ['polo', 'cargo', 'diplomat-jacket'],
-    heroPairingIds: ['polo', 'cargo', 'cotton-tee'],
+    heroFeaturedProductId: '',
+    heroTrendingIds: [],
+    heroPairingIds: [],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
     deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },
@@ -1731,9 +1766,9 @@ export const DEFAULT_BRANCHES: Record<BranchDepartment, BranchInfo> = {
     telebirrAccount: '0917229698',
     cbeAccount: '',
     bankAccounts: createDefaultBankAccounts(),
-    heroFeaturedProductId: 'kids-tracksuit-set',
-    heroTrendingIds: ['kids-sneakers-sample', 'kids-tracksuit-set'],
-    heroPairingIds: ['kids-sneakers-sample'],
+    heroFeaturedProductId: '',
+    heroTrendingIds: [],
+    heroPairingIds: [],
     storeLocations: [{ ...DEFAULT_MEGENAGNA_STORE_LOCATION }],
     deliveryPricing: { ...DEFAULT_DELIVERY_PRICING },
   },

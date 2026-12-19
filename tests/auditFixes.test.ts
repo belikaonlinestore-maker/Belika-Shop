@@ -4,7 +4,13 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server.ts';
-import { GARMENT_RESPONSE_SCHEMA } from '../serverAiRouter.ts';
+import {
+  clearGeminiModelCooldowns,
+  GARMENT_RESPONSE_SCHEMA,
+  getConfiguredAiSources,
+  getDefaultGeminiTimeoutMs,
+  runGeminiVision,
+} from '../serverAiRouter.ts';
 import { BelikaMediaStore } from '../serverMedia.ts';
 import { getTelegramWebhookSecret } from '../serverTelegram.ts';
 
@@ -59,6 +65,7 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
     process.env.TELEGRAM_BOT_TOKEN = '123456:AUDIT_TEST_TOKEN';
     process.env.TELEGRAM_CHAT_ID = '-5534286790';
     process.env.GEMINI_API_KEY = 'audit-gemini-mock-key';
+    clearGeminiModelCooldowns();
 
     fetchCalls = [];
 
@@ -1093,6 +1100,217 @@ describe('BELIKA Audit Priority Fixes Regression Suite', () => {
       globalThis.fetch = prevFetch;
       testCtx?.db.close();
       fs.rmSync(testDir, { recursive: true, force: true });
+    }
+  });
+
+  it('10. aborts stalled gemini-4-hydrogen requests and immediately falls back to gemini-3.5-flash-lite without retrying the timed-out model', async () => {
+    const prevFetch = globalThis.fetch;
+    const requestedModels: string[] = [];
+    let primarySignalAborted = false;
+
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      const modelMatch = url.match(/models\/([^/:?]+)/);
+      const modelName = modelMatch ? modelMatch[1] : 'unknown';
+      requestedModels.push(modelName);
+
+      if (modelName === 'gemini-4-hydrogen') {
+        return await new Promise<Response>((_resolve, reject) => {
+          const rejectAbort = () => {
+            primarySignalAborted = true;
+            const err = new Error('The operation was aborted.');
+            err.name = 'AbortError';
+            reject(err);
+          };
+          if (init?.signal?.aborted) {
+            rejectAbort();
+            return;
+          }
+          init?.signal?.addEventListener('abort', rejectAbort, { once: true });
+        });
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      name: 'Cotton Trench Coat',
+                      nameAm: 'የጥጥ ትሬንች ኮት',
+                      brand: '',
+                      department: 'Women',
+                      category: 'Outerwear',
+                      subcategory: 'Coats',
+                      colors: [{ name: 'Camel', nameAm: 'ካሜል', hex: '#C19A6B' }],
+                      perImageColors: ['Camel'],
+                      description: 'Lightweight belted cotton trench coat.',
+                      descriptionAm: 'ቀላል የጥጥ ትሬንች ኮት።',
+                      productGroups: [
+                        {
+                          photoNumbers: [1],
+                          name: 'Cotton Trench Coat',
+                          department: 'Women',
+                          category: 'Outerwear',
+                          colors: [{ name: 'Camel', nameAm: 'ካሜል', hex: '#C19A6B' }],
+                          perImageColors: ['Camel'],
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      } as unknown as Response;
+    }) as unknown as typeof globalThis.fetch;
+
+    try {
+      const result = await runGeminiVision({
+        mode: 'garment',
+        images: [{ data: TINY_PNG_DATA_URL.split(',')[1], mimeType: 'image/png' }],
+        prompt: 'Analyze coat',
+        timeoutMs: 60,
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.aiSource.id).toBe('gemini:gemini-3.5-flash-lite');
+        expect(result.data.name).toBe('Cotton Trench Coat');
+      }
+      expect(primarySignalAborted).toBe(true);
+      expect(requestedModels).toEqual(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+      expect(getDefaultGeminiTimeoutMs('garment', 0)).toBeGreaterThanOrEqual(40_000);
+      expect(getDefaultGeminiTimeoutMs('visual-search', 0)).toBeGreaterThanOrEqual(30_000);
+      expect(getDefaultGeminiTimeoutMs('telegram', 0)).toBeGreaterThanOrEqual(30_000);
+      expect(getDefaultGeminiTimeoutMs('garment', 1)).toBeLessThanOrEqual(25_000);
+    } finally {
+      clearGeminiModelCooldowns();
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it('13. fails over immediately on 503 UNAVAILABLE high demand, cools down overloaded model, and formats friendly 503 message when all models fail', async () => {
+    const prevFetch = globalThis.fetch;
+    const requestedModels: string[] = [];
+    let failAll = false;
+
+    globalThis.fetch = (async (input: unknown) => {
+      const url = String(input);
+      const modelMatch = url.match(/models\/([^/:?]+)/);
+      const modelName = modelMatch ? modelMatch[1] : 'unknown';
+      requestedModels.push(modelName);
+
+      if (modelName === 'gemini-4-hydrogen' || failAll) {
+        return {
+          ok: false,
+          status: 503,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          text: async () =>
+            JSON.stringify({
+              error: {
+                code: 503,
+                message:
+                  'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+                status: 'UNAVAILABLE',
+              },
+            }),
+          json: async () => ({
+            error: {
+              code: 503,
+              message:
+                'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+              status: 'UNAVAILABLE',
+            },
+          }),
+        } as unknown as Response;
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      name: 'Pleated Midi Skirt',
+                      department: 'Women',
+                      category: 'Skirts',
+                      colors: [{ name: 'Navy', hex: '#1E3A8A' }],
+                      perImageColors: ['Navy'],
+                      productGroups: [
+                        {
+                          photoNumbers: [1],
+                          name: 'Pleated Midi Skirt',
+                          department: 'Women',
+                          category: 'Skirts',
+                          colors: [{ name: 'Navy', hex: '#1E3A8A' }],
+                          perImageColors: ['Navy'],
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      } as unknown as Response;
+    }) as unknown as typeof globalThis.fetch;
+
+    try {
+      clearGeminiModelCooldowns();
+      const firstResult = await runGeminiVision({
+        mode: 'garment',
+        images: [{ data: TINY_PNG_DATA_URL.split(',')[1], mimeType: 'image/png' }],
+        prompt: 'Analyze skirt',
+      });
+      expect(firstResult.ok).toBe(true);
+      if (firstResult.ok) {
+        expect(firstResult.aiSource.id).toBe('gemini:gemini-3.5-flash-lite');
+      }
+      // Should NOT retry overloaded gemini-4-hydrogen when healthy fallback exists
+      expect(requestedModels).toEqual(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+
+      // Cooldown state should mark gemini-4-hydrogen as cooling down and route next request straight to gemini-3.5-flash-lite
+      const sourcesDuringCooldown = getConfiguredAiSources();
+      expect(sourcesDuringCooldown.find((s) => s.id === 'gemini:gemini-4-hydrogen')?.coolingDown).toBe(true);
+
+      requestedModels.length = 0;
+      const secondResult = await runGeminiVision({
+        mode: 'garment',
+        images: [{ data: TINY_PNG_DATA_URL.split(',')[1], mimeType: 'image/png' }],
+        prompt: 'Analyze skirt again',
+      });
+      expect(secondResult.ok).toBe(true);
+      expect(requestedModels).toEqual(['gemini-3.5-flash-lite']);
+
+      // If ALL models return 503 UNAVAILABLE, return clean HTTP 503 with friendly message (no raw JSON)
+      failAll = true;
+      const allDown = await runGeminiVision({
+        mode: 'garment',
+        images: [{ data: TINY_PNG_DATA_URL.split(',')[1], mimeType: 'image/png' }],
+        prompt: 'Analyze skirt when all down',
+      });
+      expect(allDown.ok).toBe(false);
+      if (!allDown.ok) {
+        expect(allDown.status).toBe(503);
+        expect(allDown.error).toContain('high demand');
+        expect(allDown.error.trim().startsWith('{')).toBe(false);
+      }
+    } finally {
+      clearGeminiModelCooldowns();
+      globalThis.fetch = prevFetch;
     }
   });
 });

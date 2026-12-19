@@ -2,6 +2,14 @@ import { formatPaymentMethodLabel, type Language, type Product, type ShopSale } 
 
 export type InventorySubTab = "upload" | "stocks" | "pos";
 export type StocksViewMode = "department" | "category";
+export type StocksLayoutMode = "table" | "grid";
+export type StocksSortBy =
+  | "newest"
+  | "name"
+  | "price-asc"
+  | "price-desc"
+  | "stock-asc"
+  | "stock-desc";
 
 export const BADGE_OPTIONS: Array<NonNullable<Product["badge"]>> = [
   "New",

@@ -3767,27 +3767,29 @@ export function CustomerProfileHub({
         )}
       </div>
 
-      {/* Shared Customer Bottom Navigation Bar (Shop · Categories · Visual · Wishlist · Account) */}
-      <MobileBottomNav
-        language={language}
-        activeTab={section === 'wishlist' ? 'wishlist' : 'account'}
-        wishlistCount={wishlistProducts.length}
-        unreadNotificationCount={unreadNotificationCount}
-        userName={currentUser.name}
-        position="static"
-        ariaLabel="Profile hub navigation"
-        onSelectShop={() => (onNavigateHome ? onNavigateHome() : onClose())}
-        onSelectCategories={() => (onOpenCategories ? onOpenCategories() : onClose())}
-        onSelectVisual={() =>
-          onOpenVisualSearch
-            ? onOpenVisualSearch()
-            : onOpenSearch
-              ? onOpenSearch()
-              : onClose()
-        }
-        onSelectWishlist={() => setSection('wishlist')}
-        onSelectAccount={() => setSection('overview')}
-      />
+      {/* Shared Customer Bottom Navigation Bar (Mobile only) */}
+      <div className="md:hidden">
+        <MobileBottomNav
+          language={language}
+          activeTab={section === 'wishlist' ? 'wishlist' : 'account'}
+          wishlistCount={wishlistProducts.length}
+          unreadNotificationCount={unreadNotificationCount}
+          userName={currentUser.name}
+          position="static"
+          ariaLabel="Profile hub navigation"
+          onSelectShop={() => (onNavigateHome ? onNavigateHome() : onClose())}
+          onSelectCategories={() => (onOpenCategories ? onOpenCategories() : onClose())}
+          onSelectVisual={() =>
+            onOpenVisualSearch
+              ? onOpenVisualSearch()
+              : onOpenSearch
+                ? onOpenSearch()
+                : onClose()
+          }
+          onSelectWishlist={() => setSection('wishlist')}
+          onSelectAccount={() => setSection('overview')}
+        />
+      </div>
     </div>
   );
 }

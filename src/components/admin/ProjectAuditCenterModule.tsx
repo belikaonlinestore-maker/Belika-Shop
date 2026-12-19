@@ -335,7 +335,7 @@ export function ProjectAuditCenterModule({
         </div>
 
         {/* Section Tabs */}
-        <div className="scrollbar-none -mx-1 mt-5 flex gap-1.5 overflow-x-auto border-t border-[#E5E7EB] px-1 pt-3.5">
+        <div className="scrollbar-none -mx-1 mt-5 flex gap-1.5 overflow-x-auto border-t border-[#E5E7EB] px-1 pt-3.5 sm:flex-wrap sm:overflow-visible">
           {navTabs.map((tab) => {
             const active = section === tab.id;
             return (

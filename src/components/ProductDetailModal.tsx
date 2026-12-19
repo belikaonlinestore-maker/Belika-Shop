@@ -938,7 +938,7 @@ export function ProductDetailModal({
 
               {/* Thumbnail Strip */}
               {product.images && product.images.length > 1 && (
-                <div className="mt-2.5 flex w-full gap-2 overflow-x-auto pb-1 scrollbar-none">
+                <div className="mt-2.5 flex w-full gap-2 overflow-x-auto pb-1 scrollbar-none lg:hidden">
                   {product.images.map((image, index) => (
                     <button
                       key={index}

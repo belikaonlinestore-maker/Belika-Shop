@@ -1,5 +1,5 @@
-import { getConfiguredAiSources, polishProductPhotoWithGemini, runGeminiVision } from "../../serverAiRouter.ts";
-import { colorSwatchHex, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
+import { getConfiguredAiSources, runGeminiVision } from "../../serverAiRouter.ts";
+import { colorSwatchHex, isGooglePlusCodeAddress, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
 export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
@@ -154,11 +154,22 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       const components = first.address_components ?? [];
       const findComponent = (types: string[]) =>
         components.find((comp) => types.some((t) => comp.types.includes(t)))?.long_name ?? '';
+      const neighborhood = findComponent(['neighborhood', 'sublocality_level_2', 'sublocality_level_1', 'route']);
+      const subcity = findComponent(['sublocality_level_1', 'administrative_area_level_2', 'locality']);
+      const readableAlt = data.results?.find(
+        (r) => r.formatted_address && !isGooglePlusCodeAddress(r.formatted_address),
+      )?.formatted_address;
+      const areaFallback = [neighborhood, subcity, 'Addis Ababa'].filter(Boolean).join(', ');
+      const rawFormatted = first.formatted_address ?? '';
+      const resolvedFormatted =
+        readableAlt ||
+        (!isGooglePlusCodeAddress(rawFormatted) ? rawFormatted : areaFallback || rawFormatted) ||
+        `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
       res.json({
-        formattedAddress: first.formatted_address ?? `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-        neighborhood: findComponent(['neighborhood', 'sublocality_level_2', 'sublocality_level_1', 'route']),
-        subcity: findComponent(['sublocality_level_1', 'administrative_area_level_2', 'locality']),
+        formattedAddress: resolvedFormatted,
+        neighborhood,
+        subcity,
         placeId: first.place_id ?? '',
       });
     } catch {
@@ -676,24 +687,6 @@ ${singleProductMode
     res.json(data);
   });
 
-
-  app.post("/api/ai/studio-polish", async (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== "merchant" && acc.role !== "owner")) { res.status(403).json({ error: "Merchant or Owner access required." }); return; }
-    if (!requireAnyStaffPermission(acc, ["approve_products", "adjust_stock"])) { res.status(403).json({ error: "Product or stock permission required." }); return; }
-    const parsedImage = parseImagePayload(req.body?.imageBase64, req.body?.mimeType);
-    if (!parsedImage.ok) { res.status(400).json({ error: parsedImage.error }); return; }
-    const garmentHint = typeof req.body?.garmentHint === "string" ? req.body.garmentHint.trim().slice(0, 140) : "";
-    const polished = await polishProductPhotoWithGemini({ image: { data: parsedImage.data, mimeType: parsedImage.mimeType }, garmentHint });
-    if (!polished.ok) {
-      res.status(polished.status).json({
-        error: polished.error,
-        ...(polished.quotaExceeded ? { quotaExceeded: true } : {}),
-      });
-      return;
-    }
-    res.json({ ok: true, dataUrl: polished.dataUrl, aiSource: polished.aiSource });
-  });
   app.post('/api/ai/visual-search', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit(`ai-search:${ip}`, 20, 15 * 60 * 1000)) {
@@ -729,28 +722,35 @@ ${singleProductMode
       return true;
     });
 
-    const catalog = approvedCatalog
-      .slice(0, 120)
-      .map((item: Record<string, unknown>) => {
-        const variants = Array.isArray(item.variants) ? (item.variants as Array<{ stock?: unknown }>) : [];
-        const totalStock = variants.reduce((s, v) => s + Math.max(0, Number(v.stock ?? 0)), 0);
-        return {
-          id: String(item.id ?? ''),
-          name: String(item.name ?? ''),
-          nameAm: String(item.nameAm ?? ''),
-          department: String(item.department ?? ''),
-          category: String(item.category ?? ''),
-          subcategory: String(item.subcategory ?? ''),
-          colors: Array.isArray(item.colorSwatches)
-            ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
-            : Array.isArray(item.colors)
-              ? item.colors
-              : [],
-          styleTags: Array.isArray(item.styleTags) ? item.styleTags : [],
-          price: Number(item.price ?? 0),
-          inStock: totalStock > 0,
-        };
-      });
+    const catalogWithStock = approvedCatalog.map((item: Record<string, unknown>) => {
+      const variants = Array.isArray(item.variants) ? (item.variants as Array<{ stock?: unknown }>) : [];
+      const totalStock = variants.reduce((s, v) => s + Math.max(0, Number(v.stock ?? 0)), 0);
+      return { item, inStock: totalStock > 0 };
+    });
+    catalogWithStock.sort((a, b) => Number(b.inStock) - Number(a.inStock));
+
+    const catalog = catalogWithStock.slice(0, 80).map(({ item, inStock }) => {
+      const colors = Array.isArray(item.colorSwatches)
+        ? (item.colorSwatches as Array<{ name?: string }>).map((c) => c.name || '').filter(Boolean)
+        : Array.isArray(item.colors)
+          ? (item.colors as unknown[]).map((c) => String(c || '').trim()).filter(Boolean)
+          : [];
+      const styleTags = Array.isArray(item.styleTags)
+        ? (item.styleTags as unknown[]).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 6)
+        : [];
+      const subcat = String(item.subcategory ?? '').trim();
+      return {
+        id: String(item.id ?? ''),
+        name: String(item.name ?? '').trim().slice(0, 90),
+        dept: String(item.department ?? ''),
+        cat: String(item.category ?? ''),
+        ...(subcat ? { sub: subcat } : {}),
+        ...(colors.length > 0 ? { colors } : {}),
+        ...(styleTags.length > 0 ? { tags: styleTags } : {}),
+        price: Number(item.price ?? 0),
+        inStock,
+      };
+    });
 
     const validIds = new Set(catalog.map((c) => c.id));
 

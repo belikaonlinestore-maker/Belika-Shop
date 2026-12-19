@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import {
   computeLoyaltyTier,
+  isMockupProduct,
   isProductPubliclyApproved,
   isPromoExpired,
   LOYALTY_REWARD_OPTIONS,
@@ -62,7 +63,10 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
     sendCachedPublicJson,
   } = ctx;
 
-  const getApprovedCatalog = (departmentFilter?: string): Array<Record<string, unknown>> => {
+  const getApprovedCatalog = (
+    departmentFilter?: string,
+    hideDemo?: boolean,
+  ): Array<Record<string, unknown>> => {
     const raw = getCatalogForServer();
     return raw.filter((item) => {
       const ok = isProductPubliclyApproved({
@@ -70,6 +74,9 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
         approvalStatus: normalizeApprovalStatus(item.approvalStatus),
       });
       if (!ok) return false;
+      if (hideDemo && isMockupProduct(item as { id?: string; isSample?: boolean })) {
+        return false;
+      }
       if (departmentFilter && isValidBranchDept(departmentFilter)) {
         return item.department === departmentFilter || item.department === 'All';
       }
@@ -89,8 +96,12 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
     const isPublicAnonymousFeed = !acc && !hasQueryRecent;
     // Ensure lazy default catalog seeding finishes before reading db.catalogVersion
     getCatalogForServer();
-    const versionTag = `disc-${db.catalogVersion}-${db.ordersVersion}`;
-    const cacheKey = `discovery:d=${deptParam}:l=${limit}`;
+    const womenAnnouncement = db.getBranches()?.Women?.storefrontAnnouncement as
+      | { hideDemoProducts?: boolean }
+      | undefined;
+    const hideDemo = Boolean(womenAnnouncement?.hideDemoProducts);
+    const versionTag = `disc-${db.catalogVersion}-${db.ordersVersion}-${hideDemo ? 1 : 0}`;
+    const cacheKey = `discovery:d=${deptParam}:l=${limit}:hd=${hideDemo ? 1 : 0}`;
 
     sendCachedPublicJson(
       req,
@@ -98,7 +109,7 @@ export function registerV25CommerceRoutes(ctx: ServerRouteContext): void {
       cacheKey,
       versionTag,
       () => {
-        const approved = getApprovedCatalog(deptParam);
+        const approved = getApprovedCatalog(deptParam, hideDemo);
         const byId = new Map<string, Record<string, unknown>>();
         for (const p of approved) byId.set(String(p.id), p);
 

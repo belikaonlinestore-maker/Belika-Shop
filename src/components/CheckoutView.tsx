@@ -211,6 +211,8 @@ export function CheckoutView({
   const [checkoutStep, setCheckoutStep] = useState<1 | 2>(1);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showInternational, setShowInternational] = useState(false);
+  const [intlCountry, setIntlCountry] = useState('US');
+  const [intlAddress, setIntlAddress] = useState('');
   const KNOWN_ADDIS_COORDS: Record<string, DeliveryCoordinates> = {
     jemo: { lat: 8.9485, lng: 38.7052 },
     'moon star': { lat: 8.9942, lng: 38.7865 },
@@ -912,7 +914,7 @@ export function CheckoutView({
   };
 
   return (
-    <main className="mx-auto max-w-[1280px] px-4 py-6 pb-[max(6rem,calc(4.5rem+env(safe-area-inset-bottom)))] sm:px-6 md:pb-12 lg:px-8">
+    <main className="mx-auto max-w-[1280px] overflow-x-clip px-4 py-6 pb-[max(6rem,calc(4.5rem+env(safe-area-inset-bottom)))] sm:px-6 md:pb-12 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
           <button
@@ -959,7 +961,7 @@ export function CheckoutView({
       ) : (
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Left: Collapsible Compact Bag Summary & Free Delivery Progress */}
-          <div className="space-y-3 lg:col-span-6">
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:col-span-6 lg:self-start">
             <div className="rounded-[2px] border border-border bg-white p-3.5 shadow-[0_1px_2px_rgba(36,36,44,0.04)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
@@ -1057,7 +1059,7 @@ export function CheckoutView({
           {/* Right: Two-Step Editorial Checkout Form */}
           <form
             onSubmit={onSubmitOrder}
-            className="h-fit rounded-[2px] border border-border bg-white p-5 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6 lg:col-span-6"
+            className="h-fit min-w-0 overflow-hidden rounded-[2px] border border-border bg-white p-4 shadow-[0_1px_2px_rgba(36,36,44,0.04)] sm:p-6 lg:col-span-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h2 className="font-display text-2xl font-semibold text-charcoal">
@@ -1108,19 +1110,19 @@ export function CheckoutView({
                 </div>
               </div>
             ) : (
-              <div className="mt-3 flex items-center justify-between rounded-[2px] border border-success/25 bg-[#DCFCE7] px-3.5 py-2.5 text-xs">
-                <div>
-                  <p className="font-semibold text-success">
+              <div className="mt-3 flex flex-wrap items-start justify-between gap-2 rounded-[2px] border border-success/25 bg-[#DCFCE7] px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-semibold text-success">
                     ✓ {language === 'en' ? 'Signed in as' : 'በመለያ ገብተዋል'} {currentUser.name} ({currentUser.identifier})
                   </p>
-                  <p className="text-[11px] text-[#52525B]">
+                  <p className="break-words text-[11px] text-[#52525B]">
                     {customerName || currentUser.name} · {customerPhone || currentUser.phone}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsEditingProfile((prev) => !prev)}
-                  className="text-xs font-bold text-success underline hover:text-charcoal"
+                  className="shrink-0 whitespace-nowrap text-xs font-bold text-success underline hover:text-charcoal"
                 >
                   {isEditingProfile ? 'Done' : (language === 'en' ? 'Edit Contact' : 'ቀይር')}
                 </button>
@@ -1131,14 +1133,14 @@ export function CheckoutView({
             <div
               role="tablist"
               aria-label={language === 'en' ? 'Checkout steps' : 'የክፍያ ደረጃዎች'}
-              className="mt-4 flex items-center gap-1.5 rounded-[2px] border border-border bg-background p-1.5 text-xs font-semibold"
+              className="mt-4 flex min-w-0 items-center gap-1.5 rounded-[2px] border border-border bg-background p-1.5 text-xs font-semibold"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={checkoutStep === 1}
                 onClick={() => setCheckoutStep(1)}
-                className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] px-2.5 py-2 text-center transition-colors ${
+                className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[2px] px-2 py-2 text-center transition-colors sm:gap-2 sm:px-2.5 ${
                   checkoutStep === 1
                     ? 'bg-charcoal text-white shadow-xs'
                     : 'bg-white/70 text-charcoal hover:bg-white'
@@ -1157,13 +1159,13 @@ export function CheckoutView({
                   {language === 'en' ? 'Delivery & Details' : 'አድራሻ እና ማድረሻ'}
                 </span>
               </button>
-              <span aria-hidden="true" className="h-[1px] w-4 shrink-0 bg-accent" />
+              <span aria-hidden="true" className="h-[1px] w-3 shrink-0 bg-accent sm:w-4" />
               <button
                 type="button"
                 role="tab"
                 aria-selected={checkoutStep === 2}
                 onClick={() => setCheckoutStep(2)}
-                className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[2px] px-2.5 py-2 text-center transition-colors ${
+                className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[2px] px-2 py-2 text-center transition-colors sm:gap-2 sm:px-2.5 ${
                   checkoutStep === 2
                     ? 'bg-charcoal text-white shadow-xs'
                     : 'text-[#52525B] hover:bg-white/70 hover:text-charcoal'
@@ -1523,6 +1525,13 @@ export function CheckoutView({
                               language={language}
                               address={deliveryAddress}
                               focusCoords={deliveryCoords ?? null}
+                              branchCoords={activeBranchInfo.coords}
+                              branchLabel={
+                                language === 'en'
+                                  ? activeBranchInfo.title
+                                  : activeBranchInfo.titleAm || activeBranchInfo.title
+                              }
+                              hideSearchControls
                               onLocationChange={(loc) => {
                                 onMapLocation(loc);
                                 skipNextAutoSearchRef.current = true;
@@ -1567,7 +1576,26 @@ export function CheckoutView({
                     <div className="border-t border-[#E5E7EB] pt-2.5">
                       <button
                         type="button"
-                        onClick={() => setShowInternational((prev) => !prev)}
+                        onClick={() => {
+                          const next = !showInternational;
+                          setShowInternational(next);
+                          if (next) {
+                            const labelMap: Record<string, string> = {
+                              US: 'United States',
+                              CA: 'Canada',
+                              GB: 'United Kingdom',
+                              AE: 'United Arab Emirates',
+                              OTHER: 'International',
+                            };
+                            onSetDeliveryCity('Other');
+                            onSetCustomCityInput(labelMap[intlCountry] || 'International');
+                            if (intlAddress.trim()) {
+                              onSetDeliveryAddress(intlAddress.trim());
+                            }
+                          } else if (deliveryCity === 'Other') {
+                            onSetDeliveryCity('Addis Ababa');
+                          }
+                        }}
                         className="flex items-center gap-1.5 text-xs font-semibold text-accent-strong hover:underline"
                       >
                         <span>{showInternational ? '▾' : '▸'}</span>
@@ -1580,7 +1608,23 @@ export function CheckoutView({
                             <label className="mb-1 block font-semibold text-charcoal">
                               {language === 'en' ? 'Destination Country' : 'ሀገር'}
                             </label>
-                            <select className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal">
+                            <select
+                              value={intlCountry}
+                              onChange={(e) => {
+                                const code = e.target.value;
+                                setIntlCountry(code);
+                                const labelMap: Record<string, string> = {
+                                  US: 'United States',
+                                  CA: 'Canada',
+                                  GB: 'United Kingdom',
+                                  AE: 'United Arab Emirates',
+                                  OTHER: 'International',
+                                };
+                                onSetDeliveryCity('Other');
+                                onSetCustomCityInput(labelMap[code] || 'International');
+                              }}
+                              className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal"
+                            >
                               <option value="US">United States (አሜሪካ)</option>
                               <option value="CA">Canada (ካናዳ)</option>
                               <option value="GB">United Kingdom (እንግሊዝ)</option>
@@ -1593,6 +1637,13 @@ export function CheckoutView({
                               {language === 'en' ? 'International Address & Postal Code' : 'የውጭ ሀገር አድራሻ እና ፖስታ ቁጥር'}
                             </label>
                             <input
+                              value={intlAddress}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setIntlAddress(val);
+                                onSetDeliveryCity('Other');
+                                onSetDeliveryAddress(val);
+                              }}
                               placeholder="City, State, Zip Code, Country"
                               className="min-h-[38px] w-full rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs text-charcoal"
                             />

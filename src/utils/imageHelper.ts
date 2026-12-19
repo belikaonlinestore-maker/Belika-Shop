@@ -290,6 +290,23 @@ export async function safeReadJsonResponse<T = Record<string, unknown>>(
   const raw = await res.text();
   try {
     const parsed = JSON.parse(raw) as T;
+    if (!res.ok && parsed && typeof parsed === 'object') {
+      const rec = parsed as Record<string, unknown>;
+      const nestedErr =
+        rec.error && typeof rec.error === 'object'
+          ? (rec.error as Record<string, unknown>)
+          : null;
+      if (nestedErr && typeof nestedErr.message === 'string') {
+        rec.error = nestedErr.message;
+      }
+      const errMsg =
+        typeof rec.error === 'string'
+          ? rec.error
+          : typeof rec.message === 'string'
+            ? rec.message
+            : undefined;
+      return { ok: false, status: res.status, data: parsed, ...(errMsg ? { errorText: errMsg } : {}) };
+    }
     return { ok: res.ok, status: res.status, data: parsed };
   } catch {
     const looksLikeHtml = /^\s*</.test(raw);
@@ -350,9 +367,10 @@ export async function fetchAiJsonWithRetry<T = Record<string, unknown>>(
         const parsed = await safeReadJsonResponse<T>(res);
         if (parsed.ok) return parsed;
         lastResult = parsed;
-        // Only retry on transient proxy/server errors (502/503/504 or HTML restarting page), not 400 or explicit missing-key 503 JSON
+        // Retry on transient 503 high-demand spikes or non-JSON 5xx/proxy restarts, not 400 or explicit config errors
         const hasExplicitJson = Boolean(parsed.data);
-        const shouldRetry = !hasExplicitJson && (parsed.status === 0 || parsed.status >= 500);
+        const shouldRetry =
+          parsed.status === 503 || (!hasExplicitJson && (parsed.status === 0 || parsed.status >= 500));
         if (!shouldRetry || attempt === retries) {
           return parsed;
         }
