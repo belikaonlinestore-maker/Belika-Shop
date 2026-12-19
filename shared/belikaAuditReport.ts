@@ -125,26 +125,26 @@ export type BelikaAuditReportData = {
 
 export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
   reportTitle: 'PROJECT AUDIT & UPGRADE CENTER',
-  version: 'v2.5.0',
+  version: 'v2.7.0',
   auditDate: '2026-12-19',
-  maturityStage: 'Production Candidate',
-  overallScore: 84,
+  maturityStage: 'Conditional Preview — Not Production-Ready',
+  overallScore: 77,
   executiveSummary:
-    'Independent, evidence-based codebase and live runtime audit completed on 2026-12-19 across 160 Express endpoints (53 admin), 35 SQLite tables, Vite 8 PWA, Expo SDK 58 WebView shell, live Desktop (1440x900) & Mobile (390x844) storefronts, and /api/health. Cleanup of leftover debug screenshots (public/assets/aistudio/) and the stale duplicate app/applet/ folder restored npm test to 124/124 passing across 8 Vitest suites and cut Workbox PWA precache in half from 3,792.86 KiB down to 34 entries / 1,825.32 KiB (dist/ 7.47 MB, vite build 708ms). With Overall Score now at 84/100 (Production Candidate — not yet 100/100), four honest gaps remain before full public launch: (1) Belika Man and Belika Kids hold 0 live non-sample products (only 3 live Women items active while 23 sample items are hidden), (2) BELIKA_BACKUP_KEY reports MISSING in local check:secrets, (3) live Chapa money settlement & physical Android EAS APK device tests have not been executed, and (4) 0 React component unit tests, shallow read-only E2E smoke tests, and monolithic files (App.tsx 6,909 LOC, server.ts 6,159 LOC, serverDb.ts 5,379 LOC) remain for post-launch hardening.',
+    "Independent repository-only reassessment of GitHub main at commit 5ca855132800b0dd829ddace648def66325271e3. Source, backup code, tests, Expo configuration, audit files, and GitHub Actions metadata were inspected. This pass did not access production secrets, Cloud Run, Supabase bucket contents, production SQLite, live Chapa settlement, physical Android hardware, or execute test commands. The latest push workflow is FAILED; the job metadata shows no assigned runner and no executed steps, so the underlying cause is undetermined. The prior 84/100 score is superseded by this risk-adjusted 77/100 assessment. Production sign-off remains on HOLD pending green CI, verified private-bucket encrypted backup/restore, real payment settlement, and physical Android release testing.",
 
   scorecard: [
     {
       id: 'overall',
       category: 'Overall product readiness',
-      score: 84,
-      status: 'Solid',
+      score: 77,
+      status: 'Conditional',
       evidence:
-        'Arithmetic mean of the 13 domain dimensions (1,097 / 13 = 84.4). All 124/124 Vitest specs and Vite PWA precache budget (1,825.32 KiB) are now green, while empty live Men/Kids inventory (0 live items), unverified BELIKA_BACKUP_KEY / live Chapa settlement / physical Android APK tests, shallow UI E2E coverage, and large monoliths prevent a 95–100 score.',
+        'Risk-adjusted repository-only readiness judgment. Latest GitHub Actions push run 50514428133 is FAILED; the returned job has no assigned runner and no steps, so the underlying cause is undetermined. Production secrets, live database, payment settlement, and Android hardware were not accessible or verified in this pass.',
     },
     {
       id: 'customer-xp',
       category: 'Customer experience',
-      score: 88,
+      score: 78,
       status: 'Strong',
       evidence:
         'Verified live on 1440x900 & 390x844: bilingual EN/AM storefront, single-row mobile search + Filters, adaptive hero collage, interactive ProductCard color swatches & quick-add, BagDrawer complementary cross-sell, Addis delivery fee rules, 2-hour holds, and halved PWA precache weight (1,825.32 KiB). Deducted points for empty Men/Kids catalogs and untested live Chapa payment settlement.',
@@ -152,7 +152,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'customer-profile',
       category: 'Customer account/profile completeness',
-      score: 90,
+      score: 80,
       status: 'Strong',
       evidence:
         'CustomerProfileHub.tsx (3,796 LOC) implements profile edit, avatar upload, password change, SQLite multi-address book, cross-device wishlist sync + share links (?wishlist=token), order timeline, returns/exchanges, Belika Rewards, Telegram link, and session revocation. Deducted points for 0 React/E2E test coverage on profile UI flows and lack of unauthenticated guest checkout.',
@@ -160,7 +160,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'storefront',
       category: 'Storefront and shopping',
-      score: 84,
+      score: 70,
       status: 'Solid',
       evidence:
         'Live Chromium checks confirm 0 broken images, 0px horizontal overflow, auto-hidden empty Seasonal Offers pills, New Drop fallback card, hidden empty Kids category strip, PDP zoom/size guide, and complementary BagDrawer cross-sell. Deducted points because live non-sample catalog currently contains only 3 items (Women: 3, Men: 0, Kids: 0) with 0 live orders and no inline multi-size quick-add drawer on mobile cards.',
@@ -168,7 +168,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'merchant',
       category: 'Merchant workspace',
-      score: 85,
+      score: 78,
       status: 'Solid',
       evidence:
         'Lazy-loaded StaffConsole tabs, branch RBAC scoping, AI garment scan, upload-time canvas tools (Rotate 90°, Crop 3:4, Studio Polish verified via Chromium canvas test at 400x800 / 300x400 / 900x1200 WebP), Telegram channel album sync, and Walk-In POS soft holds. Deducted points for heavy module sizes (StoreSettingsModule 3,244 LOC, InventoryUploadModule 2,732 LOC, OrdersInboxModule 2,312 LOC), 0 non-owner staff accounts in current DB, and 0 Admin UI E2E tests.',
@@ -176,7 +176,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'owner-admin',
       category: 'Owner Admin completeness',
-      score: 90,
+      score: 84,
       status: 'Strong',
       evidence:
         'Strict Owner identity isolation, fail-closed recovery, RBAC matrix, approval gates, promo/delivery/bank controls, AES-256-GCM SQLite backup engine (10/10 backup.test.ts passing), one-time export tickets, and synced Audit Center (stale app/applet duplicate removed). Deducted points because BELIKA_BACKUP_KEY reports MISSING in local check:secrets and requires runtime Cloud Run verification.',
@@ -184,7 +184,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'web',
       category: 'Web implementation',
-      score: 91,
+      score: 88,
       status: 'Strong',
       evidence:
         'npx tsc --noEmit passes (0 errors), vite build succeeds in 708ms with 0 chunks >500 KB (index 419.11 kB / 102.99 kB gz, vendor-react 394.86 kB, lazy StaffConsole 34.39 kB), dist/ trimmed back to 7.47 MB, and Workbox precache restored to 34 entries / 1,825.32 KiB with **/assets/aistudio/** guarded in globIgnores.',
@@ -192,7 +192,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'expo',
       category: 'Expo implementation',
-      score: 76,
+      score: 68,
       status: 'Solid',
       evidence:
         'Lean Expo SDK 58 WebView shell (expo/App.tsx: 954 LOC) passes 15/15 npm run verify:expo static/esbuild checks (0 warnings) with valid permissions, EAS profiles, allowlisted external links, and EN/AM offline UI. Deducted points because expo/node_modules is not installed locally (6 TS2307 peer imports skipped), no EAS APK build was executed, and no physical Android/iOS device testing has been run.',
@@ -201,7 +201,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'parity',
       category: 'Web/Expo feature parity',
-      score: 88,
+      score: 78,
       status: 'Strong',
       evidence:
         'Unified WebView shell preserves 1:1 Web/PWA UI, catalog, Rewards, Shared Wishlist, Checkout, Profile, and Admin Studio screens via shared code. Native hardware bridges (camera upload, geolocation prompt inside WebView, and intentionally omitted native push notifications) remain unverified on physical APK builds.',
@@ -209,7 +209,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'ui-ux',
       category: 'UI/UX quality',
-      score: 89,
+      score: 82,
       status: 'Strong',
       evidence:
         'Consistent Belika visual system (#24242C, #F5A25A, #FAF8F5), Plus Jakarta Sans + Noto Sans Ethiopic typography, verified 0px overflow on 1440x900, 390x844, and 360x800, crisp mobile promo stacking, accessible swatch aria-pressed states, and clean empty-branch messaging. Minor polish remains on multi-size mobile quick-add and stocking Men/Kids tabs.',
@@ -217,7 +217,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'architecture',
       category: 'Architecture and maintainability',
-      score: 68,
+      score: 66,
       status: 'Moderate',
       evidence:
         '10 Express route modules cleanly split server/routes/*, StaffConsole uses React.lazy(), stale app/applet duplicate directory was removed, and 0 unsafe DOM/eval patterns exist. However, core files remain monolithic—src/App.tsx (6,909 LOC), server.ts (6,159 LOC), serverDb.ts (5,379 LOC), CustomerProfileHub.tsx (3,796 LOC), StoreSettingsModule.tsx (3,244 LOC), InventoryUploadModule.tsx (2,732 LOC), OrdersInboxModule.tsx (2,312 LOC), ProductDetailModal.tsx (2,290 LOC), and CheckoutView.tsx (2,072 LOC).',
@@ -225,7 +225,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'security',
       category: 'Security and authentication',
-      score: 90,
+      score: 78,
       status: 'Strong',
       evidence:
         '0 dangerouslySetInnerHTML/eval/new Function/document.write calls across src/, server/, server*.ts, and shared/; parameterized SQL across 35 tables; 160 Express routes (53 admin) with HttpOnly sessions, Origin/X-Requested-With CSRF checks, scrypt password hashes, lockouts, RBAC, magic-byte receipt checks, /uploads/receipts RBAC, and HMAC Chapa verification. Deducted points for unverified BELIKA_BACKUP_KEY in local check:secrets and no npm audit registry scan.',
@@ -233,7 +233,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'performance',
       category: 'Performance & Ethiopian mobile data',
-      score: 88,
+      score: 80,
       status: 'Strong',
       evidence:
         'Removed leftover public/assets/aistudio/ screenshots, shrinking dist/ from 9.39 MB to 7.47 MB and Workbox precache from 3,792.86 KiB down to 34 entries / 1,825.32 KiB, alongside WebP seed/payment assets, ETag/304 caching, and SQL pagination. Minor deduction for ~223 kB gzipped initial JS (index + vendor-react) and no throttled 3G Lighthouse trace.',
@@ -241,7 +241,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
     {
       id: 'testing',
       category: 'Testing and release readiness',
-      score: 80,
+      score: 68,
       status: 'Strong',
       evidence:
         'All core automated checks now pass: 124/124 Vitest specs across 8 suites, tsc --noEmit (0 errors), vite build (708ms, 0 chunk warnings), verify:expo (15/15), and 3/3 Playwright 360px smoke checks (with PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH). Deducted points for 0 React component unit tests, shallow read-only E2E coverage (no Checkout/Auth/Admin specs), and unverified live Chapa & physical Android APK.',
