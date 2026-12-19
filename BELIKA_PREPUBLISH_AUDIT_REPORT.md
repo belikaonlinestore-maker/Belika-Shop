@@ -21,7 +21,7 @@
 ---
 
 
-> **Independent reassessment notice (2026-12-19):** This is a GitHub repository-only review of commit `5ca855132800b0dd829ddace648def66325271e3`, not a live production audit. GitHub Actions run `50514428133` is FAILED; the job metadata shows no runner and no executed steps, so the cause is unknown. No production secrets, live database, Supabase bucket, real Chapa settlement, Android device, or test execution were available in this pass. The prior 84/100 score is superseded by 77/100.
+> **Independent reassessment notice (2026-12-19):** This is a GitHub repository-only review of commit `5ca855132800b0dd829ddace648def66325271e3`, not a live production audit. GitHub Actions run `50514428133` for the audited source commit is FAILED (no runner/steps returned; cause unknown). Follow-up run `50515009638` is QUEUED at final validation, so CI is not yet confirmed green. No production secrets, live database, Supabase bucket, real Chapa settlement, Android device, or test execution were available in this pass. The prior 84/100 score is superseded by 77/100.
 
 ### Additional verified repository issue
 - Backup bucket configuration is inconsistent: server startup defaults to `belika-private`, reusable backup functions default to `belika-media`, and `docs/SUPABASE_FULL_DATABASE_BACKUP.md` documents `belika-media`. Explicitly configure `SUPABASE_BACKUP_BUCKET=belika-private` and align code, docs, and tests before relying on encrypted recovery.
