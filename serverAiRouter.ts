@@ -317,6 +317,8 @@ export const GARMENT_RESPONSE_SCHEMA = {
       type: Type.ARRAY,
       items: { type: Type.STRING },
     },
+    allInOnePhotoNumber: { type: Type.INTEGER },
+    bestCardPhotoNumber: { type: Type.INTEGER },
     pattern: { type: Type.STRING },
     fabric: { type: Type.STRING },
     recommendedSizes: {
@@ -363,6 +365,8 @@ export const GARMENT_RESPONSE_SCHEMA = {
             type: Type.ARRAY,
             items: { type: Type.STRING },
           },
+          allInOnePhotoNumber: { type: Type.INTEGER },
+          bestCardPhotoNumber: { type: Type.INTEGER },
           pattern: { type: Type.STRING },
           fabric: { type: Type.STRING },
           recommendedSizes: {

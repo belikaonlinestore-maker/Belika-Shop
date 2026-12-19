@@ -178,7 +178,7 @@ export async function fileToOptimizedDataUrl(
   });
 }
 
-function loadImageElement(src: string, crossOrigin?: string): Promise<HTMLImageElement | null> {
+function loadImageElement(src: string, crossOrigin?: 'anonymous' | 'use-credentials' | null): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     if (crossOrigin) img.crossOrigin = crossOrigin;

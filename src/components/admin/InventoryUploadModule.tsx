@@ -25,6 +25,7 @@ import {
   StockMovement,
   StoreCategory,
 } from '../../data/belikaCatalog';
+import { isCompositeImageLabel } from '../../../shared/belikaDomain';
 import {
   CompressedPhotoPair,
   dataUrlToThumbnail,
@@ -319,6 +320,8 @@ export function InventoryUploadModule({
   const [newImages, setNewImages] = useState<string[]>([]);
   const [newThumbnails, setNewThumbnails] = useState<string[]>([]);
   const [newImageLabels, setNewImageLabels] = useState<string[]>([]);
+  const [bannerImageIndex, setBannerImageIndex] = useState<number | null>(null);
+  const [cardImageIndex, setCardImageIndex] = useState<number | null>(null);
   const [activePreviewPhotoIdx, setActivePreviewPhotoIdx] = useState(0);
 
   const [aiNote, setAiNote] = useState('');
@@ -510,6 +513,16 @@ export function InventoryUploadModule({
     setNewImages((prev) => prev.filter((_, i) => i !== idx));
     setNewThumbnails((prev) => prev.filter((_, i) => i !== idx));
     setNewImageLabels((prev) => prev.filter((_, i) => i !== idx));
+    setBannerImageIndex((cur) => {
+      if (cur === null) return null;
+      if (cur === idx) return null;
+      return cur > idx ? cur - 1 : cur;
+    });
+    setCardImageIndex((cur) => {
+      if (cur === null) return null;
+      if (cur === idx) return null;
+      return cur > idx ? cur - 1 : cur;
+    });
     setActivePreviewPhotoIdx((cur) => Math.max(0, Math.min(cur, newImages.length - 2)));
   };
 
@@ -598,14 +611,41 @@ export function InventoryUploadModule({
       setNewStyleTags(analysis.styleTags.join(', '));
     }
     setNewColorsText(
-      Array.isArray(analysis.colors) ? analysis.colors.map((c) => c.name).filter(Boolean).join(', ') : '',
+      Array.isArray(analysis.colors)
+        ? analysis.colors
+            .map((c) => c.name)
+            .filter((name) => Boolean(name) && !isCompositeImageLabel(name))
+            .join(', ')
+        : '',
     );
     const cleanedSizes = Array.isArray(analysis.recommendedSizes)
       ? analysis.recommendedSizes.map((size) => size.trim()).filter((size) => size && size.toLowerCase() !== 'standard')
       : [];
     setAiSuggestedSizes(cleanedSizes);
+    const detectedBannerIdx =
+      typeof analysis.allInOnePhotoIndex === 'number' &&
+      analysis.allInOnePhotoIndex >= 0 &&
+      analysis.allInOnePhotoIndex < targetImages.length
+        ? analysis.allInOnePhotoIndex
+        : null;
+    const detectedCardIdx =
+      typeof analysis.bestCardPhotoIndex === 'number' &&
+      analysis.bestCardPhotoIndex >= 0 &&
+      analysis.bestCardPhotoIndex < targetImages.length
+        ? analysis.bestCardPhotoIndex
+        : detectedBannerIdx !== null && targetImages.length > 1
+          ? detectedBannerIdx === 0
+            ? 1
+            : 0
+          : null;
+    setBannerImageIndex(detectedBannerIdx);
+    setCardImageIndex(detectedCardIdx);
     setNewImageLabels(
-      targetImages.map((_, idx) => analysis.perImageColors?.[idx]?.trim() || ''),
+      targetImages.map((_, idx) => {
+        if (idx === detectedBannerIdx) return '';
+        const raw = analysis.perImageColors?.[idx]?.trim() || '';
+        return isCompositeImageLabel(raw) ? '' : raw;
+      }),
     );
     // IMPORTANT: Price & Quantity remain strictly manual (no default 10)!
   };
@@ -635,14 +675,32 @@ export function InventoryUploadModule({
     // AI-created drafts must not invent available sizes or colour variants.
     // Staff confirms these facts in the draft before publication.
     const effectiveSizes: string[] = (Array.isArray(selectedSizes) ? selectedSizes.join(",") : String(selectedSizes || "")).split(/[,/]+/).map((s) => s.trim()).filter(Boolean).slice(0, 12);
-    const groupLabels = groupImgs.map(
-      (_, pos) => group.perImageColors?.[pos]?.trim() || '',
-    );
+    const groupBannerIdx =
+      typeof group.allInOnePhotoIndex === 'number' &&
+      group.allInOnePhotoIndex >= 0 &&
+      group.allInOnePhotoIndex < groupImgs.length
+        ? group.allInOnePhotoIndex
+        : undefined;
+    const groupCardIdx =
+      typeof group.bestCardPhotoIndex === 'number' &&
+      group.bestCardPhotoIndex >= 0 &&
+      group.bestCardPhotoIndex < groupImgs.length
+        ? group.bestCardPhotoIndex
+        : groupBannerIdx !== undefined && groupImgs.length > 1
+          ? groupBannerIdx === 0
+            ? 1
+            : 0
+          : undefined;
+    const groupLabels = groupImgs.map((_, pos) => {
+      if (pos === groupBannerIdx) return '';
+      const raw = group.perImageColors?.[pos]?.trim() || '';
+      return isCompositeImageLabel(raw) ? '' : raw;
+    });
     const swatchColors: ColorSwatch[] = [];
     const seenSwatchNames = new Set<string>();
     for (const c of Array.isArray(group.colors) ? group.colors : []) {
       const cName = c?.name?.trim();
-      if (!cName || seenSwatchNames.has(cName.toLowerCase())) continue;
+      if (!cName || isCompositeImageLabel(cName) || seenSwatchNames.has(cName.toLowerCase())) continue;
       seenSwatchNames.add(cName.toLowerCase());
       swatchColors.push({
         name: cName,
@@ -651,7 +709,7 @@ export function InventoryUploadModule({
       });
     }
     for (const labelColor of groupLabels) {
-      if (!labelColor || seenSwatchNames.has(labelColor.toLowerCase())) continue;
+      if (!labelColor || isCompositeImageLabel(labelColor) || seenSwatchNames.has(labelColor.toLowerCase())) continue;
       seenSwatchNames.add(labelColor.toLowerCase());
       swatchColors.push({
         name: labelColor,
@@ -684,9 +742,11 @@ export function InventoryUploadModule({
       customizable: Boolean(group.customizable),
       tint: swatchColors[0]?.hex || '#F5A25A',
       images: groupImgs,
-      thumbnail: groupThumbs[0] || groupImgs[0] || '',
+      thumbnail: groupThumbs[groupCardIdx ?? 0] || groupThumbs[0] || groupImgs[groupCardIdx ?? 0] || groupImgs[0] || '',
       thumbnails: groupThumbs.filter(Boolean),
       imageLabels: groupLabels,
+      ...(groupBannerIdx !== undefined ? { bannerImageIndex: groupBannerIdx } : {}),
+      ...(groupCardIdx !== undefined ? { cardImageIndex: groupCardIdx } : {}),
       variants: effectiveSizes.flatMap((sz, szIdx) =>
         finalColorNames.map((color, cIdx) => ({
           id: `${prodId}-v-${szIdx}-${cIdx}`,
@@ -775,6 +835,8 @@ export function InventoryUploadModule({
     setNewImages(keepIndices.map((i) => newImages[i]));
     setNewThumbnails(keepIndices.map((i) => newThumbnails[i] || newImages[i]));
     setNewImageLabels(keepIndices.map((i) => newImageLabels[i] || ""));
+    setBannerImageIndex((cur) => (cur === null ? null : keepIndices.indexOf(cur) >= 0 ? keepIndices.indexOf(cur) : null));
+    setCardImageIndex((cur) => (cur === null ? null : keepIndices.indexOf(cur) >= 0 ? keepIndices.indexOf(cur) : null));
     setActivePreviewPhotoIdx(0);
     onToast("info", isEn ? `Removed ${removedCount} duplicate photo(s).` : `${removedCount} ተደጋጋሚ ፎቶ(ዎች) ተወግደዋል።`);
   };
@@ -975,6 +1037,8 @@ export function InventoryUploadModule({
     setNewImages([]);
     setNewThumbnails([]);
     setNewImageLabels([]);
+    setBannerImageIndex(null);
+    setCardImageIndex(null);
     setActivePreviewPhotoIdx(0);
     setAiNote('');
     setAiResult(null);
@@ -1140,9 +1204,19 @@ export function InventoryUploadModule({
       customizable: newCustomizable,
       tint: colorSwatches[0]?.hex || '#F5A25A',
       images: newImages.length > 0 ? [...newImages] : undefined,
-      thumbnail: newThumbnails[0] || newImages[0],
+      thumbnail:
+        newThumbnails[cardImageIndex ?? 0] ||
+        newImages[cardImageIndex ?? 0] ||
+        newThumbnails[0] ||
+        newImages[0],
       thumbnails: newThumbnails.length > 0 ? [...newThumbnails] : undefined,
       imageLabels: newImageLabels.some(Boolean) ? [...newImageLabels] : undefined,
+      ...(bannerImageIndex !== null && bannerImageIndex >= 0 && bannerImageIndex < newImages.length
+        ? { bannerImageIndex }
+        : {}),
+      ...(cardImageIndex !== null && cardImageIndex >= 0 && cardImageIndex < newImages.length
+        ? { cardImageIndex }
+        : {}),
       variants: generatedVariants,
       status: publishMode,
       approvalStatus: isOwner ? 'approved' : publishMode === 'published' ? 'pending_approval' : 'pending_approval',
@@ -1804,12 +1878,18 @@ export function InventoryUploadModule({
           : [],
     );
     setNewImageLabels(product.imageLabels ? [...product.imageLabels] : []);
+    setBannerImageIndex(
+      typeof product.bannerImageIndex === 'number' ? product.bannerImageIndex : null,
+    );
+    setCardImageIndex(
+      typeof product.cardImageIndex === 'number' ? product.cardImageIndex : null,
+    );
 
     const colorsList =
       product.colorSwatches && product.colorSwatches.length > 0
-        ? product.colorSwatches.map((c) => c.name)
+        ? product.colorSwatches.map((c) => c.name).filter((n) => !isCompositeImageLabel(n))
         : product.imageLabels && product.imageLabels.length > 0
-          ? product.imageLabels
+          ? product.imageLabels.filter((n) => Boolean(n) && !isCompositeImageLabel(n))
           : product.variants && product.variants.length > 0
             ? [...new Set(product.variants.map((v) => v.color))]
             : [];
@@ -2254,7 +2334,7 @@ export function InventoryUploadModule({
   }, [movements, products, activeScope]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 overflow-x-hidden px-3 py-4 pb-6 sm:px-6 sm:py-5">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-4 overflow-x-hidden px-3 py-4 pb-6 sm:px-6 sm:py-5">
       {/* Top Section Switcher */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -2372,6 +2452,10 @@ export function InventoryUploadModule({
           newImages={newImages}
           newThumbnails={newThumbnails}
           newImageLabels={newImageLabels}
+          bannerImageIndex={bannerImageIndex}
+          setBannerImageIndex={setBannerImageIndex}
+          cardImageIndex={cardImageIndex}
+          setCardImageIndex={setCardImageIndex}
           activePreviewPhotoIdx={activePreviewPhotoIdx}
           setActivePreviewPhotoIdx={setActivePreviewPhotoIdx}
           aiLoading={aiLoading}

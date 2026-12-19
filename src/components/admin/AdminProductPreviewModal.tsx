@@ -22,6 +22,7 @@ import {
   Product,
 } from '../../data/belikaCatalog';
 import { TelegramIcon } from '../BrandIcons';
+import { SmartProductImage } from '../SmartProductImage';
 
 export interface AdminProductPreviewModalProps {
   product: Product | null;
@@ -89,12 +90,16 @@ export function AdminProductPreviewModal({
     const fromSwatches = (product?.colorSwatches ?? [])
       .map((c) => c.name.trim())
       .filter(Boolean);
-    const fromLabels = (product?.imageLabels ?? [])
-      .map((l) => String(l ?? '').trim())
-      .filter(Boolean);
+    const base = [...fromVariants, ...fromSwatches];
+    const source =
+      base.length > 0
+        ? base
+        : (product?.imageLabels ?? [])
+            .map((l) => String(l ?? '').trim())
+            .filter((l) => Boolean(l) && !l.includes('/'));
     const seen = new Set<string>();
     const merged: string[] = [];
-    for (const c of [...fromVariants, ...fromSwatches, ...fromLabels]) {
+    for (const c of source) {
       const key = c.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -272,14 +277,16 @@ export function AdminProductPreviewModal({
             <div className="space-y-2.5 md:col-span-5">
               <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-background">
                 {activeImg && !brokenImages[safeImgIdx] ? (
-                  <img
+                  <SmartProductImage
                     src={activeImg}
                     alt={product.name}
                     referrerPolicy="no-referrer"
                     onError={() =>
                       setBrokenImages((prev) => ({ ...prev, [safeImgIdx]: true }))
                     }
-                    className="h-full w-full object-cover"
+                    coverClassName="object-cover object-top"
+                    containClassName="object-contain object-center p-1.5 bg-[#F6F3EE]"
+                    className="h-full w-full"
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-[#71717A]">
@@ -334,7 +341,7 @@ export function AdminProductPreviewModal({
                           : 'border-[#E5E7EB] opacity-80 hover:opacity-100'
                       }`}
                     >
-                      <img
+                      <SmartProductImage
                         src={src}
                         alt={`Thumbnail ${idx + 1}`}
                         loading="eager"
@@ -345,7 +352,9 @@ export function AdminProductPreviewModal({
                           img.dataset.retried = '1';
                           img.src = images[idx] || src;
                         }}
-                        className="h-full w-full object-cover"
+                        coverClassName="object-cover object-top"
+                        containClassName="object-contain object-center p-0.5 bg-[#F6F3EE]"
+                        className="h-full w-full"
                       />
                     </button>
                   ))}
@@ -388,7 +397,7 @@ export function AdminProductPreviewModal({
                     </span>
                   </span>
                   {product.brand && (
-                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-semibold text-charcoal">
+                    <span className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-charcoal">
                       {product.brand}
                     </span>
                   )}

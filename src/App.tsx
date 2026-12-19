@@ -76,7 +76,10 @@ import {
   normalizeStoreLocations,
   OrderStatus,
   PaymentMethod,
+  getProductBannerImageIndex,
+  getProductCardImageIndex,
   getProductThumbnail,
+  isCompositeImageLabel,
   PriceBand,
   Product,
   ProductReview,
@@ -110,6 +113,7 @@ import { useWaitlist, WaitlistProvider } from './components/WaitlistContext';
 import type { SelectedDeliveryLocation } from './components/DeliveryAddressMap';
 import type { TelegramAuthChallenge } from './components/AccountAndSupportModals';
 import { ProductCard } from './components/ProductCard';
+import { SmartProductImage } from './components/SmartProductImage';
 
 const loadStaffConsole = () =>
   import('./components/StaffConsole').then((m) => ({ default: m.StaffConsole }));
@@ -1027,21 +1031,18 @@ export default function App() {
     const womenItem = findForDept('Women');
     const menItem = findForDept('Men');
     const kidsItem = findForDept('Kids');
-    const nextRealCandidate = () =>
-      withPhotos.find(
-        (p) =>
-          !pickedIds.has(p.id) &&
-          ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'),
-      ) ||
-      withPhotos.find((p) => !pickedIds.has(p.id)) ||
-      null;
+    const isDiscountedItem = (p: Product | null | undefined) =>
+      Boolean(p && ((p.compareAtPrice && p.compareAtPrice > p.price) || p.badge === 'Flash Drop'));
 
-    const dealOrNewestItem = nextRealCandidate() || womenItem || menItem || kidsItem || null;
-    if (dealOrNewestItem) pickedIds.add(dealOrNewestItem.id);
+    const realDealItem = withPhotos.find(
+      (p) => !pickedIds.has(p.id) && isDiscountedItem(p),
+    ) || null;
+    if (realDealItem) pickedIds.add(realDealItem.id);
 
     const buildSlide = (
       defaultSlide: HeroPromoSlide,
       product: Product | null,
+      overrideBadge?: { en: string; am: string; department: Department },
     ): HeroPromoSlide => {
       if (!product || !product.images || product.images.length === 0) {
         return defaultSlide;
@@ -1063,32 +1064,36 @@ export default function App() {
       return {
         ...defaultSlide,
         id: `${defaultSlide.id}-${product.id}`,
-        department: defaultSlide.department,
-        badgeEn: `BELIKA ${
-          defaultSlide.department === 'Women'
-            ? 'WOMEN'
-            : defaultSlide.department === 'Men'
-              ? 'MEN'
-              : defaultSlide.department === 'Kids'
-                ? 'KIDS'
-                : deptLabelEn
-        } · NEW EDIT`,
-        badgeAm: `ቤሊካ ${
-          defaultSlide.department === 'Women'
-            ? 'ሴቶች'
-            : defaultSlide.department === 'Men'
-              ? 'ወንዶች'
-              : defaultSlide.department === 'Kids'
-                ? 'ልጆች'
-                : deptLabelAm
-        } · አዲስ`,
+        department: overrideBadge?.department ?? defaultSlide.department,
+        badgeEn:
+          overrideBadge?.en ??
+          `BELIKA ${
+            defaultSlide.department === 'Women'
+              ? 'WOMEN'
+              : defaultSlide.department === 'Men'
+                ? 'MEN'
+                : defaultSlide.department === 'Kids'
+                  ? 'KIDS'
+                  : deptLabelEn
+          } · NEW EDIT`,
+        badgeAm:
+          overrideBadge?.am ??
+          `ቤሊካ ${
+            defaultSlide.department === 'Women'
+              ? 'ሴቶች'
+              : defaultSlide.department === 'Men'
+                ? 'ወንዶች'
+                : defaultSlide.department === 'Kids'
+                  ? 'ልጆች'
+                  : deptLabelAm
+          } · አዲስ`,
         titleEn: product.name,
         titleAm: product.nameAm || product.name,
         subtitleEn: discountPct
           ? `ETB ${product.price.toLocaleString()} · Save ${discountPct}% · ${product.category}`
           : `ETB ${product.price.toLocaleString()} · ${product.fabric || product.category}${
               product.colorSwatches && product.colorSwatches.length > 1
-                ? ` · ${product.colorSwatches.length} colors`
+                ? ` · ${product.colorSwatches.length}\u00A0colors`
                 : ''
             }`,
         subtitleAm: discountPct
@@ -1096,7 +1101,7 @@ export default function App() {
           : `ETB ${product.price.toLocaleString()} · ${product.category}`,
         ctaEn: 'Shop Look',
         ctaAm: 'አሁን ይግዙ',
-        image: product.images[0],
+        image: product.images[getProductBannerImageIndex(product)] || product.images[0],
         accentHex: defaultSlide.accentHex,
         featuredProduct: product,
       };
@@ -1106,21 +1111,37 @@ export default function App() {
       return HERO_PROMO_SLIDES;
     }
 
-    const baseSlots: Array<{ template: HeroPromoSlide; item: Product | null }> = [
+    const baseSlots: Array<{
+      template: HeroPromoSlide;
+      item: Product | null;
+      overrideBadge?: { en: string; am: string; department: Department };
+    }> = [
       { template: HERO_PROMO_SLIDES[0], item: womenItem },
       { template: HERO_PROMO_SLIDES[1], item: menItem },
       { template: HERO_PROMO_SLIDES[2], item: kidsItem },
-      { template: HERO_PROMO_SLIDES[3], item: dealOrNewestItem },
     ];
 
+    if (realDealItem) {
+      const d =
+        realDealItem.department === 'Women' ||
+        realDealItem.department === 'Men' ||
+        realDealItem.department === 'Kids'
+          ? realDealItem.department
+          : 'All';
+      baseSlots.push({
+        template: HERO_PROMO_SLIDES[3],
+        item: realDealItem,
+        overrideBadge: {
+          en: `BELIKA ${d === 'All' ? 'SHOP' : d.toUpperCase()} · FLASH DROP`,
+          am: `ቤሊካ · ልዩ ቅናሽ`,
+          department: d,
+        },
+      });
+    }
+
     const populatedSlides = baseSlots
-      .map(({ template, item }) => {
-        if (item) return buildSlide(template, item);
-        const fallbackReal = nextRealCandidate();
-        if (fallbackReal) {
-          pickedIds.add(fallbackReal.id);
-          return buildSlide(template, fallbackReal);
-        }
+      .map(({ template, item, overrideBadge }) => {
+        if (item) return buildSlide(template, item, overrideBadge);
         return null;
       })
       .filter((s): s is HeroPromoSlide => Boolean(s));
@@ -1138,13 +1159,18 @@ export default function App() {
 
   useEffect(() => {
     if (!showAdminModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !(currentUser?.role === 'merchant' && currentUser?.mustChangePin)) {
         setShowAdminModal(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [showAdminModal, currentUser?.role, currentUser?.mustChangePin]);
 
   useEffect(() => {
@@ -1436,30 +1462,39 @@ export default function App() {
 
   const heroCollageItems = useMemo(() => {
     const featured = currentHeroSlide?.featuredProduct;
-    const pool = publishedProducts.filter(
-      (p) =>
-        p.id !== featured?.id &&
-        (currentHeroSlide?.department === 'All' ||
-          p.department === currentHeroSlide?.department ||
-          Boolean(p.targetDepartments?.includes(currentHeroSlide?.department || 'All'))),
-    );
-    const chosen: Product[] = featured ? [featured] : [];
-    const seenCategories = new Set<string>(featured?.category ? [featured.category] : []);
-    for (const p of pool) {
-      if (chosen.length >= 3) break;
-      if (p.category && !seenCategories.has(p.category)) {
-        seenCategories.add(p.category);
-        chosen.push(p);
-      }
+    return featured ? [featured] : [];
+  }, [currentHeroSlide]);
+
+  // Show up to 3 gallery photos of the single featured hero product, always leading with its banner/all-in-one photo
+  const heroGalleryPhotos = useMemo(() => {
+    const featured = currentHeroSlide?.featuredProduct;
+    if (!featured || !Array.isArray(featured.images) || featured.images.length === 0) {
+      return [] as Array<{ src: string; label?: string; matchedColor?: string; idx: number }>;
     }
-    for (const p of pool) {
-      if (chosen.length >= 3) break;
-      if (!chosen.some((c) => c.id === p.id)) {
-        chosen.push(p);
-      }
-    }
-    return chosen.slice(0, 3);
-  }, [currentHeroSlide, publishedProducts]);
+    const images = featured.images;
+    const swatches = featured.colorSwatches ?? [];
+    const labels = featured.imageLabels ?? [];
+    const bannerIdx = getProductBannerImageIndex(featured);
+    const orderedIndices = [
+      bannerIdx,
+      ...images.map((_, i) => i).filter((i) => i !== bannerIdx),
+    ].slice(0, 3);
+    return orderedIndices.map((idx) => {
+      const src = images[idx];
+      const rawLabel = String(labels[idx] ?? '').trim();
+      const matchedSwatch = swatches.find(
+        (sw) => sw.name.trim().toLowerCase() === rawLabel.toLowerCase(),
+      );
+      const cleanLabel =
+        rawLabel && !isCompositeImageLabel(rawLabel) ? rawLabel : undefined;
+      return {
+        src,
+        label: cleanLabel,
+        matchedColor: matchedSwatch?.name,
+        idx,
+      };
+    });
+  }, [currentHeroSlide]);
 
   const { newArrivalShelfItems, flashDealsShelfItems, shelfSpotlightIds } = useMemo(() => {
     const heroId = currentHeroSlide?.featuredProduct?.id;
@@ -4425,7 +4460,9 @@ export default function App() {
                     }
                   }}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t.search}
+                  placeholder={
+                    language === 'en' ? 'Search outfits, Kemis…' : t.search
+                  }
                   aria-label="Search Belika collection"
                   className={`h-11 w-full rounded-[3px] border border-border bg-[#FFFFFF] ${
                     query ? 'pr-11' : 'pr-3'
@@ -4928,76 +4965,134 @@ export default function App() {
                       }
                     }
                   }}
-                  className="relative cursor-pointer overflow-hidden rounded-[4px] border border-border bg-charcoal select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong sm:hidden"
+                  className="cursor-pointer overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong sm:hidden"
                 >
-                  <div className="relative h-[210px] w-full overflow-hidden">
+                  {/* Seamless photo frame — zero text, zero dark scrim, zero vertical blur seams */}
+                  <div className="relative h-[214px] w-full overflow-hidden bg-[#F6F5F1]">
                     {heroImageErrorId === currentHeroSlide.id ? (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-charcoal-soft to-charcoal">
-                        <BelikaWordmark variant="dark" size="lg" />
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent-soft to-background">
+                        <BelikaWordmark variant="light" size="lg" />
                       </div>
                     ) : (
-                      <img
+                      <SmartProductImage
                         key={`mob-${currentHeroSlide.id}-${currentHeroSlide.image}`}
                         src={currentHeroSlide.image}
-                        alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                        alt={
+                          language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm
+                        }
                         width={640}
-                        height={420}
+                        height={428}
                         decoding="async"
                         fetchPriority="high"
                         referrerPolicy="no-referrer"
                         onError={() => setHeroImageErrorId(currentHeroSlide.id)}
-                        className="h-full w-full object-cover object-top"
+                        wideThreshold={1.15}
+                        coverClassName="object-contain object-center"
+                        containClassName="object-cover object-center"
+                        className="h-full w-full"
                       />
                     )}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/95 via-charcoal/72 to-charcoal/20"
-                    />
                   </div>
 
-                  <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
-                    <span className="mb-1 block h-[1.5px] w-7 bg-accent" aria-hidden="true" />
-                    <p className="truncate text-[10px] font-semibold tracking-[0.12em] text-accent-soft uppercase">
-                      {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
-                    </p>
-                    <h1 className="mt-0.5 line-clamp-2 font-display text-[1.15rem] leading-[1.18] font-semibold tracking-tight text-white">
-                      {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
-                    </h1>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] leading-snug text-white/85">
-                      {language === 'en' ? currentHeroSlide.subtitleEn : currentHeroSlide.subtitleAm}
-                    </p>
+                  {/* Balanced editorial copy & controls panel below the photo */}
+                  <div className="flex h-[128px] flex-col justify-between border-t border-border bg-gradient-to-br from-[#FFFFFF] via-[#FFFFFF] to-accent-soft/35 px-3.5 py-2.5 text-left">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-[10px] font-semibold tracking-[0.13em] text-accent-strong uppercase">
+                          {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
+                        </p>
 
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-accent-strong px-3.5 text-[11px] font-semibold tracking-[0.07em] text-white uppercase whitespace-nowrap shadow-sm">
+                        {department === 'All' && dynamicHeroSlides.length > 1 && (
+                          <div className="flex shrink-0 items-center">
+                            {dynamicHeroSlides.map((sl, idx) => {
+                              const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
+                              return (
+                                <button
+                                  key={`mob-dot-${sl.id}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveHeroIdx(idx);
+                                  }}
+                                  aria-label={`Slide ${idx + 1}`}
+                                  className="-my-2 flex h-8 items-center justify-center px-1"
+                                >
+                                  <span
+                                    className={`block h-[2.5px] rounded-full transition-all duration-200 ${
+                                      isActive ? 'w-5 bg-accent-strong' : 'w-2 bg-border'
+                                    }`}
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <h1 className="mt-1 line-clamp-2 font-display text-[1.0625rem] leading-[1.18] font-semibold tracking-tight text-charcoal">
+                        {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
+                      </h1>
+
+                      <p className="mt-0.5 line-clamp-1 text-[11.5px] leading-snug text-[#52525B]">
+                        {(() => {
+                          const raw =
+                            language === 'en'
+                              ? currentHeroSlide.subtitleEn
+                              : currentHeroSlide.subtitleAm;
+                          const parts = raw.split(' · ');
+                          if (parts.length > 1 && parts[0].startsWith('ETB ')) {
+                            return (
+                              <>
+                                <span className="font-semibold text-charcoal tabular-nums">
+                                  {parts[0]}
+                                </span>
+                                <span className="text-[#71717A]">
+                                  {' · '}
+                                  {parts.slice(1).join(' · ')}
+                                </span>
+                              </>
+                            );
+                          }
+                          return raw;
+                        })()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[2px] bg-charcoal px-3.5 text-[10.5px] font-semibold tracking-[0.08em] text-white uppercase whitespace-nowrap">
                         <span>
                           {language === 'en' ? currentHeroSlide.ctaEn : currentHeroSlide.ctaAm}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                       </span>
 
-                      {department === 'All' && (
-                        <div className="flex items-center gap-0.5">
-                          {dynamicHeroSlides.map((sl, idx) => {
-                            const isActive = idx === activeHeroIdx % dynamicHeroSlides.length;
-                            return (
-                              <button
-                                key={`mob-dot-${sl.id}`}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveHeroIdx(idx);
-                                }}
-                                aria-label={`Slide ${idx + 1}`}
-                                className="-my-1.5 flex h-11 min-w-[36px] items-center justify-center px-1.5"
-                              >
-                                <span
-                                  className={`block h-[2px] transition-all duration-200 ${
-                                    isActive ? 'w-5 bg-accent' : 'w-2.5 bg-white/45'
-                                  }`}
-                                />
-                              </button>
-                            );
-                          })}
+                      {department === 'All' && dynamicHeroSlides.length > 1 && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveHeroIdx(
+                                (prev) =>
+                                  (prev - 1 + dynamicHeroSlides.length) % dynamicHeroSlides.length,
+                              );
+                            }}
+                            aria-label="Previous slide"
+                            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveHeroIdx((prev) => (prev + 1) % dynamicHeroSlides.length);
+                            }}
+                            aria-label="Next slide"
+                            className="flex h-8 w-8 items-center justify-center rounded-[2px] border border-border bg-white text-charcoal transition-colors hover:border-accent-strong"
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       )}
                     </div>
@@ -5005,10 +5100,10 @@ export default function App() {
                 </div>
 
                 {/* Tablet & Desktop Asymmetric Split Campaign Hero (sm+) */}
-                <div className="hidden overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] sm:grid sm:grid-cols-12 sm:items-stretch lg:h-[410px] xl:h-[440px]">
+                <div className="hidden overflow-hidden rounded-[4px] border border-border bg-[#FFFFFF] sm:grid sm:h-[360px] sm:grid-cols-12 sm:items-stretch md:h-[390px] lg:h-[410px] xl:h-[440px]">
                   {/* Editorial Copy Column */}
                   <div
-                    className={`relative col-span-6 flex flex-col bg-gradient-to-br from-[#FFFFFF] via-background to-accent-soft/45 p-7 lg:col-span-4 lg:p-8 xl:p-9 ${
+                    className={`relative col-span-6 flex min-h-0 flex-col bg-gradient-to-br from-[#FFFFFF] via-background to-accent-soft/45 p-5 sm:p-6 lg:col-span-4 lg:p-8 xl:p-9 ${
                       department === 'All' ? 'justify-between' : 'justify-center'
                     }`}
                   >
@@ -5018,7 +5113,14 @@ export default function App() {
                         {language === 'en' ? currentHeroSlide.badgeEn : currentHeroSlide.badgeAm}
                       </p>
 
-                      <h1 className="mt-2.5 line-clamp-3 font-display text-[1.95rem] leading-[1.1] font-semibold tracking-tight text-charcoal lg:text-[2.05rem] xl:text-[2.35rem]">
+                      <h1
+                        className={`mt-2.5 line-clamp-4 font-display leading-[1.12] font-semibold tracking-tight text-charcoal ${
+                          (language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm)
+                            .length > 36
+                            ? 'text-[1.45rem] lg:text-[1.55rem] xl:text-[1.78rem]'
+                            : 'text-[1.95rem] lg:text-[2.05rem] xl:text-[2.3rem]'
+                        }`}
+                      >
                         {language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
                       </h1>
 
@@ -5121,7 +5223,7 @@ export default function App() {
                         openProductDetails(currentHeroSlide.featuredProduct);
                       }
                     }}
-                    className={`group relative col-span-6 min-h-[300px] overflow-hidden border-l border-border bg-surface-subtle lg:col-span-8 lg:h-full ${
+                    className={`group relative col-span-6 min-h-0 overflow-hidden border-l border-border bg-[#F6F3EE] sm:h-full lg:col-span-8 lg:h-full ${
                       currentHeroSlide.featuredProduct ? 'cursor-pointer' : ''
                     }`}
                   >
@@ -5131,7 +5233,7 @@ export default function App() {
                       </div>
                     ) : (
                       <>
-                        <img
+                        <SmartProductImage
                           key={`${currentHeroSlide.id}-${currentHeroSlide.image}`}
                           src={currentHeroSlide.image}
                           alt={language === 'en' ? currentHeroSlide.titleEn : currentHeroSlide.titleAm}
@@ -5141,56 +5243,76 @@ export default function App() {
                           fetchPriority="high"
                           referrerPolicy="no-referrer"
                           onError={() => setHeroImageErrorId(currentHeroSlide.id)}
-                          className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03] lg:hidden"
+                          forceContain
+                          containClassName="object-contain object-center p-3 bg-[#F6F3EE]"
+                          className="absolute inset-0 h-full w-full transition-transform duration-700 ease-out group-hover:scale-[1.03] lg:hidden"
                         />
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className={`hidden h-full w-full gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4 ${
-                            heroCollageItems.length <= 1
+                          className={`hidden h-full min-h-0 w-full gap-3 bg-[#F6F3EE] p-3.5 lg:grid xl:gap-4 xl:p-4 ${
+                            heroGalleryPhotos.length <= 1
                               ? 'grid-cols-1'
-                              : heroCollageItems.length === 2
+                              : heroGalleryPhotos.length === 2
                                 ? 'grid-cols-2'
                                 : 'grid-cols-3'
                           }`}
                         >
-                          {heroCollageItems.map((it, i) => (
-                            <button
-                              key={'hc-' + it.id + '-' + i}
-                              type="button"
-                              onClick={() => openProductDetails(it)}
-                              className="group/c relative h-full w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs hover:-translate-y-0.5 hover:border-accent-strong"
-                            >
-                              <img
-                                src={getProductThumbnail(it, 0)}
-                                alt={it.name}
-                                loading="eager"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  const fallback = it.images?.[0];
-                                  if (fallback && e.currentTarget.src !== fallback) {
-                                    e.currentTarget.src = fallback;
+                          {heroGalleryPhotos.length > 0 ? (
+                            heroGalleryPhotos.map((photo) => {
+                              const featured = currentHeroSlide.featuredProduct!;
+                              const isSingle = heroGalleryPhotos.length === 1;
+                              return (
+                                <button
+                                  key={`hc-${featured.id}-${photo.idx}`}
+                                  type="button"
+                                  onClick={() =>
+                                    openProductDetails(featured, photo.matchedColor)
                                   }
-                                }}
-                                className={`h-full w-full object-cover transition-transform duration-500 group-hover/c:scale-105 ${
-                                  heroCollageItems.length === 1 ? 'object-center' : 'object-top'
-                                }`}
-                              />
-                              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/85 via-charcoal/35 to-transparent p-2.5">
-                                <p className="truncate text-[11px] font-medium text-white/90">
-                                  {language === 'en' ? it.name : it.nameAm}
-                                </p>
-                                <span className="mt-1 inline-block rounded-[2px] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal">
-                                  ETB {it.price.toLocaleString('en-US')}
-                                </span>
-                              </div>
-                            </button>
-                          ))}
+                                  className="group/c relative h-full min-h-0 w-full overflow-hidden rounded-[4px] border border-border bg-white text-left shadow-xs transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-accent-strong"
+                                >
+                                  <SmartProductImage
+                                    src={photo.src}
+                                    alt={
+                                      photo.label
+                                        ? `${featured.name} — ${photo.label}`
+                                        : `${featured.name} view ${photo.idx + 1}`
+                                    }
+                                    loading="eager"
+                                    decoding="async"
+                                    referrerPolicy="no-referrer"
+                                    forceContain={isSingle}
+                                    coverClassName="object-cover object-top"
+                                    containClassName={
+                                      isSingle
+                                        ? 'object-contain object-center p-4 bg-[#F6F3EE]'
+                                        : 'object-contain object-center p-1.5 bg-[#F6F3EE]'
+                                    }
+                                    className="h-full w-full transition-transform duration-500 group-hover/c:scale-[1.03]"
+                                  />
+                                  {photo.label && (
+                                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-charcoal/90 via-charcoal/55 to-transparent px-3 pt-8 pb-2.5">
+                                      <p className="truncate text-[11px] font-semibold text-white drop-shadow-xs">
+                                        {photo.label}
+                                      </p>
+                                    </div>
+                                  )}
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <SmartProductImage
+                              src={currentHeroSlide.image}
+                              alt={
+                                language === 'en'
+                                  ? currentHeroSlide.titleEn
+                                  : currentHeroSlide.titleAm
+                              }
+                              forceContain
+                              containClassName="object-contain object-center p-4 bg-[#F6F3EE]"
+                              className="h-full w-full"
+                            />
+                          )}
                         </div>
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-charcoal/18 via-transparent to-transparent"
-                        />
                       </>
                     )}
                   </div>
@@ -5435,15 +5557,16 @@ export default function App() {
                           className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle text-left"
                         >
                           {item.images?.[0] ? (
-                            <img
-                              src={getProductThumbnail(item, 0)}
+                            <SmartProductImage
+                              src={getProductThumbnail(item, getProductCardImageIndex(item))}
                               alt={language === 'en' ? item.name : item.nameAm}
                               width={400}
                               height={533}
                               loading="lazy"
                               decoding="async"
                               referrerPolicy="no-referrer"
-                              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04]"
+                              containClassName="object-contain object-center p-1 bg-[#F6F3EE]"
+                              className="h-full w-full transition-transform duration-500 group-hover:scale-[1.04]"
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
@@ -5589,15 +5712,16 @@ export default function App() {
                           className="relative aspect-[3/4] w-full overflow-hidden bg-surface-subtle text-left"
                         >
                           {item.images?.[0] ? (
-                            <img
-                              src={getProductThumbnail(item, 0)}
+                            <SmartProductImage
+                              src={getProductThumbnail(item, getProductCardImageIndex(item))}
                               alt={language === 'en' ? item.name : item.nameAm}
                               width={400}
                               height={533}
                               loading="lazy"
                               decoding="async"
                               referrerPolicy="no-referrer"
-                              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04]"
+                              containClassName="object-contain object-center p-1 bg-[#F6F3EE]"
+                              className="h-full w-full transition-transform duration-500 group-hover:scale-[1.04]"
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
@@ -5796,7 +5920,7 @@ export default function App() {
           )}
 
           {/* Curated Boutique Feed Header & Controls */}
-          <div ref={catalogRef} className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div ref={catalogRef} className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <div>
               <h2 className="font-display text-2xl font-semibold text-charcoal sm:text-3xl">
                 {view === 'wishlist'
@@ -5821,17 +5945,20 @@ export default function App() {
                             : 'አዲስ የገቡ'
                           : t.featured}
               </h2>
-              <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
+              <p className="mt-0.5 hidden text-xs text-[#52525B] tabular-nums sm:block">
                 {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <p className="text-xs text-[#52525B] tabular-nums sm:hidden">
+                {results.length} {language === 'en' ? 'pieces curated' : 'ምርቶች'}
+              </p>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort catalog"
-                className="h-9 border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal focus:border-charcoal focus:outline-none"
+                className="h-9 rounded-[2px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-charcoal focus:border-charcoal focus:outline-none"
               >
                 <option value="featured">{language === 'en' ? 'Featured' : 'የተመረጡ'}</option>
                 <option value="bestselling">{language === 'en' ? 'Best Selling' : 'ተወዳጅ'}</option>

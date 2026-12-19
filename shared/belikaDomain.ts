@@ -1136,6 +1136,10 @@ export type Product = {
   thumbnails?: string[];
   imageLabels?: string[];
   imageLabelsAm?: string[];
+  /** Optional index inside `images` for the all-in-one/group cover photo shown on Hero banners (never counted as a color swatch). */
+  bannerImageIndex?: number;
+  /** Optional index inside `images` for the best single-color photo shown on Product Cards and catalog shelves. */
+  cardImageIndex?: number;
   variants?: ProductVariant[];
   status?: 'draft' | 'published';
   approvalStatus?: ApprovalStatus;
@@ -1158,6 +1162,62 @@ export type Product = {
   sourceChannel?: string;
   sourceDate?: string;
 };
+
+export function isCompositeImageLabel(raw?: string | null): boolean {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return false;
+  if (s.includes('/')) return true;
+  return /\b(all[\s-]?in[\s-]?one|all\s*colors?|group|lineup|assortment|collection|banner|cover|collage)\b/.test(
+    s,
+  );
+}
+
+/** Picks the best single-color photo index for Product Cards & shelves (falls back past all-in-one group covers). */
+export function getProductCardImageIndex(
+  product: Pick<Product, 'images' | 'imageLabels' | 'cardImageIndex' | 'bannerImageIndex'> | null | undefined,
+): number {
+  const images = product?.images ?? [];
+  if (images.length === 0) return 0;
+  if (
+    typeof product?.cardImageIndex === 'number' &&
+    Number.isInteger(product.cardImageIndex) &&
+    product.cardImageIndex >= 0 &&
+    product.cardImageIndex < images.length
+  ) {
+    return product.cardImageIndex;
+  }
+  const labels = product?.imageLabels ?? [];
+  const bannerIdx =
+    typeof product?.bannerImageIndex === 'number' ? product.bannerImageIndex : -1;
+  // If index 0 is explicitly the banner or has a composite multi-color label, prefer the first clean single-color photo
+  if (bannerIdx === 0 || isCompositeImageLabel(labels[0])) {
+    const cleanSingleIdx = images.findIndex(
+      (_, i) => i !== bannerIdx && i !== 0 && !isCompositeImageLabel(labels[i]),
+    );
+    if (cleanSingleIdx >= 0) return cleanSingleIdx;
+  }
+  return 0;
+}
+
+/** Picks the best all-in-one / cover photo index for Hero Banners (prefers explicit bannerImageIndex or composite label). */
+export function getProductBannerImageIndex(
+  product: Pick<Product, 'images' | 'imageLabels' | 'bannerImageIndex'> | null | undefined,
+): number {
+  const images = product?.images ?? [];
+  if (images.length === 0) return 0;
+  if (
+    typeof product?.bannerImageIndex === 'number' &&
+    Number.isInteger(product.bannerImageIndex) &&
+    product.bannerImageIndex >= 0 &&
+    product.bannerImageIndex < images.length
+  ) {
+    return product.bannerImageIndex;
+  }
+  const labels = product?.imageLabels ?? [];
+  const compositeIdx = labels.findIndex((lbl, i) => i < images.length && isCompositeImageLabel(lbl));
+  if (compositeIdx >= 0) return compositeIdx;
+  return 0;
+}
 
 export function getProductThumbnail(
   product: Pick<Product, 'images' | 'thumbnail' | 'thumbnails'> | null | undefined,
@@ -1418,6 +1478,8 @@ export type AiProductGroup = {
   subcategory: string;
   colors: Array<{ name: string; nameAm: string; hex: string }>;
   perImageColors: string[];
+  allInOnePhotoIndex?: number;
+  bestCardPhotoIndex?: number;
   pattern: string;
   fabric: string;
   recommendedSizes: string[];
@@ -1438,6 +1500,8 @@ export type AiGarmentAnalysis = {
   subcategory: string;
   colors: Array<{ name: string; nameAm: string; hex: string }>;
   perImageColors?: string[];
+  allInOnePhotoIndex?: number;
+  bestCardPhotoIndex?: number;
   pattern: string;
   fabric: string;
   suggestedPriceEtb: number;
@@ -1946,18 +2010,28 @@ export function getContextualSizes(
 
 export function resolveImageIndexForColor(product: Product, colorName: string): number {
   const labels = product.imageLabels ?? [];
-  if (!labels.length || !colorName) return 0;
+  const imagesLen = product.images?.length ?? 0;
+  if (!labels.length || !colorName || imagesLen === 0) return 0;
   const target = colorName.trim().toLowerCase();
   const exactIdx = labels.findIndex((lbl) => lbl.trim().toLowerCase() === target);
-  if (exactIdx >= 0 && exactIdx < (product.images?.length ?? 0)) return exactIdx;
-  const partialIdx = labels.findIndex(
-    (lbl) => lbl.toLowerCase().includes(target) || target.includes(lbl.toLowerCase()),
-  );
-  if (partialIdx >= 0 && partialIdx < (product.images?.length ?? 0)) return partialIdx;
+  if (exactIdx >= 0 && exactIdx < imagesLen) return exactIdx;
+  const partialIdx = labels.findIndex((lbl) => {
+    const clean = lbl.trim().toLowerCase();
+    return (
+      clean.length > 0 &&
+      !isCompositeImageLabel(clean) &&
+      (clean.includes(target) || target.includes(clean))
+    );
+  });
+  if (partialIdx >= 0 && partialIdx < imagesLen) return partialIdx;
   const swatchIdx = (product.colorSwatches ?? []).findIndex(
-    (s) => s.name.toLowerCase() === target,
+    (s) => s.name.trim().toLowerCase() === target,
   );
-  if (swatchIdx >= 0 && swatchIdx < (product.images?.length ?? 0)) return swatchIdx;
+  if (swatchIdx >= 0 && swatchIdx < imagesLen) {
+    const zeroIsCover = product.bannerImageIndex === 0 || isCompositeImageLabel(labels[0]);
+    const candidateIdx = zeroIsCover && swatchIdx + 1 < imagesLen ? swatchIdx + 1 : swatchIdx;
+    return candidateIdx;
+  }
   return 0;
 }
 

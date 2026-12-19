@@ -1037,12 +1037,27 @@ export async function createApp(options: CreateAppOptions = {}) {
     void syncCatalogBackupToCloud(items);
   };
 
-  // Restore catalog from Supabase backup on cold start BEFORE seeding defaults
-  if (!Array.isArray(db.getProducts())) {
+  // Restore catalog from Supabase backup on cold start BEFORE seeding defaults.
+  // Also recover from state/catalog.json when an older encrypted SQLite snapshot
+  // only contains sample/mockup products (never overwrites Supabase).
+  const existingLocalProducts = db.getProducts();
+  const hasRealLocalProducts =
+    Array.isArray(existingLocalProducts) &&
+    existingLocalProducts.some(
+      (p) => !Boolean(p?.isSample) && !isMockupProduct(String(p?.id ?? '')),
+    );
+  if (!Array.isArray(existingLocalProducts) || !hasRealLocalProducts) {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
     const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+    const shouldApplyCloudCatalog = (items: unknown): items is Array<Record<string, unknown>> => {
+      if (!Array.isArray(items) || items.length === 0) return false;
+      if (!Array.isArray(existingLocalProducts)) return true;
+      return items.some(
+        (p) => !Boolean(p?.isSample) && !isMockupProduct(String(p?.id ?? '')),
+      );
+    };
     let restoredFromCloud = false;
     if (baseUrl && secretKey && bucket) {
       try {
@@ -1052,7 +1067,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         });
         if (r.ok) {
           const cloudItems = await r.json();
-          if (Array.isArray(cloudItems) && cloudItems.length > 0) {
+          if (shouldApplyCloudCatalog(cloudItems)) {
             origSaveProducts(cloudItems);
             cachedCatalogRows = null;
             restoredFromCloud = true;
@@ -1070,7 +1085,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         });
         if (r.ok) {
           const cloudItems = await r.json();
-          if (Array.isArray(cloudItems) && cloudItems.length > 0) {
+          if (shouldApplyCloudCatalog(cloudItems)) {
             origSaveProducts(cloudItems);
             cachedCatalogRows = null;
             console.log(`Restored ${cloudItems.length} products from public Supabase catalog backup`);

@@ -1,5 +1,5 @@
 import { getConfiguredAiSources, runGeminiVision } from "../../serverAiRouter.ts";
-import { colorSwatchHex, isGooglePlusCodeAddress, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
+import { colorSwatchHex, isCompositeImageLabel, isGooglePlusCodeAddress, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
 export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
@@ -471,7 +471,11 @@ ${singleProductMode
 6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (in clear professional English) AND "descriptionAm" (fluent, natural Amharic description describing the garment style, material appearance, collar/sleeves, and styling). Never leave "descriptionAm" empty.
 7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
-   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.`;
+   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.
+8. ALL-IN-ONE BANNER & BEST PRODUCT CARD SELECTION:
+   - If any photo shows ALL / multiple colorways of the same product together (e.g. multiple colors hanging on a rack, lined up side-by-side, flat-lay assortment, or collage cover), set "allInOnePhotoNumber" to that photo's 1-based number (otherwise 0).
+   - That all-in-one photo is a BANNER / COVER thumbnail ONLY — DO NOT count it as a color swatch! Leave its "perImageColors" entry as "" (empty string), and NEVER put a combined label like "Off-White / Grey / Navy" inside "colors" (still list each individual color seen in the product separately inside "colors").
+   - Set "bestCardPhotoNumber" to the 1-based photo number of the SINGLE clearest, best-lit, uncropped individual-color photo (avoiding the wide all-in-one group photo when single-color photos exist) to display on storefront product cards.`;
 
     const result = await runGeminiVision({
       mode: 'garment',
@@ -523,18 +527,48 @@ ${singleProductMode
       }
       if (photoIndices.length === 0) continue;
 
-      const groupColors = normalizeColors(g.colors);
+      const groupColors = normalizeColors(g.colors).filter((c) => !isCompositeImageLabel(c.name));
       const rawGroupPerImg = Array.isArray(g.perImageColors)
         ? g.perImageColors.map((c) => String(c ?? '').trim())
         : [];
+      const rawGroupAllInOneNum = Number(g.allInOnePhotoNumber ?? data.allInOnePhotoNumber ?? 0);
+      const groupAllInOnePos =
+        Number.isInteger(rawGroupAllInOneNum) && rawGroupAllInOneNum >= 1
+          ? photoIndices.indexOf(rawGroupAllInOneNum - 1)
+          : -1;
       const groupPerImageColors = photoIndices.map((photoIdx, pos) => {
-        return rawGroupPerImg[pos] || rawTopPerImage[photoIdx] || '';
+        if (pos === groupAllInOnePos) return '';
+        const candidate = rawGroupPerImg[pos] || rawTopPerImage[photoIdx] || '';
+        return isCompositeImageLabel(candidate) ? '' : candidate;
       });
+      const fallbackDetectedAllInOnePos =
+        groupAllInOnePos >= 0
+          ? groupAllInOnePos
+          : photoIndices.findIndex(
+              (photoIdx, pos) =>
+                isCompositeImageLabel(rawGroupPerImg[pos] || rawTopPerImage[photoIdx] || ''),
+            );
+      const allInOnePhotoIndex =
+        fallbackDetectedAllInOnePos >= 0 ? fallbackDetectedAllInOnePos : undefined;
+
+      const rawGroupBestCardNum = Number(g.bestCardPhotoNumber ?? data.bestCardPhotoNumber ?? 0);
+      const groupBestCardPos =
+        Number.isInteger(rawGroupBestCardNum) && rawGroupBestCardNum >= 1
+          ? photoIndices.indexOf(rawGroupBestCardNum - 1)
+          : -1;
+      let bestCardPhotoIndex: number | undefined;
+      if (groupBestCardPos >= 0 && groupBestCardPos !== allInOnePhotoIndex) {
+        bestCardPhotoIndex = groupBestCardPos;
+      } else if (allInOnePhotoIndex !== undefined && photoIndices.length > 1) {
+        const firstSingle = photoIndices.findIndex((_, pos) => pos !== allInOnePhotoIndex);
+        bestCardPhotoIndex = firstSingle >= 0 ? firstSingle : undefined;
+      }
 
       const mergedGroupColors = [...groupColors];
       groupPerImageColors.forEach((colorName) => {
         if (
           colorName &&
+          !isCompositeImageLabel(colorName) &&
           !mergedGroupColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
         ) {
           const matchingTop = topColors.find(
@@ -564,6 +598,8 @@ ${singleProductMode
         subcategory: String(g.subcategory ?? data.subcategory ?? '').trim(),
         colors: mergedGroupColors,
         perImageColors: groupPerImageColors,
+        ...(allInOnePhotoIndex !== undefined ? { allInOnePhotoIndex } : {}),
+        ...(bestCardPhotoIndex !== undefined ? { bestCardPhotoIndex } : {}),
         pattern: String(g.pattern ?? data.pattern ?? '').trim(),
         fabric: String(g.fabric ?? data.fabric ?? '').trim(),
         recommendedSizes: Array.isArray(g.recommendedSizes)
@@ -665,10 +701,11 @@ ${singleProductMode
       });
     });
 
-    const mergedTopColors = [...topColors];
+    const mergedTopColors = topColors.filter((c) => !isCompositeImageLabel(c.name));
     finalPerImageColors.forEach((colorName) => {
       if (
         colorName &&
+        !isCompositeImageLabel(colorName) &&
         !mergedTopColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
       ) {
         const fromGroup = normalizedGroups
@@ -678,10 +715,49 @@ ${singleProductMode
       }
     });
 
+    const rawTopAllInOneNum = Number(data.allInOnePhotoNumber ?? 0);
+    const topAllInOneIndex =
+      Number.isInteger(rawTopAllInOneNum) && rawTopAllInOneNum >= 1 && rawTopAllInOneNum <= totalPhotos
+        ? rawTopAllInOneNum - 1
+        : (() => {
+            const grpAllInOne = normalizedGroups[0]?.allInOnePhotoIndex;
+            const grpIndices = normalizedGroups[0]?.photoIndices as number[] | undefined;
+            if (typeof grpAllInOne === 'number' && grpIndices && grpIndices[grpAllInOne] !== undefined) {
+              return grpIndices[grpAllInOne];
+            }
+            const labelIdx = rawTopPerImage.findIndex((lbl) => isCompositeImageLabel(lbl));
+            return labelIdx >= 0 ? labelIdx : undefined;
+          })();
+
+    const rawTopBestCardNum = Number(data.bestCardPhotoNumber ?? 0);
+    const topBestCardIndex =
+      Number.isInteger(rawTopBestCardNum) &&
+      rawTopBestCardNum >= 1 &&
+      rawTopBestCardNum <= totalPhotos &&
+      rawTopBestCardNum - 1 !== topAllInOneIndex
+        ? rawTopBestCardNum - 1
+        : (() => {
+            const grpBest = normalizedGroups[0]?.bestCardPhotoIndex;
+            const grpIndices = normalizedGroups[0]?.photoIndices as number[] | undefined;
+            if (typeof grpBest === 'number' && grpIndices && grpIndices[grpBest] !== undefined) {
+              return grpIndices[grpBest];
+            }
+            if (topAllInOneIndex !== undefined && totalPhotos > 1) {
+              return topAllInOneIndex === 0 ? 1 : 0;
+            }
+            return undefined;
+          })();
+
+    if (topAllInOneIndex !== undefined) {
+      finalPerImageColors[topAllInOneIndex] = '';
+    }
+
     delete data.suggestedPriceEtb;
     data.descriptionAm = String(data.descriptionAm ?? normalizedGroups[0]?.descriptionAm ?? '').trim();
     data.colors = mergedTopColors;
     data.perImageColors = finalPerImageColors;
+    if (topAllInOneIndex !== undefined) data.allInOnePhotoIndex = topAllInOneIndex;
+    if (topBestCardIndex !== undefined) data.bestCardPhotoIndex = topBestCardIndex;
     data.productGroups = normalizedGroups;
     data.aiSource = result.aiSource;
     res.json(data);

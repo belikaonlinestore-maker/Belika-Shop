@@ -44,6 +44,10 @@ export interface ProductUploadStudioProps {
   newImages: string[];
   newThumbnails: string[];
   newImageLabels: string[];
+  bannerImageIndex: number | null;
+  setBannerImageIndex: React.Dispatch<React.SetStateAction<number | null>>;
+  cardImageIndex: number | null;
+  setCardImageIndex: React.Dispatch<React.SetStateAction<number | null>>;
   activePreviewPhotoIdx: number;
   setActivePreviewPhotoIdx: React.Dispatch<React.SetStateAction<number>>;
   aiLoading: boolean;
@@ -157,6 +161,10 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
     newImages,
     newThumbnails,
     newImageLabels,
+    bannerImageIndex,
+    setBannerImageIndex,
+    cardImageIndex,
+    setCardImageIndex,
     activePreviewPhotoIdx,
     setActivePreviewPhotoIdx,
     aiLoading,
@@ -245,11 +253,11 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
   const t = COPY[language];
 
   return (
-    <div ref={uploadFormRef} className="grid items-start gap-5 lg:grid-cols-12">
+    <div ref={uploadFormRef} className="grid w-full min-w-0 items-start gap-5 lg:grid-cols-12">
       {/* Left Column: Editorial Upload Studio Form */}
-      <div className="space-y-4 lg:col-span-7">
+      <div className="min-w-0 space-y-4 lg:col-span-7">
         {/* Step 1: Compact Photo Upload Banner + AI Detection */}
-        <section className="space-y-3.5 rounded-2xl border border-border bg-white p-4 sm:p-5">
+        <section className="min-w-0 space-y-3.5 overflow-hidden rounded-2xl border border-border bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="text-sm font-bold text-charcoal">
@@ -341,6 +349,21 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                     alt={`Upload ${idx + 1}`}
                     className="h-full w-full object-cover"
                   />
+                  {(bannerImageIndex === idx || cardImageIndex === idx) && (
+                    <span
+                      className={`absolute top-1 left-1 rounded px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white ${
+                        bannerImageIndex === idx ? "bg-accent-strong" : "bg-charcoal"
+                      }`}
+                    >
+                      {bannerImageIndex === idx
+                        ? isEn
+                          ? "Banner"
+                          : "ባነር"
+                        : isEn
+                          ? "Card"
+                          : "ካርድ"}
+                    </span>
+                  )}
                   {newImageLabels[idx] && (
                     <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-charcoal/85 px-1 py-0.5 text-center text-[9px] font-semibold text-white">
                       {newImageLabels[idx]}
@@ -389,14 +412,62 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                 <span>{isEn ? "Studio Polish" : "ስቱዲዮ ፖሊሽ"}</span>
               </button>
               {newImages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => void handleRemoveDuplicatePhotos()}
-                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2.5 text-[11px] font-semibold text-[#52525B] hover:border-charcoal hover:text-charcoal"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Clean Duplicates" : "ተደጋጋሚ አጥፋ"}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBannerImageIndex((cur) =>
+                        cur === activePreviewPhotoIdx ? null : activePreviewPhotoIdx,
+                      )
+                    }
+                    className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
+                      bannerImageIndex === activePreviewPhotoIdx
+                        ? "border-accent-strong bg-accent-soft text-accent-strong"
+                        : "border-border bg-background text-charcoal hover:border-charcoal"
+                    }`}
+                  >
+                    <span>
+                      {bannerImageIndex === activePreviewPhotoIdx
+                        ? isEn
+                          ? "Banner ✓"
+                          : "ባነር ✓"
+                        : isEn
+                          ? "Set as Banner"
+                          : "ለባነር"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCardImageIndex((cur) =>
+                        cur === activePreviewPhotoIdx ? null : activePreviewPhotoIdx,
+                      )
+                    }
+                    className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
+                      cardImageIndex === activePreviewPhotoIdx
+                        ? "border-charcoal bg-charcoal text-white"
+                        : "border-border bg-background text-charcoal hover:border-charcoal"
+                    }`}
+                  >
+                    <span>
+                      {cardImageIndex === activePreviewPhotoIdx
+                        ? isEn
+                          ? "Card ✓"
+                          : "ካርድ ✓"
+                        : isEn
+                          ? "Set as Card"
+                          : "ለካርድ"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveDuplicatePhotos()}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2.5 text-[11px] font-semibold text-[#52525B] hover:border-charcoal hover:text-charcoal"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{isEn ? "Clean Duplicates" : "ተደጋጋሚ አጥፋ"}</span>
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -650,7 +721,7 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
         </section>
 
         {/* Step 2: Core Product Info, Manual Price & Real Quantity */}
-        <section className="space-y-4 rounded-2xl border border-border bg-white p-4 sm:p-5">
+        <section className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-border bg-white p-4 sm:p-5">
           <div className="border-b border-border pb-2.5">
             <h2 className="text-sm font-bold text-charcoal">
               {isEn ? "Step 2 · Details, Price & Quantity" : "ደረጃ 2 · ዝርዝር፣ ዋጋ እና ብዛት"}
@@ -736,7 +807,7 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                   {t.department}
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-1.5">
                   {(["Women", "Men", "Unisex", "Kids"] as const).map((mode) => {
                     const active = activeScope
                       ? activeScope === mode
@@ -1377,18 +1448,18 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
               type="button"
               disabled={savingProduct}
               onClick={() => void handleSaveProduct("draft")}
-              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-xs font-bold text-charcoal hover:border-charcoal disabled:opacity-50 sm:flex-1"
+              className="inline-flex min-h-[44px] min-w-0 items-center justify-center rounded-xl border border-border bg-background px-2.5 text-[11.5px] font-bold text-charcoal hover:border-charcoal disabled:opacity-50 sm:flex-1 sm:whitespace-nowrap sm:px-3 sm:text-xs"
             >
-              <span>{t.addDraft}</span>
+              <span className="truncate">{t.addDraft}</span>
             </button>
             <button
               type="button"
               disabled={savingProduct}
               onClick={() => void handleSaveProduct("published")}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-charcoal px-4 text-xs font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50 sm:flex-[2]"
+              className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl bg-charcoal px-2.5 text-[11.5px] font-bold text-white transition-colors hover:bg-accent-strong disabled:opacity-50 sm:flex-[2] sm:gap-2 sm:whitespace-nowrap sm:px-4 sm:text-xs"
             >
               <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
-              <span>{isOwner ? t.publishNow : t.verifyPublish}</span>
+              <span className="truncate">{isOwner ? t.publishNow : t.verifyPublish}</span>
             </button>
             {(isOwner || currentUser.permissions?.approve_products) && (
               <button
@@ -1406,7 +1477,7 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
       </div>
 
       {/* Right Column: Sticky Live Storefront Preview */}
-      <div className="lg:sticky lg:top-4 lg:col-span-5">
+      <div className="min-w-0 lg:sticky lg:top-4 lg:col-span-5">
         <LiveStorefrontPreview
           language={language}
           newName={newName}

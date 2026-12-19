@@ -40,6 +40,7 @@ import {
   resolveImageIndexForColor,
   SIZE_GUIDE_CHARTS,
 } from '../data/belikaCatalog';
+import { SmartProductImage } from './SmartProductImage';
 
 function getLocalizedColor(product: Product, colorName: string | null, language: Language): string {
   if (!colorName) return '';
@@ -737,7 +738,7 @@ export function ProductDetailModal({
         <div className="grid gap-4 p-3 sm:gap-6 sm:p-6 lg:grid-cols-12 lg:gap-8">
           {/* Left Hero Gallery Column */}
           <div className="lg:col-span-6">
-            <div className="lg:sticky lg:top-16 lg:flex lg:items-start lg:gap-3.5">{product.images&&product.images.length>1&&(<div className="hidden lg:flex lg:w-16 lg:shrink-0 lg:flex-col lg:gap-2">{product.images.map((_,idx)=>(<button key={'pr-'+idx} type="button" onClick={()=>{setSelectedImageIndex(idx);setZoomLevel(1);setZoomOffset({x:0,y:0});}} className={'aspect-[3/4] w-full overflow-hidden rounded-[2px] border-2 '+(selectedImageIndex===idx?'border-charcoal':'border-border opacity-75 hover:opacity-100')}><img src={getProductThumbnail(product,idx)} alt={product.name} className="h-full w-full object-cover object-top"/></button>))}</div>)}<div className="min-w-0 flex-1">
+            <div className="lg:sticky lg:top-16 lg:flex lg:items-start lg:gap-3.5">{product.images&&product.images.length>1&&(<div className="hidden lg:flex lg:w-16 lg:shrink-0 lg:flex-col lg:gap-2">{product.images.map((_,idx)=>(<button key={'pr-'+idx} type="button" onClick={()=>{setSelectedImageIndex(idx);setZoomLevel(1);setZoomOffset({x:0,y:0});}} className={'aspect-[3/4] w-full overflow-hidden rounded-[2px] border-2 bg-[#F6F3EE] '+(selectedImageIndex===idx?'border-charcoal':'border-border opacity-75 hover:opacity-100')}><SmartProductImage src={getProductThumbnail(product,idx)} alt={product.name} containClassName="object-contain object-center p-0.5 bg-[#F6F3EE]" className="h-full w-full"/></button>))}</div>)}<div className="min-w-0 flex-1">
               {/* Main Full-Bleed Carousel / Photo Frame with Pinch & Wheel Zoom */}
               <div
                 ref={imageContainerRef}
@@ -785,7 +786,7 @@ export function ProductDetailModal({
                 {product.images &&
                 product.images.length > 0 &&
                 !brokenGallerySrcs[product.images[selectedImageIndex] ?? product.images[0]] ? (
-                  <img
+                  <SmartProductImage
                     src={product.images[selectedImageIndex] ?? product.images[0]}
                     alt={language === 'en' ? product.name : product.nameAm}
                     width={900}
@@ -793,6 +794,13 @@ export function ProductDetailModal({
                     decoding="async"
                     draggable={false}
                     referrerPolicy="no-referrer"
+                    forceContain={zoomLevel > 1}
+                    coverClassName="object-cover object-top cursor-zoom-in group-hover:scale-[1.02]"
+                    containClassName={
+                      zoomLevel === 1
+                        ? 'object-contain object-center p-2 bg-[#F6F3EE] cursor-zoom-in'
+                        : 'object-contain object-center'
+                    }
                     onError={() => {
                       const failedSrc = product.images?.[selectedImageIndex] ?? product.images?.[0];
                       if (!failedSrc) return;
@@ -818,11 +826,7 @@ export function ProductDetailModal({
                     style={{
                       transform: `translate(${zoomOffset.x}px, ${zoomOffset.y}px) scale(${zoomLevel})`,
                     }}
-                    className={`h-full w-full transition-transform duration-200 ${
-                      zoomLevel === 1
-                        ? 'object-cover object-top cursor-zoom-in group-hover:scale-[1.02]'
-                        : 'object-contain'
-                    }`}
+                    className="h-full w-full transition-transform duration-200"
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center bg-surface-subtle p-6 text-center">
@@ -1070,7 +1074,13 @@ export function ProductDetailModal({
                     {language === 'en' ? 'colors available' : 'ቀለሞች'}
                   </span>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <div
+                  className={`mt-2 grid grid-cols-2 gap-2 ${
+                    colorOptionsForSize(selectedSize).length === 4
+                      ? 'sm:grid-cols-2'
+                      : 'sm:flex sm:flex-wrap'
+                  }`}
+                >
                   {colorOptionsForSize(selectedSize).map((color) => {
                     const hex =
                       product.colorSwatches?.find(
@@ -1099,14 +1109,16 @@ export function ProductDetailModal({
                         }`}
                       >
                         {thumbImg ? (
-                          <img
+                          <SmartProductImage
                             src={thumbImg}
                             alt={localizedColor}
                             width={28}
                             height={34}
                             loading="lazy"
                             decoding="async"
-                            className="h-8 w-7 shrink-0 rounded-[2px] border border-[#E5E7EB] object-cover"
+                            coverClassName="object-cover object-top"
+                            containClassName="object-contain object-center bg-[#F6F3EE]"
+                            className="h-8 w-7 shrink-0 rounded-[2px] border border-[#E5E7EB]"
                           />
                         ) : (
                           <span
@@ -2055,15 +2067,15 @@ export function ProductDetailModal({
           {/* Top Fullscreen Toolbar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`absolute top-0 right-0 left-0 z-20 flex items-center justify-between px-4 py-3 text-white transition-opacity duration-200 sm:px-6 ${
+            className={`absolute top-3 right-3 left-3 z-20 flex items-center justify-between gap-3 rounded-[4px] bg-black/55 px-3.5 py-2.5 text-white backdrop-blur-md transition-opacity duration-200 sm:top-4 sm:right-6 sm:left-6 sm:px-4 ${
               backdropVisible ? 'opacity-100' : 'opacity-0'
             }`}
           >
-            <div className="min-w-0 pr-4">
+            <div className="min-w-0 flex-1 pr-2">
               <p className="truncate text-xs font-bold text-white/95 sm:text-sm">
                 {language === 'en' ? product.name : product.nameAm}
               </p>
-              <p className="text-[11px] text-white/65 tabular-nums">
+              <p className="truncate text-[11px] text-white/75 tabular-nums">
                 {selectedImageIndex + 1} / {product.images.length} ·{' '}
                 {fsZoom > 1
                   ? language === 'en'
@@ -2177,7 +2189,7 @@ export function ProductDetailModal({
                   );
                 }}
                 aria-label="Previous photo"
-                className={`absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[2px] border border-white/25 bg-black/60 text-white transition hover:border-white hover:bg-black/85 sm:left-6 ${
+                className={`absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[2px] border border-white/30 bg-black/70 text-white shadow-lg transition hover:border-white hover:bg-black/90 sm:left-6 ${
                   backdropVisible ? 'opacity-100' : 'opacity-0'
                 }`}
               >
@@ -2194,7 +2206,7 @@ export function ProductDetailModal({
                   );
                 }}
                 aria-label="Next photo"
-                className={`absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[2px] border border-white/25 bg-black/60 text-white transition hover:border-white hover:bg-black/85 sm:right-6 ${
+                className={`absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[2px] border border-white/30 bg-black/70 text-white shadow-lg transition hover:border-white hover:bg-black/90 sm:right-6 ${
                   backdropVisible ? 'opacity-100' : 'opacity-0'
                 }`}
               >

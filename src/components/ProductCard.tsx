@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Heart, Plus, Scale, Store } from 'lucide-react';
-import { colorSwatchHex, getProductThumbnail, Language, Product } from '../data/belikaCatalog';
+import {
+  colorSwatchHex,
+  getProductBannerImageIndex,
+  getProductCardImageIndex,
+  getProductThumbnail,
+  isCompositeImageLabel,
+  Language,
+  Product,
+  resolveImageIndexForColor,
+} from '../data/belikaCatalog';
+import { SmartProductImage } from './SmartProductImage';
 
 interface ProductCardProps {
   product: Product;
@@ -41,18 +51,38 @@ export function ProductCard({
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
       : null;
 
+  const defaultCardImgIdx = useMemo(() => getProductCardImageIndex(product), [product]);
+  const bannerImgIdx = useMemo(() => getProductBannerImageIndex(product), [product]);
+
   const selectedColorImageIdx = useMemo(() => {
-    if (!selectedColor || !product.imageLabels || product.imageLabels.length === 0) return 0;
-    const matchIdx = product.imageLabels.findIndex(
-      (lbl) => lbl.trim().toLowerCase() === selectedColor.trim().toLowerCase(),
+    if (!selectedColor) return defaultCardImgIdx;
+    const resolved = resolveImageIndexForColor(product, selectedColor);
+    if (resolved >= 0 && resolved < (product.images?.length ?? 0)) return resolved;
+    return defaultCardImgIdx;
+  }, [selectedColor, product, defaultCardImgIdx]);
+
+  const altImgIdx = useMemo(() => {
+    const images = product.images ?? [];
+    if (images.length <= 1) return -1;
+    const labels = product.imageLabels ?? [];
+    const hasBannerCover =
+      product.bannerImageIndex === bannerImgIdx || isCompositeImageLabel(labels[bannerImgIdx]);
+    // Prefer a second single-color photo on hover rather than flashing the wide group cover
+    const cleanAlt = images.findIndex(
+      (_, i) =>
+        i !== defaultCardImgIdx &&
+        !(hasBannerCover && i === bannerImgIdx) &&
+        !isCompositeImageLabel(labels[i]),
     );
-    return matchIdx >= 0 ? matchIdx : 0;
-  }, [selectedColor, product.imageLabels]);
+    if (cleanAlt >= 0) return cleanAlt;
+    const anyAlt = images.findIndex((_, i) => i !== defaultCardImgIdx);
+    return anyAlt;
+  }, [product.images, product.imageLabels, product.bannerImageIndex, defaultCardImgIdx, bannerImgIdx]);
 
   const primarySrc = !imgFailed ? getProductThumbnail(product, selectedColorImageIdx) : undefined;
   const altSrc =
-    !imgFailed && !altImgFailed && !selectedColor && (product.images?.length ?? 0) > 1
-      ? getProductThumbnail(product, 1)
+    !imgFailed && !altImgFailed && !selectedColor && altImgIdx >= 0
+      ? getProductThumbnail(product, altImgIdx)
       : undefined;
 
   const totalStock = useMemo(
@@ -60,19 +90,22 @@ export function ProductCard({
     [product.variants],
   );
 
-  // Extract genuine color swatches (preserving actual product swatch hexes)
+  // Extract genuine color swatches (excluding composite/all-in-one banner labels)
   const swatches = useMemo(() => {
     if (product.colorSwatches && product.colorSwatches.length > 0) {
-      return product.colorSwatches.slice(0, 4).map((sw) => ({
-        name: sw.name,
-        hex: sw.hex || colorSwatchHex(sw.name),
-      }));
+      return product.colorSwatches
+        .filter((sw) => !isCompositeImageLabel(sw.name))
+        .slice(0, 4)
+        .map((sw) => ({
+          name: sw.name,
+          hex: sw.hex || colorSwatchHex(sw.name),
+        }));
     }
     const seen = new Set<string>();
     const list: Array<{ name: string; hex: string }> = [];
     for (const v of product.variants ?? []) {
       const key = v.color.trim().toLowerCase();
-      if (!key || seen.has(key)) continue;
+      if (!key || seen.has(key) || isCompositeImageLabel(v.color)) continue;
       seen.add(key);
       list.push({ name: v.color, hex: colorSwatchHex(v.color) });
       if (list.length >= 4) break;
@@ -82,10 +115,13 @@ export function ProductCard({
 
   const totalSwatchCount = useMemo(() => {
     if (product.colorSwatches && product.colorSwatches.length > 0) {
-      return product.colorSwatches.length;
+      return product.colorSwatches.filter((sw) => !isCompositeImageLabel(sw.name)).length;
     }
-    return new Set((product.variants ?? []).map((v) => v.color.trim().toLowerCase()).filter(Boolean))
-      .size;
+    return new Set(
+      (product.variants ?? [])
+        .map((v) => v.color.trim().toLowerCase())
+        .filter((c) => Boolean(c) && !isCompositeImageLabel(c)),
+    ).size;
   }, [product.colorSwatches, product.variants]);
 
   // Distinct in-stock sizes for quick-select hover bar
@@ -164,7 +200,7 @@ export function ProductCard({
         >
           {primarySrc ? (
             <>
-              <img
+              <SmartProductImage
                 src={primarySrc}
                 alt={displayName}
                 width={400}
@@ -173,12 +209,13 @@ export function ProductCard({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className={`h-full w-full object-cover object-top transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] ${
+                containClassName="object-contain object-center p-1 bg-[#F6F3EE]"
+                className={`h-full w-full transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] ${
                   altSrc ? 'group-hover:opacity-0' : ''
                 } ${totalStock <= 0 ? 'opacity-65 grayscale-[20%]' : ''}`}
               />
               {altSrc && (
-                <img
+                <SmartProductImage
                   src={altSrc}
                   alt={`${displayName} alternate view`}
                   width={400}
@@ -187,7 +224,8 @@ export function ProductCard({
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setAltImgFailed(true)}
-                  className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] group-hover:opacity-100"
+                  containClassName="object-contain object-center p-1 bg-[#F6F3EE]"
+                  className="absolute inset-0 h-full w-full opacity-0 transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.04] group-hover:opacity-100"
                 />
               )}
             </>
@@ -299,8 +337,8 @@ export function ProductCard({
       <div className="flex flex-1 flex-col justify-between p-3 sm:p-3.5">
         <div>
           {/* Quiet Metadata Kicker */}
-          <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
-            <span className="truncate font-medium tracking-[0.04em]">{kickerText}</span>
+          <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A]">
+            <span className="truncate font-semibold tracking-[0.06em] uppercase">{kickerText}</span>
             {product.rating && product.rating > 0 && (
               <span className="shrink-0 font-medium text-[#52525B] tabular-nums">
                 <span className="text-accent" aria-hidden="true">★</span>{' '}
