@@ -139,7 +139,7 @@ export const BELIKA_AUDIT_REPORT: BelikaAuditReportData = {
       score: 77,
       status: 'Conditional',
       evidence:
-        'Risk-adjusted repository-only readiness judgment. Latest GitHub Actions push run 50514428133 is FAILED; the returned job has no assigned runner and no steps, so the underlying cause is undetermined. Production secrets, live database, payment settlement, and Android hardware were not accessible or verified in this pass.',
+        'Arithmetic mean of the 13 revised domain scores (998 / 13 = 76.77), rounded to 77. Latest GitHub Actions push run 50514428133 is FAILED; the returned job has no assigned runner and no steps, so the underlying cause is undetermined. Production secrets, live database, payment settlement, and Android hardware were not accessible or verified in this pass.',
     },
     {
       id: 'customer-xp',
