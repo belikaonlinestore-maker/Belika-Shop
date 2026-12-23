@@ -554,8 +554,12 @@ export function InventoryUploadModule({
     );
   };
 
-  const resolveCategoryForDept = (dept: BranchDepartment, rawCategory?: string): string => {
-    const deptCats = categories.filter((c) => c.department === dept);
+  const resolveCategoryForDept = (
+    dept: BranchDepartment,
+    rawCategory?: string,
+    sourceCats: StoreCategory[] = categories,
+  ): string => {
+    const deptCats = sourceCats.filter((c) => c.department === dept);
     const cleaned = (rawCategory || '').trim();
     if (cleaned) {
       const exactCat = deptCats.find((c) => matchesCategoryFilter(c.name, cleaned));
@@ -574,6 +578,14 @@ export function InventoryUploadModule({
     analysis: AiGarmentAnalysis,
     targetImages: string[] = newImages,
   ) => {
+    const effectiveCategories =
+      Array.isArray(analysis.categories) && analysis.categories.length > 0
+        ? analysis.categories
+        : categories;
+    if (Array.isArray(analysis.categories) && analysis.categories.length > 0) {
+      onStaffSetCategories(analysis.categories);
+    }
+
     setAiResult(analysis);
     if (analysis.name) setNewName(analysis.name);
     if (analysis.nameAm) setNewNameAm(analysis.nameAm);
@@ -585,11 +597,11 @@ export function InventoryUploadModule({
     setNewDepartment(targetDept);
     const selectedCategory =
       targetDept && newCategory.trim()
-        ? resolveCategoryForDept(targetDept, newCategory)
+        ? resolveCategoryForDept(targetDept, newCategory, effectiveCategories)
         : '';
     const aiCategory =
       targetDept && analysis.category?.trim()
-        ? resolveCategoryForDept(targetDept, analysis.category)
+        ? resolveCategoryForDept(targetDept, analysis.category, effectiveCategories)
         : '';
     const resolvedCategory = selectedCategory || aiCategory;
     setNewCategory(resolvedCategory);
@@ -655,6 +667,7 @@ export function InventoryUploadModule({
     sourceImages: string[],
     sourceThumbs: string[],
     batchSuffix: number,
+    sourceCats: StoreCategory[] = categories,
   ): Promise<Product> => {
     const rawGroupImgs = group.photoIndices.map((idx) => sourceImages[idx]).filter(Boolean);
     const groupImgs = group.box2d ? await Promise.all(rawGroupImgs.map((img) => cropDataUrlByBox2d(img, group.box2d))) : rawGroupImgs;
@@ -671,7 +684,9 @@ export function InventoryUploadModule({
       throw new Error('AI could not confidently identify the department. Select Men, Women, or Kids and retry.');
     }
     const dept: BranchDepartment = deptCandidate;
-    const matchedCategory = group.category?.trim() ? resolveCategoryForDept(dept, group.category) : '';
+    const matchedCategory = group.category?.trim()
+      ? resolveCategoryForDept(dept, group.category, sourceCats)
+      : '';
     // AI-created drafts must not invent available sizes or colour variants.
     // Staff confirms these facts in the draft before publication.
     const effectiveSizes: string[] = (Array.isArray(selectedSizes) ? selectedSizes.join(",") : String(selectedSizes || "")).split(/[,/]+/).map((s) => s.trim()).filter(Boolean).slice(0, 12);
@@ -802,7 +817,7 @@ export function InventoryUploadModule({
       },
       1,
       headers,
-      65000,
+      75000,
     );
 
     if (res.ok && res.data && res.data.name) {
@@ -876,11 +891,19 @@ export function InventoryUploadModule({
             : `AI ${validGroups.length} የተለያዩ ምርቶችን ለይቷል። በ1 ምርት ያቆዩ ወይም ወደ ረቂቆች ይከፋፍሉ።`,
         );
       } else {
+        const createdCount = Array.isArray(result.createdCategories) ? result.createdCategories.length : 0;
+        const matchCount = Array.isArray(result.onlineMatches) ? result.onlineMatches.length : 0;
+        const extrasEn: string[] = [];
+        if (createdCount > 0) extrasEn.push(`${createdCount} new category saved`);
+        if (matchCount > 0) extrasEn.push(`${matchCount} online match${matchCount > 1 ? 'es' : ''}`);
+        const extrasAm: string[] = [];
+        if (createdCount > 0) extrasAm.push(`${createdCount} አዲስ ምድብ ተቀምጧል`);
+        if (matchCount > 0) extrasAm.push(`${matchCount} የመስመር ላይ ተመሳሳይ ተገኝቷል`);
         onToast(
           "info",
           isEn
-            ? `AI identified "${result.name}" (${result.colors?.length || snapshotImages.length} color(s)).`
-            : `AI "${result.nameAm || result.name}" ለይቷል።`,
+            ? `AI identified "${result.name}" (${result.colors?.length || snapshotImages.length} color(s))${extrasEn.length ? ` · ${extrasEn.join(' · ')}` : ''}.`
+            : `AI "${result.nameAm || result.name}" ለይቷል${extrasAm.length ? ` · ${extrasAm.join(' · ')}` : ''}።`,
         );
       }
     } catch (err) {
@@ -911,8 +934,12 @@ export function InventoryUploadModule({
       const firstThumbs = firstGroup.box2d ? await Promise.all(firstImgs.map((img) => dataUrlToThumbnail(img))) : firstGroup.photoIndices.map((idx, pos) => snapshotThumbs[idx] || firstImgs[pos]);
 
       const createdDrafts: Product[] = [];
+      const splitCats =
+        Array.isArray(result.categories) && result.categories.length > 0
+          ? result.categories
+          : categories;
       for (let gIdx = 0; gIdx < otherGroups.length; gIdx += 1) {
-        const draft = await buildDraftProductFromGroup(otherGroups[gIdx], snapshotImages, snapshotThumbs, gIdx + 1);
+        const draft = await buildDraftProductFromGroup(otherGroups[gIdx], snapshotImages, snapshotThumbs, gIdx + 1, splitCats);
         if ((draft.images?.length ?? 0) > 0) createdDrafts.push(draft);
       }
       if (createdDrafts.length > 0 && !isOffline) {

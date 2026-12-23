@@ -3638,7 +3638,7 @@ describe('Belika Store API security, checkout, payment verification, and stock l
     expect(prod1.status).toBe(200);
     const prodEtag1 = String(prod1.headers.etag ?? '');
     expect(prodEtag1).toMatch(/^W\/"belika-prod-/);
-    expect(String(prod1.headers['cache-control'])).toContain('max-age=30');
+    expect(String(prod1.headers['cache-control'])).toContain('max-age=0, must-revalidate');
 
     const prod304 = await request(ctx.app)
       .get('/api/products')

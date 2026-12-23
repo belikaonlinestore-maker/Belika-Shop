@@ -1467,6 +1467,23 @@ export type AiSourceInfo = {
   switchedFrom?: string[];
 };
 
+export type AiOnlineMatch = {
+  title: string;
+  uri: string;
+  source?: 'SHEIN' | 'Shopify' | 'Web';
+  brand?: string;
+  priceText?: string;
+  snippet?: string;
+};
+
+export type AiCreatedCategory = {
+  name: string;
+  nameAm: string;
+  department: Exclude<Department, 'All'>;
+  subcategory?: string;
+  isNewCategory: boolean;
+};
+
 export type AiProductGroup = {
   photoIndices: number[];
   box2d?: [number, number, number, number];
@@ -1475,7 +1492,9 @@ export type AiProductGroup = {
   brand: string;
   department: Exclude<Department, 'All'>;
   category: string;
+  categoryAm?: string;
   subcategory: string;
+  subcategoryAm?: string;
   colors: Array<{ name: string; nameAm: string; hex: string }>;
   perImageColors: string[];
   allInOnePhotoIndex?: number;
@@ -1497,7 +1516,9 @@ export type AiGarmentAnalysis = {
   brand: string;
   department: Exclude<Department, 'All'>;
   category: string;
+  categoryAm?: string;
   subcategory: string;
+  subcategoryAm?: string;
   colors: Array<{ name: string; nameAm: string; hex: string }>;
   perImageColors?: string[];
   allInOnePhotoIndex?: number;
@@ -1514,7 +1535,12 @@ export type AiGarmentAnalysis = {
   descriptionAm?: string;
   productGroups?: AiProductGroup[];
   aiSource?: AiSourceInfo;
-  onlineMatches?: Array<{ title: string; uri: string }>;
+  onlineMatches?: AiOnlineMatch[];
+  webComparisonSummary?: string;
+  webComparisonSummaryAm?: string;
+  webDetectedBrand?: string;
+  createdCategories?: AiCreatedCategory[];
+  categories?: StoreCategory[];
 };
 
 export type AiVisualSearchResult = {

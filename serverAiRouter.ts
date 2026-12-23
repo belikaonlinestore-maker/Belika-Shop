@@ -300,7 +300,9 @@ export const GARMENT_RESPONSE_SCHEMA = {
     brand: { type: Type.STRING },
     department: { type: Type.STRING },
     category: { type: Type.STRING },
+    categoryAm: { type: Type.STRING },
     subcategory: { type: Type.STRING },
+    subcategoryAm: { type: Type.STRING },
     colors: {
       type: Type.ARRAY,
       items: {
@@ -348,7 +350,9 @@ export const GARMENT_RESPONSE_SCHEMA = {
           brand: { type: Type.STRING },
           department: { type: Type.STRING },
           category: { type: Type.STRING },
+          categoryAm: { type: Type.STRING },
           subcategory: { type: Type.STRING },
+          subcategoryAm: { type: Type.STRING },
           colors: {
             type: Type.ARRAY,
             items: {
@@ -381,6 +385,7 @@ export const GARMENT_RESPONSE_SCHEMA = {
           },
           customizable: { type: Type.BOOLEAN },
           description: { type: Type.STRING },
+          descriptionAm: { type: Type.STRING },
         },
         required: [
           'photoNumbers',
@@ -792,6 +797,255 @@ export async function parseTelegramChannelPostWithGemini(options: {
   }
   if (lastTelegramError) {
     return null;
+  }
+  return null;
+}
+
+export type MarketplaceComparisonMatch = {
+  title: string;
+  uri: string;
+  source: 'SHEIN' | 'Shopify' | 'Web';
+  brand?: string;
+  priceText?: string;
+  snippet?: string;
+};
+
+export type MarketplaceComparisonResult = {
+  detectedBrand?: string;
+  materialHint?: string;
+  sizeGuidanceHint?: string;
+  sizeGuidanceHintAm?: string;
+  styleTags: string[];
+  comparisonSummary: string;
+  comparisonSummaryAm: string;
+  onlineMatches: MarketplaceComparisonMatch[];
+};
+
+function sanitizeExternalHttpUrl(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function classifyMarketplaceSource(uri: string, hint?: string): 'SHEIN' | 'Shopify' | 'Web' {
+  const lowerHint = String(hint ?? '').toLowerCase();
+  try {
+    const parsed = new URL(uri);
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname.toLowerCase();
+    if (host.includes('shein.') || lowerHint.includes('shein')) return 'SHEIN';
+    if (
+      host.includes('myshopify.com') ||
+      host.includes('shopify.') ||
+      lowerHint.includes('shopify') ||
+      /\/products\/[a-z0-9-]+/i.test(pathname)
+    ) {
+      return 'Shopify';
+    }
+  } catch {
+    // ignore
+  }
+  return 'Web';
+}
+
+export async function runGeminiMarketplaceComparison(options: {
+  name: string;
+  brand?: string;
+  department?: string;
+  category?: string;
+  subcategory?: string;
+  colors?: string[];
+  pattern?: string;
+  fabric?: string;
+  description?: string;
+  note?: string;
+  timeoutMs?: number;
+}): Promise<MarketplaceComparisonResult | null> {
+  if (process.env.VITEST || process.env.NODE_ENV === 'test') {
+    return null;
+  }
+  const keys = getGeminiKeys();
+  if (keys.length === 0) return null;
+
+  const queryBits = [
+    options.brand,
+    options.name,
+    options.department && options.department !== 'All' ? options.department : '',
+    options.category,
+    options.subcategory,
+    options.colors?.slice(0, 2).join(' '),
+    options.pattern,
+  ]
+    .map((x) => String(x ?? '').trim())
+    .filter(Boolean);
+
+  if (queryBits.length === 0) return null;
+
+  const searchModel = (process.env.GEMINI_SEARCH_MODEL || 'gemini-helium').trim();
+  const timeoutMs =
+    typeof options.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : 18_000;
+
+  const prompt = [
+    'Use Google Search to find the SAME or closest matching fashion product on SHEIN (shein.com) and Shopify storefronts (e.g., myshopify.com or boutique product pages with /products/) to compare product details and identify the likely brand.',
+    `Product clues: ${queryBits.join(' | ')}`,
+    options.fabric ? `Visible material clue: ${options.fabric}` : '',
+    options.description ? `Visual description: ${options.description.slice(0, 260)}` : '',
+    options.note ? `Merchant note: ${options.note.slice(0, 200)}` : '',
+    'Search specifically with queries combining the item details with SHEIN and Shopify/boutique stores.',
+    'Return ONLY a JSON object with these keys (never invent URLs, brands, or prices — leave fields empty if not supported by search results):',
+    '{',
+    '  "detectedBrand": "verified brand name from matching listing, or empty string",',
+    '  "materialHint": "concise material/fabric from matching listing if clearly consistent, or empty string",',
+    '  "sizeGuidanceHint": "short English fit/size note from comparison if found, or empty string",',
+    '  "sizeGuidanceHintAm": "short natural Amharic fit/size note if sizeGuidanceHint is non-empty, or empty string",',
+    '  "styleTags": ["up to 5 concise style keywords"],',
+    '  "comparisonSummary": "1-2 concise English sentences comparing SHEIN/Shopify matches (brand, style details, and reference online price range if found). Clearly state if only similar items were found.",',
+    '  "comparisonSummaryAm": "1-2 concise natural Amharic sentences summarizing the same SHEIN/Shopify comparison.",',
+    '  "matchNotes": [{ "title": "short listing title", "source": "SHEIN or Shopify or Web", "brand": "brand if shown", "priceText": "reference price with currency e.g. $24.99 if shown", "snippet": "1 short key detail" }]',
+    '}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  for (const apiKey of keys) {
+    try {
+      const ai = createGeminiClient(apiKey);
+      const interaction = await withAbortableTimeout(
+        (abortSignal) =>
+          ai.interactions.create(
+            {
+              model: searchModel,
+              input: prompt,
+              tools: [{ type: 'google_search' }],
+              store: false,
+            },
+            { signal: abortSignal },
+          ),
+        timeoutMs,
+        'Gemini SHEIN/Shopify search',
+      );
+
+      // Extract ONLY grounded citation URLs from model_output annotations.
+      const citationsByUrl = new Map<string, { uri: string; title: string }>();
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text') {
+              for (const ann of block.annotations ?? []) {
+                if (ann.type === 'url_citation' && ann.url) {
+                  const safeUrl = sanitizeExternalHttpUrl(ann.url);
+                  if (!safeUrl || citationsByUrl.has(safeUrl)) continue;
+                  citationsByUrl.set(safeUrl, {
+                    uri: safeUrl,
+                    title: String(ann.title ?? '').trim().slice(0, 140) || safeUrl,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      let parsed: Record<string, unknown> = {};
+      const outputText = String(interaction.output_text ?? '').trim();
+      if (outputText) {
+        try {
+          parsed = extractJsonObject(outputText);
+        } catch {
+          parsed = { comparisonSummary: outputText.slice(0, 320) };
+        }
+      }
+
+      const rawNotes = Array.isArray(parsed.matchNotes) ? parsed.matchNotes : [];
+      const parsedNotes = rawNotes
+        .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+        .map((n) => ({
+          title: String(n.title ?? '').trim().slice(0, 140),
+          source: String(n.source ?? '').trim(),
+          brand: String(n.brand ?? '').trim().slice(0, 80),
+          priceText: String(n.priceText ?? '').trim().slice(0, 40),
+          snippet: String(n.snippet ?? '').trim().slice(0, 180),
+        }));
+
+      const rawMatches: MarketplaceComparisonMatch[] = Array.from(citationsByUrl.values()).map(
+        (cit) => {
+          const source = classifyMarketplaceSource(cit.uri, cit.title);
+          const citTitleLower = cit.title.toLowerCase();
+          const matchedNote = parsedNotes.find((note) => {
+            if (!note.title) return false;
+            const nLower = note.title.toLowerCase();
+            if (citTitleLower.includes(nLower) || nLower.includes(citTitleLower)) return true;
+            const noteSource = note.source.toLowerCase();
+            if (source === 'SHEIN' && noteSource.includes('shein')) return true;
+            if (source === 'Shopify' && noteSource.includes('shopify')) return true;
+            return false;
+          });
+          const refinedSource =
+            source !== 'Web'
+              ? source
+              : matchedNote?.source.toLowerCase().includes('shein')
+                ? 'SHEIN'
+                : matchedNote?.source.toLowerCase().includes('shopify')
+                  ? 'Shopify'
+                  : 'Web';
+          return {
+            title: cit.title,
+            uri: cit.uri,
+            source: refinedSource,
+            ...(matchedNote?.brand ? { brand: matchedNote.brand } : {}),
+            ...(matchedNote?.priceText ? { priceText: matchedNote.priceText } : {}),
+            ...(matchedNote?.snippet ? { snippet: matchedNote.snippet } : {}),
+          };
+        },
+      );
+
+      // Prioritize SHEIN and Shopify grounded matches first.
+      const rank = (s: MarketplaceComparisonMatch['source']) =>
+        s === 'SHEIN' ? 0 : s === 'Shopify' ? 1 : 2;
+      rawMatches.sort((a, b) => rank(a.source) - rank(b.source));
+
+      const comparisonSummary = String(parsed.comparisonSummary ?? '').trim().slice(0, 420);
+      const comparisonSummaryAm = String(parsed.comparisonSummaryAm ?? '').trim().slice(0, 420);
+      const detectedBrand = String(parsed.detectedBrand ?? '').trim().slice(0, 80);
+      const materialHint = String(parsed.materialHint ?? '').trim().slice(0, 120);
+      const sizeGuidanceHint = String(parsed.sizeGuidanceHint ?? '').trim().slice(0, 220);
+      const sizeGuidanceHintAm = String(parsed.sizeGuidanceHintAm ?? '').trim().slice(0, 220);
+      const styleTags = Array.isArray(parsed.styleTags)
+        ? parsed.styleTags
+            .map((t) => String(t ?? '').trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 6)
+        : [];
+
+      if (
+        rawMatches.length === 0 &&
+        !comparisonSummary &&
+        !detectedBrand &&
+        !materialHint
+      ) {
+        return null;
+      }
+
+      return {
+        ...(detectedBrand ? { detectedBrand } : {}),
+        ...(materialHint ? { materialHint } : {}),
+        ...(sizeGuidanceHint ? { sizeGuidanceHint } : {}),
+        ...(sizeGuidanceHintAm ? { sizeGuidanceHintAm } : {}),
+        styleTags,
+        comparisonSummary,
+        comparisonSummaryAm,
+        onlineMatches: rawMatches.slice(0, 6),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.info(`[ai] Marketplace comparison skipped (${searchModel}): ${msg}`);
+    }
   }
   return null;
 }

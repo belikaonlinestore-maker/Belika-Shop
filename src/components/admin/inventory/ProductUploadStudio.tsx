@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Crop,
+  ExternalLink,
   Layers,
   RefreshCw,
   RotateCw,
@@ -683,6 +684,98 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                     </div>
                   )}
                 </div>
+
+                {Array.isArray(aiResult.createdCategories) && aiResult.createdCategories.length > 0 && (
+                  <div className="space-y-1 border-t border-border pt-2">
+                    <p className="font-semibold text-[#1F7A4D]">
+                      {isEn
+                        ? `Smart category saved (${aiResult.createdCategories.length})`
+                        : `አዲስ ምድብ ተቀምጧል (${aiResult.createdCategories.length})`}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {aiResult.createdCategories.map((cat, cIdx) => (
+                        <span
+                          key={`ai-saved-cat-${cIdx}`}
+                          className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#1F7A4D]/25 bg-[#1F7A4D]/8 px-2 py-0.5 text-[11px] font-medium text-[#1F7A4D]"
+                        >
+                          <CheckCircle2 className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {isEn ? cat.name : cat.nameAm || cat.name}
+                            {cat.subcategory ? ` › ${cat.subcategory}` : ""}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {((aiResult.webComparisonSummary || aiResult.webComparisonSummaryAm) ||
+                  (Array.isArray(aiResult.onlineMatches) && aiResult.onlineMatches.length > 0)) && (
+                  <div className="min-w-0 space-y-1.5 border-t border-border pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-semibold text-charcoal">
+                        {isEn ? "SHEIN / Shopify Comparison" : "SHEIN / Shopify ንጽጽር"}
+                      </span>
+                      {aiResult.webDetectedBrand && (
+                        <span className="max-w-full truncate rounded-md border border-border bg-white px-1.5 py-0.5 text-[10px] font-semibold text-charcoal">
+                          {isEn ? `Brand: ${aiResult.webDetectedBrand}` : `ብራንድ: ${aiResult.webDetectedBrand}`}
+                        </span>
+                      )}
+                    </div>
+                    {(isEn
+                      ? aiResult.webComparisonSummary || aiResult.webComparisonSummaryAm
+                      : aiResult.webComparisonSummaryAm || aiResult.webComparisonSummary) && (
+                      <p className="break-words text-[11px] leading-relaxed text-[#52525B]">
+                        {isEn
+                          ? aiResult.webComparisonSummary || aiResult.webComparisonSummaryAm
+                          : aiResult.webComparisonSummaryAm || aiResult.webComparisonSummary}
+                      </p>
+                    )}
+                    {Array.isArray(aiResult.onlineMatches) && aiResult.onlineMatches.length > 0 && (
+                      <div className="space-y-1">
+                        {aiResult.onlineMatches
+                          .filter((m) => /^https?:\/\//i.test(String(m?.uri || "")))
+                          .slice(0, 6)
+                          .map((match, mIdx) => (
+                            <a
+                              key={`ai-match-${mIdx}`}
+                              href={match.uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-left transition-colors hover:border-accent-strong"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <span
+                                    className={
+                                      match.source === "SHEIN"
+                                        ? "shrink-0 rounded bg-[#24242C] px-1.5 py-0.5 text-[10px] font-bold text-white"
+                                        : match.source === "Shopify"
+                                          ? "shrink-0 rounded bg-[#1F7A4D] px-1.5 py-0.5 text-[10px] font-bold text-white"
+                                          : "shrink-0 rounded bg-[#ECE8E2] px-1.5 py-0.5 text-[10px] font-bold text-[#24242C]"
+                                    }
+                                  >
+                                    {match.source || "Web"}
+                                  </span>
+                                  <span className="min-w-0 truncate text-[11px] font-semibold text-charcoal">
+                                    {match.title}
+                                  </span>
+                                </div>
+                                {(match.brand || match.priceText || match.snippet) && (
+                                  <p className="break-words text-[10px] text-[#71717A]">
+                                    {[match.brand, match.priceText, match.snippet]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                              <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D9741F]" />
+                            </a>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {autoSplitSummary && (
                   <div className="space-y-1.5 border-t border-border pt-2">

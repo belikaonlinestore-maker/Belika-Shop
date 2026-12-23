@@ -791,12 +791,17 @@ export async function createApp(options: CreateAppOptions = {}) {
   let fullBackupDebounceTimer: NodeJS.Timeout | null = null;
   const queueEncryptedFullDatabaseBackup = async (reason: string) => {
     if (!supabaseBackupUrl || !supabaseBackupKey) return;
-    if (reason !== 'server-startup' && !reason.startsWith('scheduled-') && reason !== 'coalesced-data-change') {
+    const isImmediateBackupReason =
+      reason === 'server-startup' ||
+      reason.startsWith('scheduled-') ||
+      reason === 'coalesced-data-change' ||
+      reason === 'debounced-data-change';
+    if (!isImmediateBackupReason) {
       if (fullBackupDebounceTimer) clearTimeout(fullBackupDebounceTimer);
       fullBackupDebounceTimer = setTimeout(() => {
         fullBackupDebounceTimer = null;
         void queueEncryptedFullDatabaseBackup('debounced-data-change');
-      }, 10 * 60 * 1000);
+      }, 2 * 60 * 1000);
       fullBackupDebounceTimer.unref?.();
       return;
     }
@@ -847,13 +852,103 @@ export async function createApp(options: CreateAppOptions = {}) {
   let storeSyncInFlight = false;
   let storeSyncPending = false;
 
-  const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
-    latestCatalogBackupItems = items;
-    void queueEncryptedFullDatabaseBackup('catalog-change');
+  const CATALOG_CLOUD_CHECK_TTL_MS = 5_000;
+  let lastSyncedCloudCatalogMs = 0;
+  let lastKnownCloudCatalogHash = '';
+  let lastCloudCatalogCheckMs = 0;
+  let catalogRefreshInFlight: Promise<boolean> | null = null;
+
+  const computeCatalogHash = (items: Array<Record<string, unknown>>): string =>
+    crypto.createHash('sha1').update(JSON.stringify(items)).digest('hex');
+
+  const isValidCloudCatalogArray = (
+    items: unknown,
+  ): items is Array<Record<string, unknown>> =>
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (p) =>
+        Boolean(p) &&
+        typeof p === 'object' &&
+        typeof (p as Record<string, unknown>).id === 'string' &&
+        String((p as Record<string, unknown>).id).trim().length > 0,
+    );
+
+  const hasNonSampleProduct = (items: Array<Record<string, unknown>>): boolean =>
+    items.some((p) => !Boolean(p?.isSample) && !isMockupProduct(String(p?.id ?? '')));
+
+  type CatalogCloudSyncResult = { ok: true; synced: boolean } | { ok: false; error: string };
+
+  const uploadCatalogToCloudStrict = async (
+    items: Array<Record<string, unknown>>,
+  ): Promise<CatalogCloudSyncResult> => {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
     const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
-    if (!baseUrl || !secretKey || !bucket) return;
+    if (!baseUrl || !secretKey || !bucket) {
+      return { ok: true, synced: false };
+    }
+    const serialized = JSON.stringify(items);
+    const hash = crypto.createHash('sha1').update(serialized).digest('hex');
+    const updatedAtMs = Date.now();
+    const updatedAt = new Date(updatedAtMs).toISOString();
+    try {
+      const catalogResp = await fetch(
+        `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json`,
+        {
+          method: 'POST',
+          signal: AbortSignal.timeout(12_000),
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            apikey: secretKey,
+            'Content-Type': 'application/json',
+            'x-upsert': 'true',
+          },
+          body: serialized,
+        },
+      );
+      if (!catalogResp.ok) {
+        const errBody = await catalogResp.text().catch(() => '');
+        throw new Error(
+          `Catalog backup upload failed with HTTP ${catalogResp.status}.${errBody ? ` ${errBody.slice(0, 140)}` : ''}`,
+        );
+      }
+
+      const metaResp = await fetch(
+        `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog-meta.json`,
+        {
+          method: 'POST',
+          signal: AbortSignal.timeout(8_000),
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            apikey: secretKey,
+            'Content-Type': 'application/json',
+            'x-upsert': 'true',
+          },
+          body: JSON.stringify({
+            updatedAt,
+            updatedAtMs,
+            hash,
+            count: items.length,
+          }),
+        },
+      );
+      if (!metaResp.ok) {
+        console.warn('[cloud-backup] catalog-meta.json upload failed:', metaResp.status);
+      }
+
+      lastKnownCloudCatalogHash = hash;
+      lastSyncedCloudCatalogMs = updatedAtMs;
+      lastCloudCatalogCheckMs = updatedAtMs;
+      return { ok: true, synced: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const syncCatalogBackupToCloud = async (items: Array<Record<string, unknown>>) => {
+    latestCatalogBackupItems = items;
+    void queueEncryptedFullDatabaseBackup('catalog-change');
     if (catalogSyncInFlight) {
       catalogSyncPending = true;
       return;
@@ -861,22 +956,10 @@ export async function createApp(options: CreateAppOptions = {}) {
     catalogSyncInFlight = true;
     try {
       const payloadItems = latestCatalogBackupItems ?? items;
-      const catalogResp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json`, {
-        method: 'POST',
-        signal: AbortSignal.timeout(10_000),
-        headers: {
-          Authorization: `Bearer ${secretKey}`,
-          apikey: secretKey,
-          'Content-Type': 'application/json',
-          'x-upsert': 'true',
-        },
-        body: JSON.stringify(payloadItems),
-      });
-      if (!catalogResp.ok) {
-        throw new Error(`Catalog backup upload failed with HTTP ${catalogResp.status}.`);
+      const result = await uploadCatalogToCloudStrict(payloadItems);
+      if (!result.ok) {
+        console.warn('[cloud-backup] Catalog JSON backup failed:', result.error);
       }
-    } catch (err) {
-      console.warn('[cloud-backup] Catalog JSON backup failed:', err instanceof Error ? err.message : String(err));
     } finally {
       catalogSyncInFlight = false;
       if (catalogSyncPending) {
@@ -1034,68 +1117,185 @@ export async function createApp(options: CreateAppOptions = {}) {
   const origSaveProducts = db.saveProducts.bind(db);
   db.saveProducts = (items: Array<Record<string, unknown>>) => {
     origSaveProducts(items);
+    cachedCatalogRows = null;
     void syncCatalogBackupToCloud(items);
   };
 
-  // Restore catalog from Supabase backup on cold start BEFORE seeding defaults.
-  // Also recover from state/catalog.json when an older encrypted SQLite snapshot
-  // only contains sample/mockup products (never overwrites Supabase).
-  const existingLocalProducts = db.getProducts();
-  const hasRealLocalProducts =
-    Array.isArray(existingLocalProducts) &&
-    existingLocalProducts.some(
-      (p) => !Boolean(p?.isSample) && !isMockupProduct(String(p?.id ?? '')),
-    );
-  if (!Array.isArray(existingLocalProducts) || !hasRealLocalProducts) {
+  const fetchCloudCatalogMeta = async (
+    baseUrl: string,
+    secretKey: string,
+    bucket: string,
+    timeoutMs = 3_000,
+  ): Promise<{ updatedAtMs: number; hash: string } | null> => {
+    try {
+      const metaRes = await fetch(
+        `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog-meta.json?t=${Date.now()}`,
+        {
+          signal: AbortSignal.timeout(timeoutMs),
+          headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
+        },
+      );
+      if (!metaRes.ok) return null;
+      const raw = (await metaRes.json()) as { updatedAtMs?: unknown; hash?: unknown };
+      const updatedAtMs = Number(raw?.updatedAtMs ?? 0);
+      const hash = typeof raw?.hash === 'string' ? raw.hash.trim() : '';
+      return {
+        updatedAtMs: Number.isFinite(updatedAtMs) && updatedAtMs > 0 ? updatedAtMs : 0,
+        hash,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const restoreCatalogFromCloud = async (opts?: { force?: boolean }): Promise<boolean> => {
     const baseUrl = deriveSupabaseRestUrl();
     const secretKey = deriveSupabaseBackupKey(baseUrl);
     const bucket = (process.env.SUPABASE_BACKUP_BUCKET || 'belika-private').trim().toLowerCase();
     const publicBase = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-    const shouldApplyCloudCatalog = (items: unknown): items is Array<Record<string, unknown>> => {
-      if (!Array.isArray(items) || items.length === 0) return false;
-      if (!Array.isArray(existingLocalProducts)) return true;
-      return items.some(
-        (p) => !Boolean(p?.isSample) && !isMockupProduct(String(p?.id ?? '')),
-      );
+    const existingLocal = db.getProducts();
+    const localHasReal = Array.isArray(existingLocal) && hasNonSampleProduct(existingLocal);
+
+    let meta: { updatedAtMs: number; hash: string } | null = null;
+    if (baseUrl && secretKey && bucket) {
+      meta = await fetchCloudCatalogMeta(baseUrl, secretKey, bucket, opts?.force ? 4_000 : 3_000);
+      if (meta) {
+        if (meta.hash && meta.hash === lastKnownCloudCatalogHash) {
+          lastCloudCatalogCheckMs = Date.now();
+          return false;
+        }
+        if (
+          !opts?.force &&
+          meta.updatedAtMs > 0 &&
+          lastSyncedCloudCatalogMs > 0 &&
+          meta.updatedAtMs < lastSyncedCloudCatalogMs
+        ) {
+          lastCloudCatalogCheckMs = Date.now();
+          return false;
+        }
+      } else if (
+        !opts?.force &&
+        lastSyncedCloudCatalogMs > 0 &&
+        lastKnownCloudCatalogHash
+      ) {
+        lastCloudCatalogCheckMs = Date.now();
+        return false;
+      }
+    }
+
+    const shouldApply = (items: unknown): items is Array<Record<string, unknown>> => {
+      if (!isValidCloudCatalogArray(items)) return false;
+      // When companion metadata confirms a newer cloud write, always trust it (including clearing uploaded items)
+      if (meta && meta.updatedAtMs > lastSyncedCloudCatalogMs) return true;
+      // On cold start without metadata, never let a demo-only cloud catalog overwrite real local products
+      if (localHasReal && !hasNonSampleProduct(items)) return false;
+      return true;
     };
-    let restoredFromCloud = false;
+
+    const applyCloudItems = (items: Array<Record<string, unknown>>, label: string): boolean => {
+      const cloudHash = computeCatalogHash(items);
+      lastCloudCatalogCheckMs = Date.now();
+      if (cloudHash === lastKnownCloudCatalogHash) {
+        if (meta?.updatedAtMs && meta.updatedAtMs > lastSyncedCloudCatalogMs) {
+          lastSyncedCloudCatalogMs = meta.updatedAtMs;
+        }
+        return false;
+      }
+      origSaveProducts(items);
+      cachedCatalogRows = null;
+      lastKnownCloudCatalogHash = cloudHash;
+      if (meta?.updatedAtMs && meta.updatedAtMs > 0) {
+        lastSyncedCloudCatalogMs = meta.updatedAtMs;
+      }
+      console.log(`Synced ${items.length} products from ${label}`);
+      return true;
+    };
+
     if (baseUrl && secretKey && bucket) {
       try {
-        const r = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json?t=${Date.now()}`, {
-          signal: AbortSignal.timeout(5_000),
-          headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
-        });
+        const r = await fetch(
+          `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/state/catalog.json?t=${Date.now()}`,
+          {
+            signal: AbortSignal.timeout(5_000),
+            headers: { Authorization: `Bearer ${secretKey}`, apikey: secretKey },
+          },
+        );
         if (r.ok) {
           const cloudItems = await r.json();
-          if (shouldApplyCloudCatalog(cloudItems)) {
-            origSaveProducts(cloudItems);
-            cachedCatalogRows = null;
-            restoredFromCloud = true;
-            console.log(`Restored ${cloudItems.length} products from authenticated Supabase backup`);
+          if (shouldApply(cloudItems)) {
+            return applyCloudItems(cloudItems, 'authenticated Supabase catalog');
           }
+          lastCloudCatalogCheckMs = Date.now();
+          return false;
         }
       } catch (err) {
         console.warn('[cloud-backup] Authenticated Supabase catalog restore failed:', err instanceof Error ? err.message : String(err));
       }
     }
-    if (!restoredFromCloud && publicBase && /^https:\/\/[a-z0-9-]+\.supabase\.co/i.test(publicBase)) {
+
+    if (publicBase && /^https:\/\/[a-z0-9-]+\.supabase\.co/i.test(publicBase)) {
       try {
         const r = await fetch(`${publicBase}/state/catalog.json?t=${Date.now()}`, {
           signal: AbortSignal.timeout(5_000),
         });
         if (r.ok) {
           const cloudItems = await r.json();
-          if (shouldApplyCloudCatalog(cloudItems)) {
-            origSaveProducts(cloudItems);
-            cachedCatalogRows = null;
-            console.log(`Restored ${cloudItems.length} products from public Supabase catalog backup`);
+          if (shouldApply(cloudItems)) {
+            return applyCloudItems(cloudItems, 'public Supabase catalog');
           }
         }
       } catch (err) {
         console.warn('[cloud-backup] Public Supabase catalog restore failed:', err instanceof Error ? err.message : String(err));
       }
     }
-  }
+
+    lastCloudCatalogCheckMs = Date.now();
+    return false;
+  };
+
+  const ensureCatalogFreshFromCloud = async (force = false): Promise<boolean> => {
+    if (process.env.VITEST || process.env.NODE_ENV === 'test') return false;
+    const baseUrl = deriveSupabaseRestUrl();
+    const secretKey = deriveSupabaseBackupKey(baseUrl);
+    if (!baseUrl || !secretKey) return false;
+    if (!force && Date.now() - lastCloudCatalogCheckMs < CATALOG_CLOUD_CHECK_TTL_MS) {
+      return false;
+    }
+    if (catalogRefreshInFlight) {
+      return catalogRefreshInFlight;
+    }
+    catalogRefreshInFlight = restoreCatalogFromCloud({ force }).finally(() => {
+      catalogRefreshInFlight = null;
+    });
+    return catalogRefreshInFlight;
+  };
+
+  const saveProductsAndSyncCloud = async (
+    nextProducts: Array<Record<string, unknown>>,
+    previousProducts?: Array<Record<string, unknown>>,
+  ): Promise<CatalogCloudSyncResult> => {
+    origSaveProducts(nextProducts);
+    cachedCatalogRows = null;
+    latestCatalogBackupItems = nextProducts;
+    void queueEncryptedFullDatabaseBackup('catalog-change');
+    const result = await uploadCatalogToCloudStrict(nextProducts);
+    if (!result.ok) {
+      console.warn('[cloud-backup] Catalog save sync failed; rolling back local catalog:', result.error);
+      if (Array.isArray(previousProducts)) {
+        origSaveProducts(previousProducts);
+        cachedCatalogRows = null;
+      }
+      return {
+        ok: false,
+        error: 'Could not save product changes to cloud storage. Please check connection and retry.',
+      };
+    }
+    return result;
+  };
+
+  // Always check Supabase state/catalog.json on cold start (do NOT skip when an older
+  // SQLite snapshot already contains a real product).
+  await restoreCatalogFromCloud({ force: true });
 
   const LEGACY_DEMO_TITLES = new Set([
     'Handwoven Tibeb Kemis Dress',
@@ -3320,6 +3520,8 @@ export async function createApp(options: CreateAppOptions = {}) {
     getAuthAccount,
     normalizeApprovalStatus,
     getCatalogForServer,
+    ensureCatalogFreshFromCloud,
+    saveProductsAndSyncCloud,
     buildItemSummaryFromProduct,
     resolveOrderDepartments,
     accountOwnsOrManagesOrder,

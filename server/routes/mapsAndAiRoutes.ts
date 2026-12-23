@@ -1,10 +1,23 @@
-import { getConfiguredAiSources, runGeminiVision } from "../../serverAiRouter.ts";
-import { colorSwatchHex, isCompositeImageLabel, isGooglePlusCodeAddress, isProductPubliclyApproved, normalizeBranchDepartment } from "../../shared/belikaDomain.ts";
+import {
+  getConfiguredAiSources,
+  runGeminiMarketplaceComparison,
+  runGeminiVision,
+} from "../../serverAiRouter.ts";
+import {
+  colorSwatchHex,
+  isCompositeImageLabel,
+  isGooglePlusCodeAddress,
+  isProductPubliclyApproved,
+  normalizeBranchDepartment,
+  type AiCreatedCategory,
+  type StoreCategory,
+} from "../../shared/belikaDomain.ts";
 import type { ServerRouteContext } from "./routeContext.ts";
 
 export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
   const {
     app,
+    db,
     checkRateLimit,
     getClientIp,
     requireAnyStaffPermission,
@@ -440,10 +453,10 @@ export function registerMapsAndAiRoutes(ctx: ServerRouteContext): void {
       }
     }
     const categoryHint = deptCategoryLines.length > 0
-      ? `Prefer matching one of these exact store categories per department -> ${deptCategoryLines.join(' | ')}.`
+      ? `Store categories by department -> ${deptCategoryLines.join(' | ')}. Match an exact existing category when it truly fits; otherwise propose a clean, reusable boutique category name ("category" + Amharic "categoryAm") and specific subcategory ("subcategory" + Amharic "subcategoryAm") so the store can save it automatically. Never use vague labels like "Other", "Misc", or "General".`
       : existingCategories.length
-        ? `Prefer matching one of these store categories if appropriate: ${existingCategories.join(', ')}.`
-        : 'Use standard fashion categories such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Footwear, or Accessories & Sets.';
+        ? `Existing store categories: ${existingCategories.join(', ')}. Match an existing one when it truly fits; otherwise propose a clean, reusable boutique category ("category" + "categoryAm") and specific subcategory ("subcategory" + "subcategoryAm").`
+        : 'Use clean, reusable boutique categories (with Amharic "categoryAm") and specific subcategories (with "subcategoryAm") such as Dresses & Kemis, Tops & Polos, Jackets & Outerwear, Trousers & Denim, Activewear, Footwear, or Bags & Accessories.';
 
     const prompt = `You are a senior fashion merchandiser and textile analyst for Belika Shop, a modern Ethiopian boutique in Addis Ababa.
 You are inspecting ${parsedImages.length} labeled photos ("Photo 1" through "Photo ${parsedImages.length}"). You MUST inspect EVERY single photo from 1 to ${parsedImages.length} — do not skip any photo.
@@ -465,10 +478,14 @@ ${singleProductMode
    - Group matching photos together into one entry with their 1-based "photoNumbers" (e.g. [1, 3, 5]).
    - Put different products into SEPARATE entries in "productGroups".
    - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.`}
-3. Study the silhouette, fit, cut, seams, zippers, collars, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
-4. Identify a brand only when its name is clearly readable in the photo; otherwise return an empty brand. Never assume the product is Belika-branded.
-5. Suggest a product name, department and category only when reasonably identifiable. Never infer fabric composition, available sizes, one-size status, or ETB price from a photo. Leave uncertain optional fields empty so staff confirm them.
-6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (in clear professional English) AND "descriptionAm" (fluent, natural Amharic description describing the garment style, material appearance, collar/sleeves, and styling). Never leave "descriptionAm" empty.
+3. Study the silhouette, fit, cut, neckline, sleeves, closure, pockets, seams, zippers, collars, hardware, texture, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
+4. SMART BRAND & PRODUCT DETAILS:
+   - Look closely for readable labels, printed tags, embroidered logos, sole/heel marks, distinctive monogram prints, or recognizable brand wordmarks on garments/boxes/shoes. Return the exact brand name when visible or clearly identifiable (e.g., SHEIN, Zara, Nike, Adidas, etc.). If genuinely unbranded/unclear, return an empty string — never assume the product is Belika-branded.
+   - Fill rich, accurate "name", "nameAm", "pattern", "styleTags" (up to 6 concise tags), and clearly visible texture/fabric look hints when obvious (e.g. "Ribbed Knit", "Denim", "Mesh", "Faux Leather"). Never invent exact fiber percentages, available sizes, one-size status, or ETB price from a photo.
+5. SMART CATEGORIES & SUBCATEGORIES:
+   - Pick the most accurate "department" ("Women", "Men", or "Kids"), "category", "categoryAm", "subcategory", and "subcategoryAm".
+   - If the product belongs in a category or subcategory not yet in the store list, propose a clean, specific, reusable one (2–3 words max, Title Case in English, natural Amharic in "categoryAm"/"subcategoryAm").
+6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (clear, detailed boutique English describing cut, silhouette, neckline/sleeves, visible fabric appearance, closure, and styling) AND "descriptionAm" (fluent, natural Amharic matching the English details). Never leave "descriptionAm" empty.
 7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
    - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.
@@ -595,7 +612,9 @@ ${singleProductMode
         brand: String(g.brand ?? data.brand ?? '').trim(),
         department: dept,
         category: String(g.category ?? data.category ?? '').trim(),
+        categoryAm: String(g.categoryAm ?? data.categoryAm ?? '').trim(),
         subcategory: String(g.subcategory ?? data.subcategory ?? '').trim(),
+        subcategoryAm: String(g.subcategoryAm ?? data.subcategoryAm ?? '').trim(),
         colors: mergedGroupColors,
         perImageColors: groupPerImageColors,
         ...(allInOnePhotoIndex !== undefined ? { allInOnePhotoIndex } : {}),
@@ -634,7 +653,9 @@ ${singleProductMode
           brand: String(data.brand ?? '').trim(),
           department: normalizeBranchDepartment(data.department),
           category: String(data.category ?? '').trim(),
+          categoryAm: String(data.categoryAm ?? '').trim(),
           subcategory: String(data.subcategory ?? '').trim(),
+          subcategoryAm: String(data.subcategoryAm ?? '').trim(),
           colors: topColors,
           perImageColors: missingIndices.map(
             (idx) => rawTopPerImage[idx] || '',
@@ -666,7 +687,9 @@ ${singleProductMode
             brand: String(data.brand ?? '').trim(),
             department: normalizeBranchDepartment(data.department),
             category: String(data.category ?? '').trim(),
+            categoryAm: String(data.categoryAm ?? '').trim(),
             subcategory: String(data.subcategory ?? '').trim(),
+            subcategoryAm: String(data.subcategoryAm ?? '').trim(),
             colors: matchedTop
               ? [matchedTop]
               : colorName
@@ -760,6 +783,205 @@ ${singleProductMode
     if (topBestCardIndex !== undefined) data.bestCardPhotoIndex = topBestCardIndex;
     data.productGroups = normalizedGroups;
     data.aiSource = result.aiSource;
+
+    // 1. Fail-soft SHEIN / Shopify grounded web comparison to enrich brand & product details.
+    const primaryName = String(data.name ?? normalizedGroups[0]?.name ?? '').trim();
+    if (primaryName) {
+      const comparison = await runGeminiMarketplaceComparison({
+        name: primaryName,
+        brand: String(data.brand ?? normalizedGroups[0]?.brand ?? '').trim(),
+        department: String(data.department ?? normalizedGroups[0]?.department ?? '').trim(),
+        category: String(data.category ?? normalizedGroups[0]?.category ?? '').trim(),
+        subcategory: String(data.subcategory ?? normalizedGroups[0]?.subcategory ?? '').trim(),
+        colors: mergedTopColors.map((c) => c.name).slice(0, 3),
+        pattern: String(data.pattern ?? normalizedGroups[0]?.pattern ?? '').trim(),
+        fabric: String(data.fabric ?? normalizedGroups[0]?.fabric ?? '').trim(),
+        description: String(data.description ?? normalizedGroups[0]?.description ?? '').trim(),
+        note,
+      });
+
+      if (comparison) {
+        data.onlineMatches = comparison.onlineMatches;
+        if (comparison.comparisonSummary) {
+          data.webComparisonSummary = comparison.comparisonSummary;
+        }
+        if (comparison.comparisonSummaryAm) {
+          data.webComparisonSummaryAm = comparison.comparisonSummaryAm;
+        }
+        if (comparison.detectedBrand) {
+          data.webDetectedBrand = comparison.detectedBrand;
+          if (!String(data.brand ?? '').trim()) {
+            data.brand = comparison.detectedBrand;
+            if (normalizedGroups[0] && !String(normalizedGroups[0].brand ?? '').trim()) {
+              normalizedGroups[0].brand = comparison.detectedBrand;
+            }
+          }
+        }
+        if (comparison.materialHint && !String(data.fabric ?? '').trim()) {
+          data.fabric = comparison.materialHint;
+          if (normalizedGroups[0] && !String(normalizedGroups[0].fabric ?? '').trim()) {
+            normalizedGroups[0].fabric = comparison.materialHint;
+          }
+        }
+        if (comparison.sizeGuidanceHint && !String(data.sizeGuidance ?? '').trim()) {
+          data.sizeGuidance = comparison.sizeGuidanceHint;
+          if (comparison.sizeGuidanceHintAm && !String(data.sizeGuidanceAm ?? '').trim()) {
+            data.sizeGuidanceAm = comparison.sizeGuidanceHintAm;
+          }
+          if (normalizedGroups[0] && !String(normalizedGroups[0].sizeGuidance ?? '').trim()) {
+            normalizedGroups[0].sizeGuidance = comparison.sizeGuidanceHint;
+            if (comparison.sizeGuidanceHintAm && !String(normalizedGroups[0].sizeGuidanceAm ?? '').trim()) {
+              normalizedGroups[0].sizeGuidanceAm = comparison.sizeGuidanceHintAm;
+            }
+          }
+        }
+        if (comparison.styleTags.length > 0) {
+          const existingTags = Array.isArray(data.styleTags)
+            ? data.styleTags.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : [];
+          const mergedTags = [...existingTags];
+          for (const tag of comparison.styleTags) {
+            if (!mergedTags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+              mergedTags.push(tag);
+            }
+          }
+          data.styleTags = mergedTags.slice(0, 8);
+        }
+      }
+    }
+
+    // 2. Automatically create & persist missing smart categories/subcategories in SQLite.
+    const GENERIC_CATEGORY_LABELS = new Set([
+      'other',
+      'misc',
+      'miscellaneous',
+      'unknown',
+      'n/a',
+      'na',
+      'none',
+      'item',
+      'product',
+      'general',
+      'all',
+      'clothing',
+      'fashion',
+      'apparel',
+      'uncategorized',
+    ]);
+    const isCleanCategoryLabel = (raw: unknown): string => {
+      const cleaned = String(raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      if (cleaned.length < 2) return '';
+      if (GENERIC_CATEGORY_LABELS.has(cleaned.toLowerCase())) return '';
+      return cleaned;
+    };
+
+    const scopedBranchRaw =
+      acc.role === 'merchant' && acc.assignedBranch && acc.assignedBranch !== 'All'
+        ? normalizeBranchDepartment(acc.assignedBranch)
+        : '';
+    const scopedBranch: 'Women' | 'Men' | 'Kids' | null =
+      scopedBranchRaw === 'Women' || scopedBranchRaw === 'Men' || scopedBranchRaw === 'Kids'
+        ? scopedBranchRaw
+        : null;
+
+    const toValidDept = (raw: unknown): 'Women' | 'Men' | 'Kids' | null => {
+      if (scopedBranch) return scopedBranch;
+      const d = normalizeBranchDepartment(raw);
+      return d === 'Women' || d === 'Men' || d === 'Kids' ? d : null;
+    };
+
+    const categoryCandidates: Array<{
+      department: 'Women' | 'Men' | 'Kids';
+      category: string;
+      categoryAm: string;
+      subcategory: string;
+    }> = [];
+
+    for (const grp of normalizedGroups) {
+      const dept = toValidDept(grp.department ?? data.department);
+      const catName = isCleanCategoryLabel(grp.category);
+      const catAm = isCleanCategoryLabel(grp.categoryAm) || catName;
+      const subName = isCleanCategoryLabel(grp.subcategory);
+      if (dept && catName) {
+        categoryCandidates.push({
+          department: dept,
+          category: catName,
+          categoryAm: catAm,
+          subcategory: subName,
+        });
+      }
+    }
+    const topCatName = isCleanCategoryLabel(data.category);
+    const topDept = toValidDept(data.department);
+    if (topDept && topCatName) {
+      categoryCandidates.push({
+        department: topDept,
+        category: topCatName,
+        categoryAm: isCleanCategoryLabel(data.categoryAm) || topCatName,
+        subcategory: isCleanCategoryLabel(data.subcategory),
+      });
+    }
+
+    if (categoryCandidates.length > 0 && req.body?.autoCreateCategories !== false) {
+      const currentCats = [...db.getCategories()];
+      const createdCategories: AiCreatedCategory[] = [];
+      let categoriesChanged = false;
+
+      for (const cand of categoryCandidates) {
+        const matchIdx = currentCats.findIndex(
+          (c) =>
+            c.department === cand.department &&
+            c.name.trim().toLowerCase() === cand.category.toLowerCase(),
+        );
+        if (matchIdx === -1) {
+          const newCat: StoreCategory = {
+            id: `cat-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: cand.category,
+            nameAm: cand.categoryAm || cand.category,
+            department: cand.department,
+            subcategories: cand.subcategory ? [cand.subcategory] : [],
+            accentColor: '#24242C',
+            isCustom: true,
+          };
+          currentCats.push(newCat);
+          categoriesChanged = true;
+          createdCategories.push({
+            name: newCat.name,
+            nameAm: newCat.nameAm,
+            department: cand.department,
+            ...(cand.subcategory ? { subcategory: cand.subcategory } : {}),
+            isNewCategory: true,
+          });
+        } else if (cand.subcategory) {
+          const targetCat = currentCats[matchIdx];
+          const existingSubs = Array.isArray(targetCat.subcategories) ? targetCat.subcategories : [];
+          const hasSub = existingSubs.some(
+            (s) => s.trim().toLowerCase() === cand.subcategory.toLowerCase(),
+          );
+          if (!hasSub) {
+            currentCats[matchIdx] = {
+              ...targetCat,
+              subcategories: [...existingSubs, cand.subcategory],
+            };
+            categoriesChanged = true;
+            createdCategories.push({
+              name: targetCat.name,
+              nameAm: targetCat.nameAm,
+              department: cand.department,
+              subcategory: cand.subcategory,
+              isNewCategory: false,
+            });
+          }
+        }
+      }
+
+      if (categoriesChanged) {
+        db.saveCategories(currentCats);
+        data.categories = db.getCategories();
+        data.createdCategories = createdCategories;
+      }
+    }
+
     res.json(data);
   });
 

@@ -30,6 +30,8 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     getAuthAccount,
     normalizeApprovalStatus,
     getCatalogForServer,
+    ensureCatalogFreshFromCloud,
+    saveProductsAndSyncCloud,
     buildItemSummaryFromProduct,
     merchantCanAccessProduct,
     parsePagination,
@@ -164,7 +166,8 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     res.json({ ok: true, categories: db.getCategories() });
   });
 
-  app.get('/api/products', (req, res) => {
+  app.get('/api/products', async (req, res) => {
+    await ensureCatalogFreshFromCloud();
     const isPaged = req.query.page !== undefined || req.query.limit !== undefined;
     const pagination = isPaged ? parsePagination(req, 100, 500) : null;
     const fullCatalog = getCatalogForServer();
@@ -224,11 +227,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         }
         return { products: publicProducts, total: publicProducts.length };
       },
-      { cacheControl: 'public, max-age=30, stale-while-revalidate=120' },
+      { cacheControl: 'public, max-age=0, must-revalidate' },
     );
   });
 
-  app.get('/api/admin/products', (req, res) => {
+  app.get('/api/admin/products', async (req, res) => {
     const acc = getAuthAccount(req);
     if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
       res.status(403).json({ error: 'Merchant or Owner access required.' });
@@ -238,6 +241,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       res.status(403).json({ error: 'Product, stock, or order permission required to view admin catalog.' });
       return;
     }
+    await ensureCatalogFreshFromCloud();
     const fullCatalog = getCatalogForServer();
     const scoped =
       acc.role === 'owner' || acc.assignedBranch === 'All'
@@ -245,6 +249,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         : fullCatalog.filter((p) => p.department === acc.assignedBranch);
     const { page, limit, offset } = parsePagination(req, 50, 250);
     const paged = scoped.slice(offset, offset + limit);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       products: paged,
       pagination: buildPaginationMeta(page, limit, scoped.length, paged.length),
@@ -454,6 +459,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         return;
       }
 
+      await ensureCatalogFreshFromCloud(true);
       const existingCatalog = getCatalogForServer();
       const pid = rawPid;
       const existingIdx = existingCatalog.findIndex((p) => String(p.id) === pid);
@@ -508,7 +514,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         }
       }
 
-      db.saveProducts(nextCatalog);
+      const saveResult = await saveProductsAndSyncCloud(nextCatalog, existingCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
 
       // Automatically register any new Category or Subcategory in SQLite store_categories
       const normCatName = String(normalized.category ?? '').trim();
@@ -657,6 +667,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         res.status(400).json({ error: 'Each product must have a non-empty id.' });
         return;
       }
+      await ensureCatalogFreshFromCloud(true);
       const existingCatalog = getCatalogForServer();
       const existingMap = new Map<string, Record<string, unknown>>();
       for (const p of existingCatalog) {
@@ -711,7 +722,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       });
       const mergedCatalog = [...newIncomingItems, ...updatedExistingItems];
 
-      db.saveProducts(mergedCatalog);
+      const saveResult = await saveProductsAndSyncCloud(mergedCatalog, existingCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
 
       // v2.5.0: Automatic price-drop alerts across bulk catalog updates
       for (const item of normalizedIncoming) {
@@ -791,6 +806,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       const decision: ApprovalStatus = decisionRaw;
       const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 260) : undefined;
       const productId = req.params.id;
+      await ensureCatalogFreshFromCloud(true);
       const fullCatalog = getCatalogForServer();
       const idx = fullCatalog.findIndex((p) => p.id === productId);
       if (idx < 0) {
@@ -836,7 +852,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         status: decision === 'approved' ? 'published' : target.status,
       };
       const nextCatalog = fullCatalog.map((p, i) => (i === idx ? updatedProduct : p));
-      db.saveProducts(nextCatalog);
+      const saveResult = await saveProductsAndSyncCloud(nextCatalog, fullCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
 
       const dept = (String(updatedProduct.department || 'Women') as Department);
       const pname = String(updatedProduct.name ?? productId);
@@ -898,6 +918,7 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
         return;
       }
       const productId = req.params.id;
+      await ensureCatalogFreshFromCloud(true);
       const fullCatalog = getCatalogForServer();
       const target = fullCatalog.find((p) => String(p.id) === productId);
       if (!target) {
@@ -935,7 +956,11 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
       }
       const publishedAt = new Date().toISOString();
       const stampedCatalog = fullCatalog.map((p) => String(p.id) === productId ? { ...p, telegramPublishedAt: publishedAt } : p);
-      db.saveProducts(stampedCatalog);
+      const saveResult = await saveProductsAndSyncCloud(stampedCatalog, fullCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
       res.json({
         ok: true,
         channel: String((branch as Record<string, unknown>).name || 'Belika ' + dept),
@@ -949,93 +974,111 @@ export function registerCatalogRoutes(ctx: ServerRouteContext): void {
     }
   });
 
-  app.delete('/api/admin/products/:id', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Permission required to delete catalog items.' });
-      return;
-    }
-    const productId = req.params.id;
-    if (isMockupProduct(productId)) {
-      res.status(400).json({
-        error: 'Demo mock-up products cannot be deleted. You can clear uploaded items or edit details instead.',
-        errorAm: 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።',
+  app.delete('/api/admin/products/:id', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
+      }
+      if (!requireAnyStaffPermission(acc, ['approve_products'])) {
+        res.status(403).json({ error: 'Permission required to delete catalog items.' });
+        return;
+      }
+      const productId = req.params.id;
+      if (isMockupProduct(productId)) {
+        res.status(400).json({
+          error: 'Demo mock-up products cannot be deleted. You can clear uploaded items or edit details instead.',
+          errorAm: 'የሙከራ ናሙና ምርቶችን መሰረዝ አይቻልም። የተጫኑትን እቃዎች ማጽዳት ወይም ማረም ይችላሉ።',
+        });
+        return;
+      }
+
+      await ensureCatalogFreshFromCloud(true);
+      const existingCatalog = getCatalogForServer();
+      const target = existingCatalog.find((p) => p.id === productId);
+      if (!target) {
+        res.status(404).json({ error: 'Product not found in catalog.' });
+        return;
+      }
+      if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.department !== acc.assignedBranch) {
+        res.status(403).json({ error: 'You can only delete products in your assigned branch.' });
+        return;
+      }
+
+      const filtered = existingCatalog.filter((p) => p.id !== productId);
+      const saveResult = await saveProductsAndSyncCloud(filtered, existingCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
+
+      const updatedCatalog = getCatalogForServer();
+      const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+      const scopedResponse = isScopedMerchant
+        ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+        : updatedCatalog;
+
+      res.json({
+        ok: true,
+        deletedId: productId,
+        products: scopedResponse,
       });
-      return;
+    } catch (err) {
+      next(err);
     }
-
-    const existingCatalog = getCatalogForServer();
-    const target = existingCatalog.find((p) => p.id === productId);
-    if (!target) {
-      res.status(404).json({ error: 'Product not found in catalog.' });
-      return;
-    }
-    if (acc.role === 'merchant' && acc.assignedBranch !== 'All' && target.department !== acc.assignedBranch) {
-      res.status(403).json({ error: 'You can only delete products in your assigned branch.' });
-      return;
-    }
-
-    const filtered = existingCatalog.filter((p) => p.id !== productId);
-    db.saveProducts(filtered);
-
-    const updatedCatalog = getCatalogForServer();
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
-
-    res.json({
-      ok: true,
-      deletedId: productId,
-      products: scopedResponse,
-    });
   });
 
-  app.post('/api/admin/products/clear-uploaded', (req, res) => {
-    const acc = getAuthAccount(req);
-    if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
-      res.status(403).json({ error: 'Merchant or Owner access required.' });
-      return;
-    }
-    if (!requireAnyStaffPermission(acc, ['approve_products'])) {
-      res.status(403).json({ error: 'Permission required to manage catalog.' });
-      return;
-    }
-
-    const existingCatalog = getCatalogForServer();
-    const isOwner = acc.role === 'owner' || acc.assignedBranch === 'All';
-    const merchantBranch = acc.assignedBranch;
-
-    let clearedCount = 0;
-    const nextCatalog = existingCatalog.filter((p) => {
-      // Keep demo mock-up samples intact at all times
-      if (isMockupProduct(String(p.id))) {
-        return true;
+  app.post('/api/admin/products/clear-uploaded', async (req, res, next) => {
+    try {
+      const acc = getAuthAccount(req);
+      if (!acc || (acc.role !== 'merchant' && acc.role !== 'owner')) {
+        res.status(403).json({ error: 'Merchant or Owner access required.' });
+        return;
       }
-      // If branch scoped merchant, only delete products in their assigned department
-      if (!isOwner && p.department !== merchantBranch) {
-        return true;
+      if (!requireAnyStaffPermission(acc, ['approve_products'])) {
+        res.status(403).json({ error: 'Permission required to manage catalog.' });
+        return;
       }
-      clearedCount += 1;
-      return false;
-    });
 
-    db.saveProducts(nextCatalog);
+      await ensureCatalogFreshFromCloud(true);
+      const existingCatalog = getCatalogForServer();
+      const isOwner = acc.role === 'owner' || acc.assignedBranch === 'All';
+      const merchantBranch = acc.assignedBranch;
 
-    const updatedCatalog = getCatalogForServer();
-    const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
-    const scopedResponse = isScopedMerchant
-      ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
-      : updatedCatalog;
+      let clearedCount = 0;
+      const nextCatalog = existingCatalog.filter((p) => {
+        // Keep demo mock-up samples intact at all times
+        if (isMockupProduct(String(p.id))) {
+          return true;
+        }
+        // If branch scoped merchant, only delete products in their assigned department
+        if (!isOwner && p.department !== merchantBranch) {
+          return true;
+        }
+        clearedCount += 1;
+        return false;
+      });
 
-    res.json({
-      ok: true,
-      clearedCount,
-      products: scopedResponse,
-    });
+      const saveResult = await saveProductsAndSyncCloud(nextCatalog, existingCatalog);
+      if (!saveResult.ok) {
+        res.status(502).json({ error: saveResult.error });
+        return;
+      }
+
+      const updatedCatalog = getCatalogForServer();
+      const isScopedMerchant = acc.role === 'merchant' && acc.assignedBranch !== 'All';
+      const scopedResponse = isScopedMerchant
+        ? updatedCatalog.filter((p) => p.department === acc.assignedBranch)
+        : updatedCatalog;
+
+      res.json({
+        ok: true,
+        clearedCount,
+        products: scopedResponse,
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 }

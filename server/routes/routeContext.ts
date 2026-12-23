@@ -37,6 +37,11 @@ export type ServerRouteContext = {
   getAuthAccount: (req: express.Request) => StoredAccount | null;
   normalizeApprovalStatus: (raw: unknown) => ApprovalStatus;
   getCatalogForServer: () => Array<Record<string, unknown>>;
+  ensureCatalogFreshFromCloud: (force?: boolean) => Promise<boolean>;
+  saveProductsAndSyncCloud: (
+    nextProducts: Array<Record<string, unknown>>,
+    previousProducts?: Array<Record<string, unknown>>,
+  ) => Promise<{ ok: true; synced: boolean } | { ok: false; error: string }>;
   buildItemSummaryFromProduct: (
     prod: Record<string, unknown> | undefined,
     extra?: {
