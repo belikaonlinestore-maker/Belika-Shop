@@ -134,6 +134,14 @@ function isQuotaError(err: unknown): boolean {
   );
 }
 
+function getQuotaCooldownMs(err: unknown): number {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  if (/per[\s_-]*day|daily|billing|exhausted your capacity/.test(msg)) {
+    return 2 * 60 * 60 * 1000;
+  }
+  return 2 * 60 * 1000;
+}
+
 function isAuthOrKeyError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number })?.status;
@@ -563,7 +571,7 @@ export async function runGeminiVision(options: {
           const timedOut = isTimeoutError(err);
           const quotaHit = isQuotaError(err);
           if (quotaHit) {
-            markModelCoolingDown(model.id, 24 * 60 * 60 * 1000);
+            markModelCoolingDown(model.id, getQuotaCooldownMs(err));
           } else if (highDemand) {
             markModelCoolingDown(model.id, 90_000);
           } else if (timedOut) {
@@ -780,7 +788,7 @@ export async function parseTelegramChannelPostWithGemini(options: {
       } catch (err) {
         lastTelegramError = err;
         if (isQuotaError(err)) {
-          markModelCoolingDown(model.id, 24 * 60 * 60 * 1000);
+          markModelCoolingDown(model.id, getQuotaCooldownMs(err));
         } else if (isHighDemandOrUnavailableError(err)) {
           markModelCoolingDown(model.id, 90_000);
         } else if (isTimeoutError(err)) {

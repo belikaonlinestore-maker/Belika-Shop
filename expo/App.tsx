@@ -49,9 +49,9 @@ const BRAND = {
 
 const PRODUCTION_URL = 'https://belikaonlinestore.ai.studio';
 const SHARED_PREVIEW_URL =
-  'https://ais-pre-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';
+  'https://ais-pre-fdyaocitywuogvhd2qghre-13977699166.europe-west2.run.app';
 const DEV_PREVIEW_URL =
-  'https://ais-dev-koeh254wp46rbpjoh4mhdn-700550986313.europe-west3.run.app';
+  'https://ais-dev-fdyaocitywuogvhd2qghre-13977699166.europe-west2.run.app';
 const LOCAL_LAN_EXAMPLE = 'http://10.34.200.137:3000';
 
 const STORAGE_KEY_URL = 'belika:webview:store_url';

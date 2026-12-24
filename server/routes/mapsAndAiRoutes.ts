@@ -473,25 +473,24 @@ ${singleProductMode
    - Create a SEPARATE entry in "productGroups" for each distinct wearable item (even from the same photo number, e.g. photoNumbers: [1]).
    - Set "box2d" to its tight normalized bounding box [ymin, xmin, ymax, xmax] on a 0..1000 scale within that photo.
    - Every photo number from 1 to ${parsedImages.length} must be referenced by at least one entry.`
-  : `1. PRODUCT GROUPING MODE: Separate DIFFERENT products, different models/silhouettes, or distinct product listings into SEPARATE entries in "productGroups". Keep ONLY different angles of the exact same physical item together in one group, and assign each group its accurate department and store category.
-2. Fill "productGroups":
-   - Group matching photos together into one entry with their 1-based "photoNumbers" (e.g. [1, 3, 5]).
-   - Put different products into SEPARATE entries in "productGroups".
+  : `1. PRODUCT GROUPING MODE: Group photos of the EXACT SAME product model/silhouette in DIFFERENT colors together into ONE single entry in "productGroups"!
+   - Especially when one photo is an all-in-one group/banner photo showing multiple colorways of the same shoe or garment side by side, ALL those individual color photos + the group banner photo belong to ONE SINGLE PRODUCT — do NOT split colorways into separate products!
+   - Separate into multiple entries in "productGroups" ONLY when the physical item type, model, or silhouette is genuinely different (e.g., a sneaker vs a boot, a jacket vs trousers, a dress vs a bag).
    - Every photo number from 1 to ${parsedImages.length} must appear in EXACTLY ONE group.`}
 3. Study the silhouette, fit, cut, neckline, sleeves, closure, pockets, seams, zippers, collars, hardware, texture, and styling carefully so you NEVER confuse women's activewear/jumpsuits/dresses with men's suits or footwear.
 4. SMART BRAND & PRODUCT DETAILS:
-   - Look closely for readable labels, printed tags, embroidered logos, sole/heel marks, distinctive monogram prints, or recognizable brand wordmarks on garments/boxes/shoes. Return the exact brand name when visible or clearly identifiable (e.g., SHEIN, Zara, Nike, Adidas, etc.). If genuinely unbranded/unclear, return an empty string — never assume the product is Belika-branded.
+   - Read printed labels, tags, sole/heel marks, and embroidered logos LITERALLY letter-by-letter. NEVER auto-correct a misspelled, altered, or replica tag (e.g., "adibas", "abibas", "nkie", "puna", or garbled AI-style tongue text) into an authentic brand like "Adidas" or "Nike". If the spelling looks off, garbled, or unauthentic, return an empty string "" for "brand". Never assume the product is Belika-branded.
    - Fill rich, accurate "name", "nameAm", "pattern", "styleTags" (up to 6 concise tags), and clearly visible texture/fabric look hints when obvious (e.g. "Ribbed Knit", "Denim", "Mesh", "Faux Leather"). Never invent exact fiber percentages, available sizes, one-size status, or ETB price from a photo.
 5. SMART CATEGORIES & SUBCATEGORIES:
    - Pick the most accurate "department" ("Women", "Men", or "Kids"), "category", "categoryAm", "subcategory", and "subcategoryAm".
    - If the product belongs in a category or subcategory not yet in the store list, propose a clean, specific, reusable one (2–3 words max, Title Case in English, natural Amharic in "categoryAm"/"subcategoryAm").
 6. MANDATORY BILINGUAL DESCRIPTIONS: You MUST provide BOTH "description" (clear, detailed boutique English describing cut, silhouette, neckline/sleeves, visible fabric appearance, closure, and styling) AND "descriptionAm" (fluent, natural Amharic matching the English details). Never leave "descriptionAm" empty.
-7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant garment/footwear colorway per photo (for example "White / Black" or "Emerald Green") — NEVER split secondary accents like a white sole, laces, zipper, or logo into separate color options. Only return multiple colors when distinct colorways appear across photos:
+7. COLOR DETECTION RULE: Inspect ONLY the product itself (ignore wall, floor, hanger, or mannequin stand) in EVERY photo 1..${parsedImages.length}. Identify ONLY the single dominant colorway per individual photo (for example "Blue", "Brown", or "Green / Navy") — NEVER split secondary accents like a white sole, white upper panel, laces, zipper, stripe, or logo into separate entries in "colors"! If there are 3 individual color photos (plus 1 banner), "colors" MUST contain EXACTLY 3 entries (1 per distinct colorway photo):
    - Top-level "perImageColors" MUST have length ${parsedImages.length} in exact order [Photo 1 color, Photo 2 color, ..., Photo ${parsedImages.length} color].
-   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST include every distinct color across that product's photos with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.
+   - Each group's "perImageColors" MUST match its "photoNumbers" in order, and "colors" MUST match ONLY those distinct colorways with accurate CSS hex codes (#RRGGBB), English names, and Amharic names when known.
 8. ALL-IN-ONE BANNER & BEST PRODUCT CARD SELECTION:
    - If any photo shows ALL / multiple colorways of the same product together (e.g. multiple colors hanging on a rack, lined up side-by-side, flat-lay assortment, or collage cover), set "allInOnePhotoNumber" to that photo's 1-based number (otherwise 0).
-   - That all-in-one photo is a BANNER / COVER thumbnail ONLY — DO NOT count it as a color swatch! Leave its "perImageColors" entry as "" (empty string), and NEVER put a combined label like "Off-White / Grey / Navy" inside "colors" (still list each individual color seen in the product separately inside "colors").
+   - That all-in-one photo is a BANNER / COVER thumbnail ONLY — DO NOT count it as a color swatch, and keep it attached to the main product group! Leave its "perImageColors" entry as "" (empty string), and NEVER put a combined label like "Off-White / Grey / Navy" inside "colors" (still list each individual colorway once inside "colors").
    - Set "bestCardPhotoNumber" to the 1-based photo number of the SINGLE clearest, best-lit, uncropped individual-color photo (avoiding the wide all-in-one group photo when single-color photos exist) to display on storefront product cards.`;
 
     const result = await runGeminiVision({
@@ -581,25 +580,45 @@ ${singleProductMode
         bestCardPhotoIndex = firstSingle >= 0 ? firstSingle : undefined;
       }
 
-      const mergedGroupColors = [...groupColors];
-      groupPerImageColors.forEach((colorName) => {
-        if (
-          colorName &&
-          !isCompositeImageLabel(colorName) &&
-          !mergedGroupColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
-        ) {
-          const matchingTop = topColors.find(
-            (c) => c.name.toLowerCase() === colorName.toLowerCase(),
-          );
-          mergedGroupColors.push(
-            matchingTop ?? {
-              name: colorName,
-              nameAm: colorName,
-              hex: colorSwatchHex(colorName),
-            },
-          );
-        }
-      });
+      const distinctGroupLabels = Array.from(
+        new Set(
+          groupPerImageColors
+            .map((c) => c.trim())
+            .filter((c) => Boolean(c) && !isCompositeImageLabel(c))
+            .map((c) => c.toLowerCase()),
+        ),
+      );
+      const buildSwatchForLabel = (labelLower: string) => {
+        const display =
+          groupPerImageColors.find((c) => c.trim().toLowerCase() === labelLower)?.trim() || labelLower;
+        const fromGroup = groupColors.find((c) => c.name.trim().toLowerCase() === labelLower);
+        if (fromGroup) return fromGroup;
+        const fromTop = topColors.find((c) => c.name.trim().toLowerCase() === labelLower);
+        if (fromTop) return fromTop;
+        return {
+          name: display,
+          nameAm: display,
+          hex: colorSwatchHex(display),
+        };
+      };
+      // When 2+ distinct individual-color photos exist in a group, strictly derive swatches
+      // from those photo labels so secondary accents (e.g. White sole, Navy stripe) cannot leak in.
+      const mergedGroupColors =
+        distinctGroupLabels.length >= 2
+          ? distinctGroupLabels.map(buildSwatchForLabel)
+          : (() => {
+              const list = [...groupColors];
+              groupPerImageColors.forEach((colorName) => {
+                if (
+                  colorName &&
+                  !isCompositeImageLabel(colorName) &&
+                  !list.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
+                ) {
+                  list.push(buildSwatchForLabel(colorName.toLowerCase()));
+                }
+              });
+              return list;
+            })();
 
       const dept = normalizeBranchDepartment(g.department ?? data.department);
       const box2d = splitOutfitItems ? normalizeBox2d(g.box2d) : undefined;
@@ -724,32 +743,180 @@ ${singleProductMode
       });
     });
 
-    const mergedTopColors = topColors.filter((c) => !isCompositeImageLabel(c.name));
-    finalPerImageColors.forEach((colorName) => {
-      if (
-        colorName &&
-        !isCompositeImageLabel(colorName) &&
-        !mergedTopColors.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
-      ) {
-        const fromGroup = normalizedGroups
-          .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
-          .find((c) => c.name.toLowerCase() === colorName.toLowerCase());
-        if (fromGroup) mergedTopColors.push(fromGroup);
-      }
-    });
-
     const rawTopAllInOneNum = Number(data.allInOnePhotoNumber ?? 0);
     const topAllInOneIndex =
       Number.isInteger(rawTopAllInOneNum) && rawTopAllInOneNum >= 1 && rawTopAllInOneNum <= totalPhotos
         ? rawTopAllInOneNum - 1
         : (() => {
-            const grpAllInOne = normalizedGroups[0]?.allInOnePhotoIndex;
-            const grpIndices = normalizedGroups[0]?.photoIndices as number[] | undefined;
-            if (typeof grpAllInOne === 'number' && grpIndices && grpIndices[grpAllInOne] !== undefined) {
-              return grpIndices[grpAllInOne];
+            const grpAllInOne = normalizedGroups.find((g) => typeof g.allInOnePhotoIndex === 'number');
+            if (grpAllInOne) {
+              const grpIndices = grpAllInOne.photoIndices as number[] | undefined;
+              const pos = grpAllInOne.allInOnePhotoIndex as number;
+              if (grpIndices && grpIndices[pos] !== undefined) return grpIndices[pos];
             }
             const labelIdx = rawTopPerImage.findIndex((lbl) => isCompositeImageLabel(lbl));
             return labelIdx >= 0 ? labelIdx : undefined;
+          })();
+
+    if (topAllInOneIndex !== undefined) {
+      finalPerImageColors[topAllInOneIndex] = '';
+    }
+
+    // Same-model multi-colorway safeguard: in normal grouping mode, if an AI fallback split
+    // color variants of the exact same product model (e.g., 3 identical sneakers + 1 banner)
+    // into multiple groups, merge them back into ONE product with distinct colorways.
+    const extractBaseGarmentNoun = (raw: string): string => {
+      const lower = raw.toLowerCase();
+      const nouns = [
+        'sneaker',
+        'trainer',
+        'shoe',
+        'boot',
+        'loafer',
+        'sandal',
+        'slide',
+        'heel',
+        'hoodie',
+        'sweatshirt',
+        'jacket',
+        'coat',
+        'blazer',
+        'cardigan',
+        'sweater',
+        'shirt',
+        'polo',
+        't-shirt',
+        'tee',
+        'blouse',
+        'dress',
+        'kemis',
+        'gown',
+        'trouser',
+        'pant',
+        'jean',
+        'jogger',
+        'short',
+        'skirt',
+        'jumpsuit',
+        'bag',
+        'backpack',
+        'wallet',
+        'belt',
+        'cap',
+        'hat',
+      ];
+      return nouns.find((n) => new RegExp(`\\b${n}s?\\b`).test(lower)) || '';
+    };
+
+    const stripLeadingColorPrefix = (title: string): string => {
+      const cleaned = title
+        .replace(
+          /^(?:(?:dark|light|deep|bright|soft|dusty|pastel|off|denim|navy|blue|red|green|brown|black|white|grey|gray|cream|beige|tan|orange|yellow|pink|purple|olive|burgundy|khaki|charcoal|gold|silver|accent|and|&|\/|-|\s)+)\s+/i,
+          '',
+        )
+        .trim();
+      return cleaned.length >= 6 ? cleaned : title;
+    };
+
+    if (!splitOutfitItems && !singleProductMode && normalizedGroups.length > 1) {
+      const groupDepts = new Set(
+        normalizedGroups.map((g) => String(g.department || '').trim().toLowerCase()).filter(Boolean),
+      );
+      const groupCats = new Set(
+        normalizedGroups.map((g) => String(g.category || '').trim().toLowerCase()).filter(Boolean),
+      );
+      const groupSubs = new Set(
+        normalizedGroups.map((g) => String(g.subcategory || '').trim().toLowerCase()).filter(Boolean),
+      );
+      const groupNouns = new Set(
+        normalizedGroups.map((g) => extractBaseGarmentNoun(String(g.name || ''))).filter(Boolean),
+      );
+      const allSameModelColorways =
+        groupDepts.size <= 1 &&
+        groupCats.size === 1 &&
+        (groupNouns.size === 1 ||
+          (topAllInOneIndex !== undefined && groupSubs.size <= 1 && groupNouns.size <= 1));
+
+      if (allSameModelColorways) {
+        const allIndices = Array.from({ length: totalPhotos }, (_, idx) => idx);
+        const mergedPerImage = allIndices.map((idx) =>
+          idx === topAllInOneIndex ? '' : isCompositeImageLabel(finalPerImageColors[idx]) ? '' : finalPerImageColors[idx],
+        );
+        const rawFirstGroupName = String(normalizedGroups[0].name || data.name || '').trim();
+        const unifiedNameCandidate =
+          (data.name && !/^(blue|brown|green|black|white|red|pink|denim)\b/i.test(String(data.name)))
+            ? String(data.name).trim()
+            : stripLeadingColorPrefix(rawFirstGroupName);
+        const mergedSwatchLookup = normalizedGroups.flatMap(
+          (g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>,
+        );
+        const uniqueLabels = Array.from(
+          new Set(
+            mergedPerImage
+              .map((c) => c.trim())
+              .filter(Boolean)
+              .map((c) => c.toLowerCase()),
+          ),
+        );
+        const mergedColors = uniqueLabels.map((lblLower) => {
+          const disp = mergedPerImage.find((c) => c.trim().toLowerCase() === lblLower)?.trim() || lblLower;
+          const hit =
+            mergedSwatchLookup.find((c) => c.name.trim().toLowerCase() === lblLower) ||
+            topColors.find((c) => c.name.trim().toLowerCase() === lblLower);
+          return hit ?? { name: disp, nameAm: disp, hex: colorSwatchHex(disp) };
+        });
+        const bestSingleIdx = allIndices.find((idx) => idx !== topAllInOneIndex) ?? 0;
+        const mergedGroup: Record<string, unknown> = {
+          ...normalizedGroups[0],
+          photoIndices: allIndices,
+          name: unifiedNameCandidate || rawFirstGroupName,
+          colors: mergedColors,
+          perImageColors: mergedPerImage,
+          ...(topAllInOneIndex !== undefined ? { allInOnePhotoIndex: topAllInOneIndex } : {}),
+          bestCardPhotoIndex: bestSingleIdx,
+        };
+        normalizedGroups.length = 0;
+        normalizedGroups.push(mergedGroup);
+        data.name = mergedGroup.name;
+      }
+    }
+
+    const distinctTopLabels = Array.from(
+      new Set(
+        finalPerImageColors
+          .map((c) => c.trim())
+          .filter((c) => Boolean(c) && !isCompositeImageLabel(c))
+          .map((c) => c.toLowerCase()),
+      ),
+    );
+    const mergedTopColors =
+      distinctTopLabels.length >= 2
+        ? distinctTopLabels.map((labelLower) => {
+            const display =
+              finalPerImageColors.find((c) => c.trim().toLowerCase() === labelLower)?.trim() || labelLower;
+            const fromTop = topColors.find((c) => c.name.trim().toLowerCase() === labelLower);
+            if (fromTop) return fromTop;
+            const fromGroup = normalizedGroups
+              .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
+              .find((c) => c.name.trim().toLowerCase() === labelLower);
+            if (fromGroup) return fromGroup;
+            return { name: display, nameAm: display, hex: colorSwatchHex(display) };
+          })
+        : (() => {
+            const list = topColors.filter((c) => !isCompositeImageLabel(c.name));
+            finalPerImageColors.forEach((colorName) => {
+              if (
+                colorName &&
+                !isCompositeImageLabel(colorName) &&
+                !list.some((c) => c.name.toLowerCase() === colorName.toLowerCase())
+              ) {
+                const fromGroup = normalizedGroups
+                  .flatMap((g) => g.colors as Array<{ name: string; nameAm: string; hex: string }>)
+                  .find((c) => c.name.toLowerCase() === colorName.toLowerCase());
+                if (fromGroup) list.push(fromGroup);
+              }
+            });
+            return list;
           })();
 
     const rawTopBestCardNum = Number(data.bestCardPhotoNumber ?? 0);
@@ -770,10 +937,6 @@ ${singleProductMode
             }
             return undefined;
           })();
-
-    if (topAllInOneIndex !== undefined) {
-      finalPerImageColors[topAllInOneIndex] = '';
-    }
 
     delete data.suggestedPriceEtb;
     data.descriptionAm = String(data.descriptionAm ?? normalizedGroups[0]?.descriptionAm ?? '').trim();

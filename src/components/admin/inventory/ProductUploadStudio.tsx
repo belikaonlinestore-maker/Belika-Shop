@@ -339,7 +339,7 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                       setActivePreviewPhotoIdx(idx);
                     }
                   }}
-                  className={`relative h-20 w-18 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-all ${
+                  className={`relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-all ${
                     activePreviewPhotoIdx === idx
                       ? "border-accent-strong ring-2 ring-accent-strong/20"
                       : "border-border"
@@ -350,25 +350,23 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                     alt={`Upload ${idx + 1}`}
                     className="h-full w-full object-cover"
                   />
-                  {(bannerImageIndex === idx || cardImageIndex === idx) && (
-                    <span
-                      className={`absolute top-1 left-1 rounded px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white ${
-                        bannerImageIndex === idx ? "bg-accent-strong" : "bg-charcoal"
-                      }`}
-                    >
-                      {bannerImageIndex === idx
-                        ? isEn
-                          ? "Banner"
-                          : "ባነር"
-                        : isEn
-                          ? "Card"
-                          : "ካርድ"}
+                  {bannerImageIndex === idx ? (
+                    <span className="absolute right-1 bottom-1 left-1 rounded bg-accent-strong px-1 py-0.5 text-center text-[8px] font-bold uppercase tracking-wide text-white">
+                      {isEn ? "Banner" : "ባነር"}
                     </span>
-                  )}
-                  {newImageLabels[idx] && (
-                    <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-charcoal/85 px-1 py-0.5 text-center text-[9px] font-semibold text-white">
-                      {newImageLabels[idx]}
-                    </span>
+                  ) : (
+                    <>
+                      {cardImageIndex === idx && (
+                        <span className="absolute top-1 left-1 max-w-[calc(100%-28px)] truncate rounded bg-charcoal px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white">
+                          {isEn ? "Card" : "ካርድ"}
+                        </span>
+                      )}
+                      {newImageLabels[idx] && (
+                        <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-charcoal/85 px-1 py-0.5 text-center text-[9px] font-semibold text-white">
+                          {newImageLabels[idx]}
+                        </span>
+                      )}
+                    </>
                   )}
                   <button
                     type="button"
@@ -377,9 +375,9 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                       e.stopPropagation();
                       handleRemoveUploadPhoto(idx);
                     }}
-                    className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-charcoal/85 text-white hover:bg-[#DC2626]"
+                    className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-charcoal/85 text-white hover:bg-[#DC2626]"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-3 w-3" />
                   </button>
                 </div>
               ))}
@@ -613,60 +611,8 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
               <div className="space-y-2 rounded-xl border border-border bg-background px-3 py-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-charcoal">
-                    {aiResult.aiSource?.label || "Gemini 4 Flash"}
+                    {aiResult.aiSource?.label || "Gemini 4 Hydrogen"}
                   </span>
-                  {(() => {
-                    const rawDeptText = String(aiResult.department || "").toLowerCase();
-                    const tagText = (aiResult.styleTags || []).join(" ").toLowerCase();
-                    const looksUnisex =
-                      rawDeptText.includes("unisex") ||
-                      tagText.includes("unisex") ||
-                      /sneaker|trainer|hoodie|t-shirt|tee|backpack/.test(
-                        String(aiResult.name || "").toLowerCase(),
-                      );
-                    if (!looksUnisex) return null;
-                    const isBoth =
-                      studioTargetDepartments.includes("Women") &&
-                      studioTargetDepartments.includes("Men");
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-strong/30 bg-accent-soft/40 px-2.5 py-1.5">
-                        <span className="font-semibold text-charcoal">
-                          {isEn
-                            ? "Unisex item detected — show in both Women & Men?"
-                            : "ለሴቶችም ለወንዶችም የሚሆን — በሁለቱም ይታይ?"}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNewDepartment("Women");
-                              setStudioTargetDepartments(["Women", "Men"]);
-                            }}
-                            className={
-                              isBoth
-                                ? "rounded-md bg-charcoal px-2 py-0.5 font-bold text-white"
-                                : "rounded-md border border-border bg-white px-2 py-0.5 font-semibold text-charcoal"
-                            }
-                          >
-                            {isEn ? "Women + Men" : "ሴቶች + ወንዶች"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setStudioTargetDepartments([newDepartment || "Women"])
-                            }
-                            className={
-                              !isBoth
-                                ? "rounded-md bg-charcoal px-2 py-0.5 font-bold text-white"
-                                : "rounded-md border border-border bg-white px-2 py-0.5 font-semibold text-charcoal"
-                            }
-                          >
-                            {isEn ? `${newDepartment || "Women"} Only` : "አንድ ክፍል ብቻ"}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
                   {aiResult.colors.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       {aiResult.colors.map((col, i) => (
@@ -684,6 +630,61 @@ export function ProductUploadStudio(props: ProductUploadStudioProps) {
                     </div>
                   )}
                 </div>
+
+                {!activeScope && (() => {
+                  const rawDeptText = String(aiResult.department || "").toLowerCase();
+                  const tagText = (aiResult.styleTags || []).join(" ").toLowerCase();
+                  const looksUnisex =
+                    rawDeptText.includes("unisex") ||
+                    tagText.includes("unisex") ||
+                    /sneaker|trainer|hoodie|t-shirt|tee|backpack/.test(
+                      String(aiResult.name || "").toLowerCase(),
+                    );
+                  if (!looksUnisex) return null;
+                  const isBoth =
+                    studioTargetDepartments.includes("Women") &&
+                    studioTargetDepartments.includes("Men");
+                  return (
+                    <div className="flex flex-col gap-1.5 rounded-lg border border-accent-strong/30 bg-accent-soft/40 px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="font-semibold text-charcoal">
+                        {isEn
+                          ? "Unisex item detected — show in both Women & Men?"
+                          : "ለሴቶችም ለወንዶችም የሚሆን — በሁለቱም ይታይ?"}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newDepartment) setNewDepartment("Women");
+                            setStudioTargetDepartments(["Women", "Men"]);
+                          }}
+                          className={
+                            isBoth
+                              ? "rounded-md bg-charcoal px-2.5 py-1 font-bold text-white"
+                              : "rounded-md border border-border bg-white px-2.5 py-1 font-semibold text-charcoal"
+                          }
+                        >
+                          {isEn ? "Women + Men" : "ሴቶች + ወንዶች"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const keepDept = newDepartment || "Women";
+                            setNewDepartment(keepDept);
+                            setStudioTargetDepartments([keepDept]);
+                          }}
+                          className={
+                            !isBoth
+                              ? "rounded-md bg-charcoal px-2.5 py-1 font-bold text-white"
+                              : "rounded-md border border-border bg-white px-2.5 py-1 font-semibold text-charcoal"
+                          }
+                        >
+                          {isEn ? `${newDepartment || "Women"} Only` : "አንድ ክፍል ብቻ"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {Array.isArray(aiResult.createdCategories) && aiResult.createdCategories.length > 0 && (
                   <div className="space-y-1 border-t border-border pt-2">

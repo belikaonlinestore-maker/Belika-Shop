@@ -406,6 +406,7 @@ export function InventoryUploadModule({
   useEffect(() => {
     if (activeScope) {
       setNewDepartment(activeScope);
+      setStudioTargetDepartments([activeScope]);
     }
   }, [activeScope]);
 
@@ -595,6 +596,9 @@ export function InventoryUploadModule({
     const aiDepartment = normalizeBranchDepartment(analysis.department);
     const targetDept: BranchDepartment | '' = activeScope ?? (newDepartment || aiDepartment);
     setNewDepartment(targetDept);
+    if (targetDept) {
+      setStudioTargetDepartments([targetDept]);
+    }
     const selectedCategory =
       targetDept && newCategory.trim()
         ? resolveCategoryForDept(targetDept, newCategory, effectiveCategories)
